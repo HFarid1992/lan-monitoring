@@ -27,6 +27,10 @@ jobs:
         run: |
           python make_version_info.py > ver.txt
           echo "version=$(cat ver.txt)" >> "$GITHUB_OUTPUT"
+      - name: Live launch of the update helper (diagnostic)
+        shell: pwsh
+        continue-on-error: true
+        run: python ci/test_swap_live.py
       - name: Backup format unit tests
         run: python ci/test_backup.py
       - name: Update control, end to end against a fake release
