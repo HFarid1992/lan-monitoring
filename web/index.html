@@ -903,6 +903,31 @@
     html[data-card="sm"] .cards{grid-template-columns:repeat(4,minmax(0,1fr))}
     html[data-card="lg"] .cards{grid-template-columns:repeat(2,minmax(0,1fr))}
   }
+
+  /* v1.5.8: اختيارات التاب كسطور جوه العمود (التصميم ب) */
+  #tabs .tab[data-sub]::after{content:"\203A";font-size:11px;color:var(--muted2);margin-inline-start:auto;
+    transition:transform .15s ease;line-height:1}
+  html[dir="rtl"] #tabs .tab[data-sub]::after{transform:scaleX(-1)}
+  #tabs .tab[data-sub].sub-open::after{content:"\2304";transform:none}
+  #tabs .subnav{display:flex;flex-direction:column;gap:2px;margin:0 0 4px;padding-inline-start:6px}
+  #tabs .subnav.hidden{display:none}
+  #tabs .subnav .setlist{display:flex;flex-direction:column;gap:2px;border:0;background:transparent;padding:0;margin:0}
+  #tabs .subnav .setrow{display:flex;align-items:center;gap:8px;width:100%;border:0;background:transparent;
+    padding:6px 8px;border-radius:8px;color:var(--muted);font-size:12px;cursor:pointer;text-align:start}
+  #tabs .subnav .setrow:hover{background:var(--hover);color:var(--txt)}
+  #tabs .subnav .setrow .sicon{font-size:12px;line-height:1;flex:0 0 auto;opacity:.9}
+  #tabs .subnav .setrow .sname{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  #tabs .subnav .setrow .sstate{font-size:10px;padding:1px 6px;border:1px solid var(--line);border-radius:999px;
+    max-width:86px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:0 0 auto}
+  #tabs .subnav .setrow .sstate.on{color:var(--up-text);border-color:rgba(47,191,113,.45);background:var(--up-soft)}
+  #tabs .subnav .setrow .sstate.off{color:var(--muted2);background:var(--panel3)}
+  #tabs .subnav .setrow .sarrow{font-size:11px;color:var(--muted2);flex:0 0 auto}
+  html[dir="rtl"] #tabs .subnav .setrow .sarrow{transform:scaleX(-1)}
+  .shell.collapsed #tabs .subnav{display:none}
+  .shell.collapsed #tabs .tab[data-sub]::after{display:none}
+  /* سطور الأزرار القديمة تحت الكروت اتشالت من الشاشة، الزراير نفسها باقية للكود */
+  #devActions,#wanActions{display:none}
+
 </style>
 </head>
 <body>
@@ -968,16 +993,27 @@
       <button class="side-toggle" id="sideToggle" type="button" aria-controls="side" aria-expanded="true"
               title="اقفل القائمة أو افتحها" aria-label="اقفل القائمة أو افتحها"><span class="chev">&#8249;</span></button>
       <nav class="snav" id="tabs">
-        <button class="tab active" data-tab="devices" type="button"><span class="ticon">🖥</span><span class="tlabel">الأجهزة</span><b class="tcnt" id="hostBadge">0</b></button>
-        <button class="tab" data-tab="lines" type="button"><span class="ticon">🛰</span><span class="tlabel">الخطوط</span><b class="tcnt" id="wanBadge">0</b></button>
+        <button class="tab active" data-tab="devices" data-sub="devices" type="button"><span class="ticon">🖥</span><span class="tlabel">الأجهزة</span><b class="tcnt" id="hostBadge">0</b></button>
+        <div class="subnav hidden" data-sub="devices">
+          <button class="setrow" type="button" data-act="addDeviceBtn"><span class="sicon">＋</span><span class="sname">إضافة جهاز</span></button>
+          <button class="setrow" type="button" data-act="discBtn"><span class="sicon">🔍</span><span class="sname">اكتشاف الأجهزة</span></button>
+        </div>
+        <button class="tab" data-tab="lines" data-sub="lines" type="button"><span class="ticon">🛰</span><span class="tlabel">الخطوط</span><b class="tcnt" id="wanBadge">0</b></button>
+        <div class="subnav hidden" data-sub="lines">
+          <button class="setrow" type="button" data-act="wanAddBtn"><span class="sicon">＋</span><span class="sname">إضافة خط</span></button>
+          <button class="setrow" type="button" data-act="wanPollBtn"><span class="sicon">↻</span><span class="sname">قراءة الآن</span></button>
+          <button class="setrow" type="button" data-act="netCheckBtn"><span class="sicon">🌍</span><span class="sname">افحص الإنترنت</span></button>
+          <button class="setrow" type="button" data-act="diagBtn"><span class="sicon">🩺</span><span class="sname">تشخيص الواجهات</span></button>
+        </div>
         <button class="tab" data-tab="log" type="button"><span class="ticon">📋</span><span class="tlabel">السجل</span><b class="tcnt zero" id="logBadge">0</b></button>
-        <button class="tab" id="setBtn" type="button"><span class="ticon">⚙</span><span class="tlabel">الإعدادات</span></button>
+        <button class="tab" id="setBtn" data-sub="settings" type="button"><span class="ticon">⚙</span><span class="tlabel">الإعدادات</span></button>
+        <div class="subnav hidden" data-sub="settings"></div>
       </nav>
       <div class="side-foot">
         <nav class="snav">
           <button class="tab" id="updBtn" type="button" title="التحديث">
             <span class="ticon">⬇</span>
-            <span class="tlabel" id="updLabel" data-nt="1">الإصدار 1.5.7</span>
+            <span class="tlabel" id="updLabel" data-nt="1">الإصدار 1.5.8</span>
             <b class="tcnt upd-new hidden" id="updBadge" data-nt="1">1.5.6</b>
           </button>
         </nav>
@@ -1151,7 +1187,7 @@
 
   <footer class="foot">
     الأداة بتفحص من الجهاز اللي شغالة عليه. لو الأجهزة في شبكة الشركة، شغّلها من جهاز جوّه نفس الشبكة.<br>
-    الإصدار 1.5.7<br>
+    الإصدار 1.5.8<br>
     البيانات محفوظة في <span class="mono">hosts.json</span> وسجل الانقطاعات في <span class="mono">incidents.json</span> وخطوط الإنترنت في <span class="mono">wan.json</span> — الصفحة بتحدّث نفسها كل 5 ثواني.
   </footer>
     </main>
@@ -2114,6 +2150,7 @@
 
     guard("stats", "stats", function(){ renderStats(hosts, hosts.length); });
     guard("alert", "alertBar", function(){ renderAlert(hosts); });
+    if(LIST_IN_SIDE && typeof refreshSettingsStates === "function") refreshSettingsStates();
     guard("badges", null, function(){
       var hb = $("hostBadge"), wb = $("wanBadge"), lb = $("logBadge");
       if(hb){ hb.textContent = hosts.length; hb.classList.toggle("zero", !hosts.length); }
@@ -2474,6 +2511,8 @@
   var __navTouched = 0;
   var __navRestored = false;
 
+  var LIST_IN_SIDE = false;
+
   function applyNav(collapsed, persist){
     navCollapsed = !!collapsed;
     var shell = $("shell");
@@ -2615,6 +2654,7 @@
     if(tab === "log") renderLog();
     if(tab === "lines") renderWan();
     renderAlert(state.hosts || []);
+    if(tab === "devices" || tab === "lines") openSub(tab); else closeSubs();
   }
 
   // عشان تقدر تفتح تاب معين من لينك مباشر: #log أو #devices
@@ -3154,7 +3194,7 @@
   }
 
   function showSetList(){
-    if($("setList")) $("setList").classList.remove("hidden");
+    if($("setList") && !LIST_IN_SIDE) $("setList").classList.remove("hidden");
     if($("setForm")) $("setForm").classList.add("hidden");
     if($("setBack")) $("setBack").classList.add("hidden");
     if($("setTitle")) $("setTitle").textContent = "الإعدادات";
@@ -3167,7 +3207,7 @@
     var form = $("setForm");
     if(!form) return;
     form.classList.remove("hidden");
-    if($("setList")) $("setList").classList.add("hidden");
+    if($("setList") && !LIST_IN_SIDE) $("setList").classList.add("hidden");
     if($("setHint")) $("setHint").classList.add("hidden");
     var blocks = form.querySelectorAll("[data-sec]");
     for(var i = 0; i < blocks.length; i++){
@@ -3510,12 +3550,18 @@
     rawFetch("/api/logout", {method:"POST", headers:{"Content-Type":"application/json"}, body:"{}"})
       .then(toLogin, toLogin);
   });
-  $("setBtn").addEventListener("click", openSettings);
+  $("setBtn").addEventListener("click", function(){ openSub("settings"); });
   if($("setList")) $("setList").addEventListener("click", function(e){
     var row = e.target.closest(".setrow");
-    if(row) showSetSection(row.getAttribute("data-set"));
+    if(row){
+      if(LIST_IN_SIDE) openSettings();
+      showSetSection(row.getAttribute("data-set"));
+    }
   });
-  if($("setBack")) $("setBack").addEventListener("click", showSetList);
+  if($("setBack")) $("setBack").addEventListener("click", function(){
+    if(LIST_IN_SIDE){ $("setModal").classList.add("hidden"); return; }
+    showSetList();
+  });
   if($("sBrandLogo")) $("sBrandLogo").addEventListener("change", function(e){ uploadBrandLogo(e.target.files && e.target.files[0]); });
   if($("sBrandReset")) $("sBrandReset").addEventListener("click", resetBrandLogo);
   $("sideToggle").addEventListener("click", function(){ applyNav(!navCollapsed, true); });
@@ -4294,6 +4340,42 @@
     render();
   });
 
+  // ---------- v1.5.8: اختيارات كل تاب كسطور جوه العمود ----------
+  function subFor(name){ return document.querySelector('#tabs .subnav[data-sub="' + name + '"]'); }
+  function closeSubs(except){
+    Array.prototype.forEach.call(document.querySelectorAll("#tabs .subnav"), function(n){
+      if(n === except) return;
+      n.classList.add("hidden");
+      var t = n.previousElementSibling;
+      if(t && t.classList) t.classList.remove("sub-open");
+    });
+  }
+  function openSub(name){
+    var n = subFor(name);
+    if(!n) return;
+    if(!n.classList.contains("hidden")){ closeSubs(); return; }   // ضغطة تانية تقفلها
+    if(navCollapsed) applyNav(false, true);                       // القائمة مقفولة: تتفتح الأول
+    closeSubs(n);
+    n.classList.remove("hidden");
+    var t = n.previousElementSibling;
+    if(t && t.classList) t.classList.add("sub-open");
+  }
+  (function initSubs(){
+    setTimeout(function(){ openSub("devices"); }, 30);
+    var setBox = subFor("settings");
+    if(setBox && $("setList")){
+      setBox.appendChild($("setList"));
+      $("setList").classList.remove("hidden");
+      LIST_IN_SIDE = true;
+    }
+    Array.prototype.forEach.call(document.querySelectorAll("#tabs .subnav .setrow[data-act]"), function(b){
+      b.addEventListener("click", function(){
+        var target = $(b.getAttribute("data-act"));
+        if(target) target.click();
+      });
+    });
+  })();
+
   $("tabs").addEventListener("click", function(e){
     var btn = e.target.closest("[data-tab]");
     if(btn) switchTab(btn.getAttribute("data-tab"));
@@ -4538,6 +4620,8 @@
     "اكتب اسم للخط": "Enter a name for the line",
     "اكتب اسم واضح، والعنوان (IP أو دومين)، ونوع الفحص.": "Enter a clear name, the address (IP or domain) and the check type.",
     "اكتشاف الأجهزة": "Discover devices",
+    "إضافة جهاز": "Add device",
+    "إضافة خط": "Add line",
     "اكتشاف الأجهزة على الشبكة": "Discover devices on the network",
     "الأجهزة": "Devices",
     "الأجهزة وإعداداتها مش هتتأثر.": "Devices and their settings are not affected.",
@@ -4569,7 +4653,7 @@
     "فاهم إن بيانات الأداة الحالية هتتغيّر، وعندي نسخة منها محفوظة في فولدر backups": "I understand the app's current data will change, and a copy of it is saved in the backups folder",
     "فحص الملف": "Check the file",
     "استيراد": "Import",
-    "الإصدار 1.5.7": "Version 1.5.7",
+    "الإصدار 1.5.8": "Version 1.5.8",
     "اقفل القائمة أو افتحها": "Collapse or expand the menu",
     "حجم الكروت": "Card size",
     "صغير": "Small",

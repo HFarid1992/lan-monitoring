@@ -1,6 +1,6 @@
 ﻿==========================================================
  Lan Monitoring - network and server monitoring
- Version 1.5.7
+ Version 1.5.8
 ==========================================================
 
 This file explains the tool from the moment you unzip it to the last
