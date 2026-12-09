@@ -441,6 +441,7 @@
 
   /* ---------- تبويب الخطوط ---------- */
   .wan-top{display:flex;align-items:center;justify-content:space-between;gap:9px;flex-wrap:wrap;margin-bottom:11px}
+  .wan-tools{display:flex;align-items:center;gap:8px}
   .wan-status{color:var(--muted);font-size:12px;line-height:1.9}
   .wan-status b{color:var(--txt)}
   .wan-actions{display:flex;gap:7px;flex-wrap:wrap}
@@ -951,6 +952,7 @@
   #homeView .hnote{padding:12px;color:var(--muted);font-size:12px}
   #homeView .hhead{display:flex;align-items:center;gap:10px;margin-bottom:10px}
   #homeView .hhead .hmeta{color:var(--muted);font-size:11.5px}
+  .hmeta{color:var(--muted);font-size:11.5px;white-space:nowrap}
   #homeView .hrow .hcell{min-width:0;text-align:center;font-size:12px;color:var(--txt);
     font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   #homeView .hrow .hcell b{font-size:12.5px;font-weight:700;color:var(--txt)}
@@ -1086,6 +1088,8 @@
       <input id="hostSearch" class="search" type="search" placeholder="دوّر بالاسم أو الـIP…" autocomplete="off">
       <button class="btn ghost small" id="orderReset" type="button" title="رجّع ترتيب الأجهزة زي ما اتضافت">ترتيب افتراضي</button>
       <span class="lock hidden" id="orderLock">الترتيب بيتقفل وانت بتفلتر</span>
+      <button class="btn small" id="devPollBtn" type="button"><span aria-hidden="true">↻</span> <span>تحديث الآن</span></button>
+      <span class="hmeta" id="devMeta"></span>
     </div>
 
     <section class="cards" id="grid"></section>
@@ -1113,6 +1117,8 @@
     <div class="log-head">
       <div class="log-summary" id="logSummary"></div>
       <div class="log-tools">
+        <button class="btn small" id="logPollBtn" type="button"><span aria-hidden="true">↻</span> <span>تحديث الآن</span></button>
+        <span class="hmeta" id="logMeta"></span>
         <select id="logFilter" class="filter" aria-label="فلتر بالجهاز">
           <option value="">كل الأجهزة</option>
         </select>
@@ -1138,6 +1144,10 @@
   <div id="linesView" class="hidden">
     <div class="wan-top">
       <div class="wan-status" id="wanStatus"></div>
+      <div class="wan-tools">
+        <button class="btn small" id="linesPollBtn" type="button"><span aria-hidden="true">↻</span> <span>تحديث الآن</span></button>
+        <span class="hmeta" id="linesMeta"></span>
+      </div>
     </div>
     <div class="net-banner hidden" id="netBanner"></div>
     <div class="net-signals hidden" id="netSignals"></div>
@@ -2120,6 +2130,20 @@
     return html + '</div>';
   }
 
+  // كل تاب فيه بيانات حية بيوري وقت آخر تحديث، ونفس الزرار في كل مكان
+  function setRefreshTimes(){
+    var txt = L("آخر تحديث ", "updated ") + clock(Date.now()/1000);
+    ["homeMeta", "devMeta", "linesMeta", "logMeta"].forEach(function(id){
+      var el = $(id);
+      if(el) el.textContent = txt;
+    });
+  }
+
+  function refreshEverything(withWanPoll){
+    load();
+    if(withWanPoll && $("wanPollBtn")) $("wanPollBtn").click();
+  }
+
   function renderHome(){
     var list = $("homeList");
     if(!list) return;
@@ -2167,7 +2191,6 @@
                esc(String(c[1])) + '</div></div>';
       }).join("") + '</div>';
     }
-    if($("homeMeta")) $("homeMeta").textContent = L("آخر تحديث ", "updated ") + clock(Date.now()/1000);
 
     var out = [];
     out.push('<div class="hgroup-wrap">');
@@ -2857,6 +2880,7 @@
         if(res[2]) wan = res[2];
         render();
         translateDom(document.body);
+        setRefreshTimes();
         if(!hashApplied){ hashApplied = true; applyHash(); }
       })
       .catch(function(){ setLive(false); });
@@ -4603,10 +4627,12 @@
   (function initSubs(){
     setTimeout(function(){ openSub("devices"); }, 30);
     if($("homePollBtn")) $("homePollBtn").addEventListener("click", function(){
-      load();
-      if($("wanPollBtn")) $("wanPollBtn").click();
+      refreshEverything(true);
       renderHome();
     });
+    if($("devPollBtn")) $("devPollBtn").addEventListener("click", function(){ refreshEverything(false); });
+    if($("linesPollBtn")) $("linesPollBtn").addEventListener("click", function(){ refreshEverything(true); });
+    if($("logPollBtn")) $("logPollBtn").addEventListener("click", function(){ refreshEverything(false); });
     var setBox = subFor("settings");
     if(setBox && $("setList")){
       setBox.appendChild($("setList"));

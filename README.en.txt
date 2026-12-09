@@ -80,6 +80,10 @@ Everything below explains each piece in detail.
      latency and the last incident. The line cards are how many
      lines are up out of the total, and the total download and
      upload when the SNMP counters give them.
+  9. Every tab that shows live data has the same control at the
+     top: "Refresh now" and the time of the last refresh, on Home,
+     devices, lines and the log. No tab leaves you guessing when
+     it was last updated.
 
 Everything from 1.6.0 is still here:
 
