@@ -1,7 +1,7 @@
 # Smoke test for a built Lan Monitoring exe. Used on the runner and inside a clean Windows container.
 param(
   [Parameter(Mandatory)][string]$Exe,
-  [ValidateSet('server','launcher')][string]$Mode = 'server',
+  [ValidateSet('server','launcher','autostart')][string]$Mode = 'server',
   [Parameter(Mandatory)][string]$DataDir,
   [string]$ExpectVersion = ''
 )
@@ -12,7 +12,9 @@ Write-Host "exe: $Exe  mode: $Mode"
 Write-Host ("vcruntime140.dll in System32: " + (Test-Path "$env:SystemRoot\System32\vcruntime140.dll"))
 
 if ($Mode -eq 'server') { $p = Start-Process -FilePath $Exe -ArgumentList '--server','--no-browser' -PassThru }
+elseif ($Mode -eq 'autostart') { $p = Start-Process -FilePath $Exe -ArgumentList '--autostart' -PassThru }
 else { $p = Start-Process -FilePath $Exe -PassThru }
+$isLauncher = $Mode -in 'launcher','autostart'
 
 $base = 'http://127.0.0.1:8080'
 $up = $false
@@ -38,10 +40,38 @@ try {
   if ($ExpectVersion -and $labels[0] -ne $ExpectVersion) { throw "served footer $($labels[0]) != expected $ExpectVersion" }
   $logo = Invoke-WebRequest -Uri "$base/logo" -UseBasicParsing -TimeoutSec 10
   Write-Host ("logo bytes: " + $logo.RawContentLength)
-  if ($Mode -eq 'launcher') {
+  if ($isLauncher) {
     $tray = Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -like '*tray.ps1*' }
     if (-not $tray) { throw 'tray.ps1 process is not running' }
     Write-Host ("tray process pid: " + ($tray.ProcessId -join ','))
+
+    $trayLog = Join-Path $DataDir 'logs\tray.log'
+    $serverProcs = { @(Get-CimInstance Win32_Process -Filter "Name='LanMonitoring.exe'" | Where-Object { $_.CommandLine -like '*--server*' }).Count }
+    $trayProcs = { @(Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -like '*tray.ps1*' }).Count }
+    if ($Mode -eq 'launcher') {
+      $seen = $false
+      for ($i = 0; $i -lt 20; $i++) { if ((Test-Path $trayLog) -and ((Get-Content $trayLog -Raw) -match 'server answered, opening browser')) { $seen = $true; break }; Start-Sleep 1 }
+      if (-not $seen) { throw 'manual start: browser-open step did not run' }
+      $log = Get-Content $trayLog -Raw
+      if ($log -notmatch 'browser open requested|cannot open browser') { throw 'manual start: browser-open step has no result' }
+      Write-Host 'manual start: browser-open step ran after the server answered'
+      # a second start must not spawn another instance
+      $s0 = & $serverProcs; $t0 = & $trayProcs
+      $p2 = Start-Process -FilePath $Exe -PassThru
+      if (-not $p2.WaitForExit(40000)) { throw 'second start did not exit by itself' }
+      Start-Sleep 3
+      $s1 = & $serverProcs; $t1 = & $trayProcs
+      Write-Host "server procs before/after second start: $s0/$s1, tray procs: $t0/$t1"
+      if ($s1 -ne $s0 -or $t1 -ne $t0) { throw 'second start spawned another instance' }
+      $ll = Join-Path $DataDir 'logs\launcher.log'
+      if (-not ((Test-Path $ll) -and ((Get-Content $ll -Raw) -match 'already running'))) { throw 'second start did not take the already-running path' }
+      Write-Host 'second start: no new process, opened the running instance'
+    } else {
+      Start-Sleep 5
+      $log = if (Test-Path $trayLog) { Get-Content $trayLog -Raw } else { '' }
+      if ($log -match 'opening browser|browser open requested') { throw 'autostart opened a browser' }
+      Write-Host 'autostart: server up, no browser opened'
+    }
   }
 } catch { $fail = $_.Exception.Message }
 
@@ -51,7 +81,7 @@ Write-Host '--- logs ---'
 Get-ChildItem -Recurse -ErrorAction SilentlyContinue (Join-Path $DataDir 'logs') -Filter *.log | ForEach-Object { Write-Host "## $($_.Name)"; Get-Content $_.FullName -Tail 30 }
 Get-Process | Where-Object { $_.MainWindowTitle } | ForEach-Object { Write-Host ("window: " + $_.ProcessName + ' | ' + $_.MainWindowTitle) }
 Get-CimInstance Win32_Process | Where-Object { $_.Name -in 'LanMonitoring.exe','powershell.exe' } | ForEach-Object { Write-Host ("proc: " + $_.Name + ' ' + $_.CommandLine) }
-if ($Mode -eq 'launcher') { & $Exe --stop; Start-Sleep 2 }
+if ($isLauncher) { & $Exe --stop; Start-Sleep 2 }
 Get-Process -Name LanMonitoring -ErrorAction SilentlyContinue | ForEach-Object { & taskkill.exe /T /F /PID $_.Id | Out-Null }
 if ($fail) { Write-Host "SMOKE FAILED: $fail"; exit 1 }
 Write-Host 'SMOKE OK'

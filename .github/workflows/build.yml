@@ -81,6 +81,9 @@ jobs:
         shell: pwsh
         run: |
           ./ci/smoke.ps1 -Exe "$env:RUNNER_TEMP/fresh/LanMonitoring/LanMonitoring.exe" -Mode server -DataDir (Join-Path $env:RUNNER_TEMP 'data2') -ExpectVersion "${{ needs.build.outputs.version }}"
+      - name: Fresh ZIP, autostart mode (must not open a browser)
+        shell: pwsh
+        run: ./ci/smoke.ps1 -Exe "$env:RUNNER_TEMP/fresh/LanMonitoring/LanMonitoring.exe" -Mode autostart -DataDir (Join-Path $env:RUNNER_TEMP 'data4') -ExpectVersion "${{ needs.build.outputs.version }}"
       - name: Onefile exe, launcher mode
         shell: pwsh
         run: ./ci/smoke.ps1 -Exe "$PWD/out/LanMonitoring.exe" -Mode launcher -DataDir (Join-Path $env:RUNNER_TEMP 'data3') -ExpectVersion "${{ needs.build.outputs.version }}"
