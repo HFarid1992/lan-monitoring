@@ -15,6 +15,8 @@ jobs:
       version: ${{ steps.ver.outputs.version }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # the update test replays the released updater from its tag
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -34,6 +36,15 @@ jobs:
       - name: Update swap helper (wait, back up, swap, roll back)
         shell: pwsh
         run: ./ci/test_swap.ps1
+      - name: Tray menu self-test (real menu objects, no desktop needed)
+        shell: pwsh
+        run: |
+          # بيني القائمة الحقيقية ويفتح صندوق التأكيد من غير ما يعرضهم، ويتأكد إن
+          # الأربع بنود إنجليزي وبالترتيب، وإن قرار التحديث صح، وإن رسالة "آخر إصدار" موجودة.
+          foreach ($ps in @('powershell.exe', 'pwsh.exe')) {
+            & $ps -NoProfile -ExecutionPolicy Bypass -File ./tray.ps1 -SelfTest
+            if ($LASTEXITCODE -ne 0) { throw "tray self-test failed under $ps (exit $LASTEXITCODE)" }
+          }
       - name: Build onedir (primary) and onefile
         shell: pwsh
         run: |
@@ -64,6 +75,25 @@ jobs:
       - name: Version guard on the built artifacts
         shell: pwsh
         run: ./ci/check-version.ps1 -OneDirInternal "$PWD/dist-dir/LanMonitoring/_internal" -OneFileExe "$PWD/dist-one/LanMonitoring.exe" -Tag "${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || '' }}"
+      - name: Update check from the packaged exe
+        shell: pwsh
+        run: |
+          # نفس الأمر اللي الترايّ بينده عليه: فحص التحديث وكتابة النتيجة في JSON.
+          # لازم يوصل لـGitHub Releases ويرجع إصدار الأداة الحالي صح.
+          $report = Join-Path $env:RUNNER_TEMP 'update-check.json'
+          $want = "${{ steps.ver.outputs.version }}"
+          foreach ($exe in @('dist-dir/LanMonitoring/LanMonitoring.exe', 'dist-one/LanMonitoring.exe')) {
+            Remove-Item $report -ErrorAction SilentlyContinue
+            $p = Start-Process -FilePath $exe -ArgumentList @('--update-check', '--report', $report) -Wait -PassThru -NoNewWindow
+            for ($i = 0; $i -lt 60 -and -not (Test-Path $report); $i++) { Start-Sleep -Milliseconds 250 }
+            if (-not (Test-Path $report)) { throw "$exe wrote no update report (exit $($p.ExitCode))" }
+            $info = Get-Content $report -Raw | ConvertFrom-Json
+            Write-Host ("{0} -> ok={1} current={2} latest={3} has_update={4} error={5}" -f $exe, $info.ok, $info.current, $info.latest, $info.has_update, $info.error)
+            if (-not $info.ok) { throw "$exe could not read the releases API: $($info.error)" }
+            if ($info.current -ne $want) { throw "$exe reports version $($info.current), expected $want" }
+            if (-not $info.latest) { throw "$exe found no latest release" }
+            if ($p.ExitCode -ne 0) { throw "$exe --update-check exited $($p.ExitCode)" }
+          }
       - name: Guard self-test (a wrong footer must fail the guard)
         shell: pwsh
         run: |
@@ -83,8 +113,57 @@ jobs:
           New-Item -ItemType Directory -Force out | Out-Null
           Copy-Item README.en.txt, README.ar.txt dist-dir/LanMonitoring/
           Compress-Archive -Path dist-dir/LanMonitoring -DestinationPath "out/LanMonitoring-$v-windows.zip" -CompressionLevel Optimal
-          Copy-Item dist-one/LanMonitoring.exe out/LanMonitoring.exe
-          Get-ChildItem out | ForEach-Object { "{0}  {1}  md5={2}" -f $_.Name, $_.Length, (Get-FileHash $_.FullName -Algorithm MD5).Hash.ToLower() } | Tee-Object out/checksums.txt
+          # الـonefile اسمه مختلف عن الـexe اللي جوه الـZIP، وإلا سطر الـchecksums
+          # بتاعه كان بيتقري على إنه هو، وبرنامج التحديث كان بيقارن ملفين مختلفين.
+          Copy-Item dist-one/LanMonitoring.exe "out/LanMonitoring-onefile-$v.exe"
+          # كل سطر بيوصف ملف واحد بس، والاسم هو اللي برنامج التحديث بيدور عليه:
+          # LanMonitoring.exe = الملف اللي جوه الـZIP (ده اللي بيتحقق منه بعد الفك).
+          $rows = @(
+            @{ name = "LanMonitoring-$v-windows.zip"; path = "out/LanMonitoring-$v-windows.zip" },
+            @{ name = 'LanMonitoring.exe'; path = 'dist-dir/LanMonitoring/LanMonitoring.exe' },
+            @{ name = "LanMonitoring-onefile-$v.exe"; path = "out/LanMonitoring-onefile-$v.exe" }
+          )
+          $lines = foreach ($row in $rows) {
+            $f = Get-Item $row.path
+            '{0}  {1}  md5={2}' -f $row.name, $f.Length, (Get-FileHash $f.FullName -Algorithm MD5).Hash.ToLower()
+          }
+          $lines | Set-Content -Path out/checksums.txt -Encoding ascii
+          Get-Content out/checksums.txt | Write-Host
+      - name: Checksums describe the files the updater uses
+        shell: pwsh
+        run: |
+          # الحماية من العطل اللي منع التحديث: سطر LanMonitoring.exe في checksums.txt
+          # لازم يوصف الـexe اللي جوه الـZIP (ده اللي برنامج التحديث بيتحقق منه)،
+          # والـonefile ليه سطر باسمه هو. الفحص بيقارن الملفات نفسها مش الأسماء بس.
+          $v = "${{ steps.ver.outputs.version }}"
+          $sums = @{}
+          foreach ($line in Get-Content out/checksums.txt) {
+            if ($line -match '^(?<name>\S+)\s+(?<size>\d+)\s+md5=(?<hash>[0-9a-f]{32})$') {
+              $sums[$Matches['name']] = @{ size = [int64]$Matches['size']; hash = $Matches['hash'] }
+            } else {
+              throw "checksums.txt has a line that is not 'name  size  md5=hash': $line"
+            }
+          }
+          function Test-Entry([string]$Name, [string]$Path) {
+            if (-not $sums.ContainsKey($Name)) { throw "checksums.txt has no line for $Name" }
+            $f = Get-Item $Path
+            $md5 = (Get-FileHash $f.FullName -Algorithm MD5).Hash.ToLower()
+            if ($md5 -ne $sums[$Name].hash) { throw "$Name md5 in checksums.txt is $($sums[$Name].hash) but the file is $md5" }
+            if ($f.Length -ne $sums[$Name].size) { throw "$Name size in checksums.txt is $($sums[$Name].size) but the file is $($f.Length)" }
+          }
+          Test-Entry "LanMonitoring-$v-windows.zip" "out/LanMonitoring-$v-windows.zip"
+          Test-Entry 'LanMonitoring.exe' 'dist-dir/LanMonitoring/LanMonitoring.exe'
+          Test-Entry "LanMonitoring-onefile-$v.exe" "out/LanMonitoring-onefile-$v.exe"
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $zip = [IO.Compression.ZipFile]::OpenRead((Resolve-Path "out/LanMonitoring-$v-windows.zip"))
+          try {
+            $entry = $zip.Entries | Where-Object { $_.FullName -eq 'LanMonitoring/LanMonitoring.exe' }
+            if (-not $entry) { throw 'the ZIP has no LanMonitoring/LanMonitoring.exe' }
+            if ($entry.Length -ne $sums['LanMonitoring.exe'].size) {
+              throw "the exe inside the ZIP is $($entry.Length) bytes but checksums.txt says $($sums['LanMonitoring.exe'].size)"
+            }
+          } finally { $zip.Dispose() }
+          Write-Host 'checksums.txt matches the ZIP, the exe inside it, and the onefile asset'
       - uses: actions/upload-artifact@v4
         with:
           name: release-files
@@ -121,7 +200,7 @@ jobs:
         run: ./ci/smoke.ps1 -Exe "$env:RUNNER_TEMP/fresh/LanMonitoring/LanMonitoring.exe" -Mode autostart -DataDir (Join-Path $env:RUNNER_TEMP 'data4') -ExpectVersion "${{ needs.build.outputs.version }}"
       - name: Onefile exe, launcher mode
         shell: pwsh
-        run: ./ci/smoke.ps1 -Exe "$PWD/out/LanMonitoring.exe" -Mode launcher -DataDir (Join-Path $env:RUNNER_TEMP 'data3') -ExpectVersion "${{ needs.build.outputs.version }}"
+        run: ./ci/smoke.ps1 -Exe "$PWD/out/LanMonitoring-onefile-${{ needs.build.outputs.version }}.exe" -Mode launcher -DataDir (Join-Path $env:RUNNER_TEMP 'data3') -ExpectVersion "${{ needs.build.outputs.version }}"
 
   test-clean-windows:
     # Windows Server Core container: no Visual C++ redistributable, no developer tools.
@@ -139,7 +218,7 @@ jobs:
         run: |
           docker pull mcr.microsoft.com/windows/servercore:ltsc2022
           New-Item -ItemType Directory -Force "$PWD/cleanone" | Out-Null
-          Copy-Item out/LanMonitoring.exe "$PWD/cleanone/"
+          Copy-Item "out/LanMonitoring-onefile-${{ needs.build.outputs.version }}.exe" "$PWD/cleanone/LanMonitoring.exe"
           docker run --rm --isolation=process -v "${PWD}\ci:C:\ci" -v "${PWD}\clean:C:\app" mcr.microsoft.com/windows/servercore:ltsc2022 powershell -NoProfile -ExecutionPolicy Bypass -File C:\ci\smoke.ps1 -Exe C:\app\LanMonitoring\LanMonitoring.exe -Mode server -DataDir C:\data -ExpectVersion ${{ needs.build.outputs.version }}
           if ($LASTEXITCODE -ne 0) { throw 'onedir failed in clean container' }
           docker run --rm --isolation=process -v "${PWD}\ci:C:\ci" -v "${PWD}\cleanone:C:\app" mcr.microsoft.com/windows/servercore:ltsc2022 powershell -NoProfile -ExecutionPolicy Bypass -File C:\ci\smoke.ps1 -Exe C:\app\LanMonitoring.exe -Mode server -DataDir C:\data -ExpectVersion ${{ needs.build.outputs.version }}

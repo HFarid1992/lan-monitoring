@@ -1,6 +1,6 @@
 ﻿==========================================================
  Lan Monitoring - network and server monitoring
- Version 1.5.9
+ Version 1.6.0
 ==========================================================
 
 This file explains the tool from the moment you unzip it to the last
@@ -18,7 +18,7 @@ field is written with the exact name you see on screen.
   3. The page opens by itself in your default browser on
      http://127.0.0.1:8080 once the server answers.
   4. A Lan Monitoring icon sits next to the clock: Open Web,
-     Restart, Exit.
+     Restart Service, Update, Exit.
   5. Settings -> "Start with Windows" if you want it at boot, and
      Settings -> "Export backup" to carry your data to another
      machine.
@@ -26,8 +26,32 @@ field is written with the exact name you see on screen.
 Everything below explains each piece in detail.
 
 ==========================================================
- 0.1) What is new in 1.5.9
+ 0.1) What is new in 1.6.0
 ==========================================================
+
+  1. The tray menu has four items now: Open Web, Restart Service,
+     Update, Exit. Still English only, still the same icon.
+     - Restart Service stops the tool and starts it again. Your
+       data is not touched.
+     - Update checks GitHub for a newer release.
+       - If there is one, a small window names the version and
+         asks Yes / Cancel. Yes downloads it, checks the
+         fingerprint, installs it and restarts the tool.
+         Cancel does nothing at all.
+       - If you are already on the newest version you get a
+         small notification: "You are on the latest version X".
+     - The update never runs on its own: no download starts
+       before you press Yes.
+  2. Fixed a real bug in the update check: checksums.txt used to
+     describe the separate single-file exe on the same line the
+     updater reads for the exe inside the ZIP, so a good update
+     was refused with "fingerprint does not match". checksums.txt
+     now has one line per file, and the build refuses to publish
+     if any line does not match the file it names.
+  3. The settings entries in the left column are no longer cut
+     off: the column is a little wider.
+
+Everything from 1.5.9 is still here:
 
   1. New first tab "Home" (الرئيسية) and the app opens on it.
      - A summary row on top: total devices, up, down, slow,
@@ -791,12 +815,24 @@ settings:
 ==========================================================
 
 It appears when you start LanMonitoring.exe. It has exactly
-three items, in English:
+four items, in English:
 
-  1. Open Web   -> opens the dashboard in the browser.
-  2. Restart    -> stops and starts the tool again (use it if
-                   something looks stuck).
-  3. Exit       -> stops everything: the app and the icon.
+  1. Open Web        -> opens the dashboard in the browser.
+  2. Restart Service -> stops and starts the tool again (use it
+                        if something looks stuck). Nothing is
+                        deleted, and no setting changes.
+  3. Update          -> checks GitHub for a newer release.
+     - A newer version: a small window says "Version X is
+       available" and names the version you are on now, with two
+       buttons: Yes and Cancel.
+       Yes downloads the update, checks its fingerprint, installs
+       it and the tool restarts by itself.
+       Cancel closes the window and nothing is downloaded.
+     - Already the newest: a notification says "You are on the
+       latest version X".
+     - No internet or GitHub is down: a notification says the
+       check failed, and nothing else happens.
+  4. Exit            -> stops everything: the app and the icon.
 
 Why English: the tray menu is drawn with the Windows default font,
 and Arabic there shows as boxes on many machines. So the menu is

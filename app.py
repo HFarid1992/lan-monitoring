@@ -115,7 +115,7 @@ INCIDENTS_FILE = os.path.join(DATA_DIR, "incidents.json")
 SESSIONS_FILE = os.path.join(DATA_DIR, "sessions.json")
 WEB_DIR = os.path.join(BASE_DIR, "web")
 
-APP_VERSION = "1.5.9"
+APP_VERSION = "1.6.0"
 
 # --------------------------------------------------------------------------
 # الترجمة — عربي (افتراضي) وإنجليزي
@@ -6036,6 +6036,17 @@ def _frozen_launcher_command(argv):
             creationflags=flags, timeout=60, env=env)
 
     arg = argv[0].lower() if argv else ""
+    if arg in ("--update-check", "--update-apply"):
+        # أوامر التحديث للترايّ: مفيش سيرفر ولا واجهة، والنتيجة بتتكتب في ملف JSON
+        # لأن الـexe بيتشغل من غير كونسول (CREATE_NO_WINDOW).
+        report_path = ""
+        if "--report" in argv:
+            _i = argv.index("--report")
+            if _i + 1 < len(argv):
+                report_path = argv[_i + 1]
+        payload = update_cli_run(arg == "--update-apply", report_path)
+        safe_print(json.dumps(payload))
+        return 0 if payload.get("ok") else 4
     if arg in ("--enable-startup", "--disable-startup"):
         set_startup(arg == "--enable-startup")
         return 0
@@ -6626,6 +6637,14 @@ def update_apply():
         sums = parse_checksums(sums_text)
         entry = sums.get(zip_name)
         if not entry:
+            # إصدارات قديمة كانت بتسمّي سطر ملف التحديث باسم تاني — أول سطر .zip هو المقصود
+            for _name, _value in sums.items():
+                if _name.lower().endswith(".zip"):
+                    zip_name, entry = _name, _value
+                    app_log("update", "no checksums line for %r, using the zip line %r"
+                            % (info.get("zip_name"), _name))
+                    break
+        if not entry:
             return {"ok": False, "error": _lang_pick(
                 "checksums.txt مش فيه سطر لملف التحديث. مفيش أي حاجة اتغيرت.",
                 "checksums.txt has no line for the update file. Nothing was changed.")}
@@ -6657,10 +6676,14 @@ def update_apply():
             exe_path = os.path.join(source, "LanMonitoring.exe")
             if (not os.path.exists(exe_path)
                     or file_digest(exe_path, exe_entry[0]) != exe_entry[1]):
-                app_log("update", "exe checksum mismatch inside the update")
+                # ده ملف تاني خالص (الـonefile مثلًا) لو السطر مش بيوصف اللي جوه الـZIP
+                app_log("update", "the LanMonitoring.exe line in checksums.txt (%s %s) does not match the exe inside the update ZIP"
+                        % (exe_entry[0], exe_entry[1]))
                 return {"ok": False, "error": _lang_pick(
                     "بصمة LanMonitoring.exe جوه ملف التحديث مش مطابقة. مفيش أي حاجة اتغيرت.",
                     "LanMonitoring.exe inside the update does not match checksums.txt. Nothing was changed.")}
+        else:
+            app_log("update", "checksums.txt has no LanMonitoring.exe line; the ZIP checksum is what was verified")
 
         disabled = str(os.environ.get("LANMON_UPDATE_NO_SWAP") or "").strip().lower() in ("1", "true", "yes", "on")
         install = update_install_dir()
@@ -6687,7 +6710,8 @@ def update_apply():
             fh.write(SWAP_PS1)
         backup = os.path.join(DATA_DIR, "update-backup", APP_VERSION)
         log_path = os.path.join(DATA_DIR, "logs", "update.log")
-        app_args = " ".join(sys.argv[1:]) or "--server --no-browser"
+        app_args = ((os.environ.get("LANMON_RESTART_ARGS") or "").strip()
+                    or " ".join(sys.argv[1:]) or "--server --no-browser")
         cmd = ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden",
                "-File", helper,
                "-AppPid", str(os.getpid()),
@@ -6724,6 +6748,45 @@ def update_apply():
             shutil.rmtree(work, ignore_errors=True)
 
 
+def update_cli_run(apply=False, report_path=""):
+    """فحص أو تثبيت التحديث من سطر الأوامر (الترايّ بينده عليه). النتيجة dict."""
+    payload = {"ok": False, "current": APP_VERSION, "latest": "", "has_update": False,
+               "error": "", "page_url": UPDATE_PAGE}
+    try:
+        if not apply:
+            info = update_check(force=True)
+            payload.update({
+                "ok": bool(info.get("ok")),
+                "latest": str(info.get("latest") or ""),
+                "has_update": bool(info.get("has_update")),
+                "error": str(info.get("error") or ""),
+                "page_url": str(info.get("page_url") or UPDATE_PAGE),
+            })
+        else:
+            # بعد التبديل لازم الأداة ترجع تفتح كسيرفر، مش بنفس أمر التحديث.
+            os.environ["LANMON_RESTART_ARGS"] = "--server --no-browser"
+            res = update_apply()
+            payload.update({
+                "ok": bool(res.get("ok")),
+                "latest": str(res.get("latest") or ""),
+                "swapped": bool(res.get("swapped")),
+                "restarting": bool(res.get("restarting")),
+                "error": str(res.get("error") or ""),
+                "note": str(res.get("note") or ""),
+            })
+    except Exception as exc:
+        payload["error"] = "%s: %s" % (type(exc).__name__, exc)
+    app_log("update", "cli %s: ok=%s latest=%s error=%s"
+            % ("apply" if apply else "check", payload["ok"], payload.get("latest"), payload.get("error")))
+    if report_path:
+        try:
+            with open(report_path, "w", encoding="utf-8") as fh:
+                json.dump(payload, fh)
+        except Exception as exc:
+            app_log("update", "could not write the report file: %s" % exc)
+    return payload
+
+
 def update_start_background_check():
     """فحص صامت عند التشغيل (مرة كل 24 ساعة كتير). مبيوقفش الإقلاع ولا بياخد باله المستخدم لو فشل."""
     if not UPDATE_STARTUP_CHECK:
@@ -6756,7 +6819,15 @@ def main():
     parser.add_argument("--port", type=int, default=8080, help=t("البورت (افتراضي 8080)"))
     parser.add_argument("--no-browser", action="store_true", help=t("ميفتحش المتصفح لوحده"))
     parser.add_argument("--check-tls", action="store_true", help="fetch the GitHub API over TLS and report (build check)")
+    parser.add_argument("--update-check", action="store_true", help="check for a newer release, print JSON, exit (tray)")
+    parser.add_argument("--update-apply", action="store_true", help="download and install the newer release, then exit (tray)")
+    parser.add_argument("--report", default="", help="write the update result as JSON to this path (tray)")
     args = parser.parse_args()
+
+    if args.update_check or args.update_apply:
+        payload = update_cli_run(args.update_apply, args.report)
+        safe_print(json.dumps(payload))
+        return 0 if payload.get("ok") else 4
 
     if args.check_tls:
         result = tls_selftest()
