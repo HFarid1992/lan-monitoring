@@ -111,7 +111,7 @@ INCIDENTS_FILE = os.path.join(DATA_DIR, "incidents.json")
 SESSIONS_FILE = os.path.join(DATA_DIR, "sessions.json")
 WEB_DIR = os.path.join(BASE_DIR, "web")
 
-APP_VERSION = "1.5.2"
+APP_VERSION = "1.5.3"
 
 # --------------------------------------------------------------------------
 # الترجمة — عربي (افتراضي) وإنجليزي
@@ -5355,12 +5355,19 @@ def _frozen_launcher_command(argv):
         return None
     exe = os.path.abspath(sys.executable)
     flags = 0x08000000  # CREATE_NO_WINDOW
+    # PyInstaller: أي نسخة جديدة من الـexe بنشغلها من جوه الـexe لازم تبدأ بيئة نضيفة،
+    # وإلا بترث مجلد الفك المؤقت (_MEI...) من النسخة الأم وبيتمسح لما الأم تقفل
+    # فتطلع "Failed to load Python DLL".
+    env = dict(os.environ)
+    env["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
+    for _k in ("_PYI_APPLICATION_HOME_DIR", "_PYI_ARCHIVE_FILE", "_PYI_PARENT_PROCESS_LEVEL", "_MEIPASS2"):
+        env.pop(_k, None)
 
     def ps(cmd):
         return subprocess.run(
             ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-Command", cmd],
             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-            creationflags=flags, timeout=60)
+            creationflags=flags, timeout=60, env=env)
 
     arg = argv[0].lower() if argv else ""
     if arg in ("--enable-startup", "--disable-startup"):
@@ -5390,7 +5397,7 @@ def _frozen_launcher_command(argv):
             ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden",
              "-File", os.path.join(rt, "tray.ps1"), "-ExePath", exe],
             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-            creationflags=flags)
+            creationflags=flags, env=env)
         return 0
     return None
 
@@ -5495,5 +5502,29 @@ def main():
     return 0
 
 
+def write_startup_error(text):
+    """بيكتب سبب فشل التشغيل في %APPDATA%\\LanMonitoring\\logs\\startup-error.log ويرجّع المسار."""
+    try:
+        folder = os.path.join(_user_data_root(), APP_SLUG, "logs")
+        os.makedirs(folder, exist_ok=True)
+        path = os.path.join(folder, "startup-error.log")
+        head = "%s  v%s  frozen=%s  exe=%s  meipass=%s  python=%s  platform=%s\n" % (
+            datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"), APP_VERSION, FROZEN,
+            sys.executable, getattr(sys, "_MEIPASS", ""), sys.version.split()[0], sys.platform)
+        with open(path, "a", encoding="utf-8") as fh:
+            fh.write(head + text + "\n\n")
+        return path
+    except Exception:
+        return ""
+
+
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        _rc = main()
+    except SystemExit:
+        raise
+    except BaseException:
+        _log_path = write_startup_error(traceback.format_exc())
+        show_fatal("Lan Monitoring failed to start.\n\nDetails were saved to:\n%s" % (_log_path or "(could not write the log)"))
+        _rc = 1
+    sys.exit(_rc)
