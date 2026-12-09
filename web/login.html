@@ -1,0 +1,641 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<title>Lan Monitoring — تسجيل الدخول</title>
+<style>
+  :root{
+    --bg:#0a0e13; --panel:#121a23; --line:#22303f; --line2:#2b3b4d;
+    --txt:#e8eff6; --muted:#8fa0b3; --muted2:#6b7d90;
+    --accent:#38bdf8; --bad:#ef4444;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    margin:0;display:flex;align-items:center;justify-content:center;padding:22px;
+    background:
+      radial-gradient(900px 500px at 100% -10%, rgba(56,189,248,.12), transparent 60%),
+      radial-gradient(700px 400px at 0% 0%, rgba(34,197,94,.08), transparent 55%),
+      var(--bg);
+    color:var(--txt);font-family:"Segoe UI", Tahoma, "Noto Sans Arabic", "Dubai", system-ui, sans-serif;
+    font-size:15px;line-height:1.6;-webkit-font-smoothing:antialiased;
+  }
+  .card{
+    width:100%;max-width:400px;background:linear-gradient(180deg,var(--panel),#0f151d);
+    border:1px solid var(--line2);border-radius:20px;padding:26px 24px 22px;
+    box-shadow:0 24px 60px rgba(0,0,0,.55);
+  }
+  .brand{text-align:center;margin-bottom:22px}
+  .logo-img{max-width:200px;max-height:160px;object-fit:contain;display:block;margin:0 auto 12px}
+  .brand-text{display:flex;align-items:center;justify-content:center;gap:9px}
+  .mark{
+    width:34px;height:34px;border-radius:10px;display:grid;place-items:center;
+    background:linear-gradient(145deg,#16313f,#0e1d27);border:1px solid #23485c;
+    color:var(--accent);font-size:16px;
+  }
+  .brand-text h1{margin:0;font-size:22px;font-weight:700;letter-spacing:.3px}
+  .tagline{margin:2px 0 0;color:#dbe6f0;font-size:15px;font-weight:600;letter-spacing:2.2px}
+  .field{margin-bottom:13px}
+  .field label{display:block;font-size:12.5px;color:var(--muted);margin-bottom:6px}
+  .field input{
+    width:100%;font:inherit;font-size:15px;color:var(--txt);background:#0b1219;
+    border:1px solid var(--line2);border-radius:11px;padding:11px 13px;outline:none;transition:.15s;
+  }
+  .field input:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(56,189,248,.14)}
+  .btn{
+    width:100%;font:inherit;font-size:15px;font-weight:700;cursor:pointer;margin-top:6px;
+    border-radius:11px;padding:11px 15px;border:1px solid #1d8ecb;color:#fff;
+    background:linear-gradient(180deg,#1b8fd4,#1173b3);box-shadow:0 8px 22px rgba(29,142,203,.25);
+  }
+  .btn:hover{filter:brightness(1.08)}
+  .btn:disabled{opacity:.6;cursor:not-allowed}
+  .err{
+    background:rgba(239,68,68,.12);border:1px solid rgba(239,68,68,.38);color:#ffb4b4;
+    border-radius:10px;padding:9px 12px;font-size:13px;margin-bottom:12px;
+  }
+  .note{margin:14px 0 0;color:var(--muted2);font-size:11.5px;text-align:center;line-height:1.7}
+  .hidden{display:none !important}
+
+  /* ---------- شاشات الاسترجاع ---------- */
+  .head{text-align:center;margin:0 0 4px;font-size:17px;font-weight:700}
+  .sub{margin:0 0 16px;color:var(--muted);font-size:12.5px;text-align:center;line-height:1.8}
+  .linkrow{text-align:center;margin:12px 0 0}
+  .link{
+    color:var(--accent);font-size:12.5px;font-weight:600;text-decoration:none;
+    border-bottom:1px dashed rgba(56,189,248,.45);padding-bottom:1px;
+  }
+  .link.plain{border-bottom:0;color:var(--muted)}
+  .link.off{color:var(--muted2);border-bottom:0;cursor:default;opacity:.65}
+  .code{
+    text-align:center;letter-spacing:12px;font-size:22px;font-weight:700;
+    font-variant-numeric:tabular-nums;padding:12px 13px 12px 24px;
+  }
+  .code::placeholder{color:#33465a;letter-spacing:12px}
+  .timer{
+    display:flex;align-items:center;justify-content:space-between;gap:8px;
+    margin:-4px 0 12px;font-size:12px;color:var(--muted);
+  }
+  .timer b{color:var(--accent);font-variant-numeric:tabular-nums;font-size:13px}
+  .timer b.low{color:#ffb4b4}
+  .timer .resend{color:var(--muted2);font-size:12px}
+  .tgbox{
+    display:flex;align-items:center;gap:10px;background:rgba(56,189,248,.07);
+    border:1px solid rgba(56,189,248,.22);border-radius:12px;padding:10px 12px;
+    font-size:12.5px;color:#cfe6f5;margin-bottom:14px;
+  }
+  .tgbox .ic{
+    width:26px;height:26px;border-radius:50%;display:grid;place-items:center;flex:0 0 auto;
+    background:rgba(56,189,248,.16);color:var(--accent);font-size:13px;
+  }
+  .warnbox{
+    display:flex;align-items:flex-start;gap:10px;background:rgba(239,68,68,.09);
+    border:1px solid rgba(239,68,68,.30);border-radius:12px;padding:10px 12px;
+    font-size:12.5px;color:#ffc9c9;margin-bottom:14px;line-height:1.8;
+  }
+  .warnbox .ic{
+    width:26px;height:26px;border-radius:50%;display:grid;place-items:center;flex:0 0 auto;
+    background:rgba(239,68,68,.18);color:#ff9d9d;font-size:13px;
+  }
+  .warnbox code{background:rgba(0,0,0,.35);padding:1px 5px;border-radius:5px;font-size:11.5px;direction:ltr;display:inline-block}
+  .okbox{
+    display:flex;align-items:center;gap:10px;background:rgba(34,197,94,.09);
+    border:1px solid rgba(34,197,94,.28);border-radius:12px;padding:10px 12px;
+    font-size:12.5px;color:#c9f0d9;margin-bottom:14px;
+  }
+  .okbox .ic{
+    width:26px;height:26px;border-radius:50%;display:grid;place-items:center;flex:0 0 auto;
+    background:rgba(34,197,94,.18);color:#6ee7a4;font-size:13px;
+  }
+  .steps{display:flex;justify-content:center;gap:6px;margin:0 0 16px}
+  .step{width:26px;height:3px;border-radius:2px;background:var(--line2)}
+  .step.on{background:var(--accent)}
+  html[data-theme="light"]{
+    --bg:#f6f7f9; --panel:#ffffff; --line:#e4e7ec; --line2:#d5dae1;
+    --txt:#14181d; --muted:#5b6675; --muted2:#78838f;
+    --accent:#c8141f; --bad:#d21c28;
+  }
+  html[data-theme="light"] body{
+    background:
+      radial-gradient(900px 500px at 100% -10%, rgba(200,20,31,.07), transparent 60%),
+      radial-gradient(700px 400px at 0% 0%, rgba(47,191,113,.06), transparent 55%),
+      var(--bg);
+  }
+  html[data-theme="light"] .card{background:linear-gradient(180deg,#fff,#fafbfc);box-shadow:0 18px 46px rgba(16,24,40,.12)}
+  html[data-theme="light"] .mark{background:linear-gradient(145deg,#fdecec,#fff5f5);border-color:#f0c4c7;color:#c8141f}
+  html[data-theme="light"] .tagline{color:#3d4652}
+  html[data-theme="light"] .field input{background:#fff;border-color:#d5dae1}
+  html[data-theme="light"] .btn{background:linear-gradient(180deg,#d81f2b,#b8151f);border-color:#c31a25;box-shadow:0 8px 20px rgba(200,20,31,.22)}
+  html[data-theme="light"] .err{background:rgba(210,28,40,.08);border-color:rgba(210,28,40,.3);color:#a8121d}
+</style>
+</head>
+<body>
+  <div class="card">
+    <div class="brand">
+      <img id="logoImg" class="logo-img hidden" alt="logo">
+      <div class="brand-text" id="brandText">
+        <div class="mark">◉</div>
+        <h1 id="toolName">Lan Monitoring</h1>
+      </div>
+      <p class="tagline" id="tagline" dir="ltr">EVAS</p>
+    </div>
+
+    <div class="err hidden" id="err"></div>
+
+    <!-- 1) الدخول (وأول تشغيل: اختيار الباسورد) -->
+    <div id="viewLogin">
+      <form id="form" autocomplete="off">
+        <div class="field">
+          <label for="pw" id="pwLabel">باسورد الأدمن</label>
+          <input type="password" id="pw" name="password" autocomplete="current-password" required>
+        </div>
+        <div class="field hidden" id="pw2Wrap">
+          <label for="pw2">تأكيد الباسورد</label>
+          <input type="password" id="pw2" name="password2" autocomplete="new-password">
+        </div>
+        <button class="btn" type="submit" id="submitBtn">دخول</button>
+      </form>
+      <div class="linkrow hidden" id="forgotRow">
+        <a class="link" id="forgotLink" href="#">نسيت الباسورد؟</a>
+      </div>
+      <p class="note" id="note"></p>
+    </div>
+
+    <!-- 2) ابعت الكود -->
+    <div id="viewSend" class="hidden">
+      <div class="steps"><span class="step on"></span><span class="step"></span><span class="step"></span></div>
+      <h2 class="head">استرجاع الباسورد</h2>
+      <p class="sub">هنبعت كود من 6 أرقام على تليجرام الحساب اللي متسجل في إعدادات الأداة.</p>
+      <div class="warnbox hidden" id="noTg">
+        <span class="ic">!</span>
+        <span>تليجرام مش متظبط في الأداة (مفيش توكن أو شات)، فمش هينفع نبعت كود.<br>الحل: افتح ملف <code>settings.json</code> اللي جنب <code>app.py</code>، امسح الجزء بتاع <code>"auth"</code> وسيب باقي الملف زي ما هو، وبعدين افتح الأداة — هتطلب منك باسورد جديد.</span>
+      </div>
+      <div class="tgbox" id="tgBox">
+        <span class="ic">✈</span>
+        <span>هيتبعت على شات تليجرام المسجل في إعدادات الأداة</span>
+      </div>
+      <button class="btn" id="sendBtn" type="button">ابعت الكود</button>
+      <div class="linkrow"><a class="link plain" id="back1" href="#">رجوع للدخول</a></div>
+      <p class="note">لو تليجرام مش متظبط في الأداة، مش هينفع الاسترجاع من هنا — الباسورد بيتمسح من settings.json.</p>
+    </div>
+
+    <!-- 3) الكود -->
+    <div id="viewCode" class="hidden">
+      <div class="steps"><span class="step on"></span><span class="step on"></span><span class="step"></span></div>
+      <h2 class="head">حط الكود اللي وصلك</h2>
+      <p class="sub">بعتناه على تليجرام. لو مش لاقيه، بص في الشات اللي فوق.</p>
+      <div class="field">
+        <label for="code">الكود (6 أرقام)</label>
+        <input class="code" id="code" dir="ltr" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="------">
+      </div>
+      <div class="timer">
+        <span>الكود صالح لمدة <b id="timer" dir="ltr">10:00</b></span>
+        <a class="link plain resend" id="resendLink" href="#">ابعت كود تاني</a>
+      </div>
+      <button class="btn" id="verifyBtn" type="button">تحقق</button>
+      <div class="linkrow"><a class="link plain" id="back2" href="#">رجوع للدخول</a></div>
+    </div>
+
+    <!-- 4) باسورد جديد -->
+    <div id="viewNew" class="hidden">
+      <div class="steps"><span class="step on"></span><span class="step on"></span><span class="step on"></span></div>
+      <h2 class="head">باسورد جديد</h2>
+      <div class="okbox">
+        <span class="ic">✓</span>
+        <span>الكود صح — اختار باسورد جديد</span>
+      </div>
+      <form id="resetForm" autocomplete="off">
+        <div class="field">
+          <label for="np">الباسورد الجديد</label>
+          <input type="password" id="np" autocomplete="new-password">
+        </div>
+        <div class="field">
+          <label for="np2">تأكيد الباسورد</label>
+          <input type="password" id="np2" autocomplete="new-password">
+        </div>
+        <button class="btn" type="submit" id="saveBtn">حفظ الباسورد</button>
+      </form>
+      <p class="note">6 حروف على الأقل. بعد الحفظ هتدخل على طول بالباسورد الجديد، والباسورد القديم مش هينفع تاني.</p>
+    </div>
+  </div>
+
+<script>
+(function(){
+  "use strict";
+  var mode = "login";
+  var view = "login";
+  var ticket = "";
+  var forgotOk = false;
+  var timerId = null;
+  var resendId = null;
+  var $ = function(id){ return document.getElementById(id); };
+
+  function showError(text){
+    var box = $("err");
+    box.textContent = text;
+    box.classList.remove("hidden");
+  }
+  function clearError(){ $("err").classList.add("hidden"); }
+
+  function showView(name){
+    view = name;
+    $("viewLogin").classList.toggle("hidden", name !== "login");
+    $("viewSend").classList.toggle("hidden", name !== "send");
+    $("viewCode").classList.toggle("hidden", name !== "code");
+    $("viewNew").classList.toggle("hidden", name !== "new");
+    clearError();
+    if(name === "send"){
+      $("noTg").classList.toggle("hidden", forgotOk);
+      $("tgBox").classList.toggle("hidden", !forgotOk);
+      $("sendBtn").disabled = !forgotOk;
+      if(forgotOk) $("sendBtn").focus();
+    }
+    if(name === "code") $("code").focus();
+    if(name === "new") $("np").focus();
+    if(name === "login") $("pw").focus();
+  }
+
+  function stopTimers(){
+    if(timerId){ clearInterval(timerId); timerId = null; }
+    if(resendId){ clearInterval(resendId); resendId = null; }
+  }
+
+  function fmt(sec){
+    sec = Math.max(0, Math.round(sec));
+    var m = Math.floor(sec / 60), s = sec % 60;
+    return (m < 10 ? "0" : "") + m + ":" + (s < 10 ? "0" : "") + s;
+  }
+
+  function startCountdown(expiresIn){
+    stopTimers();
+    var left = Number(expiresIn) || 600;
+    var el = $("timer");
+    el.classList.remove("low");
+    el.textContent = fmt(left);
+    timerId = setInterval(function(){
+      left -= 1;
+      if(left <= 0){
+        clearInterval(timerId); timerId = null;
+        el.textContent = "00:00";
+        el.classList.add("low");
+        return;
+      }
+      el.textContent = fmt(left);
+      el.classList.toggle("low", left <= 60);
+    }, 1000);
+  }
+
+  function startResendCooldown(seconds){
+    var link = $("resendLink");
+    var left = Number(seconds) || 0;
+    if(left <= 0){ link.classList.remove("off"); link.textContent = "ابعت كود تاني"; return; }
+    link.classList.add("off");
+    link.textContent = "ابعت كود تاني بعد " + left + " ثانية";
+    resendId = setInterval(function(){
+      left -= 1;
+      if(left <= 0){
+        clearInterval(resendId); resendId = null;
+        link.classList.remove("off");
+        link.textContent = "ابعت كود تاني";
+        return;
+      }
+      link.textContent = "ابعت كود تاني بعد " + left + " ثانية";
+    }, 1000);
+  }
+
+  function applyState(info){
+    if(info.authenticated){ location.replace("/"); return; }
+    mode = info.needs_setup ? "setup" : "login";
+
+    if(info.has_logo){
+      var img = $("logoImg");
+      img.src = "/logo?v=" + Date.now();
+      img.classList.remove("hidden");
+      $("brandText").classList.add("hidden");
+    } else {
+      $("toolName").textContent = info.tool_name || "Lan Monitoring";
+    }
+    if(info.tagline) $("tagline").textContent = info.tagline;
+    forgotOk = !!info.forgot_available;
+
+    if(mode === "setup"){
+      $("pwLabel").textContent = "اختار باسورد للأدمن";
+      $("pw").setAttribute("autocomplete", "new-password");
+      $("pw2Wrap").classList.remove("hidden");
+      $("submitBtn").textContent = "حفظ الباسورد والدخول";
+      $("note").textContent = "أول تشغيل: الباسورد ده هو اللي هيحمي الأداة من أي حد على الشبكة. متنساهوش، مفيش استرجاع تلقائي (لو ضاع، امسحه من settings.json).";
+      $("forgotRow").classList.add("hidden");
+      $("pw").focus();
+    } else {
+      $("submitBtn").textContent = "دخول";
+      $("note").textContent = forgotOk
+        ? "لو مش فاكر الباسورد، اضغط «نسيت الباسورد؟» — هيتبعت كود على تليجرام الأدمن."
+        : "لو مش فاكر الباسورد، الاسترجاع محتاج تليجرام متظبط في الأداة. شوف «نسيت الباسورد؟».";
+      $("forgotRow").classList.remove("hidden");
+      $("pw").focus();
+    }
+    showView("login");
+  }
+
+  function loadState(){
+    fetch("/api/auth-state", {cache:"no-store"})
+      .then(function(r){ return r.json(); })
+      .then(applyState)
+      .catch(function(){ showError("مش قادر أوصل للسيرفر. اتأكد إن الأداة شغالة."); });
+  }
+
+  // ---------- الدخول / أول تشغيل ----------
+  $("form").addEventListener("submit", function(ev){
+    ev.preventDefault();
+    clearError();
+    var password = $("pw").value;
+    if(!password){ showError("اكتب الباسورد"); return; }
+    var payload = {password: password};
+    var url = "/api/login";
+    if(mode === "setup"){
+      if(password.length < 6){ showError("الباسورد لازم 6 حروف على الأقل"); return; }
+      if(password !== $("pw2").value){ showError("الباسوردين مش زي بعض"); return; }
+      payload.password2 = $("pw2").value;
+      url = "/api/setup";
+    }
+    $("submitBtn").disabled = true;
+    fetch(url, {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify(payload)
+    })
+      .then(function(r){
+        return r.json().then(function(d){ return {ok: r.ok, data: d}; });
+      })
+      .then(function(res){
+        $("submitBtn").disabled = false;
+        if(res.ok && res.data.ok){
+          location.replace("/");
+          return;
+        }
+        showError(res.data.error || "حصلت مشكلة، جرّب تاني");
+        $("pw").value = "";
+        if($("pw2")) $("pw2").value = "";
+        $("pw").focus();
+      })
+      .catch(function(){
+        $("submitBtn").disabled = false;
+        showError("مش قادر أوصل للسيرفر");
+      });
+  });
+
+  // ---------- استرجاع الباسورد ----------
+  function requestCode(){
+    var btn = $("sendBtn");
+    btn.disabled = true;
+    var original = btn.textContent;
+    btn.textContent = "بيبعت…";
+    fetch("/api/forgot/start", {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: "{}"
+    })
+      .then(function(r){ return r.json().then(function(d){ return {ok: r.ok, data: d}; }); })
+      .then(function(res){
+        btn.disabled = false;
+        btn.textContent = original;
+        if(res.ok && res.data.ok){
+          $("code").value = "";
+          showView("code");
+          startCountdown(res.data.expires_in || 600);
+          startResendCooldown(res.data.resend_in || 60);
+          return;
+        }
+        showError((res.data && res.data.error) || "مش قادر أبعت الكود");
+      })
+      .catch(function(){
+        btn.disabled = false;
+        btn.textContent = original;
+        showError("مش قادر أوصل للسيرفر");
+      });
+  }
+
+  function verifyCode(){
+    var code = ($("code").value || "").replace(/\D/g, "");
+    if(code.length !== 6){ showError("اكتب الـ6 أرقام كلهم"); return; }
+    var btn = $("verifyBtn");
+    btn.disabled = true;
+    btn.textContent = "بيتحقق…";
+    fetch("/api/forgot/verify", {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({code: code})
+    })
+      .then(function(r){ return r.json().then(function(d){ return {ok: r.ok, data: d}; }); })
+      .then(function(res){
+        btn.disabled = false;
+        btn.textContent = "تحقق";
+        if(res.ok && res.data.ok){
+          ticket = res.data.ticket || "";
+          stopTimers();
+          showView("new");
+          return;
+        }
+        showError((res.data && res.data.error) || "الكود مش مظبوط");
+        $("code").value = "";
+        $("code").focus();
+      })
+      .catch(function(){
+        btn.disabled = false;
+        btn.textContent = "تحقق";
+        showError("مش قادر أوصل للسيرفر");
+      });
+  }
+
+  function savePassword(){
+    var p1 = $("np").value, p2 = $("np2").value;
+    if(p1.length < 6){ showError("الباسورد لازم 6 حروف على الأقل"); return; }
+    if(p1 !== p2){ showError("الباسوردين مش زي بعض"); return; }
+    var btn = $("saveBtn");
+    btn.disabled = true;
+    btn.textContent = "بيحفظ…";
+    fetch("/api/forgot/reset", {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({ticket: ticket, password: p1, password2: p2})
+    })
+      .then(function(r){ return r.json().then(function(d){ return {ok: r.ok, data: d}; }); })
+      .then(function(res){
+        btn.disabled = false;
+        btn.textContent = "حفظ الباسورد";
+        if(res.ok && res.data.ok){ location.replace("/"); return; }
+        showError((res.data && res.data.error) || "مش قادر أحفظ الباسورد");
+        ticket = "";
+        showView("send");
+      })
+      .catch(function(){
+        btn.disabled = false;
+        btn.textContent = "حفظ الباسورد";
+        showError("مش قادر أوصل للسيرفر");
+      });
+  }
+
+  $("forgotLink").addEventListener("click", function(ev){
+    ev.preventDefault();
+    showView("send");
+  });
+  $("back1").addEventListener("click", function(ev){
+    ev.preventDefault();
+    stopTimers();
+    showView("login");
+  });
+  $("back2").addEventListener("click", function(ev){
+    ev.preventDefault();
+    stopTimers();
+    showView("login");
+  });
+  $("sendBtn").addEventListener("click", requestCode);
+  $("verifyBtn").addEventListener("click", verifyCode);
+  $("resendLink").addEventListener("click", function(ev){
+    ev.preventDefault();
+    if(this.classList.contains("off")) return;
+    requestCode();
+  });
+  $("code").addEventListener("input", function(){
+    this.value = (this.value || "").replace(/\D/g, "").slice(0, 6);
+  });
+  $("code").addEventListener("keydown", function(ev){
+    if(ev.key === "Enter"){ ev.preventDefault(); verifyCode(); }
+  });
+  $("resetForm").addEventListener("submit", function(ev){
+    ev.preventDefault();
+    savePassword();
+  });
+
+  // ---------- الترجمة (عربي/إنجليزي) ----------
+  var I18N = {
+    " ثانية": " sec",
+    "6 حروف على الأقل. بعد الحفظ هتدخل على طول بالباسورد الجديد، والباسورد القديم مش هينفع تاني.": "At least 6 characters. After saving you are signed in with the new password, and the old one stops working.",
+    "Lan Monitoring — تسجيل الدخول": "Lan Monitoring — Sign in",
+    "، امسح الجزء بتاع": ", delete the ",
+    "أول تشغيل: الباسورد ده هو اللي هيحمي الأداة من أي حد على الشبكة. متنساهوش، مفيش استرجاع تلقائي (لو ضاع، امسحه من settings.json).": "First run: this password protects the tool from anyone on the network. Do not forget it; there is no automatic recovery (if it is lost, delete it from settings.json).",
+    "ابعت الكود": "Send the code",
+    "ابعت كود تاني": "Send another code",
+    "ابعت كود تاني بعد ": "Send another code in ",
+    "اختار باسورد للأدمن": "Choose an admin password",
+    "استرجاع الباسورد": "Password recovery",
+    "اكتب الباسورد": "Enter the password",
+    "اكتب الـ6 أرقام كلهم": "Enter all 6 digits",
+    "الباسورد الجديد": "New password",
+    "الباسورد لازم 6 حروف على الأقل": "The password must be at least 6 characters",
+    "الباسوردين مش زي بعض": "The passwords do not match",
+    "الحل: افتح ملف": "Fix: open the file",
+    "الكود (6 أرقام)": "Code (6 digits)",
+    "الكود صالح لمدة": "The code is valid for",
+    "الكود صح — اختار باسورد جديد": "Code accepted - choose a new password",
+    "الكود مش مظبوط": "The code is not correct",
+    "اللي جنب": "next to",
+    "باسورد الأدمن": "Admin password",
+    "باسورد جديد": "New password",
+    "بعتناه على تليجرام. لو مش لاقيه، بص في الشات اللي فوق.": "We sent it to Telegram. If you cannot find it, check the chat above.",
+    "بيبعت…": "Sending…",
+    "بيتحقق…": "Verifying…",
+    "بيحفظ…": "Saving…",
+    "تأكيد الباسورد": "Confirm password",
+    "تحقق": "Verify",
+    "تليجرام مش متظبط في الأداة (مفيش توكن أو شات)، فمش هينفع نبعت كود.": "Telegram is not set up in the tool (no token or chat), so a code cannot be sent.",
+    "حصلت مشكلة، جرّب تاني": "Something went wrong, try again",
+    "حط الكود اللي وصلك": "Enter the code you received",
+    "حفظ الباسورد": "Save password",
+    "حفظ الباسورد والدخول": "Save password and sign in",
+    "دخول": "Sign in",
+    "رجوع للدخول": "Back to sign in",
+    "لو تليجرام مش متظبط في الأداة، مش هينفع الاسترجاع من هنا — الباسورد بيتمسح من settings.json.": "If Telegram is not set up in the tool, recovery is not possible from here - the password is cleared from settings.json.",
+    "لو مش فاكر الباسورد، اضغط «نسيت الباسورد؟» — هيتبعت كود على تليجرام الأدمن.": "If you do not remember the password, press \"Forgot password?\" - a code is sent to the admin Telegram.",
+    "لو مش فاكر الباسورد، الاسترجاع محتاج تليجرام متظبط في الأداة. شوف «نسيت الباسورد؟».": "If you do not remember the password, recovery needs Telegram set up in the tool. See \"Forgot password?\".",
+    "مش قادر أبعت الكود": "Cannot send the code",
+    "مش قادر أحفظ الباسورد": "Cannot save the password",
+    "مش قادر أوصل للسيرفر": "Cannot reach the server",
+    "مش قادر أوصل للسيرفر. اتأكد إن الأداة شغالة.": "Cannot reach the server. Make sure the tool is running.",
+    "نسيت الباسورد؟": "Forgot password?",
+    "هنبعت كود من 6 أرقام على تليجرام الحساب اللي متسجل في إعدادات الأداة.": "We will send a 6-digit code to the Telegram chat saved in the tool's settings.",
+    "هيتبعت على شات تليجرام المسجل في إعدادات الأداة": "Sent to the Telegram chat saved in the tool's settings",
+    "وسيب باقي الملف زي ما هو، وبعدين افتح الأداة — هتطلب منك باسورد جديد.": " part and leave the rest of the file as it is, then open the tool - it will ask you for a new password.",
+  };
+  var LANG = "ar";
+  var AR_RE = /[\u0600-\u06FF]/;
+  var I18N_KEYS = null;
+  function i18nKeys(){
+    if(I18N_KEYS) return I18N_KEYS;
+    I18N_KEYS = Object.keys(I18N).sort(function(a,b){ return b.length - a.length; });
+    return I18N_KEYS;
+  }
+  function trText(src){
+    if(!src || !AR_RE.test(src)) return src;
+    if(Object.prototype.hasOwnProperty.call(I18N, src)) return I18N[src];
+    var key = src.trim();
+    if(key && Object.prototype.hasOwnProperty.call(I18N, key)) return src.replace(key, I18N[key]);
+    var out = src, keys = i18nKeys();
+    for(var i=0;i<keys.length;i++){
+      if(out.indexOf(keys[i]) >= 0){
+        out = out.split(keys[i]).join(I18N[keys[i]]);
+        if(!AR_RE.test(out)) break;
+      }
+    }
+    return out;
+  }
+  function translateDom(root){
+    var base = root || document.body;
+    if(!base) return;
+    var en = (LANG === "en");
+    var walker = document.createTreeWalker(base, NodeFilter.SHOW_TEXT, null, false);
+    var node;
+    while((node = walker.nextNode())){
+      var raw = node.nodeValue;
+      if(raw == null) continue;
+      if(raw !== node.__last){ node.__ar = raw; node.__last = raw; }
+      var src = (node.__ar != null) ? node.__ar : raw;
+      if(!AR_RE.test(src)) continue;
+      var want = en ? trText(src) : src;
+      if(want !== raw){ node.nodeValue = want; node.__last = want; }
+    }
+    var els = base.querySelectorAll ? base.querySelectorAll("[title],[placeholder],[aria-label]") : [];
+    for(var i=0;i<els.length;i++){
+      var el = els[i], attrs = ["title","placeholder","aria-label"];
+      for(var a=0;a<attrs.length;a++){
+        var attr = attrs[a], cur = el.getAttribute(attr);
+        if(cur == null || !AR_RE.test(cur)) continue;
+        if(!el.__ar) el.__ar = {};
+        if(el.__ar[attr] == null) el.__ar[attr] = cur;
+        var want = en ? trText(el.__ar[attr]) : el.__ar[attr];
+        if(want !== cur) el.setAttribute(attr, want);
+      }
+    }
+    var title = document.title;
+    if(title && AR_RE.test(title) && !window.__titleAr) window.__titleAr = title;
+    if(window.__titleAr) document.title = en ? trText(window.__titleAr) : window.__titleAr;
+  }
+  function setLang(lang){
+    LANG = (lang === "en") ? "en" : "ar";
+    document.documentElement.setAttribute("lang", LANG);
+    document.documentElement.setAttribute("dir", LANG === "en" ? "ltr" : "rtl");
+    translateDom(document.body);
+  }
+  function setTheme(theme){
+    document.documentElement.setAttribute("data-theme", (theme === "light") ? "light" : "dark");
+  }
+  try{
+    new MutationObserver(function(){ if(LANG === "en") translateDom(document.body); })
+      .observe(document.body, {childList:true, subtree:true, characterData:true});
+  }catch(e){}
+  fetch("/api/auth-state", {cache:"no-store"})
+    .then(function(r){ return r.ok ? r.json() : null; })
+    .then(function(d){
+      if(!d) return;
+      setTheme(d.theme || "dark");
+      setLang(d.lang || "ar");
+    })
+    .catch(function(){});
+
+
+  loadState();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,15 @@
+# runtime data: never commit
+hosts.json
+settings.json
+wan.json
+incidents.json
+sessions.json
+logs/
+*.log
+python/
+build/
+dist/
+*.spec
+__pycache__/
+*.pyc
+version_info.txt

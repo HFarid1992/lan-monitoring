@@ -1,0 +1,5499 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+Lan Monitoring — أداة بسيطة لمراقبة الأجهزة والسيرفرات من المتصفح.
+
+Python 3 قياسي بس (مفيش pip). بتشتغل على ويندوز ولينكس وماك.
+الفكرة: سيرفر ويب صغير على 0.0.0.0:8080، بيفحص الأجهزة اللي انت كاتبها
+(ping / TCP / HTTP) كل فترة، وبيوري النتيجة في صفحة عربية بتحدّث نفسها.
+"""
+
+import argparse
+import concurrent.futures
+import datetime
+import hashlib
+import html as html_mod
+import hmac
+import ipaddress
+import json
+import os
+import queue
+import re
+import socketserver
+import secrets
+import shutil
+import socket
+import subprocess
+import sys
+import threading
+import time
+import traceback
+import uuid
+import webbrowser
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.error import HTTPError, URLError
+from urllib.parse import parse_qs, urlparse
+import urllib.parse
+import urllib.request
+
+FROZEN = bool(getattr(sys, "frozen", False))
+if FROZEN:
+    # PyInstaller one-file: الملفات (web/ والصور وغيرها) بتتفك في sys._MEIPASS.
+    BASE_DIR = getattr(sys, "_MEIPASS", None) or os.path.dirname(os.path.abspath(sys.executable))
+else:
+    BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+APP_NAME = "Lan Monitoring"
+APP_SLUG = "LanMonitoring"
+OLD_APP_SLUG = "Lan Monitoring"
+DATA_FILES = ("hosts.json", "settings.json", "wan.json", "incidents.json", "sessions.json")
+
+
+def _user_data_root():
+    """مكان بيانات المستخدم: %APPDATA% على ويندوز، و~/.local/share على لينكس/ماك."""
+    if os.name == "nt":
+        return os.environ.get("APPDATA") or os.path.expanduser("~")
+    return os.environ.get("XDG_DATA_HOME") or os.path.join(os.path.expanduser("~"), ".local", "share")
+
+
+def _migrate_data(target):
+    """أول تشغيل: ننقل بيانات Lan Monitoring القديمة لو فولدر البيانات الجديد فاضي.
+
+    المصادر بالترتيب: %APPDATA%\\Lan Monitoring، وبعدين فولدر الأداة نفسه (النسخة
+    المحمولة القديمة اللي كانت بتحفظ البيانات جنب app.py). الفولدر القديم
+    مبيتلمسش خالص.
+    """
+    has_target = (os.path.exists(os.path.join(target, "hosts.json"))
+                  or os.path.exists(os.path.join(target, "settings.json")))
+    sources = []
+    old_appdata = os.path.join(_user_data_root(), OLD_APP_SLUG)
+    if os.path.abspath(old_appdata) != os.path.abspath(target):
+        sources.append(old_appdata)
+    sources.append(BASE_DIR)
+    for src in sources:
+        try:
+            if not os.path.isdir(src) or os.path.abspath(src) == os.path.abspath(target):
+                continue
+            found = [name for name in DATA_FILES if os.path.exists(os.path.join(src, name))]
+            if not found:
+                continue
+        except Exception:
+            continue
+        if has_target:
+            return ("skip", src, found)
+        try:
+            os.makedirs(target, exist_ok=True)
+            for name in found:
+                shutil.copy2(os.path.join(src, name), os.path.join(target, name))
+        except Exception:
+            continue
+        return ("copy", src, found)
+    return None
+
+
+def _resolve_data_dir():
+    override = (os.environ.get("LANMONITORING_DATA_DIR")
+                or os.environ.get("NETWATCH_DATA_DIR") or "").strip()
+    if override:
+        return os.path.abspath(override)
+    return os.path.join(_user_data_root(), APP_SLUG)
+
+
+DATA_DIR = _resolve_data_dir()
+try:
+    os.makedirs(DATA_DIR, exist_ok=True)
+except Exception:
+    DATA_DIR = BASE_DIR
+MIGRATED_FROM = _migrate_data(DATA_DIR)
+HOSTS_FILE = os.path.join(DATA_DIR, "hosts.json")
+SETTINGS_FILE = os.path.join(DATA_DIR, "settings.json")
+SEED_FILE = os.path.join(BASE_DIR, "seed.json")
+INCIDENTS_FILE = os.path.join(DATA_DIR, "incidents.json")
+SESSIONS_FILE = os.path.join(DATA_DIR, "sessions.json")
+WEB_DIR = os.path.join(BASE_DIR, "web")
+
+APP_VERSION = "1.5.2"
+
+# --------------------------------------------------------------------------
+# الترجمة — عربي (افتراضي) وإنجليزي
+# كل نص ظاهر للمستخدم بيتحول من العربي للإنجليزي بالقاموس ده.
+# --------------------------------------------------------------------------
+_I18N_EN = {
+    '%d ثانية': '%d sec',
+    '%d دقيقة': '%d min',
+    '%d دقيقة و%d ثانية': '%d min %d sec',
+    '%d ساعة': '%d hr',
+    '%d ساعة و%d دقيقة': '%d hr %d min',
+    '%d مرات': '%d times',
+    '%d يوم': '%d days',
+    '%d يوم و%d ساعة': '%d days %d hr',
+    'Lan Monitoring شغال ✓': 'Lan Monitoring is running ✓',
+    'Lan Monitoring مش قادر يفتح البورت %d.\nممكن تكون نسخة تانية شغالة بالفعل.\nالتفاصيل في logs/lanmonitoring.log': 'Lan Monitoring could not open port %d.\nAnother copy may already be running.\nDetails are in logs/lanmonitoring.log',
+    'Lan Monitoring — أداة بسيطة لمراقبة الأجهزة والسيرفرات من المتصفح.\n\nPython 3 قياسي بس (مفيش pip). بتشتغل على ويندوز ولينكس وماك.\nالفكرة: سيرفر ويب صغير على 0.0.0.0:8080، بيفحص الأجهزة اللي بتضيفها كل شوية، وبيوريك حالتها في المتصفح.': 'Lan Monitoring - a small tool to monitor network devices and servers from the browser.\n\nStandard Python 3 only (no pip). Runs on Windows, Linux and macOS.\nThe idea: a small web server on 0.0.0.0:8080 that checks the devices you add every so often and shows their state in the browser.',
+    'Lan Monitoring — مراقبة الأجهزة والسيرفرات': 'Lan Monitoring - device and server monitoring',
+    '[Lan Monitoring] أول تشغيل: حطيت أمثلة من seed.json في hosts.json': '[Lan Monitoring] First run: added the examples from seed.json to hosts.json',
+    '[Lan Monitoring] اتضاف %d جهاز من الاكتشاف': '[Lan Monitoring] %d device(s) added from discovery',
+    '[Lan Monitoring] اتعمل باسورد الأدمن ✓': '[Lan Monitoring] admin password set ✓',
+    '[Lan Monitoring] اكتشاف على %s: %d جهاز في %s ثانية': '[Lan Monitoring] discovery on %s: %d device(s) in %s seconds',
+    '[Lan Monitoring] محاولة دخول غلط من %s': '[Lan Monitoring] failed login attempt from %s',
+    '[Lan Monitoring] مستقبل syslog شغال على UDP %d': '[Lan Monitoring] syslog receiver listening on UDP %d',
+    '[Lan Monitoring] وقفت.': '[Lan Monitoring] stopped.',
+    '[تنبيه] hosts.json كان فيه مشكلة، اتحفظ نسخة باسم hosts.json.broken': '[warn] hosts.json had a problem; a copy was saved as hosts.json.broken',
+    '[تنبيه] incidents.json فيه مشكلة، هنبدأ بسجل جديد: %s': '[warn] incidents.json has a problem; starting a new log: %s',
+    '[تنبيه] settings.json فيه مشكلة، هنستخدم الإعدادات الافتراضية: %s': '[warn] settings.json has a problem; using default settings: %s',
+    '[تنبيه] syslog: %s': '[warn] syslog: %s',
+    '[تنبيه] wan.json فيه مشكلة، هنبدأ من جديد: %s': '[warn] wan.json has a problem; starting over: %s',
+    '[تنبيه] تليجرام: %s': '[warn] telegram: %s',
+    '[تنبيه] قراءة الخطوط: %s': '[warn] reading the lines: %s',
+    '[تنبيه] مشكلة في تنبيه تليجرام: %s': '[warn] telegram alert problem: %s',
+    '[تنبيه] مشكلة في فحص الإنترنت: %s': '[warn] internet check problem: %s',
+    '[تنبيه] مشكلة في قراءة الخطوط: %s': '[warn] line reading problem: %s',
+    '[تنبيه] مقدرتش أقرا seed.json: %s': '[warn] could not read seed.json: %s',
+    '[خطأ] مش قادر أفتح البورت %d: %s': '[error] cannot open port %d: %s',
+    'ping الراوتر بتاع الخط اللي شايل الترافيك.': 'Ping for the router of the line carrying the traffic.',
+    'ping على الإنترنت نفسه — إشارة مستقلة عن الـHTTP وعن ping الراوتر.': 'Ping to the internet itself - a signal independent of the HTTP check and of the router ping.',
+    'syslog من Sophos': 'syslog from Sophos',
+    '· شغال:': '· Up:',
+    '،': ',',
+    'آخر الحوادث، الأحدث الأول.': 'Latest incidents, newest first.',
+    'آخر رسائل syslog الخام بعدد السطور اللي المستخدم اختاره.': 'The latest raw syslog lines, as many as the user chose.',
+    'آخر رسالة جيت واي من السوفوس': 'Last gateway message from Sophos',
+    'آخر مرة الإنترنت كان شغال: %s': 'Internet was last up at: %s',
+    'أعلى حركة رفع في آخر قراءة': 'Highest upload traffic in the last reading',
+    'أقرب IP للجهاز على الشبكة المحلية (مش بيبعت ولا بايت فعليًا).': 'The closest IP of this machine on the local network (no bytes are actually sent).',
+    'أقصى 5 عناوين لفحص الإنترنت': 'Up to 5 addresses for the internet check',
+    'أقصى عدد في المرة الواحدة 60 جهاز': 'At most 60 devices at a time',
+    'أقل مدة انقطاع لازم تكون بين 0 و 3600 ثانية': 'The minimum outage must be between 0 and 3600 seconds',
+    'أقل مدة انقطاع لازم تكون رقم بالثواني': 'The minimum outage must be a number of seconds',
+    'أمر ping مش موجود على الجهاز': 'The ping command is not available on this machine',
+    'أوسع من /24 مرفوض. /24 يعني 254 جهاز بالكتير': 'Anything wider than /24 is rejected. /24 means 254 devices at most',
+    'أول خط شغال': 'First line that is up',
+    'أي استثناء مش متوقع في أي خيط يتحفظ بالـtraceback بتاعه في lanmonitoring.log.': 'Any unexpected exception in any thread is saved with its traceback in lanmonitoring.log.',
+    'إجمالي الترافيك (Mbps)': 'Total traffic (Mbps)',
+    'إجمالي ثواني الوقوع لجهاز من وقت معين لحد دلوقتي.': 'Total down seconds for a device from a given time until now.',
+    'إشارة واحدة بقت «واقعة»: فشل متكرر + استمرار المدة.': 'A single signal is "down": repeated failure plus the duration being met.',
+    'إعادة تشغيل من الواجهة — بترجع (اتعمل؟، رسالة).': 'Restart from the UI - returns (done?, message).',
+    'إعادة تشغيل يدوية للخيط %s': 'Manual restart of thread %s',
+    'اتبعت كود استرجاع على شات تليجرام': 'A recovery code was sent to the Telegram chat',
+    'اتربط بواجهة تانية: ifIndex %d (%s) بدل %s': 'Linked to a different interface: ifIndex %d (%s) instead of %s',
+    'اتعاد التشغيل': 'restarted',
+    'اختار واجهة من القائمة الأول': 'Pick an interface from the list first',
+    'استنى %d ثانية قبل ما تطلب كود تاني.': 'Wait %d seconds before requesting another code.',
+    'اسم الجهاز من الـDNS العكسي، بحد زمني عشان ما يعلّقش الفحص.': 'The device name from reverse DNS, with a timeout so the check does not hang.',
+    'اسم الخط طويل أوي (60 حرف بحد أقصى)': 'The line name is too long (60 characters max)',
+    'اسم الخط مش فاضي': 'The line name cannot be empty',
+    'اقفل الشباك ده أو اضغط Ctrl+C عشان توقف الأداة': 'Close this window or press Ctrl+C to stop the tool',
+    'اكتب bot token و chat id الأول قبل ما تفعّل تنبيهات تليجرام': 'Enter the bot token and chat id first before enabling Telegram alerts',
+    'اكتب اسم للجهاز الأول': 'Enter a device name first',
+    'اكتب عنوان الجهاز (IP أو دومين)': 'Enter the device address (IP or domain)',
+    'اكتب عنوان جهاز الـSNMP والـ community الأول قبل ما تفعّل قراءة الخطوط': 'Enter the SNMP host and community first before enabling line reading',
+    'اكتب عنوان واحد على الأقل لفحص الإنترنت': 'Enter at least one address for the internet check',
+    'الأجهزة: %d   |   الفحص كل %s ثانية': 'Devices: %d   |   Checking every %s seconds',
+    'الإشارات دلوقتي:': 'Signals right now:',
+    'الإشارات شغالة': 'All signals agree the internet is up',
+    'الإشارات مش متفقين — فاشل:': 'Signals disagree - failing:',
+    'الإشارات:': 'Signals:',
+    'الإعدادات اللي بتروح للمتصفح، من غير الـ bot token ولا الـ hash بتاع الباسورد.': 'The settings sent to the browser, without the bot token or the password hash.',
+    'الإنترنت رجع — الفحص من جهاز الأداة نجح': "Internet is back - the check from the tool's machine succeeded",
+    'الإنترنت واقع': 'Internet is down',
+    'الإنترنت واقع من جهاز الأداة — %s': "Internet is down from the tool's machine - %s",
+    'الإنترنت واقع —': 'Internet is down -',
+    'الاتصال اترفض (البورت مقفول)': 'Connection refused (port closed)',
+    'الاسم طويل جدًا (60 حرف بحد أقصى)': 'The name is too long (60 characters max)',
+    'الاسم مش بيتحوّل لـIP (DNS)': 'The name does not resolve to an IP (DNS)',
+    'الاكتشاف بيدعم IPv4 بس': 'Discovery supports IPv4 only',
+    'الاكتشاف وقع: %s': 'Discovery failed: %s',
+    'الباسورد اتغيّر من شاشة الاسترجاع (كود تليجرام) — كل الجلسات القديمة اتقفلت': 'Password changed from the recovery screen (Telegram code) - all old sessions were closed',
+    'الباسورد غلط': 'Wrong password',
+    'الباسورد لازم %d حروف على الأقل': 'The password must be at least %d characters',
+    'الباسورد متظبط بالفعل. سجّل دخول.': 'The password is already set. Please sign in.',
+    'الباسوردين مش زي بعض': 'The passwords do not match',
+    'البورت %d مستخدم من برنامج تاني على الجهاز ده. اختار بورت تاني (مثلاً 5514) وحطه في إعدادات الـsyslog في السوفوس.': 'Port %d is used by another program on this machine. Pick another port (for example 5514) and set it in the Sophos syslog settings.',
+    'البورت (افتراضي 8080)': 'Port (default 8080)',
+    'البورت لازم يكون بين 1 و 65535': 'The port must be between 1 and 65535',
+    'البورت لازم يكون رقم': 'The port must be a number',
+    'البيانات اللي وصلت مش صحيحة': 'The submitted data is not valid',
+    'التحويل للخط الاحتياطي لسه يدوي — الأداة مش بتحوّل لوحدها. حوّل من السوفوس لو محتاج.': 'Switching to the backup line is still manual - the tool does not switch by itself. Switch from Sophos if you need to.',
+    'الترافيك اتحول من %s لـ %s (من عدادات الواجهات)': 'Traffic moved from %s to %s (from the interface counters)',
+    'الترتيب مش مطابق للأجهزة الموجودة، حدّث الصفحة وجرّب تاني': 'The order does not match the current devices; refresh the page and try again',
+    'التلات إشارات متفقين: الإنترنت شغال': 'All three signals agree: the internet is up',
+    'الثيم لازم يكون dark أو light': 'Theme must be dark or light',
+    'حجم الكروت لازم يكون sm أو md أو lg': 'Card size must be sm, md or lg',
+    'الجهاز اتحذف من الأداة': 'Device deleted',
+    'الجهاز رجع جدول واجهات فاضي — اتأكد من الـ community': 'The device returned an empty interface table - check the community',
+    'الجهاز رفض طلب SNMP (error-status %d)': 'The device rejected the SNMP request (error-status %d)',
+    'الجهاز مش موجود': 'Device not found',
+    'الخط أ': 'Line A',
+    'الخط النشط دلوقتي': 'The line active right now',
+    'الخط الوحيد الشغال': 'The only line that is up',
+    'الخط ب': 'Line B',
+    'الخط مش موجود': 'Line not found',
+    'الخط: %s\nالواجهة: %s\nوقت الرجوع: %s\nمدة الانقطاع: %s': 'Line: %s\nInterface: %s\nBack up at: %s\nDowntime: %s',
+    'الخط: %s\nالواجهة: %s\nوقت الوقوع: %s\nالمصدر: %s': 'Line: %s\nInterface: %s\nWent down at: %s\nSource: %s',
+    'الخط: %s \n الواجهة: %s \n وقت الرجوع: %s \n مدة الانقطاع: %s': 'Line: %s \n Interface: %s \n Back up at: %s \n Downtime: %s',
+    'الخط: %s \n الواجهة: %s \n وقت الوقوع: %s \n المصدر: %s': 'Line: %s \n Interface: %s \n Went down at: %s \n Source: %s',
+    'الخطوة دي انتهت صلاحيتها. ابدأ من الأول.': 'This step has expired. Start again.',
+    'الخيط %s كان واقف — اتعاد تشغيله (مرة %d)': 'Thread %s was stuck - restarted (time %d)',
+    'الخيط %s واقف ومش بيتعاد لوحده — اقفل الأداة وافتحها': 'Thread %s is stuck and is not restarting itself - close the tool and start it again',
+    'الخيط %s وقع من غير ما حد يمسكه: %s: %s\n%s': 'Thread %s died uncaught: %s: %s\n%s',
+    'الخيط %s وقع من غير ما حد يمسكه: %s: %s \n %s': 'Thread %s died uncaught: %s: %s \n %s',
+    'الخيط ده مش قابل لإعادة التشغيل من هنا': 'This thread cannot be restarted from here',
+    'الخيط شغال أصلًا': 'The thread is already running',
+    'الدخول محمي بباسورد أدمن.': 'Access is protected by an admin password.',
+    'الرد جاي من صفحة تانية مش الصفحة الأصلية — ده غالباً يعني إن رصيد الباقة خلص أو المشغّل قافل الخدمة.': 'The reply came from a different page, not the original one - this usually means the plan balance ran out or the carrier blocked the service.',
+    'الرد مش مفهوم — ممكن الفايروول شغال SNMP v3 مش v2c.': 'The reply was not understood - the firewall may be running SNMP v3 instead of v2c.',
+    'الرسالة اتبعتت': 'Message sent',
+    'السيرفر رد HTTP %d': 'The server returned HTTP %d',
+    'الشبكة مش مفهومة. اكتبها بالشكل 192.168.1.0/24': 'Network not understood. Write it as 192.168.1.0/24',
+    'العدادات واقفة': 'Counters are stale',
+    'العدادات واقفة من %s ثانية': 'Counters stale for %s seconds',
+    'العنوان اللي السيرفر يسمع عليه (افتراضي 0.0.0.0)': 'Address the server listens on (default 0.0.0.0)',
+    'العنوان طويل جدًا': 'The address is too long',
+    'العنوان فيه حروف مش مسموحة': 'The address contains invalid characters',
+    'العنوان فيه حروف مش مسموحة (خليه IP أو دومين بس)': 'The address contains invalid characters (use an IP or a domain only)',
+    'العنوان مش صحيح': 'Invalid address',
+    'العنوان مش صحيح: %s': 'Invalid address: %s',
+    'العنوان مش مفهوم، اكتب IP زي 192.168.1.1 أو دومين': 'Address not understood; enter an IP like 192.168.1.1 or a domain',
+    'الـ chat id مش صح، خليه رقم زي 123456789 أو @channel': 'The chat id is not valid; use a number like 123456789 or @channel',
+    'الـ community طويل أوي (64 حرف بحد أقصى)': 'The community string is too long (64 characters max)',
+    'الفاصل لازم يكون بين 5 و 3600 ثانية': 'The interval must be between 5 and 3600 seconds',
+    'الفاصل لازم يكون رقم بالثواني': 'The interval must be a number of seconds',
+    'الفايروول بيرجع الواجهة بس مش بيرجع عدادات (ifTable/ifXTable) — الأرقام مش هتتحسب': 'The firewall returns the interface but no counters (ifTable/ifXTable) - the numbers will not be calculated',
+    'الفايروول رد بجدول واجهات فاضي — اتأكد إن SNMP v2c مفعّل والـ community صح.': 'The firewall returned an empty interface table - make sure SNMP v2c is enabled and the community is correct.',
+    'الفايروول رد ورفض الطلب — غالبًا الـ community غلط، أو SNMP متقفل على الواجهة دي.': 'The firewall replied but rejected the request - the community is probably wrong, or SNMP is disabled on that interface.',
+    'الفحص علّق أكتر من المسموح': 'The check hung longer than allowed',
+    'الفحص من جهاز الأداة نجح تاني': "The check from the tool's machine succeeded again",
+    'القراءة فشلت. جرّب تتأكد من العنوان والـ community وإن SNMP v2c شغال.': 'The read failed. Check the address, the community and that SNMP v2c is running.',
+    'الكود انتهت مدته (10 دقايق). اضغط «ابعت كود تاني».': 'The code has expired (10 minutes). Press "Send another code".',
+    'الكود غلط. فاضل %d محاولات.': 'Wrong code. %d attempts left.',
+    'الكود غلط. فاضل محاولتين.': 'Wrong code. Two attempts left.',
+    'الكود غلط. فاضلة محاولة واحدة.': 'Wrong code. One attempt left.',
+    'الكود غلط. مفيش محاولات فاضلة — اطلب كود جديد.': 'Wrong code. No attempts left - request a new code.',
+    'اللغة لازم تكون ar أو en': 'Language must be ar or en',
+    'المدة بين القراءتين قصيرة أوي — استنينا القراءة اللي بعدها': 'The gap between readings is too short - waited for the next reading',
+    'المشرف لسه ماشتغلش': 'The supervisor is not running yet',
+    'الواجهة %s %s': 'Interface %s %s',
+    'الواجهة %s %s (SNMP)': 'Interface %s %s (SNMP)',
+    'الواجهة دي متضافة بالفعل': 'This interface is already added',
+    'الواجهة دي مربوطة بالفعل بالخط «%s»': 'This interface is already linked to the line "%s"',
+    'الواجهة رقم %d مش موجودة على الجهاز': 'Interface %d does not exist on the device',
+    'الواجهة رقم %s مش موجودة على الجهاز': 'Interface %s does not exist on the device',
+    'الواجهة مش موجودة على الجهاز': 'The interface does not exist on the device',
+    'الوضع الطبيعي (نفس الخط شايل الترافيك)': 'Normal (the same line is carrying the traffic)',
+    'انتهت المهلة': 'Timed out',
+    'انتهت المهلة (البورت مش بيرد)': 'Timed out (the port is not responding)',
+    'بورت %d محتاج صلاحية مسؤول. شغّل الأداة كـRun as administrator، أو غيّر البورت لبورت عادي زي 5514 وحطه في إعدادات الـsyslog في السوفوس.': 'Port %d needs administrator rights. Run the tool as administrator, or change to a normal port such as 5514 and set it in the Sophos syslog settings.',
+    'بورت الـSNMP لازم يكون بين 1 و 65535': 'The SNMP port must be between 1 and 65535',
+    'بورت الـSNMP لازم يكون رقم': 'The SNMP port must be a number',
+    'بورت الـsyslog لازم يكون بين 1 و 65535': 'The syslog port must be between 1 and 65535',
+    'بورت الـsyslog لازم يكون رقم': 'The syslog port must be a number',
+    'تحويل تاني بعد 10 ثواني من تنبيه (لازم يتمنع)': 'Another switch 10 seconds after an alert (must be blocked)',
+    'تحويل حقيقي مستقر %d ثانية': 'A real switch stable for %d seconds',
+    'تحويل سريع من غير استقرار %d ثانية': 'A brief switch without stability (%d seconds)',
+    'تعذّر إرسال كود الاسترجاع على تليجرام: %s': 'Could not send the recovery code to Telegram: %s',
+    'تعذّر إعادة تشغيل %s: %s': 'Could not restart %s: %s',
+    'تعذّر تجهيز تنبيه تليجرام: %s': 'Could not prepare the Telegram alert: %s',
+    'تعذّر تسجيل نتيجة %d جهاز في الدورة (الملف مقفول؟)': 'Could not record the result of %d device(s) in this cycle (file locked?)',
+    'تعذّر تسجيل نتيجة «%s» (%s): %s': 'Could not record the result of "%s" (%s): %s',
+    'تليجرام استلم الرسالة': 'Telegram received the message',
+    'تليجرام رفض الرسالة: %s': 'Telegram rejected the message: %s',
+    'تليجرام مش متظبط في الأداة، فمش هينفع نبعت كود.': 'Telegram is not configured in the tool, so a code cannot be sent.',
+    'تنبيهات تليجرام مقفولة أو التوكن/الـchat ناقص': 'Telegram alerts are off, or the token/chat is missing',
+    'جرّب بورت تاني:  python monitor.py --port 8081': 'Try another port:  python monitor.py --port 8081',
+    'جهاز بدون اسم': 'Unnamed device',
+    'جهاز محذوف': 'Deleted device',
+    'حاجة مش مظبوطة. ابدأ من الأول.': 'Something is off. Start again.',
+    'حد البطء لازم يكون بين 1 و 60000 مللي ثانية': 'The slow threshold must be between 1 and 60000 ms',
+    'حد البطء لازم يكون رقم بالمللي ثانية': 'The slow threshold must be a number of milliseconds',
+    'حدث %s على خط: %s': '%s event on line: %s',
+    'حلقة الـsyslog وقعت: %s\n%s': 'The syslog loop crashed: %s\n%s',
+    'خط %d': 'Line %d',
+    'خط مش معروف': 'Unknown line',
+    'خطأ مش متوقع: %s: %s\n%s': 'Unexpected error: %s: %s\n%s',
+    'خطوط عندها عدادات حديثة': 'Lines with fresh counters',
+    'دورة الفحص وقعت: %s\n%s': 'The check cycle crashed: %s\n%s',
+    'راوتر الخط النشط': 'Router of the active line',
+    'راوتر الخط النشط (%s)': 'Router of the active line (%s)',
+    'رجعت': 'Back up',
+    'رجعت تشتغل': 'Back up',
+    'رد SNMP مش مفهوم: %s': 'Unreadable SNMP reply: %s',
+    'ردّت صفحة تانية (بوابة المشغّل؟)': 'A different page answered (carrier portal?)',
+    'رسالة الفايروول: %s': 'Firewall message: %s',
+    'رسالة جيت واي، بس مفيش خط مطابق (راجع كلمات الخط)': 'A gateway message, but no matching line (check the line keywords)',
+    'رسالة لينك/واجهة، بس مفيش خط مطابق (راجع كلمات الخط)': 'A link/interface message, but no matching line (check the line keywords)',
+    'رقم الواجهة لازم يكون رقم': 'The interface index must be a number',
+    'رقم الواجهة مش صحيح': 'Invalid interface index',
+    'شكل الـ bot token مش صح، المفروض يبقى زي 123456789:AAH...': 'The bot token format is wrong; it should look like 123456789:AAH...',
+    'صيغة البيانات مش صحيحة': 'The data format is not valid',
+    'طلبت كود كتير. استنى %d دقيقة وجرب تاني.': 'You requested too many codes. Wait %d minutes and try again.',
+    'ظبط عنوان جهاز الـSNMP والـ community الأول': 'Set the SNMP host and community first',
+    'عدادات رجعت لورا (reset) — بدأنا قياس جديد': 'Counters went backwards (reset) - started a new measurement',
+    'عدادات واقفة/قديمة (زي الحالة اللي شوفتها)': 'Stale/old counters (like the state you saw)',
+    'عدد مرات الفشل لازم يكون بين 1 و 20': 'The failure count must be between 1 and 20',
+    'عدد مرات الفشل لازم يكون رقم': 'The failure count must be a number',
+    'عنوان جهاز الـSNMP مش صحيح (IP أو دومين)': 'The SNMP host address is invalid (IP or domain)',
+    'غير اللي قبلها (%s)': 'Different from before (%s)',
+    'غير معروفة': 'Unknown',
+    'فاصل ping الإنترنت لازم يكون بين 5 و 3600 ثانية': 'The internet ping interval must be between 5 and 3600 seconds',
+    'فاصل ping الإنترنت لازم يكون رقم بالثواني': 'The internet ping interval must be a number of seconds',
+    'فاصل فحص الإنترنت لازم يكون بين 5 و 3600 ثانية': 'The internet check interval must be between 5 and 3600 seconds',
+    'فاصل فحص الإنترنت لازم يكون رقم بالثواني': 'The internet check interval must be a number of seconds',
+    'فاصل قراءة الخطوط لازم يكون بين 5 و 3600 ثانية': 'The line reading interval must be between 5 and 3600 seconds',
+    'فاصل قراءة الخطوط لازم يكون رقم بالثواني': 'The line reading interval must be a number of seconds',
+    'فاضي': 'Empty',
+    'فحص HTTP': 'HTTP check',
+    'فحص TCP محتاج رقم بورت': 'A TCP check needs a port number',
+    'فحص TCP محتاج رقم بورت (زي 443 أو 3389)': 'A TCP check needs a port number (such as 443 or 3389)',
+    'فشل': 'failed',
+    'فشل الاتصال: %s': 'Connection failed: %s',
+    'فشل الطلب: %s': 'Request failed: %s',
+    'في شرط مش متوقع — بص على الجدول تحت': 'A condition did not behave as expected - see the table below',
+    'قبل ما تسيب الأداة شغالة على شبكة الشركة.': 'before leaving the tool running on the company network.',
+    'قفزة غير منطقية في العدادات (%s Mbps على وصلة %s) — اتخطت وبدأنا قياس جديد': 'Impossible jump in the counters (%s Mbps on a %s link) - skipped and started a new measurement',
+    'كان شغال قبلها: %s': 'Was up before: %s',
+    'كشف التحويل شغال: الحالة الطبيعية مطلعتش تنبيه، والتحويل الحقيقي طلّع تنبيه، والتحويل السريع والعدادات الواقفة والتنبيه المكرر اتمنعوا': 'Switch detection works: the normal state raised no alert, a real switch raised an alert, and the brief switch, stale counters and the duplicate alert were all blocked',
+    'كل الشبكة': 'Whole network',
+    'كلمات المطابقة طويلة أوي': 'The match keywords are too long',
+    'كود استرجاع غلط (محاولة %d من %d)': 'Wrong recovery code (attempt %d of %d)',
+    'كود الاسترجاع اتقبل — مسموح بتغيير الباسورد': 'Recovery code accepted - password change allowed',
+    'لسه مفيش': 'Nothing yet',
+    'لسه مفيش باسورد متظبط': 'No password set yet',
+    'لسه مفيش تنبيه': 'No alert yet',
+    'لسه مفيش فحص': 'No check yet',
+    'محاولات كتير غلط. استنى دقيقة وجرّب تاني.': 'Too many failed attempts. Wait a minute and try again.',
+    'محاولات كتير غلط. اطلب كود جديد.': 'Too many failed attempts. Request a new code.',
+    'محاولات كود استرجاع كتير — اترفض الطلب': 'Too many recovery code attempts - request rejected',
+    'محاولة تغيير باسورد بتذكرة غلط — اترفضت': 'Password change with a wrong ticket - rejected',
+    'محتاج إعادة تشغيل الأداة': 'The tool needs a restart',
+    'محتاج تسجيل دخول': 'Sign-in required',
+    'مدة استقرار الوضع الجديد (ثانية)': 'Stability time of the new state (seconds)',
+    'مدة الانقطاع: %s': 'Downtime: %s',
+    'مرة واحدة': 'once',
+    'مرتين': 'twice',
+    'مستني نتيجة:': 'Waiting for a result:',
+    'مش رسالة تحويل ولا لينك (لوج عادي، مش بيتحسب)': 'Neither a failover nor a link message (plain log, not counted)',
+    'مش قادر أبعت على تليجرام: %s': 'Could not send to Telegram: %s',
+    'مش قادر أبعت للفايروول أصلاً — العنوان غلط أو الجهاز مش على نفس الشبكة.': 'Cannot reach the firewall at all - wrong address, or the device is not on the same network.',
+    'مش قادر أعرف شبكة الجهاز. اكتبها بنفسك زي 192.168.1.0/24': "Could not detect the machine's network. Type it yourself, e.g. 192.168.1.0/24",
+    'مش قادر أفتح البورت %d: %s': 'Cannot open port %d: %s',
+    'مش قادر أفتح بورت %d. جرّب بورت تاني (مثلاً 5514).': 'Cannot open port %d. Try another port (for example 5514).',
+    'مش قادر أفتح بورت %d: %s': 'Cannot open port %d: %s',
+    'مش قادر أقرا ملف اللوجو': 'Could not read the logo file',
+    'مش قادر أوصل': 'Cannot connect',
+    'مش قادر أوصل بالـSNMP: %s': 'Cannot connect over SNMP: %s',
+    'مش قادر يوصل: %s': 'Cannot connect: %s',
+    'مش معروف': 'Unknown',
+    'مش مفهوم': 'Not understood',
+    'مش موجود': 'Not found',
+    'مشكلة في تشغيل ping: %s': 'Problem running ping: %s',
+    'مصدر العدادات اتغير (%s → %s) — بدأنا قياس جديد بدل ما نحسب فرق غلط': 'The counter source changed (%s -> %s) - started a new measurement instead of computing a wrong delta',
+    'مفيش bot token محفوظ': 'No bot token saved',
+    'مفيش chat id محفوظ': 'No chat id saved',
+    'مفيش أجهزة محددة': 'No devices selected',
+    'مفيش ترتيب وصل': 'No order received',
+    'مفيش خطوط مضافة': 'No lines added',
+    'مفيش رد': 'No reply',
+    'مفيش رد (الجهاز واقع أو الـICMP مقفول)': 'No reply (device is down or ICMP is blocked)',
+    'مفيش رد في %d ثانية': 'No reply within %d seconds',
+    'مفيش رد من الجهاز على SNMP (timeout) — اتأكد من العنوان والـ community': 'No SNMP reply from the device (timeout) - check the address and the community',
+    'مفيش رد من الفايروول على SNMP. اتأكد من العنوان، وإن SNMP v2c مفعّل، وإن الجهاز اللي شغال عليه الأداة مسموح له في الفايروول. ولو الـ community غلط، السوفوس بيرمي الطلب من غير رد — فده احتمال قوي كمان.': 'No SNMP reply from the firewall. Check the address, that SNMP v2c is enabled, and that the machine running the tool is allowed on the firewall. If the community is wrong, Sophos drops the request without a reply - so that is a strong possibility too.',
+    'مفيش قراءة عدادات': 'No counter reading',
+    'مفيش كود شغال. اضغط «ابعت الكود» الأول.': 'No active code. Press "Send the code" first.',
+    'مفيش لوجو': 'No logo',
+    'مفيش وقت قراءة': 'No reading time',
+    'مقدرتش أضيف الأجهزة': 'Could not add the devices',
+    'ملف الواجهة web/%s مش موجود': 'UI file web/%s is missing',
+    'من آخر تنبيه تحويل (ثانية)': 'Since the last switch alert (seconds)',
+    'من الكمبيوتر :  http://127.0.0.1:%d': 'From this PC  :  http://127.0.0.1:%d',
+    'من الموبايل   :  http://%s:%d   (نفس الواي فاي)': 'From a phone  :  http://%s:%d   (same Wi-Fi)',
+    'ميفتحش المتصفح لوحده': 'Do not open the browser automatically',
+    'نسبة أخطاء %.2f%% (الحد %.2f%%)': 'Error rate %.2f%% (limit %.2f%%)',
+    'نسبة الأخطاء لازم تكون بين 0 و 100': 'The error rate must be between 0 and 100',
+    'نسبة الأخطاء لازم تكون رقم': 'The error rate must be a number',
+    'نصيب الخط الجديد': 'New line share',
+    'نصيب الخط القديم': 'Old line share',
+    'نوع الفحص لازم يكون ping أو TCP أو HTTP': 'The check type must be ping, TCP or HTTP',
+    'هدف ping الإنترنت مش صحيح (IP أو اسم زي 8.8.8.8)': 'The internet ping target is invalid (an IP or a name like 8.8.8.8)',
+    'هدف الـping مش صحيح (IP أو اسم جهاز)': 'The ping target is invalid (an IP or a host name)',
+    'وقعت': 'Down',
+    '• %s — %s — مدة الانقطاع: %s': '• %s - %s - downtime: %s',
+    '• %s: شغال%s': '• %s: up%s',
+    '• %s: فاشل%s': '• %s: failing%s',
+    '• %s: لسه مفيش نتيجة': '• %s: no result yet',
+    '⚠ أول تشغيل: افتح اللينك ده واختار باسورد الأدمن': '⚠ First run: open this link and choose the admin password',
+    '⚠️ %d أجهزة وقعت في نفس الوقت': '⚠️ %d devices went down at the same time',
+    '⚠️ أخطاء عالية على خط الإنترنت\n\nالخط: %s\nنسبة الأخطاء: %.2f%% (الحد %.2f%%)\nالوقت: %s': '⚠️ High error rate on the internet line\n\nLine: %s\nError rate: %.2f%% (limit %.2f%%)\nTime: %s',
+    '⚠️ جهاز واقع\n\nالجهاز: %s\nالعنوان: %s (%s)\nوقت الوقوع: %s': '⚠️ Device down\n\nDevice: %s\nAddress: %s (%s)\nDown since: %s',
+    '✅ %d أجهزة رجعت تشتغل': '✅ %d devices are back up',
+    '✅ تجربة من Lan Monitoring\nالتنبيهات على تليجرام شغالة تمام.\nالوقت: %s': '✅ Test from Lan Monitoring\nTelegram alerts are working.\nTime: %s',
+    '✅ رجع اشتغل\n\nالجهاز: %s\nالعنوان: %s (%s)\nوقت الرجوع: %s\nمدة الانقطاع: %s': '✅ Back up\n\nDevice: %s\nAddress: %s (%s)\nBack at: %s\nDowntime: %s',
+    '🔁 الترافيك اتحول بين الخطوط\n\nبقى شايل الترافيك: %s\nكان قبلها: %s\nنصيب الخط الجديد من الترافيك: %s%%\nالوقت: %s\nالمصدر: عدادات الواجهات (SNMP) — مش رسالة من السوفوس': '🔁 Traffic moved between the lines\n\nNow carrying the traffic: %s\nWas before: %s\nNew line share: %s%%\nTime: %s\nSource: interface counters (SNMP) - not a message from Sophos',
+    '🔐 Lan Monitoring — كود استرجاع الباسورد\nالكود: %s\nصالح لمدة 10 دقايق.\nلو مش انت اللي طلبته، تجاهل الرسالة.': '🔐 Lan Monitoring - password recovery code\nThe code: %s\nValid for 10 minutes.\nIf you did not request it, ignore this message.',
+    '🔴 الإنترنت واقع على الخط': '🔴 Internet is down on the line',
+    '🔴 الإنترنت واقع على الشبكة (اللينك نفسه شغال)\n\nالخط اللي شايل الترافيك: %s\nإزاي عرفناه: %s\nالفحص فشل %s ورا بعض في %s': '🔴 Internet is down on the network (the link itself is up)\n\nLine carrying the traffic: %s\nHow we know: %s\nCheck failed %s times in a row in %s',
+    '🔴 السوفوس أعلن وقوع جيت واي (تحويل)\n\nالجيت واي: %s\nالوقت: %s\nالخط مش معروف: الرسالة مفيش فيها كلمة من كلمات أي خط عندك\nالحل: خلي اسم الخط في الأداة زي اسم الجيت واي ده بالظبط، أو ضيفه في «كلمات الرسالة»\nرسالة الفايروول: %s': '🔴 Sophos reported a gateway down (failover)\n\nGateway: %s\nTime: %s\nUnknown line: the message has no keyword from any of your lines\nFix: make the line name in the tool exactly this gateway name, or add it to "message keywords"\nFirewall message: %s',
+    '🔴 لينك الواجهة واقع': '🔴 Interface link is down',
+    '🟢 الإنترنت رجع على الشبكة\n\nالخط اللي شايل الترافيك: %s\nمدة الانقطاع: %s': '🟢 Internet is back on the network\n\nLine carrying the traffic: %s\nDowntime: %s',
+    '🟢 السوفوس قال إن الجيت واي رجع\n\nالجيت واي: %s\nوقت الرجوع: %s\nرسالة الفايروول: %s': '🟢 Sophos reported the gateway is back\n\nGateway: %s\nBack at: %s\nFirewall message: %s',
+    '🟢 رجع الإنترنت على الخط': '🟢 Internet is back on the line',
+    '🟢 رجع لينك الواجهة': '🟢 Interface link is back up',
+}
+
+_LANG = {"value": "ar"}
+
+
+def set_lang(value):
+    """بتحدد لغة الواجهة: ar (افتراضي) أو en."""
+    _LANG["value"] = "en" if str(value or "").strip().lower() == "en" else "ar"
+    return _LANG["value"]
+
+
+def get_lang():
+    return _LANG["value"]
+
+
+def t(text):
+    """بترجع النص بالإنجليزي لو اللغة en، وغير كده بترجعه زي ما هو."""
+    if _LANG["value"] != "en" or not isinstance(text, str):
+        return text
+    return _I18N_EN.get(text, text)
+
+
+# فحص الإنترنت الحقيقي: عناوين معروفة بترد رد معيّن، فلو المشغّل حاطط
+# صفحة «الرصيد خلص» بدل الرد الأصلي، الفحص يفشل ويعرف إن الإنترنت مش شغال.
+NET_DEFAULT_TARGETS = (
+    "http://www.gstatic.com/generate_204,"
+    "http://connectivitycheck.gstatic.com/generate_204,"
+    "http://www.msftconnecttest.com/connecttest.txt"
+)
+NET_MARKERS = (
+    ("generate_204", 204, None),
+    ("connecttest.txt", 200, "Microsoft Connect Test"),
+    ("ncsi.txt", 200, "Microsoft NCSI"),
+)
+NET_CHECK_TIMEOUT = 5.0
+
+DEFAULT_SETTINGS = {
+    "interval": 30,
+    "slow_ms": 300,
+    "alerts": True,
+    # ---- الشكل واللغة ----
+    "lang": "ar",
+    "theme": "dark",
+    "card_size": "md",
+    "tg_enabled": False,
+    "tg_token": "",
+    "tg_chat": "",
+    # ---- خطوط الإنترنت ----
+    "snmp_enabled": False,
+    "snmp_host": "",
+    "snmp_community": "",
+    "snmp_port": 161,
+    "snmp_interval": 30,
+    "syslog_enabled": False,
+    "syslog_port": 514,
+    "wan_err_pct": 0,
+    # ---- فحص الإنترنت الحقيقي (HTTP من جهاز الأداة) ----
+    "net_check_enabled": True,
+    "net_check_targets": NET_DEFAULT_TARGETS,
+    "net_check_interval": 20,
+    "net_check_fails": 3,
+    "net_check_min_down": 60,
+    "net_ping_enabled": True,
+    "net_ping_target": "8.8.8.8",
+    "net_ping_interval": 15,
+}
+HISTORY_LEN = 20
+INCIDENT_CAP = 500
+WAN_EVENT_CAP = 200
+WAN_SHIFT_SETTLE = float(os.environ.get("LANMONITORING_SHIFT_SETTLE") or os.environ.get("NETWATCH_SHIFT_SETTLE") or 45)   # استقرار قبل إعلان التحويل
+WAN_SHIFT_GAP = float(os.environ.get("LANMONITORING_SHIFT_GAP") or os.environ.get("NETWATCH_SHIFT_GAP") or 300)        # ما بينبّهش على تحويل تاني بسرعة
+SYSLOG_CLASSIFIER_VERSION = 2    # بيتغير لما منطق التصنيف يتغير، عشان الإحصاء القديم يتصفّر
+SYSLOG_RAW_KEEP = 600            # آخر كام رسالة خام بنحتفظ بيها في الذاكرة (للعرض)
+WAN_COUNTER_MAX_AGE = 90         # عدادات أقدم من كده بتعتبر واقفة ومش بتدخل في حساب النصيب
+WAN_ERR_ALERT_GAP = 600          # ما بينشّر تنبيه أخطاء لنفس الخط أكتر من مرة كل 10 دقايق
+TG_API_BASE = (os.environ.get("LANMONITORING_TELEGRAM_API") or os.environ.get("NETWATCH_TELEGRAM_API")
+               or "https://api.telegram.org").rstrip("/")
+
+# ---- تسجيل الدخول ----
+SESSION_COOKIE = "nw_session"
+SESSION_TTL = 7 * 24 * 3600          # الجلسة بتفضل 7 أيام
+SESSION_CAP = 50                     # أقصى عدد جلسات محفوظة
+PBKDF2_ROUNDS = 200000
+LOGIN_WINDOW = 60                    # نافذة عدّ المحاولات الغلط (ثواني)
+LOGIN_MAX_FAILS = 5                  # أقصى محاولات غلط في النافذة
+LOGO_NAMES = ("logo.png", "logo.jpg", "logo.jpeg")
+TOOL_NAME = "Lan Monitoring"
+TOOL_TAGLINE = "EVAS"
+MIN_PASSWORD_LEN = 6
+IS_WINDOWS = os.name == "nt"
+CREATE_NO_WINDOW = 0x08000000 if IS_WINDOWS else 0
+
+
+# --------------------------------------------------------------------------
+# أدوات مساعدة
+# --------------------------------------------------------------------------
+def now_ts():
+    return time.time()
+
+
+def iso_utc(ts):
+    """الوقت بصيغة ISO بالـUTC، مثال: 2026-12-09T02:15:30Z."""
+    if ts is None:
+        return None
+    return datetime.datetime.fromtimestamp(ts, datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def local_str(ts):
+    """نفس الوقت بعرض محلي مقروء: 2026-12-09 04:15:30."""
+    if ts is None:
+        return None
+    return datetime.datetime.fromtimestamp(ts).strftime("%Y-%m-%d %H:%M:%S")
+
+
+def human_duration(sec):
+    """مدة بالعربي: 2 دقيقة و10 ثانية."""
+    try:
+        sec = int(round(float(sec or 0)))
+    except (TypeError, ValueError):
+        sec = 0
+    if sec < 0:
+        sec = 0
+    if sec < 60:
+        return t("%d ثانية") % sec
+    if sec < 3600:
+        minutes, seconds = divmod(sec, 60)
+        return (t("%d دقيقة و%d ثانية") % (minutes, seconds)) if seconds else (t("%d دقيقة") % minutes)
+    if sec < 86400:
+        hours, rest = divmod(sec, 3600)
+        minutes = rest // 60
+        return (t("%d ساعة و%d دقيقة") % (hours, minutes)) if minutes else (t("%d ساعة") % hours)
+    days, rest = divmod(sec, 86400)
+    hours = rest // 3600
+    return (t("%d يوم و%d ساعة") % (days, hours)) if hours else (t("%d يوم") % days)
+
+
+# --------------------------------------------------------------------------
+# تسجيل الدخول والأمان
+# --------------------------------------------------------------------------
+LOGIN_LOCK = threading.Lock()
+LOGIN_FAILS = {}
+
+
+def sha256_hex(text):
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def hash_password(password, salt_hex=None, rounds=PBKDF2_ROUNDS):
+    """بنحفظ الباسورد كـ hash مع salt عشوائي. الباسورد نفسه مش بيتخزن ولا بيتكتب في اللوج."""
+    salt = bytes.fromhex(salt_hex) if salt_hex else secrets.token_bytes(16)
+    digest = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, rounds)
+    return {"algo": "pbkdf2_sha256", "salt": salt.hex(), "hash": digest.hex(), "rounds": rounds}
+
+
+def verify_password(password, record):
+    if not isinstance(record, dict) or not record.get("hash") or not record.get("salt"):
+        return False
+    try:
+        rounds = int(record.get("rounds") or PBKDF2_ROUNDS)
+        salt = bytes.fromhex(record["salt"])
+        expected = bytes.fromhex(record["hash"])
+    except (TypeError, ValueError):
+        return False
+    digest = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, rounds)
+    return hmac.compare_digest(digest, expected)
+
+
+def login_allowed(ip):
+    """حماية من التخمين: عدد محدود من المحاولات الغلط في الدقيقة."""
+    now = time.time()
+    with LOGIN_LOCK:
+        recent = [t for t in LOGIN_FAILS.get(ip, []) if now - t < LOGIN_WINDOW]
+        LOGIN_FAILS[ip] = recent
+        return len(recent) < LOGIN_MAX_FAILS
+
+
+def note_login_failure(ip):
+    with LOGIN_LOCK:
+        LOGIN_FAILS.setdefault(ip, []).append(time.time())
+
+
+def clear_login_failures(ip):
+    with LOGIN_LOCK:
+        LOGIN_FAILS.pop(ip, None)
+
+
+def logo_path():
+    """لو فيه logo.png أو logo.jpg جنب app.py، هنعرضه في صفحة الدخول."""
+    for name in LOGO_NAMES:
+        path = os.path.join(BASE_DIR, name)
+        if os.path.isfile(path):
+            return path
+    return None
+
+
+# --------------------------------------------------------------------------
+# تنبيهات تليجرام
+# --------------------------------------------------------------------------
+def send_telegram(token, chat_id, text, timeout=10):
+    """بيبعت رسالة عبر Bot API. أي فشل بيرجع (False, السبب) ومش بيرمي exception."""
+    try:
+        url = "%s/bot%s/sendMessage" % (TG_API_BASE, token)
+        payload = urllib.parse.urlencode(
+            {"chat_id": chat_id, "text": text, "disable_web_page_preview": "true"}
+        ).encode("utf-8")
+        request = urllib.request.Request(
+            url,
+            data=payload,
+            method="POST",
+            headers={"Content-Type": "application/x-www-form-urlencoded"},
+        )
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            body = response.read(4096).decode("utf-8", "replace")
+        try:
+            parsed = json.loads(body)
+            if not parsed.get("ok", False):
+                return False, t("تليجرام رفض الرسالة: %s") % parsed.get("description", "")
+        except ValueError:
+            pass
+        return True, t("تليجرام استلم الرسالة")
+    except HTTPError as exc:
+        detail = ""
+        try:
+            detail = exc.read(2048).decode("utf-8", "replace")
+        except Exception:
+            pass
+        return False, "HTTP %d %s" % (exc.code, detail[:200])
+    except Exception as exc:
+        return False, "%s" % exc
+
+
+def host_address(event):
+    address = event.get("target") or ""
+    if event.get("port"):
+        address = "%s:%s" % (address, event["port"])
+    return address
+
+
+def build_down_text(events):
+    if len(events) == 1:
+        ev = events[0]
+        return (
+            t("⚠️ جهاز واقع\n\n"
+            "الجهاز: %s\n"
+            "العنوان: %s (%s)\n"
+            "وقت الوقوع: %s")
+            % (ev["name"], host_address(ev), (ev.get("kind") or "").upper(), local_str(ev["at"]))
+        )
+    lines = [t("⚠️ %d أجهزة وقعت في نفس الوقت\n") % len(events)]
+    for ev in events:
+        lines.append("• %s — %s — %s" % (ev["name"], host_address(ev), local_str(ev["at"])))
+    return "\n".join(lines)
+
+
+def build_up_text(events):
+    if len(events) == 1:
+        ev = events[0]
+        return (
+            t("✅ رجع اشتغل\n\n"
+            "الجهاز: %s\n"
+            "العنوان: %s (%s)\n"
+            "وقت الرجوع: %s\n"
+            "مدة الانقطاع: %s")
+            % (
+                ev["name"],
+                host_address(ev),
+                (ev.get("kind") or "").upper(),
+                local_str(ev["at"]),
+                human_duration(ev.get("duration_s")),
+            )
+        )
+    lines = [t("✅ %d أجهزة رجعت تشتغل\n") % len(events)]
+    for ev in events:
+        lines.append(t("• %s — %s — مدة الانقطاع: %s") % (ev["name"], host_address(ev), human_duration(ev.get("duration_s"))))
+    return "\n".join(lines)
+
+
+def atomic_write_json(path, data):
+    """بنكتب في ملف مؤقت وبعدين بنستبدل، عشان hosts.json ميبوظش لو الكهربا قطعت.
+
+    على ويندوز الملف ساعات بيكون مقفول للحظة (أنتي فيرس، فهرسة، مزامنة سحابة)
+    فـos.replace بيرمي PermissionError. بنحاول كام مرة قبل ما نستسلم، عشان
+    فشل كتابة عابر مايوقفش الفحص.
+    """
+    tmp = path + ".tmp"
+    last = None
+    for attempt in range(4):
+        try:
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump(data, f, ensure_ascii=False, indent=2)
+                f.flush()
+                os.fsync(f.fileno())
+            os.replace(tmp, path)
+            return
+        except OSError as exc:
+            last = exc
+            time.sleep(0.12 * (attempt + 1))
+    raise last
+
+
+def local_ip():
+    """أقرب IP للجهاز على الشبكة المحلية (مش بيبعت ولا بايت فعليًا)."""
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        s.connect(("8.8.8.8", 80))
+        return s.getsockname()[0]
+    except Exception:
+        return "127.0.0.1"
+    finally:
+        try:
+            s.close()
+        except Exception:
+            pass
+
+
+def safe_print(text=""):
+    """الطباعة على كونسول ويندوز ممكن تفشل مع العربي لو الكود بيج مش UTF-8."""
+    try:
+        print(text)
+    except Exception:
+        try:
+            print(text.encode("ascii", "replace").decode("ascii"))
+        except Exception:
+            pass
+
+
+LOG_DIR = os.path.join(DATA_DIR, "logs")
+LOG_PATH = os.path.join(LOG_DIR, "lanmonitoring.log")
+LOG_MAX_BYTES = 1_000_000
+LOG_LOCK = threading.Lock()
+
+
+def log_write(kind, text):
+    """سطر واحد في logs/lanmonitoring.log — من غير أي طباعة (مفيش لفة على نفسه)."""
+    try:
+        line = "%s [%s] %s\n" % (local_str(now_ts()), kind, str(text or "").strip())
+    except Exception:
+        line = "[%s] %s\n" % (kind, str(text or "").strip())
+    try:
+        with LOG_LOCK:
+            try:
+                os.makedirs(LOG_DIR, exist_ok=True)
+            except Exception:
+                pass
+            try:
+                if os.path.exists(LOG_PATH) and os.path.getsize(LOG_PATH) > LOG_MAX_BYTES:
+                    os.replace(LOG_PATH, LOG_PATH + ".1")
+            except Exception:
+                pass
+            with open(LOG_PATH, "a", encoding="utf-8") as f:
+                f.write(line)
+    except Exception:
+        pass
+
+
+class _TeeStream:
+    """بيكتب في الكونسول (لو موجود) وفي اللوج في نفس الوقت.
+
+    في الوضع المخفي (pythonw) مفيش كونسول أصلاً، فاللوج هو الطريق الوحيد.
+    """
+
+    def __init__(self, real, kind):
+        self.real = real
+        self.kind = kind
+        self.buf = ""
+
+    def write(self, text):
+        if not text:
+            return 0
+        if self.real is not None:
+            try:
+                self.real.write(text)
+            except Exception:
+                pass
+        try:
+            self.buf += str(text)
+            while "\n" in self.buf:
+                line, self.buf = self.buf.split("\n", 1)
+                if line.strip():
+                    log_write(self.kind, line)
+        except Exception:
+            self.buf = ""
+        return len(text)
+
+    def flush(self):
+        if self.real is not None:
+            try:
+                self.real.flush()
+            except Exception:
+                pass
+        if self.buf.strip():
+            log_write(self.kind, self.buf)
+            self.buf = ""
+
+    def isatty(self):
+        return False
+
+    def fileno(self):
+        raise OSError("no fileno")
+
+    def reconfigure(self, **kwargs):
+        if self.real is not None and hasattr(self.real, "reconfigure"):
+            try:
+                self.real.reconfigure(**kwargs)
+            except Exception:
+                pass
+
+
+def install_log_streams():
+    """كل مخرجات الكونسول (وكذلك أي traceback) بتتسجل في logs/lanmonitoring.log."""
+    try:
+        sys.stdout = _TeeStream(sys.stdout, "out")
+        sys.stderr = _TeeStream(sys.stderr, "err")
+    except Exception:
+        pass
+
+
+def app_log(kind, text):
+    """سطر مهم يتسجل في اللوج (وبيتعرض في الكونسول لو فيه واحد)."""
+    log_write(kind, text)
+    real = getattr(sys, "__stdout__", None)
+    if real is not None:
+        try:
+            real.write("%s [%s] %s\n" % (local_str(now_ts()), kind, str(text or "").strip()))
+            real.flush()
+        except Exception:
+            pass
+
+
+def install_crash_logging():
+    """أي استثناء مش متوقع في أي خيط يتحفظ بالـtraceback بتاعه في lanmonitoring.log."""
+
+    def _thread_hook(args):
+        try:
+            name = getattr(args.thread, "name", "?") if args.thread else "?"
+            app_log("crash", t("الخيط %s وقع من غير ما حد يمسكه: %s: %s\n%s") % (
+                name, args.exc_type.__name__, args.exc_value,
+                "".join(traceback.format_exception(args.exc_type, args.exc_value, args.exc_traceback))))
+        except Exception:
+            pass
+
+    def _main_hook(exc_type, exc_value, exc_tb):
+        try:
+            app_log("crash", t("خطأ مش متوقع: %s: %s\n%s") % (
+                exc_type.__name__, exc_value, "".join(traceback.format_exception(exc_type, exc_value, exc_tb))))
+        except Exception:
+            pass
+
+    threading.excepthook = _thread_hook
+    sys.excepthook = _main_hook
+
+
+# --------------------------------------------------------------------------
+# الفحوصات
+# --------------------------------------------------------------------------
+PING_TIME_RE = re.compile(r"[=<]\s*(\d+(?:[.,]\d+)?)\s*ms", re.IGNORECASE)
+
+
+def parse_ping_ms(output):
+    """بنطلع الزمن من مخرجات ping (إنجليزي أو عربي: time=12ms / الوقت<1ms)."""
+    m = PING_TIME_RE.search(output or "")
+    if not m:
+        return None
+    try:
+        return float(m.group(1).replace(",", "."))
+    except ValueError:
+        return None
+
+
+def check_ping(target, timeout_s=1.5):
+    """بعت ping واحد. بيرجع (ok, ms, error)."""
+    if IS_WINDOWS:
+        cmd = ["ping", "-n", "1", "-w", str(int(timeout_s * 1000)), target]
+    else:
+        cmd = ["ping", "-c", "1", "-W", str(max(1, int(round(timeout_s)))), target]
+
+    started = time.perf_counter()
+    try:
+        proc = subprocess.run(
+            cmd,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            timeout=timeout_s + 5,
+            stdin=subprocess.DEVNULL,
+            creationflags=CREATE_NO_WINDOW,
+        )
+    except subprocess.TimeoutExpired:
+        return False, None, t("الفحص علّق أكتر من المسموح")
+    except FileNotFoundError:
+        return False, None, t("أمر ping مش موجود على الجهاز")
+    except Exception as exc:
+        return False, None, t("مشكلة في تشغيل ping: %s") % exc
+
+    elapsed_ms = (time.perf_counter() - started) * 1000.0
+    out = (proc.stdout or b"").decode("utf-8", "replace")
+    err = (proc.stderr or b"").decode("utf-8", "replace")
+    text = out + "\n" + err
+
+    if proc.returncode == 0:
+        ms = parse_ping_ms(text)
+        return True, (ms if ms is not None else round(elapsed_ms, 1)), None
+    return False, None, t("مفيش رد (الجهاز واقع أو الـICMP مقفول)")
+
+
+def check_tcp(target, port, timeout_s=2.0):
+    """بيحاول يفتح اتصال TCP على البورت. بيرجع (ok, ms, error)."""
+    started = time.perf_counter()
+    try:
+        with socket.create_connection((target, int(port)), timeout=timeout_s):
+            return True, round((time.perf_counter() - started) * 1000.0, 1), None
+    except socket.timeout:
+        return False, None, t("انتهت المهلة (البورت مش بيرد)")
+    except socket.gaierror:
+        return False, None, t("الاسم مش بيتحوّل لـIP (DNS)")
+    except ConnectionRefusedError:
+        return False, None, t("الاتصال اترفض (البورت مقفول)")
+    except OSError as exc:
+        return False, None, t("فشل الاتصال: %s") % exc
+
+
+def net_target_expectation(url):
+    """بيرجع (status متوقع, نص لازم يبقى في الرد) للعنوان."""
+    low = (url or "").lower()
+    for fragment, code, marker in NET_MARKERS:
+        if fragment in low:
+            return code, marker
+    return None, None
+
+
+def check_net_target(url, timeout_s=NET_CHECK_TIMEOUT):
+    """بيتأكد إن الإنترنت شغال فعلاً عن طريق HTTP.
+
+    بيرجع (ok, ms, detail, portal):
+    portal = true لما حد يرد علينا بس مش الرد الأصلي (بوابة المشغّل مثلاً).
+    """
+    code, marker = net_target_expectation(url)
+    request = urllib.request.Request(
+        url, method="GET",
+        headers={"User-Agent": "Lan Monitoring/1.1", "Cache-Control": "no-cache", "Pragma": "no-cache"},
+    )
+    started = time.perf_counter()
+    status = None
+    body = b""
+    try:
+        with urllib.request.urlopen(request, timeout=timeout_s) as response:
+            status = getattr(response, "status", 200) or 200
+            body = response.read(4096)
+    except HTTPError as exc:
+        status = exc.code
+        try:
+            body = exc.read(4096)
+        except Exception:
+            body = b""
+    except socket.timeout:
+        return False, None, t("مفيش رد في %d ثانية") % int(timeout_s), False
+    except URLError as exc:
+        reason = getattr(exc, "reason", exc)
+        if isinstance(reason, socket.gaierror):
+            return False, None, t("الاسم مش بيتحوّل لـIP (DNS)"), False
+        return False, None, t("مش قادر يوصل: %s") % reason, False
+    except OSError as exc:
+        return False, None, t("فشل الاتصال: %s") % exc, False
+
+    ms = round((time.perf_counter() - started) * 1000.0, 1)
+    text = ""
+    try:
+        text = body.decode("utf-8", "replace")
+    except Exception:
+        text = ""
+
+    if marker:
+        if status == code and marker.lower() in text.lower():
+            return True, ms, None, False
+        if status < 500:
+            return False, ms, t("ردّت صفحة تانية (بوابة المشغّل؟)"), True
+        return False, ms, t("السيرفر رد HTTP %d") % status, False
+    if code is not None:
+        if status == code:
+            return True, ms, None, False
+        if status < 500:
+            return False, ms, t("ردّت صفحة تانية (بوابة المشغّل؟)"), True
+        return False, ms, t("السيرفر رد HTTP %d") % status, False
+    if status and 200 <= status < 400:
+        return True, ms, None, False
+    if status and status < 500:
+        return False, ms, t("السيرفر رد HTTP %d") % status, True
+    return False, ms, t("السيرفر رد HTTP %d") % (status or 0), False
+
+
+def check_http(target, port, timeout_s=4.0):
+    """بيطلب الصفحة. أي رد أقل من 500 بنعتبره شغال. بيرجع (ok, ms, error)."""
+    if target.lower().startswith(("http://", "https://")):
+        url = target
+    else:
+        host_part = target
+        if port:
+            host_part = "%s:%d" % (target, int(port))
+        url = "http://%s/" % host_part
+
+    req = urllib.request.Request(url, method="GET", headers={"User-Agent": "Lan Monitoring/1.0"})
+    started = time.perf_counter()
+    try:
+        with urllib.request.urlopen(req, timeout=timeout_s) as resp:
+            try:
+                resp.read(2048)
+            except Exception:
+                pass
+            ms = round((time.perf_counter() - started) * 1000.0, 1)
+            code = getattr(resp, "status", 200) or 200
+            if code < 500:
+                return True, ms, None
+            return False, ms, t("السيرفر رد HTTP %d") % code
+    except HTTPError as exc:
+        ms = round((time.perf_counter() - started) * 1000.0, 1)
+        if exc.code < 500:
+            return True, ms, None
+        return False, ms, t("السيرفر رد HTTP %d") % exc.code
+    except URLError as exc:
+        reason = getattr(exc, "reason", exc)
+        return False, None, t("مش قادر يوصل: %s") % reason
+    except socket.timeout:
+        return False, None, t("انتهت المهلة")
+    except Exception as exc:
+        return False, None, t("فشل الطلب: %s") % exc
+
+
+def run_check(host):
+    """بينفّذ الفحص المناسب للجهاز. بيرجع dict فيه ok/ms/via/error."""
+    kind = (host.get("kind") or "ping").lower()
+    target = host.get("target") or ""
+    port = host.get("port")
+
+    if kind == "tcp":
+        ok, ms, err = check_tcp(target, port or 80)
+        return {"ok": ok, "ms": ms, "via": "tcp", "error": err}
+
+    if kind == "http":
+        ok, ms, err = check_http(target, port)
+        return {"ok": ok, "ms": ms, "via": "http", "error": err}
+
+    ok, ms, err = check_ping(target, 1.5)
+    via = "ping"
+    if not ok and port:
+        # لو الـICMP مقفول على الجهاز أو على السيرفر، بنجرب بورت TCP بديل
+        ok_tcp, ms_tcp, err_tcp = check_tcp(target, port, 2.0)
+        if ok_tcp:
+            return {"ok": True, "ms": ms_tcp, "via": "tcp", "error": None}
+        err = err or err_tcp
+    return {"ok": ok, "ms": ms, "via": via, "error": err}
+
+
+# --------------------------------------------------------------------------
+# اكتشاف الأجهزة على الشبكة المحلية
+# --------------------------------------------------------------------------
+DISCOVER_PORTS = (80, 443, 445, 3389, 22, 9100)
+DISCOVER_PING_TIMEOUT = 0.8      # ثانية لكل ping
+DISCOVER_TCP_TIMEOUT = 0.25      # ثانية لكل محاولة اتصال
+DISCOVER_WORKERS = 96            # عدد العناوين اللي بتتفحص في نفس اللحظة
+DISCOVER_MAX_ADDRESSES = 256     # /24 بالكتير
+DISCOVER_DNS_TIMEOUT = 1.0
+DISCOVER_DNS_WORKERS = 16
+
+
+def local_ipv4():
+    """IP الجهاز اللي البرنامج شغال عليه على الشبكة المحلية، أو None."""
+    for probe in ("8.8.8.8", "1.1.1.1", "192.168.1.1"):
+        sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        try:
+            sock.settimeout(0.4)
+            sock.connect((probe, 53))
+            ip = sock.getsockname()[0]
+        except OSError:
+            ip = None
+        finally:
+            try:
+                sock.close()
+            except OSError:
+                pass
+        if ip and not ip.startswith("127."):
+            return ip
+    try:
+        ip = socket.gethostbyname(socket.gethostname())
+        if ip and not ip.startswith("127."):
+            return ip
+    except OSError:
+        pass
+    return None
+
+
+def default_subnet():
+    """شبكة الجهاز نفسه على شكل /24."""
+    ip = local_ipv4()
+    if not ip:
+        return None
+    try:
+        return ipaddress.ip_network(ip + "/24", strict=False)
+    except ValueError:
+        return None
+
+
+def parse_subnet(raw):
+    """(network, error). فاضي = شبكة الجهاز. بيرفض أوسع من /24 أو أي عنوان مش صحيح."""
+    text = (raw or "").strip()
+    if not text:
+        net = default_subnet()
+        if net is None:
+            return None, t("مش قادر أعرف شبكة الجهاز. اكتبها بنفسك زي 192.168.1.0/24")
+        return net, None
+    if "/" not in text:
+        # "192.168.1" و "192.168.1.0" معناهم نفس الشبكة /24
+        text = (text + ".0/24") if text.count(".") == 2 else (text + "/24")
+    try:
+        net = ipaddress.ip_network(text, strict=False)
+    except ValueError:
+        return None, t("الشبكة مش مفهومة. اكتبها بالشكل 192.168.1.0/24")
+    if net.version != 4:
+        return None, t("الاكتشاف بيدعم IPv4 بس")
+    if net.num_addresses > DISCOVER_MAX_ADDRESSES:
+        return None, t("أوسع من /24 مرفوض. /24 يعني 254 جهاز بالكتير")
+    return net, None
+
+
+def arp_table():
+    """قاموس IP -> MAC من جدول ARP (ويندوز: arp -a، لينكس: /proc/net/arp)."""
+    table = {}
+    if IS_WINDOWS:
+        try:
+            proc = subprocess.run(
+                ["arp", "-a"],
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                timeout=8,
+                stdin=subprocess.DEVNULL,
+            creationflags=CREATE_NO_WINDOW,
+            )
+            text = (proc.stdout or b"").decode("utf-8", "replace")
+        except Exception:
+            return table
+        for line in text.splitlines():
+            found = re.search(r"(\d{1,3}(?:\.\d{1,3}){3})\s+([0-9a-fA-F]{2}(?:[-:][0-9a-fA-F]{2}){5})", line)
+            if found:
+                table[found.group(1)] = found.group(2).replace("-", ":").lower()
+        return table
+
+    try:
+        with open("/proc/net/arp", encoding="utf-8") as handle:
+            lines = handle.read().splitlines()[1:]
+    except OSError:
+        return table
+    for line in lines:
+        parts = line.split()
+        if len(parts) >= 4 and re.match(r"^\d{1,3}(\.\d{1,3}){3}$", parts[0]):
+            mac = parts[3].lower()
+            if mac != "00:00:00:00:00:00":
+                table[parts[0]] = mac
+    return table
+
+
+def reverse_dns(ip, timeout_s=DISCOVER_DNS_TIMEOUT):
+    """اسم الجهاز من الـDNS العكسي، بحد زمني عشان ما يعلّقش الفحص."""
+    box = {}
+
+    def work():
+        try:
+            box["name"] = socket.gethostbyaddr(ip)[0]
+        except Exception:
+            pass
+
+    thread = threading.Thread(target=work, daemon=True)
+    thread.start()
+    thread.join(timeout_s)
+    name = (box.get("name") or "").strip().rstrip(".")
+    return name or None
+
+
+def probe_port(ip, port, timeout_s=DISCOVER_TCP_TIMEOUT):
+    """(open, alive). «الاتصال اترفض» معناه الجهاز شغال بس البورت مقفول."""
+    sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    try:
+        sock.settimeout(timeout_s)
+        sock.connect((ip, port))
+        return True, True
+    except ConnectionRefusedError:
+        return False, True
+    except OSError:
+        return False, False
+    finally:
+        try:
+            sock.close()
+        except OSError:
+            pass
+
+
+def guess_kind(ip, ports):
+    """تخمين نوع الجهاز من البورتات المفتوحة."""
+    ports = set(ports)
+    last = ip.rsplit(".", 1)[-1]
+    if 9100 in ports:
+        return "printer"
+    if last in ("1", "254") and ports & set([80, 443, 22]):
+        return "router"
+    if ports & set([22, 80, 443]):
+        return "server"
+    if ports & set([445, 3389]):
+        return "workstation"
+    return "unknown"
+
+
+def suggest_check(ip, ports):
+    """نوع الفحص المقترح، مبني على البورتات اللي لقيناها."""
+    ports = set(ports)
+    if 80 in ports:
+        return {"kind": "http", "target": "http://%s" % ip, "port": 80}
+    if 443 in ports:
+        return {"kind": "http", "target": "https://%s" % ip, "port": 443}
+    for port in (445, 3389, 22, 9100):
+        if port in ports:
+            return {"kind": "tcp", "target": ip, "port": port}
+    return {"kind": "ping", "target": ip, "port": None}
+
+
+def scan_host(ip):
+    """بيفحص عنوان واحد: ping + البورتات. بيرجع dict أو None لو مش حي."""
+    ok, ms, _err = check_ping(ip, DISCOVER_PING_TIMEOUT)
+    alive = ok
+    open_ports = []
+    for port in DISCOVER_PORTS:
+        is_open, port_alive = probe_port(ip, port)
+        if is_open:
+            open_ports.append(port)
+        if port_alive:
+            alive = True
+    if not alive:
+        return None
+    return {"ip": ip, "ms": ms, "ports": open_ports}
+
+
+def scan_subnet(net):
+    """بيفحص كل عناوين الشبكة بالتوازي. بيرجع (rows, elapsed_seconds)."""
+    started = time.time()
+    ips = [str(ip) for ip in net.hosts()]
+    found = []
+    lock = threading.Lock()
+
+    def work(ip):
+        try:
+            row = scan_host(ip)
+        except Exception:
+            row = None
+        if row:
+            with lock:
+                found.append(row)
+
+    if ips:
+        workers = max(1, min(DISCOVER_WORKERS, len(ips)))
+        with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
+            list(pool.map(work, ips))
+
+    arp = arp_table()
+    names = {}
+    live_ips = [row["ip"] for row in found]
+    if live_ips:
+        dns_workers = max(1, min(DISCOVER_DNS_WORKERS, len(live_ips)))
+        with concurrent.futures.ThreadPoolExecutor(max_workers=dns_workers) as pool:
+            for ip, name in zip(live_ips, pool.map(reverse_dns, live_ips)):
+                names[ip] = name
+
+    rows = []
+    for row in found:
+        ip = row["ip"]
+        rows.append(
+            {
+                "ip": ip,
+                "mac": arp.get(ip),
+                "hostname": names.get(ip),
+                "ports": row["ports"],
+                "kind": guess_kind(ip, row["ports"]),
+                "ms": row["ms"],
+                "check": suggest_check(ip, row["ports"]),
+            }
+        )
+    rows.sort(key=lambda item: [int(part) for part in item["ip"].split(".")])
+    return rows, round(time.time() - started, 1)
+
+
+# --------------------------------------------------------------------------
+# خطوط الإنترنت: SNMP v2c (من غير أي مكتبة خارجية) + مستقبل syslog
+# --------------------------------------------------------------------------
+IF_DESCR = "1.3.6.1.2.1.2.2.1.2"
+IF_SPEED = "1.3.6.1.2.1.2.2.1.5"
+IF_ADMIN = "1.3.6.1.2.1.2.2.1.7"
+IF_OPER = "1.3.6.1.2.1.2.2.1.8"
+IF_IN_OCTETS = "1.3.6.1.2.1.2.2.1.10"
+IF_IN_ERRORS = "1.3.6.1.2.1.2.2.1.14"
+IF_OUT_OCTETS = "1.3.6.1.2.1.2.2.1.16"
+IF_OUT_ERRORS = "1.3.6.1.2.1.2.2.1.20"
+IF_HC_IN = "1.3.6.1.2.1.31.1.1.1.6"      # ifHCInOctets (64-bit) — أدق من ifTable
+IF_HC_OUT = "1.3.6.1.2.1.31.1.1.1.10"    # ifHCOutOctets (64-bit)
+IF_NAME = "1.3.6.1.2.1.31.1.1.1.1"
+IF_HIGH_SPEED = "1.3.6.1.2.1.31.1.1.1.15"
+IF_ALIAS = "1.3.6.1.2.1.31.1.1.1.18"
+SNMP_TIMEOUT = 1.5
+SNMP_WALK_MAX = 200
+AVG_PACKET_BYTES = 1200.0        # لتقدير نسبة الأخطاء من عدد البايتات
+
+
+# ---- ترميز/فك ترميز BER (ASN.1) ----
+def _ber_len(size):
+    if size < 0x80:
+        return bytes([size])
+    body = b""
+    while size:
+        body = bytes([size & 0xFF]) + body
+        size >>= 8
+    return bytes([0x80 | len(body)]) + body
+
+
+def _ber_tlv(tag, payload):
+    return bytes([tag]) + _ber_len(len(payload)) + payload
+
+
+def _ber_int(value):
+    if value == 0:
+        body = b"\x00"
+    else:
+        body = b""
+        number = int(value)
+        while number > 0:
+            body = bytes([number & 0xFF]) + body
+            number >>= 8
+        if body[0] & 0x80:
+            body = b"\x00" + body
+    return _ber_tlv(0x02, body)
+
+
+def _ber_octets(text):
+    data = text.encode("utf-8") if isinstance(text, str) else text
+    return _ber_tlv(0x04, data)
+
+
+def _ber_oid(oid):
+    parts = [int(part) for part in oid.split(".") if part != ""]
+    out = bytes([40 * parts[0] + parts[1]])
+    for part in parts[2:]:
+        if part < 0x80:
+            out += bytes([part])
+            continue
+        chunk = [part & 0x7F]
+        part >>= 7
+        while part:
+            chunk.append((part & 0x7F) | 0x80)
+            part >>= 7
+        out += bytes(reversed(chunk))
+    return _ber_tlv(0x06, out)
+
+
+def _ber_read(buf, pos):
+    """بيرجع (tag, value, next_pos)."""
+    tag = buf[pos]
+    pos += 1
+    length = buf[pos]
+    pos += 1
+    if length & 0x80:
+        count = length & 0x7F
+        length = int.from_bytes(buf[pos:pos + count], "big")
+        pos += count
+    return tag, buf[pos:pos + length], pos + length
+
+
+def _ber_decode_int(raw):
+    if not raw:
+        return 0
+    return int.from_bytes(raw, "big", signed=True)
+
+
+def _ber_decode_oid(raw):
+    if not raw:
+        return ""
+    first = raw[0]
+    parts = [first // 40, first % 40]
+    number = 0
+    for byte in raw[1:]:
+        number = (number << 7) | (byte & 0x7F)
+        if not byte & 0x80:
+            parts.append(number)
+            number = 0
+    return ".".join(str(part) for part in parts)
+
+
+def _decode_value(tag, raw):
+    if tag == 0x02:
+        return _ber_decode_int(raw)
+    if tag == 0x04:
+        return raw.decode("utf-8", "replace")
+    if tag == 0x05:
+        return None
+    if tag == 0x06:
+        return _ber_decode_oid(raw)
+    if tag == 0x40:
+        return ".".join(str(byte) for byte in raw)
+    if tag in (0x41, 0x42, 0x43, 0x46):
+        return int.from_bytes(raw, "big") if raw else 0
+    if tag in (0x80, 0x81, 0x82):
+        return None
+    return raw.hex()
+
+
+def _snmp_build(community, pdu_tag, req_id, oids):
+    varbinds = b"".join(
+        _ber_tlv(0x30, _ber_oid(oid) + _ber_tlv(0x05, b"")) for oid in oids
+    )
+    pdu = _ber_tlv(
+        pdu_tag,
+        _ber_int(req_id) + _ber_int(0) + _ber_int(0) + _ber_tlv(0x30, varbinds),
+    )
+    return _ber_tlv(0x30, _ber_int(1) + _ber_octets(community) + pdu)
+
+
+def _parse_snmp_response(data):
+    """(pdu_tag, error_status, [(oid, tag, value)])."""
+    _tag, body, _pos = _ber_read(data, 0)
+    pos = 0
+    _t, _version, pos = _ber_read(body, pos)
+    _t, _community, pos = _ber_read(body, pos)
+    pdu_tag, pdu, pos = _ber_read(body, pos)
+    inner = 0
+    _t, _req, inner = _ber_read(pdu, inner)
+    _t, err_status, inner = _ber_read(pdu, inner)
+    _t, _err_index, inner = _ber_read(pdu, inner)
+    _t, varbinds_raw, inner = _ber_read(pdu, inner)
+    cursor = 0
+    result = []
+    while cursor < len(varbinds_raw):
+        _t, varbind, cursor = _ber_read(varbinds_raw, cursor)
+        inner2 = 0
+        _t, oid_raw, inner2 = _ber_read(varbind, inner2)
+        val_tag, val_raw, inner2 = _ber_read(varbind, inner2)
+        result.append((_ber_decode_oid(oid_raw), val_tag, _decode_value(val_tag, val_raw)))
+    return pdu_tag, _ber_decode_int(err_status), result
+
+
+def snmp_request(host, community, oids, pdu_tag=0xA0, port=161, timeout=SNMP_TIMEOUT):
+    """بيرجع (varbinds, error)."""
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        sock.settimeout(timeout)
+        req_id = secrets.randbelow(2 ** 31)
+        sock.sendto(_snmp_build(community, pdu_tag, req_id, oids), (host, port))
+        data, _addr = sock.recvfrom(65535)
+    except socket.timeout:
+        return None, t("مفيش رد من الجهاز على SNMP (timeout) — اتأكد من العنوان والـ community")
+    except OSError as exc:
+        return None, t("مش قادر أوصل بالـSNMP: %s") % exc
+    finally:
+        try:
+            sock.close()
+        except OSError:
+            pass
+    try:
+        _pdu, err_status, varbinds = _parse_snmp_response(data)
+    except Exception as exc:  # رد مش مفهوم مايكسرش الأداة
+        return None, t("رد SNMP مش مفهوم: %s") % exc
+    if err_status:
+        return None, t("الجهاز رفض طلب SNMP (error-status %d)") % err_status
+    return varbinds, None
+
+
+def snmp_walk(host, community, base, port=161, timeout=SNMP_TIMEOUT, max_rows=SNMP_WALK_MAX):
+    """GETNEXT لحد آخر الجدول. بيرجع ([(oid, tag, value)], error)."""
+    rows = []
+    current = base
+    while len(rows) < max_rows:
+        varbinds, error = snmp_request(host, community, [current], 0xA1, port, timeout)
+        if error:
+            return rows, error
+        if not varbinds:
+            break
+        oid, tag, value = varbinds[0]
+        if not (oid == base or oid.startswith(base + ".")):
+            break
+        if value is None:
+            break
+        rows.append((oid, tag, value))
+        current = oid
+    return rows, None
+
+
+def snmp_number(value):
+    """بيرجع رقم صحيح من قيمة SNMP، أو None لو القيمة مش رقم (No Such Instance ...)."""
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        return value
+    if isinstance(value, bytes):
+        return int.from_bytes(value, "big") if value else None
+    try:
+        return int(str(value).strip())
+    except (TypeError, ValueError):
+        return None
+
+
+def snmp_interfaces(cfg):
+    """بيرجع (list of interfaces, error) من جدول ifTable."""
+    host = cfg.get("host") or ""
+    community = cfg.get("community") or ""
+    port = int(cfg.get("port") or 161)
+    rows, error = snmp_walk(host, community, IF_DESCR, port)
+    if error:
+        return None, error
+    if not rows:
+        return None, t("الجهاز رجع جدول واجهات فاضي — اتأكد من الـ community")
+    descr = {}
+    order = []
+    for oid, _tag, value in rows:
+        index = oid.rsplit(".", 1)[-1]
+        descr[index] = value
+        order.append(index)
+
+    result = []
+    for index in order:
+        wanted = [
+            IF_OPER + "." + index,
+            IF_ADMIN + "." + index,
+            IF_NAME + "." + index,
+            IF_ALIAS + "." + index,
+            IF_HIGH_SPEED + "." + index,
+            IF_SPEED + "." + index,
+        ]
+        varbinds, gerror = snmp_request(host, community, wanted, 0xA0, port)
+        if gerror:
+            return None, gerror
+        values = {oid: value for oid, _tag, value in varbinds}
+        # العدادات في طلب منفصل: لو الفايروول مش بيرجعها، الحالة والسرعة تفضل شغالة
+        in_octets = out_octets = None
+        hc_wanted = [IF_HC_IN + "." + index, IF_HC_OUT + "." + index]
+        hc_binds, hc_error = snmp_request(host, community, hc_wanted, 0xA0, port)
+        if not hc_error:
+            hc_values = {oid: value for oid, _tag, value in hc_binds}
+            in_octets = snmp_number(hc_values.get(IF_HC_IN + "." + index))
+            out_octets = snmp_number(hc_values.get(IF_HC_OUT + "." + index))
+        if in_octets is None or out_octets is None:
+            low_wanted = [IF_IN_OCTETS + "." + index, IF_OUT_OCTETS + "." + index]
+            low_binds, low_error = snmp_request(host, community, low_wanted, 0xA0, port)
+            if not low_error:
+                low_values = {oid: value for oid, _tag, value in low_binds}
+                if in_octets is None:
+                    in_octets = snmp_number(low_values.get(IF_IN_OCTETS + "." + index))
+                if out_octets is None:
+                    out_octets = snmp_number(low_values.get(IF_OUT_OCTETS + "." + index))
+        err_binds, err_error = snmp_request(
+            host, community,
+            [IF_IN_ERRORS + "." + index, IF_OUT_ERRORS + "." + index], 0xA0, port)
+        in_errors = out_errors = None
+        if not err_error:
+            err_values = {oid: value for oid, _tag, value in err_binds}
+            in_errors = snmp_number(err_values.get(IF_IN_ERRORS + "." + index))
+            out_errors = snmp_number(err_values.get(IF_OUT_ERRORS + "." + index))
+        oper_code = values.get(IF_OPER + "." + index)
+        high_speed = values.get(IF_HIGH_SPEED + "." + index) or 0
+        speed_mbps = int(high_speed) if high_speed else None
+        if not speed_mbps:
+            raw_speed = values.get(IF_SPEED + "." + index) or 0
+            try:
+                speed_mbps = int(int(raw_speed) // 1000000) or None
+            except (TypeError, ValueError):
+                speed_mbps = None
+        if oper_code == 1:
+            oper = "up"
+        elif oper_code is None:
+            oper = "unknown"
+        else:
+            oper = "down"
+        result.append(
+            {
+                "ifindex": int(index),
+                "descr": str(descr.get(index) or ""),
+                "name": str(values.get(IF_NAME + "." + index) or ""),
+                "alias": str(values.get(IF_ALIAS + "." + index) or ""),
+                "oper": oper,
+                "oper_code": oper_code,
+                "speed_mbps": speed_mbps,
+                "in_octets": in_octets,
+                "out_octets": out_octets,
+                "in_errors": in_errors,
+                "out_errors": out_errors,
+                "counters": "64" if (in_octets is not None and out_octets is not None
+                                     and not hc_error) else ("32" if in_octets is not None else "none"),
+            }
+        )
+    result.sort(key=lambda item: item["ifindex"])
+    return result, None
+
+
+# ---- تحليل رسائل syslog بتاعة Sophos ----
+SYSLOG_KV_RE = re.compile(r'([A-Za-z_][A-Za-z0-9_]*)=("([^"]*)"|([^\s]+))')
+SYSLOG_QUOTED_RE = re.compile(r"'([^']+)'|\"([^\"]+)\"")
+WAN_DOWN_RE = re.compile(r"\b(down|failover|failed|disconnected|offline|is down)\b", re.I)
+WAN_UP_RE = re.compile(r"\b(up|restored|reconnected|online|is up|back|active|failback)\b", re.I)
+GATEWAY_RE = re.compile(r"\bgateway\b|failover|failback", re.I)
+
+
+SNMP_ERROR_HINTS = {
+    "timeout": "مفيش رد من الفايروول على SNMP. اتأكد من العنوان، وإن SNMP v2c مفعّل، "
+               "وإن الجهاز اللي شغال عليه الأداة مسموح له في الفايروول. "
+               "ولو الـ community غلط، السوفوس بيرمي الطلب من غير رد — فده احتمال قوي كمان.",
+    "unreachable": "مش قادر أبعت للفايروول أصلاً — العنوان غلط أو الجهاز مش على نفس الشبكة.",
+    "refused": "الفايروول رد ورفض الطلب — غالبًا الـ community غلط، أو SNMP متقفل على الواجهة دي.",
+    "empty": "الفايروول رد بجدول واجهات فاضي — اتأكد إن SNMP v2c مفعّل والـ community صح.",
+    "bad_reply": "الرد مش مفهوم — ممكن الفايروول شغال SNMP v3 مش v2c.",
+    "unknown": "القراءة فشلت. جرّب تتأكد من العنوان والـ community وإن SNMP v2c شغال.",
+}
+
+
+def classify_snmp_error(text):
+    """بيرجع نوع الخطأ عشان الواجهة تشرح السبب المحتمل."""
+    raw = text or ""
+    low = raw.lower()
+    if "timeout" in low:
+        return "timeout"
+    if "error-status" in low:
+        return "refused"
+    if "فاضي" in raw:
+        return "empty"
+    if "مش مفهوم" in raw:
+        return "bad_reply"
+    if "مش قادر أوصل" in raw:
+        return "unreachable"
+    return "unknown"
+
+
+def parse_sophos_syslog(text):
+    """بيطلع dict: component / subtype / status / names / direction / raw."""
+    text = html_mod.unescape(text or "")
+    fields = {}
+    for match in SYSLOG_KV_RE.finditer(text):
+        key = match.group(1).lower()
+        value = match.group(3) if match.group(3) is not None else match.group(4)
+        fields[key] = value
+    # في صيغة السوفوس القديمة بيبقى فيه status="Failed/Successful" ومعاها
+    # message="نص الرسالة". النص هو اللي بيقولنا الاتجاه، مش كلمة Failed.
+    state = fields.get("status") or ""
+    message = fields.get("message") or fields.get("msg") or ""
+    # نص الرسالة ممكن يحتوي علامات تنصيص جواه (Gateway "X" is Down)، فبناخد
+    # كل اللي بين أول message=" وآخر " في السطر بدل ما نقف عند أول قوس.
+    whole = re.search(r'message="(.*)"', text, re.S)
+    if whole and whole.group(1).strip():
+        message = whole.group(1).strip()
+    status = message or state
+    component = fields.get("log_component") or ""
+    subtype = fields.get("log_subtype") or ""
+    haystack = " ".join([status, state, component, subtype, text])
+    direction = None
+    if WAN_DOWN_RE.search(status):
+        direction = "down"
+    elif WAN_UP_RE.search(status):
+        direction = "up"
+    if direction is None:
+        # لو نص الرسالة مش واضح، شوف نوع الحدث
+        if re.search(r"failback|restored|is up", haystack, re.I):
+            direction = "up"
+        elif re.search(r"failover|switch", haystack, re.I):
+            direction = "failover"
+    names = []
+    for match in SYSLOG_QUOTED_RE.finditer(status or text):
+        value = match.group(1) or match.group(2) or ""
+        if value:
+            names.append(value)
+    if not names:
+        gw_name = re.search(r'gateway\s+"?([^"\n]{2,60}?)"?\s+is\s+(?:up|down)', status or text, re.I)
+        if gw_name:
+            names.append(gw_name.group(1).strip())
+    # التصنيف من نوع الرسالة نفسها (component/subtype) أو من نص الرسالة (message)،
+    # مش من أي كلمة "interface" بتيجي في لوجات الفايروول العادية.
+    comp_sub = "%s %s" % (component, subtype)
+    if GATEWAY_RE.search(comp_sub) or re.search(r"\bgateway\b", message, re.I):
+        scope = "gateway"
+    elif re.search(r"\b(interface|link)\b", comp_sub, re.I) or re.search(
+            r"link is (?:up|down)|interface .{0,40}(?:is )?(?:up|down)|"
+            r"port .{0,20}(?:is )?(?:up|down)", message, re.I):
+        scope = "interface"
+    else:
+        scope = "other"
+    is_event = bool(direction) and scope in ("gateway", "interface")
+    return {
+        "component": component,
+        "subtype": subtype,
+        "status": status,
+        "state": state,
+        "direction": direction,
+        "names": names,
+        "fields": fields,
+        "scope": scope,
+        "is_event": is_event,
+    }
+
+
+# --------------------------------------------------------------------------
+# التخزين
+# --------------------------------------------------------------------------
+def clean_target(raw):
+    """بنشيل البروتوكول والمسار من العنوان لو المستخدم لزق URL في خانة ping/TCP."""
+    value = (raw or "").strip()
+    if "://" in value:
+        parsed = urlparse(value)
+        value = parsed.hostname or ""
+    value = value.strip().strip("/")
+    return value
+
+
+def validate_host(payload, partial=False):
+    """بيرجع (data, error). رسائل الخطأ بالعربي عشان تتعرض في الواجهة."""
+    if not isinstance(payload, dict):
+        return None, t("البيانات اللي وصلت مش صحيحة")
+
+    data = {}
+
+    name = payload.get("name")
+    if name is not None or not partial:
+        name = (name or "").strip()
+        if not name:
+            return None, t("اكتب اسم للجهاز الأول")
+        if len(name) > 60:
+            return None, t("الاسم طويل جدًا (60 حرف بحد أقصى)")
+        data["name"] = name
+
+    kind = payload.get("kind")
+    if kind is not None or not partial:
+        kind = (kind or "ping").strip().lower()
+        if kind not in ("ping", "tcp", "http"):
+            return None, t("نوع الفحص لازم يكون ping أو TCP أو HTTP")
+        data["kind"] = kind
+
+    target = payload.get("target")
+    if target is not None or not partial:
+        target = (target or "").strip()
+        if not target:
+            return None, t("اكتب عنوان الجهاز (IP أو دومين)")
+        if len(target) > 200:
+            return None, t("العنوان طويل جدًا")
+        kind_now = data.get("kind") or "ping"
+        if kind_now in ("ping", "tcp"):
+            target = clean_target(target)
+            if not target:
+                return None, t("العنوان مش مفهوم، اكتب IP زي 192.168.1.1 أو دومين")
+            if target.startswith("-"):
+                return None, t("العنوان مش صحيح")
+            if not re.match(r"^[A-Za-z0-9._\-:\[\]]+$", target):
+                return None, t("العنوان فيه حروف مش مسموحة (خليه IP أو دومين بس)")
+        else:
+            if target.startswith("-"):
+                return None, t("العنوان مش صحيح")
+            if not re.match(r"^[A-Za-z0-9._\-:\[\]/%~?&=+#@]+$", target):
+                return None, t("العنوان فيه حروف مش مسموحة")
+        data["target"] = target
+
+    if "port" in payload:
+        port = payload.get("port")
+        if port in (None, "", 0):
+            data["port"] = None
+        else:
+            try:
+                port = int(port)
+            except (TypeError, ValueError):
+                return None, t("البورت لازم يكون رقم")
+            if not (1 <= port <= 65535):
+                return None, t("البورت لازم يكون بين 1 و 65535")
+            data["port"] = port
+    elif not partial:
+        data["port"] = None
+
+    if not partial:
+        if data.get("kind") == "tcp" and not data.get("port"):
+            return None, t("فحص TCP محتاج رقم بورت (زي 443 أو 3389)")
+    return data, None
+
+
+class Store:
+    """كل حاجة بتتخزن في hosts.json و settings.json."""
+
+    def __init__(self, base_dir=BASE_DIR, data_dir=None):
+        self.lock = threading.RLock()
+        self.base_dir = base_dir
+        data_dir = data_dir or base_dir
+        self.hosts_path = os.path.join(data_dir, "hosts.json")
+        self.settings_path = os.path.join(data_dir, "settings.json")
+        self.seed_path = os.path.join(base_dir, "seed.json")
+        self.incidents_path = os.path.join(data_dir, "incidents.json")
+        self.sessions_path = os.path.join(data_dir, "sessions.json")
+        self.wan_path = os.path.join(data_dir, "wan.json")
+        self.settings = dict(DEFAULT_SETTINGS)
+        self.hosts = []
+        self.incidents = []
+        self.sessions = {}
+        self.wan = {"lines": [], "events": [], "poll": {"at": None, "ok": None, "error": None},
+                    "net": {}, "syslog_seen": [], "syslog_raw": [], "syslog_stats": {},
+                    "active_share": {},
+                    "shift_alert_at": None}
+        self.tg_last = None
+        # حالة استرجاع الباسورد (في الذاكرة بس — مفيش كود بيتحفظ على الديسك)
+        self.reset = {}
+        # حالة حلقة فحص الأجهزة — عشان الواجهة تقدر تقول «الفحص واقف من قد إيه»
+        self.monitor_state = {"cycles": 0, "last_at": None, "last_ok_at": None,
+                              "last_cycle_s": None, "errors": 0,
+                              "last_error": None, "last_error_at": None}
+        # صحة خيوط الخلفية (شغال/وقف/اتعاد تشغيله كام مرة)
+        self.thread_health = {}
+        # آخر وقت اتقري فيه settings.json (عشان تغيير الشكل/اللغة من الأيقونة يظهر)
+        self._settings_mtime = None
+        self._load()
+
+    # ---- تحميل وحفظ ----
+    def _load(self):
+        if os.path.exists(self.settings_path):
+            try:
+                with open(self.settings_path, encoding="utf-8") as f:
+                    saved = json.load(f)
+                if isinstance(saved, dict):
+                    for key in DEFAULT_SETTINGS:
+                        if key in saved:
+                            self.settings[key] = saved[key]
+                    if isinstance(saved.get("auth"), dict):
+                        self.settings["auth"] = saved["auth"]
+            except Exception as exc:
+                safe_print(t("[تنبيه] settings.json فيه مشكلة، هنستخدم الإعدادات الافتراضية: %s") % exc)
+        self._sanitize_settings()
+
+        if os.path.exists(self.hosts_path):
+            try:
+                with open(self.hosts_path, encoding="utf-8") as f:
+                    raw = json.load(f)
+                if isinstance(raw, list):
+                    self.hosts = [self._normalize(h) for h in raw if isinstance(h, dict)]
+            except Exception as exc:
+                backup = self.hosts_path + ".broken"
+                try:
+                    os.replace(self.hosts_path, backup)
+                except Exception:
+                    pass
+                safe_print(t("[تنبيه] hosts.json كان فيه مشكلة، اتحفظ نسخة باسم hosts.json.broken"))
+                self.hosts = []
+        elif os.path.exists(self.seed_path):
+            try:
+                with open(self.seed_path, encoding="utf-8") as f:
+                    seed = json.load(f)
+                if isinstance(seed, list):
+                    self.hosts = [self._normalize(h) for h in seed if isinstance(h, dict)]
+                safe_print(t("[Lan Monitoring] أول تشغيل: حطيت أمثلة من seed.json في hosts.json"))
+            except Exception as exc:
+                safe_print(t("[تنبيه] مقدرتش أقرا seed.json: %s") % exc)
+                self.hosts = []
+            self.save_hosts()
+        else:
+            self.hosts = []
+            self.save_hosts()
+
+        self._ensure_order()
+        self._load_incidents()
+        self._load_sessions()
+        self._load_wan()
+
+    def _sanitize_settings(self):
+        lang = str(self.settings.get("lang") or "ar").strip().lower()
+        self.settings["lang"] = "en" if lang == "en" else "ar"
+        theme = str(self.settings.get("theme") or "dark").strip().lower()
+        self.settings["theme"] = "light" if theme == "light" else "dark"
+        card_size = str(self.settings.get("card_size") or "md").strip().lower()
+        self.settings["card_size"] = card_size if card_size in ("sm", "md", "lg") else "md"
+        set_lang(self.settings["lang"])
+        try:
+            interval = int(self.settings.get("interval", 30))
+        except (TypeError, ValueError):
+            interval = 30
+        self.settings["interval"] = max(5, min(3600, interval))
+        try:
+            slow = int(self.settings.get("slow_ms", 300))
+        except (TypeError, ValueError):
+            slow = 300
+        self.settings["slow_ms"] = max(1, min(60000, slow))
+        self.settings["alerts"] = bool(self.settings.get("alerts", True))
+        self.settings["tg_token"] = str(self.settings.get("tg_token") or "").strip()
+        self.settings["tg_chat"] = str(self.settings.get("tg_chat") or "").strip()
+        self.settings["tg_enabled"] = bool(self.settings.get("tg_enabled", False))
+        # ---- خطوط الإنترنت ----
+        self.settings["snmp_enabled"] = bool(self.settings.get("snmp_enabled", False))
+        self.settings["snmp_host"] = str(self.settings.get("snmp_host") or "").strip()
+        self.settings["snmp_community"] = str(self.settings.get("snmp_community") or "").strip()
+        try:
+            self.settings["snmp_port"] = max(1, min(65535, int(self.settings.get("snmp_port") or 161)))
+        except (TypeError, ValueError):
+            self.settings["snmp_port"] = 161
+        try:
+            self.settings["snmp_interval"] = max(5, min(3600, int(self.settings.get("snmp_interval") or 30)))
+        except (TypeError, ValueError):
+            self.settings["snmp_interval"] = 30
+        self.settings["syslog_enabled"] = bool(self.settings.get("syslog_enabled", False))
+        try:
+            self.settings["syslog_port"] = max(1, min(65535, int(self.settings.get("syslog_port") or 514)))
+        except (TypeError, ValueError):
+            self.settings["syslog_port"] = 514
+        try:
+            self.settings["wan_err_pct"] = max(0.0, min(100.0, float(self.settings.get("wan_err_pct") or 0)))
+        except (TypeError, ValueError):
+            self.settings["wan_err_pct"] = 0.0
+
+    def _normalize(self, raw):
+        host = {
+            "id": str(raw.get("id") or ("h-" + uuid.uuid4().hex[:8])),
+            "name": str(raw.get("name") or t("جهاز بدون اسم")),
+            "target": str(raw.get("target") or ""),
+            "port": raw.get("port") if isinstance(raw.get("port"), int) else None,
+            "kind": str(raw.get("kind") or "ping").lower(),
+            "checks": int(raw.get("checks") or 0),
+            "fails": int(raw.get("fails") or 0),
+            "history": [],
+            "last": None,
+        }
+        try:
+            host["added"] = int(raw.get("added"))
+        except (TypeError, ValueError):
+            host["added"] = None
+        try:
+            host["seq"] = int(raw.get("seq"))
+        except (TypeError, ValueError):
+            host["seq"] = None
+        if host["kind"] not in ("ping", "tcp", "http"):
+            host["kind"] = "ping"
+        hist = raw.get("history")
+        if isinstance(hist, list):
+            for item in hist[-HISTORY_LEN:]:
+                if isinstance(item, dict) and "t" in item:
+                    host["history"].append(
+                        {
+                            "t": float(item.get("t") or 0),
+                            "ok": bool(item.get("ok")),
+                            "ms": item.get("ms"),
+                            "status": item.get("status") or ("up" if item.get("ok") else "down"),
+                        }
+                    )
+        last = raw.get("last")
+        if isinstance(last, dict):
+            host["last"] = {
+                "t": float(last.get("t") or 0),
+                "ok": bool(last.get("ok")),
+                "ms": last.get("ms"),
+                "status": last.get("status") or ("up" if last.get("ok") else "down"),
+                "via": last.get("via") or host["kind"],
+                "error": last.get("error"),
+            }
+        return host
+
+    def _ensure_order(self):
+        """بيضمن إن لكل جهاز رقم إنشاء ورقم ترتيب، ويرتب القائمة بالترتيب المحفوظ."""
+        with self.lock:
+            for index, host in enumerate(self.hosts, 1):
+                if not host.get("added"):
+                    host["added"] = index
+                if not host.get("seq"):
+                    host["seq"] = host["added"]
+            self.hosts.sort(key=lambda h: (int(h.get("seq") or 0), int(h.get("added") or 0)))
+
+    def reorder(self, order):
+        """بيحفظ ترتيب الأجهزة اللي جاي من الواجهة (قائمة id بالترتيب الجديد)."""
+        if not isinstance(order, list) or not order:
+            return None, t("مفيش ترتيب وصل")
+        ids = [str(item) for item in order]
+        with self.lock:
+            known = {host["id"]: host for host in self.hosts}
+            if len(ids) != len(known) or set(ids) != set(known):
+                return None, t("الترتيب مش مطابق للأجهزة الموجودة، حدّث الصفحة وجرّب تاني")
+            for index, host_id in enumerate(ids, 1):
+                known[host_id]["seq"] = index
+            self.hosts.sort(key=lambda h: int(h.get("seq") or 0))
+            self.save_hosts()
+            return [host["id"] for host in self.hosts], None
+
+    def reset_order(self):
+        """بيرجّع الترتيب لترتيب الإضافة الأصلي."""
+        with self.lock:
+            self.hosts.sort(key=lambda h: (int(h.get("added") or 0), int(h.get("seq") or 0)))
+            for index, host in enumerate(self.hosts, 1):
+                host["seq"] = index
+            self.save_hosts()
+            return [host["id"] for host in self.hosts], None
+
+    def save_hosts(self):
+        with self.lock:
+            atomic_write_json(self.hosts_path, self.hosts)
+
+    def save_settings(self):
+        with self.lock:
+            atomic_write_json(self.settings_path, self.settings)
+
+    # ---- خطوط الإنترنت ----
+    def _load_wan(self):
+        if not os.path.exists(self.wan_path):
+            return
+        try:
+            with open(self.wan_path, encoding="utf-8") as handle:
+                saved = json.load(handle)
+        except Exception as exc:
+            safe_print(t("[تنبيه] wan.json فيه مشكلة، هنبدأ من جديد: %s") % exc)
+            return
+        if not isinstance(saved, dict):
+            return
+        lines = saved.get("lines")
+        if isinstance(lines, list):
+            self.wan["lines"] = [line for line in lines if isinstance(line, dict) and line.get("id")]
+        events = saved.get("events")
+        if isinstance(events, list):
+            self.wan["events"] = [ev for ev in events if isinstance(ev, dict)][-WAN_EVENT_CAP:]
+        poll = saved.get("poll")
+        if isinstance(poll, dict):
+            self.wan["poll"] = poll
+        net = saved.get("net")
+        if isinstance(net, dict):
+            self.wan["net"] = net
+        seen = saved.get("syslog_seen")
+        if isinstance(seen, list):
+            self.wan["syslog_seen"] = [item for item in seen if isinstance(item, dict)][-30:]
+        raw = saved.get("syslog_raw")
+        if isinstance(raw, list):
+            self.wan["syslog_raw"] = [item for item in raw if isinstance(item, dict)][-25:]
+        stats = saved.get("syslog_stats")
+        if isinstance(stats, dict):
+            if int(stats.get("v") or 0) != SYSLOG_CLASSIFIER_VERSION:
+                # الإحصاء القديم اتحسب بمصنّف قديم — مش مقارن بالحكم الجديد، فبنبدأ من الصفر
+                stats = {"v": SYSLOG_CLASSIFIER_VERSION, "reset_at": now_ts()}
+            self.wan["syslog_stats"] = stats
+        share = saved.get("active_share")
+        if isinstance(share, dict):
+            self.wan["active_share"] = share
+        if saved.get("shift_alert_at"):
+            self.wan["shift_alert_at"] = saved.get("shift_alert_at")
+
+    def save_wan(self):
+        with self.lock:
+            # الرسائل الخام بتتحفظ في الذاكرة بس (بتتزحم بسرعة ومش محتاجة تتحفظ على الديسك)
+            payload = dict(self.wan)
+            payload.pop("syslog_raw", None)
+            atomic_write_json(self.wan_path, payload)
+
+    def _wan_public_line(self, line):
+        data = dict(line)
+        data.pop("err_alert_at", None)
+        data.pop("sys_alert_at", None)
+        last = data.get("last_event")
+        data["last_event"] = dict(last) if isinstance(last, dict) else None
+        # حالة الإنترنت المعروضة: رسالة السوفوس لو موجودة، وإلا ping الجيت واي.
+        # «غير معروف» تفضل بس لحد أول فحص فعلي.
+        net = str(data.get("net_status") or "unknown")
+        net_at = data.get("net_since")
+        source = "syslog" if net in ("up", "down") else ""
+        ping_ok = data.get("ping_ok")
+        ping_at = data.get("ping_at")
+        if net not in ("up", "down"):
+            if ping_ok is not None:
+                net = "up" if ping_ok else "down"
+                net_at = ping_at
+                source = "ping"
+        elif net == "down" and ping_ok is True and ping_at:
+            try:
+                if float(ping_at) > float(net_at or 0):
+                    net, net_at, source = "up", ping_at, "ping"
+            except (TypeError, ValueError):
+                pass
+        data["net_effective"] = net
+        data["net_source"] = source
+        data["net_at"] = net_at
+        return data
+
+    def wan_public(self):
+        with self.lock:
+            lines = [self._wan_public_line(line) for line in self.wan["lines"]]
+            events = [dict(ev) for ev in self.wan["events"][-60:]][::-1]
+            poll = dict(self.wan.get("poll") or {})
+            settings = dict(self.settings)
+        syslog_error = getattr(SYSLOG, "error", None) if SYSLOG is not None else None
+        syslog_kind = getattr(SYSLOG, "error_kind", None) if SYSLOG is not None else None
+        syslog_hint = ""
+        if syslog_error:
+            template = t(SYSLOG_ERROR_HINTS.get(syslog_kind or "unknown", SYSLOG_ERROR_HINTS["unknown"]))
+            try:
+                syslog_hint = template % (settings.get("syslog_port") or 514)
+            except TypeError:
+                syslog_hint = template
+        if poll.get("error"):
+            poll["kind"] = classify_snmp_error(poll.get("error"))
+            poll["hint"] = t(SNMP_ERROR_HINTS.get(poll["kind"], ""))
+        reference = now_ts()
+        if poll.get("at"):
+            poll["age_s"] = round(max(0.0, reference - float(poll["at"])), 1)
+        if poll.get("last_ok_at"):
+            poll["last_ok_age_s"] = round(max(0.0, reference - float(poll["last_ok_at"])), 1)
+        return {
+            "lines": lines,
+            "events": events,
+            "poll": poll,
+            "net": self.net_public(),
+            "snmp": {
+                "enabled": bool(settings.get("snmp_enabled")),
+                "host": settings.get("snmp_host") or "",
+                "port": settings.get("snmp_port") or 161,
+                "interval": settings.get("snmp_interval") or 30,
+                "has_community": bool(settings.get("snmp_community")),
+            },
+            "syslog": {
+                "enabled": bool(settings.get("syslog_enabled")),
+                "port": settings.get("syslog_port") or 514,
+                "error": syslog_error,
+                "kind": syslog_kind,
+                "hint": syslog_hint,
+                "stats": dict(self.wan.get("syslog_stats") or {}),
+                "recent": [dict(item) for item in (self.wan.get("syslog_seen") or [])][::-1],
+                "raw": [dict(item) for item in (self.wan.get("syslog_raw") or [])][::-1],
+            },
+            "active_share": dict(self.wan.get("active_share") or {}),
+            "shift": {
+                "debug": dict(self.wan.get("shift_debug") or {}),
+                "live": self._shift_rows(),
+                "alert_health": dict(self.wan.get("alert_health") or {}),
+                "settle": WAN_SHIFT_SETTLE,
+                "gap": WAN_SHIFT_GAP,
+            },
+            "err_pct": settings.get("wan_err_pct") or 0,
+            "server_time": now_ts(),
+        }
+
+    def wan_add(self, payload):
+        if not isinstance(payload, dict):
+            return None, t("البيانات اللي وصلت مش صحيحة")
+        try:
+            ifindex = int(payload.get("ifindex"))
+        except (TypeError, ValueError):
+            return None, t("اختار واجهة من القائمة الأول")
+        if ifindex <= 0:
+            return None, t("رقم الواجهة مش صحيح")
+        name = str(payload.get("name") or "").strip() or (t("خط %d") % ifindex)
+        if len(name) > 60:
+            return None, t("اسم الخط طويل أوي (60 حرف بحد أقصى)")
+        keywords = str(payload.get("keywords") or "").strip()
+        if len(keywords) > 200:
+            return None, t("كلمات المطابقة طويلة أوي")
+        ping_target = str(payload.get("ping_target") or "").strip()
+        if ping_target and not re.match(r"^[A-Za-z0-9][A-Za-z0-9\.\-:]{0,118}$", ping_target):
+            return None, t("هدف الـping مش صحيح (IP أو اسم جهاز)")
+        with self.lock:
+            for line in self.wan["lines"]:
+                if int(line.get("ifindex") or 0) == ifindex:
+                    return None, t("الواجهة دي متضافة بالفعل")
+            line = {
+                "id": "w-" + uuid.uuid4().hex[:8],
+                "ifindex": ifindex,
+                "name": name,
+                "keywords": keywords,
+                "descr": str(payload.get("descr") or ""),
+                "ifname": str(payload.get("ifname") or ""),
+                "status": "unknown",
+                "since": now_ts(),
+                "last_change": None,
+                "in_octets": None,
+                "out_octets": None,
+                "rx_mbps": None,
+                "tx_mbps": None,
+                "in_errors": None,
+                "out_errors": None,
+                "err_pct": None,
+                "speed_mbps": payload.get("speed_mbps"),
+                "last_poll": None,
+                "poll_error": None,
+                "last_event": None,
+                "source": None,
+                "ping_target": ping_target,
+                "ping_used": None,
+                "ping_ok": None,
+                "ping_ms": None,
+                "ping_at": None,
+                "ping_error": None,
+                "net_status": "unknown",
+                "net_since": None,
+                "net_reason": None,
+                "net_text": None,
+            }
+            self.wan["lines"].append(line)
+            self.save_wan()
+            return self._wan_public_line(line), None
+
+    def wan_update(self, line_id, payload):
+        if not isinstance(payload, dict):
+            return None, t("البيانات اللي وصلت مش صحيحة")
+        with self.lock:
+            line = None
+            for item in self.wan["lines"]:
+                if item.get("id") == line_id:
+                    line = item
+                    break
+            if line is None:
+                return None, t("الخط مش موجود")
+            if "name" in payload:
+                name = str(payload.get("name") or "").strip()
+                if not name:
+                    return None, t("اسم الخط مش فاضي")
+                if len(name) > 60:
+                    return None, t("اسم الخط طويل أوي (60 حرف بحد أقصى)")
+                line["name"] = name
+            if "keywords" in payload:
+                keywords = str(payload.get("keywords") or "").strip()
+                if len(keywords) > 200:
+                    return None, t("كلمات المطابقة طويلة أوي")
+                line["keywords"] = keywords
+            if "ping_target" in payload:
+                ping_target = str(payload.get("ping_target") or "").strip()
+                if ping_target and not re.match(r"^[A-Za-z0-9][A-Za-z0-9\.\-:]{0,118}$", ping_target):
+                    return None, t("هدف الـping مش صحيح (IP أو اسم جهاز)")
+                line["ping_target"] = ping_target
+            self.save_wan()
+            return self._wan_public_line(line), None
+
+    def wan_rebind(self, line_id, ifindex):
+        """بيربط الخط بواجهة تانية على الجهاز (بعد ما الـifIndex يتغير)."""
+        try:
+            ifindex = int(ifindex)
+        except (TypeError, ValueError):
+            return None, t("رقم الواجهة لازم يكون رقم")
+        with self.lock:
+            line = None
+            for item in self.wan["lines"]:
+                if item.get("id") == line_id:
+                    line = item
+                    break
+            if line is None:
+                return None, t("الخط مش موجود")
+            for other in self.wan["lines"]:
+                if other is not line and int(other.get("ifindex") or 0) == ifindex:
+                    return None, t("الواجهة دي مربوطة بالفعل بالخط «%s»") % other.get("name")
+            settings = dict(self.settings)
+        host = settings.get("snmp_host") or ""
+        community = settings.get("snmp_community") or ""
+        if not (host and community):
+            return None, t("ظبط عنوان جهاز الـSNMP والـ community الأول")
+        interfaces, error = snmp_interfaces({
+            "host": host, "community": community, "port": settings.get("snmp_port") or 161,
+        })
+        if error:
+            return None, error
+        found = None
+        for item in interfaces or []:
+            if int(item.get("ifindex") or 0) == ifindex:
+                found = item
+                break
+        if found is None:
+            return None, t("الواجهة رقم %d مش موجودة على الجهاز") % ifindex
+        now = now_ts()
+        with self.lock:
+            old_index = line.get("ifindex")
+            line["ifindex"] = ifindex
+            line["descr"] = found.get("descr") or ""
+            line["ifname"] = found.get("name") or ""
+            line["speed_mbps"] = found.get("speed_mbps")
+            line["status"] = "unknown"
+            line["since"] = now
+            line["last_change"] = now
+            line["last_poll"] = None
+            line["in_octets"] = None
+            line["out_octets"] = None
+            line["in_errors"] = None
+            line["out_errors"] = None
+            line["rx_mbps"] = None
+            line["tx_mbps"] = None
+            line["err_pct"] = None
+            line["share"] = None
+            line["poll_error"] = None
+            line["ifindex_missing"] = False
+            line["source"] = "snmp"
+            label = found.get("descr") or found.get("name") or ("ifIndex %d" % ifindex)
+            text = t("اتربط بواجهة تانية: ifIndex %d (%s) بدل %s") % (ifindex, label, old_index)
+            self._wan_log_event({
+                "line_id": line["id"], "line": line.get("name"), "at": now,
+                "kind": "note", "cause": None, "source": "snmp", "text": text,
+            })
+            line["last_event"] = {"at": now, "kind": "note", "text": text, "source": "snmp"}
+            self.save_wan()
+            return self._wan_public_line(line), None
+
+    def wan_interfaces(self):
+        """كل الواجهات اللي الجهاز بيوريها + ربطها بالخطوط، للتشخيص."""
+        with self.lock:
+            settings = dict(self.settings)
+            lines = [dict(line) for line in self.wan["lines"]]
+        host = settings.get("snmp_host") or ""
+        community = settings.get("snmp_community") or ""
+        if not (host and community):
+            return None, t("ظبط عنوان جهاز الـSNMP والـ community الأول")
+        interfaces, error = snmp_interfaces({
+            "host": host, "community": community, "port": settings.get("snmp_port") or 161,
+        })
+        if error:
+            return None, error
+        by_index = {}
+        for line in lines:
+            by_index.setdefault(int(line.get("ifindex") or 0), line)
+        seen = set()
+        rows = []
+        for item in interfaces or []:
+            index = int(item.get("ifindex") or 0)
+            seen.add(index)
+            mapped = by_index.get(index)
+            rows.append({
+                "ifindex": index,
+                "descr": item.get("descr") or "",
+                "name": item.get("name") or "",
+                "alias": item.get("alias") or "",
+                "oper": item.get("oper") or "unknown",
+                "speed_mbps": item.get("speed_mbps"),
+                "in_octets": item.get("in_octets"),
+                "out_octets": item.get("out_octets"),
+                "in_errors": item.get("in_errors"),
+                "out_errors": item.get("out_errors"),
+                "mapped_line": ({"id": mapped.get("id"), "name": mapped.get("name")} if mapped else None),
+            })
+        missing = []
+        for line in lines:
+            index = int(line.get("ifindex") or 0)
+            if index in seen:
+                continue
+            haystack = (" ".join([row["descr"] + " " + row["name"] + " " + row["alias"] for row in rows])).lower()
+            words = [word.strip().lower() for word in str(line.get("keywords") or "").split(",") if word.strip()]
+            guesses = [row["ifindex"] for row in rows
+                       if not row["mapped_line"] and any(word and word in
+                                                          (row["descr"] + " " + row["name"] + " " + row["alias"]).lower()
+                                                          for word in words)]
+            missing.append({
+                "id": line.get("id"),
+                "name": line.get("name"),
+                "ifindex": index,
+                "keywords": line.get("keywords") or "",
+                "guesses": guesses,
+            })
+        return {"interfaces": rows, "missing": missing, "host": host,
+                "at": now_ts()}, None
+
+    def wan_delete(self, line_id):
+        with self.lock:
+            for index, line in enumerate(self.wan["lines"]):
+                if line.get("id") == line_id:
+                    self.wan["lines"].pop(index)
+                    self.save_wan()
+                    return line, None
+            return None, t("الخط مش موجود")
+
+    def _wan_log_event(self, event):
+        event = dict(event)
+        event["id"] = "we-" + uuid.uuid4().hex[:8]
+        self.wan["events"] = (self.wan["events"] + [event])[-WAN_EVENT_CAP:]
+        return event
+
+    def _wan_apply_sample(self, line, item, now, err_limit):
+        """بيحدّث خط من قراءة SNMP ويرجع الأحداث اللي لازم تتبعت."""
+        events = []
+        line["descr"] = item.get("descr") or line.get("descr") or ""
+        line["ifname"] = item.get("name") or line.get("ifname") or ""
+        if item.get("speed_mbps"):
+            line["speed_mbps"] = item.get("speed_mbps")
+        line["poll_error"] = None
+
+        prev_ts = line.get("last_poll")
+        prev_in = line.get("in_octets")
+        prev_out = line.get("out_octets")
+        prev_in_err = line.get("in_errors")
+        prev_out_err = line.get("out_errors")
+        in_octets = item.get("in_octets")
+        out_octets = item.get("out_octets")
+        in_err = item.get("in_errors")
+        out_err = item.get("out_errors")
+
+        src = str(item.get("counters") or "none")
+        prev_src = line.get("counter_src")
+        if src != "none" and prev_ts and now > prev_ts and prev_in is not None and in_octets is not None:
+            delta_t = float(now - prev_ts)
+            d_in = in_octets - prev_in
+            d_out = (out_octets if out_octets is not None else 0) - (prev_out or 0)
+            if prev_src and prev_src != src:
+                # مصدر العدادات اتغير (64-bit مقابل 32-bit) → الفرق بينهم مش رقم حقيقي
+                line["rate_note"] = (t("مصدر العدادات اتغير (%s → %s) — بدأنا قياس جديد بدل ما نحسب فرق غلط")
+                                     % (prev_src, src))
+            elif d_in < 0 or d_out < 0:
+                line["rate_note"] = t("عدادات رجعت لورا (reset) — بدأنا قياس جديد")
+            elif delta_t >= 1.0:
+                rx = (d_in * 8.0) / delta_t / 1e6
+                tx = (d_out * 8.0) / delta_t / 1e6
+                speed = float(line.get("speed_mbps") or 0)
+                ceiling = (speed * 1.05) if speed else 100000.0
+                if rx > ceiling or tx > ceiling:
+                    line["rate_note"] = (t("قفزة غير منطقية في العدادات (%s Mbps على وصلة %s) — اتخطت "
+                                         "وبدأنا قياس جديد") % (round(max(rx, tx), 1),
+                                                              ("%d Mbps" % int(speed)) if speed else t("غير معروفة")))
+                else:
+                    line["rx_mbps"] = round(rx, 2)
+                    line["tx_mbps"] = round(tx, 2)
+                    line["rate_note"] = None
+                    if prev_in_err is not None and in_err is not None:
+                        d_err = max(0, in_err - prev_in_err) + max(0, (out_err or 0) - (prev_out_err or 0))
+                        packets = (d_in + d_out) / AVG_PACKET_BYTES
+                        line["err_pct"] = round(100.0 * d_err / max(1.0, packets + d_err), 3)
+            else:
+                line["rate_note"] = t("المدة بين القراءتين قصيرة أوي — استنينا القراءة اللي بعدها")
+        line["counter_src"] = src
+
+        if in_octets is not None:
+            line["in_octets"] = in_octets
+        if out_octets is not None:
+            line["out_octets"] = out_octets
+        if in_err is not None:
+            line["in_errors"] = in_err
+        if out_err is not None:
+            line["out_errors"] = out_err
+        line["last_poll"] = now
+        if in_octets is None or out_octets is None:
+            line["poll_error"] = (t("الفايروول بيرجع الواجهة بس مش بيرجع عدادات (ifTable/ifXTable) — "
+                                  "الأرقام مش هتتحسب"))
+
+        status = item.get("oper") or "unknown"
+        previous = line.get("status") or "unknown"
+        if status in ("up", "down"):
+            if previous in ("unknown", "", None):
+                line["status"] = status
+                line["since"] = now
+                line["last_change"] = now
+            elif status != previous:
+                gap = max(0.0, now - float(line.get("since") or now))
+                line["status"] = status
+                line["since"] = now
+                line["last_change"] = now
+                line["source"] = "snmp"
+                iface = line.get("ifname") or line.get("descr") or ("ifIndex %s" % line.get("ifindex"))
+                # لو Sophos بعت syslog بنفس الوقعة قبل كده بشوية، منبعتش تنبيه مكرر
+                quiet = status == "down" and (now - float(line.get("sys_alert_at") or 0)) < 180
+                event = {
+                    "type": "wan_up" if status == "up" else "wan_down",
+                    "line_id": line["id"],
+                    "line": line["name"],
+                    "iface": iface,
+                    "ifindex": line.get("ifindex"),
+                    "at": now,
+                    "duration_s": round(gap, 1) if status == "up" else None,
+                    "uptime_s": round(gap, 1) if status == "down" else None,
+                    "source": "snmp",
+                    "cause": "link",
+                }
+                if not quiet:
+                    events.append(event)
+                line["last_event"] = {
+                    "at": now,
+                    "kind": "up" if status == "up" else "down",
+                    "text": t("الواجهة %s %s (SNMP)") % (iface, t("رجعت") if status == "up" else t("وقعت")),
+                    "source": "snmp",
+                    "cause": "link",
+                }
+                self._wan_log_event({
+                    "line_id": line["id"],
+                    "line": line["name"],
+                    "at": now,
+                    "kind": "up" if status == "up" else "down",
+                    "source": "snmp",
+                    "text": t("الواجهة %s %s") % (iface, t("رجعت تشتغل") if status == "up" else t("وقعت")),
+                    "duration_s": round(gap, 1) if status == "up" else None,
+                    "cause": "link",
+                })
+
+        err_pct = line.get("err_pct")
+        if err_limit and err_pct is not None and err_pct >= err_limit:
+            last_alert = float(line.get("err_alert_at") or 0)
+            if now - last_alert >= WAN_ERR_ALERT_GAP:
+                line["err_alert_at"] = now
+                events.append({
+                    "type": "wan_error",
+                    "line_id": line["id"],
+                    "line": line["name"],
+                    "iface": line.get("ifname") or line.get("descr") or "",
+                    "at": now,
+                    "err_pct": err_pct,
+                    "limit": err_limit,
+                    "source": "snmp",
+                })
+                self._wan_log_event({
+                    "line_id": line["id"],
+                    "line": line["name"],
+                    "at": now,
+                    "kind": "error_rate",
+                    "source": "snmp",
+                    "text": t("نسبة أخطاء %.2f%% (الحد %.2f%%)") % (err_pct, err_limit),
+                })
+        return events
+
+    def wan_poll_now(self):
+        """بيقرا كل الخطوط من الجهاز. بيرجع (events, error)."""
+        with self.lock:
+            settings = dict(self.settings)
+            line_count = len(self.wan["lines"])
+        if not line_count:
+            return [], t("مفيش خطوط مضافة")
+        host = settings.get("snmp_host") or ""
+        community = settings.get("snmp_community") or ""
+        if not (host and community):
+            return [], t("ظبط عنوان جهاز الـSNMP والـ community الأول")
+        interfaces, error = snmp_interfaces({
+            "host": host,
+            "community": community,
+            "port": settings.get("snmp_port") or 161,
+        })
+        now = now_ts()
+        if error:
+            with self.lock:
+                previous = dict(self.wan.get("poll") or {})
+                self.wan["poll"] = {
+                    "at": now, "ok": False, "error": error,
+                    "fails": int(previous.get("fails") or 0) + 1,
+                    "last_ok_at": previous.get("last_ok_at"),
+                }
+                self.save_wan()
+            self.wan_ping_all(settings)
+            return [], error
+        by_index = {item["ifindex"]: item for item in interfaces}
+        err_limit = float(settings.get("wan_err_pct") or 0)
+        events = []
+        with self.lock:
+            missing = []
+            for line in self.wan["lines"]:
+                item = by_index.get(int(line.get("ifindex") or 0))
+                if item is None:
+                    line["poll_error"] = t("الواجهة رقم %s مش موجودة على الجهاز") % line.get("ifindex")
+                    line["ifindex_missing"] = True
+                    missing.append({"line_id": line.get("id"), "line": line.get("name"),
+                                    "ifindex": line.get("ifindex")})
+                    continue
+                line["ifindex_missing"] = False
+                events.extend(self._wan_apply_sample(line, item, now, err_limit))
+            events.extend(self._wan_detect_shift(now))
+            self.wan["poll"] = {"at": now, "ok": True, "error": None, "missing": missing,
+                                "iface_count": len(interfaces), "fails": 0, "last_ok_at": now}
+            self.save_wan()
+        self.wan_ping_all(settings)
+        return events, None
+
+    def wan_ping_all(self, settings):
+        """بيعمل ping لهدف كل خط (الراوتر/الجيت واي) في نفس الدورة."""
+        with self.lock:
+            jobs = []
+            for line in self.wan["lines"]:
+                target = str(line.get("ping_target") or "").strip() or str(settings.get("snmp_host") or "").strip()
+                jobs.append((line.get("id"), target))
+        if not jobs:
+            return
+        results = {}
+        for line_id, target in jobs:
+            if not target:
+                continue
+            ok, ms, err = check_ping(target, 1.5)
+            results[line_id] = {"ok": bool(ok), "ms": ms, "error": err, "target": target, "at": now_ts()}
+        if not results:
+            return
+        with self.lock:
+            for line in self.wan["lines"]:
+                res = results.get(line.get("id"))
+                if not res:
+                    continue
+                line["ping_ok"] = res["ok"]
+                line["ping_ms"] = res["ms"]
+                line["ping_error"] = res["error"]
+                line["ping_at"] = res["at"]
+                line["ping_used"] = res["target"]
+            self.save_wan()
+
+    def _active_wan_line(self):
+        """بيرجع (اسم الخط, سبب الترشيح) للخط اللي شايل الترافيك دلوقتي.
+
+        مش بنقدر نفحص خط معيّن لوحده من الجهاز، فبنعرف الخط النشط من:
+        آخر رسالة جيت واي من السوفوس، وبعدها أعلى حركة رفع في آخر قراءة.
+        """
+        lines = [line for line in self.wan["lines"] if isinstance(line, dict)]
+        if not lines:
+            return "", ""
+        best = None
+        for line in lines:
+            since = line.get("net_since")
+            if line.get("net_status") == "up" and since and line.get("status") != "down":
+                if best is None or float(since) > float(best.get("net_since") or 0):
+                    best = line
+        if best is not None:
+            return str(best.get("name") or ""), t("آخر رسالة جيت واي من السوفوس")
+        up_lines = [line for line in lines if line.get("status") == "up"]
+        moving = [line for line in up_lines if line.get("tx_mbps") is not None]
+        if moving:
+            top = max(moving, key=lambda item: float(item.get("tx_mbps") or 0))
+            return str(top.get("name") or ""), t("أعلى حركة رفع في آخر قراءة")
+        if len(up_lines) == 1:
+            return str(up_lines[0].get("name") or ""), t("الخط الوحيد الشغال")
+        if up_lines:
+            return str(up_lines[0].get("name") or ""), t("أول خط شغال")
+        return "", ""
+
+    def _shift_rows(self, now=None):
+        """لقطة نصيب كل خط من الترافيك (بتتستخدم في الكشف الحقيقي والفحص الذاتي)."""
+        now = now or now_ts()
+        try:
+            interval = float(self.settings.get("snmp_interval") or 30)
+        except (TypeError, ValueError):
+            interval = 30.0
+        max_age = max(WAN_COUNTER_MAX_AGE, interval * 4.0)
+        rows = []
+        for line in self.wan["lines"]:
+            last = line.get("last_poll")
+            age = round(now - float(last), 1) if last else None
+            has_numbers = line.get("rx_mbps") is not None and line.get("tx_mbps") is not None
+            fresh = bool(has_numbers and not line.get("ifindex_missing")
+                         and age is not None and age <= max_age)
+            used = (float(line.get("rx_mbps") or 0) + float(line.get("tx_mbps") or 0)) if fresh else 0.0
+            reason = ""
+            if line.get("ifindex_missing"):
+                reason = t("الواجهة مش موجودة على الجهاز")
+            elif not has_numbers:
+                reason = t("مفيش قراءة عدادات")
+            elif age is None:
+                reason = t("مفيش وقت قراءة")
+            elif age > max_age:
+                reason = t("العدادات واقفة من %s ثانية") % int(age)
+            rows.append({
+                "id": line.get("id"),
+                "name": line.get("name"),
+                "ifindex": line.get("ifindex"),
+                "used": round(used, 3),
+                "fresh": fresh,
+                "missing": bool(line.get("ifindex_missing")),
+                "age": age,
+                "max_age": round(max_age, 1),
+                "reason": reason,
+                "rate_note": line.get("rate_note") or "",
+                "status": line.get("status") or "unknown",
+            })
+        return rows
+
+    def evaluate_shift(self, rows, state, pending, shift_alert_at, now, settle, gap):
+        """منطق كشف التحويل كدالة نقية: نفس الكود للكشف الحقيقي والفحص الذاتي.
+
+        state: الخط المؤكد إنه شايل الترافيك {line_id, line, since}
+        pending: تحويل مرشح لسه بيتأكد {line_id, line, since, from_id, from_line}
+        """
+        checks = []
+
+        def add(name, actual, required, ok):
+            checks.append({"name": name, "actual": actual, "required": required, "ok": bool(ok)})
+
+        state = dict(state or {})
+        pending = dict(pending or {})
+        fresh = [row for row in rows if row["fresh"]]
+        add(t("خطوط عندها عدادات حديثة"), len(fresh), "≥ 2", len(fresh) >= 2)
+        total = round(sum(row["used"] for row in fresh), 3)
+        add(t("إجمالي الترافيك (Mbps)"), total, "≥ 0.05", total >= 0.05)
+        shares = {}
+        if total > 0:
+            for row in rows:
+                shares[row["id"]] = round(100.0 * row["used"] / total, 1) if row["fresh"] else 0.0
+        top = None
+        if shares:
+            top = max(rows, key=lambda row: shares.get(row["id"], 0.0))
+        top_id = (top or {}).get("id")
+        top_name = (top or {}).get("name") or "—"
+        state_id = state.get("line_id")
+
+        if state_id and top_id and top_id != state_id:
+            if pending.get("line_id") != top_id:
+                pending = {"line_id": top_id, "line": top_name, "since": now,
+                           "from_id": state_id, "from_line": state.get("line")}
+        elif pending:
+            pending = {}
+        if not state_id and top_id:
+            state = {"line_id": top_id, "line": top_name, "since": now}
+            state_id = top_id
+            pending = {}
+
+        add(t("الخط النشط دلوقتي"), top_name,
+            t("غير اللي قبلها (%s)") % (state.get("line") or t("لسه مفيش")),
+            bool(state_id and top_id and top_id != state_id))
+        top_share = shares.get(top_id, 0.0)
+        add(t("نصيب الخط الجديد"), "%s%%" % top_share, "≥ 50%", top_share >= 50)
+        old_row = next((row for row in rows if row["id"] == (pending.get("from_id") or state_id)), None)
+        old_share = shares.get(pending.get("from_id") or state_id, 0.0)
+        add(t("نصيب الخط القديم"), "%s%%" % old_share, "≤ 15%", old_share <= 15)
+        held = round(now - float(pending.get("since") or now), 1) if pending else 0.0
+        add(t("مدة استقرار الوضع الجديد (ثانية)"), held if pending else "—",
+            "≥ %s" % int(settle), bool(pending) and held >= settle)
+        if shift_alert_at:
+            quiet_for = round(now - float(shift_alert_at), 1)
+            add(t("من آخر تنبيه تحويل (ثانية)"), quiet_for, "≥ %s" % int(gap), quiet_for >= gap)
+        else:
+            add(t("من آخر تنبيه تحويل (ثانية)"), t("لسه مفيش تنبيه"), "≥ %s" % int(gap), True)
+
+        event = None
+        if pending and all(check["ok"] for check in checks):
+            from_name = (old_row or {}).get("name") or pending.get("from_line") or t("خط مش معروف")
+            text = t("الترافيك اتحول من %s لـ %s (من عدادات الواجهات)") % (from_name, top_name)
+            event = {
+                "type": "wan_failover", "line_id": top_id, "line": top_name,
+                "at": now, "cause": "traffic", "source": "snmp", "text": text,
+                "from_line": from_name, "from_share": old_share, "to_share": top_share,
+            }
+            state = {"line_id": top_id, "line": top_name, "since": now}
+            pending = {}
+        diag = {"at": now, "rows": rows, "shares": shares, "checks": checks,
+                "event": bool(event), "top": top_name,
+                "state": state.get("line"), "pending": pending.get("line"),
+                "settle": settle, "gap": gap}
+        return event, diag, state, pending
+
+    def _wan_detect_shift(self, now):
+        """بيكشف تحويل الترافيك بين الخطوط من غير syslog (نصيب كل خط من الترافيك)."""
+        rows = self._shift_rows(now)
+        state = dict(self.wan.get("active_share") or {})
+        pending = dict(self.wan.get("shift_pending") or {})
+        event, diag, new_state, new_pending = self.evaluate_shift(
+            rows, state, pending, self.wan.get("shift_alert_at"), now,
+            WAN_SHIFT_SETTLE, WAN_SHIFT_GAP)
+        for line in self.wan["lines"]:
+            if line.get("id") in diag["shares"]:
+                line["share"] = diag["shares"][line.get("id")]
+        self.wan["shift_debug"] = diag
+        self.wan["active_share"] = new_state
+        self.wan["shift_pending"] = new_pending
+        events = []
+        if event:
+            self.wan["shift_alert_at"] = now
+            self._wan_log_event({
+                "line_id": event["line_id"], "line": event["line"], "at": now,
+                "kind": "failover", "cause": "traffic", "source": "snmp", "text": event["text"],
+            })
+            for line in self.wan["lines"]:
+                if line.get("id") == event["line_id"]:
+                    line["last_event"] = {"at": now, "kind": "failover", "text": event["text"],
+                                          "source": "snmp", "cause": "traffic"}
+            health = dict(self.wan.get("alert_health") or {})
+            health["last_event_at"] = now
+            health["last_event_type"] = "wan_failover"
+            health["last_event_text"] = event["text"]
+            self.wan["alert_health"] = health
+            events.append(event)
+        return events
+
+    def wan_selftest(self):
+        """فحص ذاتي لكشف التحويل بمُدخل مصطنع — بيوري كل شرط وقيمته الفعلية."""
+        now = now_ts()
+        with self.lock:
+            names = [line.get("name") or (t("خط %d") % (index + 1))
+                     for index, line in enumerate(self.wan["lines"])]
+        first = names[0] if names else t("الخط أ")
+        second = names[1] if len(names) > 1 else t("الخط ب")
+        rows_before = [
+            {"id": "test-a", "name": first, "used": 0.75, "fresh": True, "missing": False, "status": "up"},
+            {"id": "test-b", "name": second, "used": 0.0, "fresh": True, "missing": False, "status": "up"},
+        ]
+        rows_after = [
+            {"id": "test-a", "name": first, "used": 0.0, "fresh": True, "missing": False, "status": "down"},
+            {"id": "test-b", "name": second, "used": 0.75, "fresh": True, "missing": False, "status": "up"},
+        ]
+        rows_stale = [
+            {"id": "test-a", "name": first, "used": 0.0, "fresh": False, "missing": False,
+             "age": 900.0, "max_age": WAN_COUNTER_MAX_AGE, "reason": t("العدادات واقفة"), "status": "up"},
+            {"id": "test-b", "name": second, "used": 0.0, "fresh": False, "missing": False,
+             "age": 900.0, "max_age": WAN_COUNTER_MAX_AGE, "reason": t("العدادات واقفة"), "status": "up"},
+        ]
+        settle = WAN_SHIFT_SETTLE
+        gap = WAN_SHIFT_GAP
+        state = {"line_id": "test-a", "line": first, "since": now - 600}
+        shift_at = now - (gap + 60)
+        event_before, diag_before, _, _ = self.evaluate_shift(
+            rows_before, state, {}, shift_at, now, settle, gap)
+        held_pending = {"line_id": "test-b", "line": second, "since": now - (settle + 10),
+                        "from_id": "test-a", "from_line": first}
+        event_after, diag_after, _, _ = self.evaluate_shift(
+            rows_after, state, held_pending, shift_at, now, settle, gap)
+        short_pending = {"line_id": "test-b", "line": second, "since": now - 5,
+                         "from_id": "test-a", "from_line": first}
+        event_short, diag_short, _, _ = self.evaluate_shift(
+            rows_after, state, short_pending, shift_at, now, settle, gap)
+        event_stale, diag_stale, _, _ = self.evaluate_shift(
+            rows_stale, state, held_pending, shift_at, now, settle, gap)
+        event_gap, diag_gap, _, _ = self.evaluate_shift(
+            rows_after, state, held_pending, now - 10, now, settle, gap)
+        preview = build_wan_text([event_after]) if event_after else ""
+        ok = (not event_before and event_after and not event_short
+              and not event_stale and not event_gap)
+        return {
+            "at": now,
+            "thresholds": {"settle": settle, "gap": gap},
+            "scenarios": [
+                {"id": "before", "title": t("الوضع الطبيعي (نفس الخط شايل الترافيك)"),
+                 "diag": diag_before, "event": bool(event_before)},
+                {"id": "after", "title": t("تحويل حقيقي مستقر %d ثانية") % int(settle + 10),
+                 "diag": diag_after, "event": bool(event_after)},
+                {"id": "too_fast", "title": t("تحويل سريع من غير استقرار %d ثانية") % int(settle),
+                 "diag": diag_short, "event": bool(event_short)},
+                {"id": "stale", "title": t("عدادات واقفة/قديمة (زي الحالة اللي شوفتها)"),
+                 "diag": diag_stale, "event": bool(event_stale)},
+                {"id": "gap", "title": t("تحويل تاني بعد 10 ثواني من تنبيه (لازم يتمنع)"),
+                 "diag": diag_gap, "event": bool(event_gap)},
+            ],
+            "live": self._shift_rows(now),
+            "verdict": (t("كشف التحويل شغال: الحالة الطبيعية مطلعتش تنبيه، والتحويل الحقيقي طلّع تنبيه، "
+                        "والتحويل السريع والعدادات الواقفة والتنبيه المكرر اتمنعوا") if ok
+                        else t("في شرط مش متوقع — بص على الجدول تحت")),
+            "preview": preview,
+        }
+
+    def _net_signal_bad(self, state, fails_needed, min_down, now):
+        """إشارة واحدة بقت «واقعة»: فشل متكرر + استمرار المدة."""
+        if not state or state.get("ok") is None:
+            return False
+        if state.get("ok"):
+            return False
+        if int(state.get("fails") or 0) < fails_needed:
+            return False
+        return (now - float(state.get("first_fail_at") or now)) >= min_down
+
+    def net_check_now(self):
+        """فحص HTTP للإنترنت من الجهاز ده (بوابة المشغّل بتفشّله)."""
+        with self.lock:
+            settings = dict(self.settings)
+            if not settings.get("net_check_enabled"):
+                return []
+            targets = [item.strip() for item in str(settings.get("net_check_targets") or "").split(",") if item.strip()]
+        if not targets:
+            return []
+
+        results = []
+        any_ok = False
+        for url in targets:
+            if not url.lower().startswith(("http://", "https://")):
+                url = "http://" + url
+            ok, ms, detail, portal = check_net_target(url)
+            results.append({"url": url, "ok": bool(ok), "ms": ms, "detail": detail or "", "portal": bool(portal)})
+            if ok:
+                any_ok = True
+                break
+
+        now = now_ts()
+        with self.lock:
+            net = self.wan.setdefault("net", {})
+            net["at"] = now
+            net["checks"] = int(net.get("checks") or 0) + 1
+            net["results"] = results
+            net["ok"] = bool(any_ok)
+            if any_ok:
+                good = [item for item in results if item["ok"]][0]
+                net["ms"] = good.get("ms")
+                net["target"] = good.get("url")
+                net["detail"] = ""
+                net["portal"] = False
+                net["fails"] = 0
+                net["first_fail_at"] = None
+                net["ok_at"] = now
+            else:
+                fails = int(net.get("fails") or 0) + 1
+                net["fails"] = fails
+                if fails == 1:
+                    net["first_fail_at"] = now
+                first = [item for item in results if item]
+                net["detail"] = first[0].get("detail") if first else ""
+                net["portal"] = any(item.get("portal") for item in results)
+                net["target"] = first[0].get("url") if first else ""
+                net["ms"] = None
+            events = self._net_alert_tick(now)
+            self.save_wan()
+        return events
+
+    def net_ping_now(self):
+        """ping على الإنترنت نفسه — إشارة مستقلة عن الـHTTP وعن ping الراوتر."""
+        with self.lock:
+            settings = dict(self.settings)
+            if not settings.get("net_ping_enabled"):
+                return []
+            target = str(settings.get("net_ping_target") or "8.8.8.8").strip() or "8.8.8.8"
+        ok, ms, error = check_ping(target, 2.0)
+        now = now_ts()
+        with self.lock:
+            net = self.wan.setdefault("net", {})
+            ping = net.setdefault("ping", {})
+            ping["at"] = now
+            ping["target"] = target
+            ping["ok"] = bool(ok)
+            if ok:
+                ping["ms"] = ms
+                ping["error"] = None
+                ping["fails"] = 0
+                ping["first_fail_at"] = None
+                ping["ok_at"] = now
+            else:
+                ping["ms"] = None
+                ping["error"] = error or t("مفيش رد")
+                fails = int(ping.get("fails") or 0) + 1
+                ping["fails"] = fails
+                if fails == 1:
+                    ping["first_fail_at"] = now
+            events = self._net_alert_tick(now)
+            self.save_wan()
+        return events
+
+    def _active_line_ping(self):
+        """ping الراوتر بتاع الخط اللي شايل الترافيك."""
+        line_name, why = self._active_wan_line()
+        if not line_name:
+            return {"line": "", "ok": None, "ms": None, "at": None, "target": ""}
+        for line in self.wan["lines"]:
+            if line.get("name") == line_name:
+                return {"line": line_name, "ok": line.get("ping_ok"), "ms": line.get("ping_ms"),
+                        "at": line.get("ping_at"), "target": line.get("ping_used") or line.get("ping_target") or ""}
+        return {"line": line_name, "ok": None, "ms": None, "at": None, "target": ""}
+
+    def _net_alert_tick(self, now):
+        """قرار الإنترنت من الإشارتين مع بعض: HTTP و ping 8.8.8.8."""
+        net = self.wan.setdefault("net", {})
+        settings = dict(self.settings)
+        fails_needed = max(1, int(settings.get("net_check_fails") or 3))
+        min_down = max(0.0, float(settings.get("net_check_min_down") or 0))
+        http_on = bool(settings.get("net_check_enabled"))
+        ping_on = bool(settings.get("net_ping_enabled"))
+        ping = net.get("ping") or {}
+        http_bad = http_on and self._net_signal_bad(net, fails_needed, min_down, now)
+        ping_bad = ping_on and self._net_signal_bad(ping, fails_needed, min_down, now)
+        # الـHTTP هو الحكم لما يكون شغال: ممكن الـping يعدي وبوابة المشغّل ترد
+        down = http_bad or (ping_bad and not http_on)
+        line_name, why = self._active_wan_line()
+        net["active_line"] = line_name
+        net["active_why"] = why
+        router = self._active_line_ping()
+        events = []
+        if down and not net.get("alert"):
+            net["alert"] = True
+            net["down_at"] = now
+            net["up_at"] = None
+            detail = net.get("detail") or t("مفيش رد")
+            event = {
+                "type": "net_down", "line_id": None, "line": t("كل الشبكة"), "at": now,
+                "cause": "global", "source": "http" if http_bad else "ping",
+                "fails": int(net.get("fails") or 0),
+                "elapsed_s": round(now - float(net.get("first_fail_at") or now), 1),
+                "last_ok_at": net.get("ok_at"),
+                "portal": bool(net.get("portal")),
+                "text": detail,
+                "active_line": line_name, "active_why": why,
+                "http_ok": net.get("ok"), "http_detail": detail,
+                "ping_ok": ping.get("ok"), "ping_ms": ping.get("ms"),
+                "ping_target": ping.get("target") or "",
+                "ping_error": ping.get("error") or "",
+                "router_ok": router.get("ok"), "router_ms": router.get("ms"),
+                "router_target": router.get("target") or "",
+            }
+            self._wan_log_event({
+                "line_id": None, "line": t("كل الشبكة"), "at": now, "kind": "down",
+                "cause": "global", "source": event["source"],
+                "text": t("الإنترنت واقع من جهاز الأداة — %s") % detail,
+            })
+            events.append(event)
+        elif net.get("alert") and not down:
+            down_at = float(net.get("down_at") or now)
+            duration = round(max(0.0, now - down_at), 1)
+            net["alert"] = False
+            net["up_at"] = now
+            net["down_at"] = None
+            event = {
+                "type": "net_up", "line_id": None, "line": t("كل الشبكة"), "at": now,
+                "duration_s": duration, "cause": "global", "source": "http",
+                "text": t("الفحص من جهاز الأداة نجح تاني"),
+                "active_line": line_name, "active_why": why,
+                "http_ok": net.get("ok"), "ping_ok": ping.get("ok"), "ping_ms": ping.get("ms"),
+                "ping_target": ping.get("target") or "",
+                "router_ok": router.get("ok"), "router_ms": router.get("ms"),
+                "router_target": router.get("target") or "",
+            }
+            self._wan_log_event({
+                "line_id": None, "line": t("كل الشبكة"), "at": now, "kind": "up",
+                "cause": "global", "source": "http", "duration_s": duration,
+                "text": t("الإنترنت رجع — الفحص من جهاز الأداة نجح"),
+            })
+            events.append(event)
+        return events
+
+    def net_public(self):
+        with self.lock:
+            net = dict(self.wan.get("net") or {})
+            settings = dict(self.settings)
+            line_name, why = self._active_wan_line()
+        results = net.get("results") or []
+        ping_state = dict(net.get("ping") or {})
+        router = self._active_line_ping()
+        http_on = bool(settings.get("net_check_enabled"))
+        ping_on = bool(settings.get("net_ping_enabled"))
+
+        def signal(sid, label, ok, ms, at, detail="", extra=None):
+            item = {"id": sid, "label": label, "ok": ok, "ms": ms, "at": at, "detail": detail}
+            if extra:
+                item.update(extra)
+            return item
+
+        signals = []
+        if http_on:
+            signals.append(signal("http", t("فحص HTTP"), net.get("ok"), net.get("ms"), net.get("at"),
+                                  net.get("detail") or ""))
+        if ping_on:
+            signals.append(signal("ping", "ping %s" % (ping_state.get("target") or settings.get("net_ping_target") or "8.8.8.8"),
+                                  ping_state.get("ok"), ping_state.get("ms"), ping_state.get("at"),
+                                  ping_state.get("error") or ""))
+        if router.get("line"):
+            signals.append(signal("router", t("راوتر الخط النشط (%s)") % router.get("line"),
+                                  router.get("ok"), router.get("ms"), router.get("at"),
+                                  "", {"line": router.get("line"), "target": router.get("target")}))
+
+        failing = [item["label"] for item in signals if item["ok"] is False]
+        unknown = [item["label"] for item in signals if item["ok"] is None]
+        alert = bool(net.get("alert"))
+        if alert:
+            state = "down"
+            text = t("الإنترنت واقع — ") + t("، ").join(failing) + t(" فشل")
+            if not failing:
+                text = t("الإنترنت واقع")
+        elif failing:
+            state = "mixed"
+            text = t("الإشارات مش متفقين — فاشل: ") + t("، ").join(failing)
+            working = [item["label"] for item in signals if item["ok"] is True]
+            if working:
+                text += t(" · شغال: ") + t("، ").join(working)
+        elif unknown and len(unknown) == len(signals):
+            state = "unknown"
+            text = t("لسه مفيش فحص")
+        elif unknown:
+            state = "partial"
+            text = t("مستني نتيجة: ") + t("، ").join(unknown)
+        else:
+            state = "up"
+            text = t("التلات إشارات متفقين: الإنترنت شغال") if len(signals) >= 3 else t("الإشارات شغالة")
+        verdict = {"state": state, "text": text, "failing": failing, "unknown": unknown}
+
+        return {
+            "enabled": bool(settings.get("net_check_enabled")) or ping_on,
+            "at": net.get("at"),
+            "ok": net.get("ok"),
+            "alert": bool(net.get("alert")),
+            "ms": net.get("ms"),
+            "detail": net.get("detail") or "",
+            "portal": bool(net.get("portal")),
+            "fails": int(net.get("fails") or 0),
+            "fails_needed": int(settings.get("net_check_fails") or 3),
+            "min_down": int(settings.get("net_check_min_down") or 0),
+            "interval": int(settings.get("net_check_interval") or 20),
+            "down_at": net.get("down_at"),
+            "up_at": net.get("up_at"),
+            "ok_at": net.get("ok_at"),
+            "targets": [item.strip() for item in str(settings.get("net_check_targets") or "").split(",") if item.strip()],
+            "results": results,
+            "active_line": line_name,
+            "active_why": why,
+            "ping": {
+                "enabled": bool(settings.get("net_ping_enabled")),
+                "target": ping_state.get("target") or settings.get("net_ping_target") or "8.8.8.8",
+                "interval": int(settings.get("net_ping_interval") or 15),
+                "ok": ping_state.get("ok"),
+                "ms": ping_state.get("ms"),
+                "fails": int(ping_state.get("fails") or 0),
+                "at": ping_state.get("at"),
+                "error": ping_state.get("error") or "",
+                "ok_at": ping_state.get("ok_at"),
+            },
+            "router": router,
+            "signals": signals,
+            "verdict": verdict,
+        }
+
+    def _wan_match_line(self, text):
+        """بيدوّر على الخط اللي الرسالة بتتكلم عنه: أول كلمة مفتاحية بتظهر في النص.
+
+        رسالة زي "Gateway WAN2 is down, failover to WAN1 completed" فيها اسمين،
+        فبناخد الخط اللي اسمه جاي في أول الرسالة، وبنتجاهل اللي جاي بعد failover to
+        لأنه هو الخط اللي اتحوّل عليه (يعني شغال).
+        """
+        lowered = text.lower()
+        best = None
+        best_pos = None
+        for line in self.wan["lines"]:
+            words = [w.strip().lower() for w in str(line.get("keywords") or "").split(",") if w.strip()]
+            # اسم الخط نفسه كمان (زي "VDSL We VAS HQ") — من غير ما يكتبه مرتين
+            name = str(line.get("name") or "").strip().lower()
+            if name and name not in words:
+                words.append(name)
+            # كمان بنطابق على عنوان الجيت واي بتاع الخط لو ظهر في الرسالة
+            gateway = str(line.get("ping_target") or "").strip().lower()
+            if gateway and gateway not in words:
+                words.append(gateway)
+            for word in words:
+                pos = lowered.find(word)
+                if pos < 0:
+                    continue
+                head = lowered[max(0, pos - 20):pos]
+                if any(tag in head for tag in ("failover to", "failed over to", "switched to",
+                                               "switch to", "failback to", "fail back to")):
+                    continue
+                if best_pos is None or pos < best_pos:
+                    best, best_pos = line, pos
+        return best
+
+    def _wan_snmp_fresh(self, line, now):
+        """هل SNMP شغال وقرا الخط ده قريب؟ (يعني الحالة بتاعته هي المصدر)"""
+        if not self.settings.get("snmp_enabled"):
+            return False
+        last = line.get("last_poll")
+        if not last:
+            return False
+        interval = float(self.settings.get("snmp_interval") or 30)
+        return (now - float(last)) <= max(30.0, interval * 3.0)
+
+    def _record_syslog(self, text, parsed, target, now):
+        """بيسجل كل رسالة syslog (خام + الحكم عليها) عشان التشخيص يبان من الواجهة."""
+        stats = dict(self.wan.get("syslog_stats") or {})
+        stats["v"] = SYSLOG_CLASSIFIER_VERSION
+        stats["total"] = int(stats.get("total") or 0) + 1
+        stats["last_at"] = now
+        wanish = bool(parsed.get("is_event"))
+        if wanish:
+            stats["events"] = int(stats.get("events") or 0) + 1
+            stats["wanish"] = int(stats.get("wanish") or 0) + 1
+            if target is not None:
+                stats["matched"] = int(stats.get("matched") or 0) + 1
+        if wanish and target is not None:
+            verdict = t("حدث %s على خط: %s") % (parsed.get("direction") or "", target.get("name") or "")
+        elif wanish and parsed.get("scope") == "gateway":
+            verdict = t("رسالة جيت واي، بس مفيش خط مطابق (راجع كلمات الخط)")
+        elif wanish:
+            verdict = t("رسالة لينك/واجهة، بس مفيش خط مطابق (راجع كلمات الخط)")
+        else:
+            verdict = t("مش رسالة تحويل ولا لينك (لوج عادي، مش بيتحسب)")
+        raw_entry = {
+            "at": now,
+            "raw": (text or "").strip()[:260],
+            "component": parsed.get("component") or "",
+            "subtype": parsed.get("subtype") or "",
+            "scope": parsed.get("scope") or "",
+            "direction": parsed.get("direction") or "",
+            "line": target.get("name") if target is not None else "",
+            "verdict": verdict,
+            "event": bool(wanish),
+            "linked": bool(target is not None),
+        }
+        self.wan["syslog_raw"] = (list(self.wan.get("syslog_raw") or []) + [raw_entry])[-SYSLOG_RAW_KEEP:]
+        if not wanish:
+            self.wan["syslog_stats"] = stats
+            return
+        if target is not None:
+            stats["wanish_matched"] = int(stats.get("wanish_matched") or 0) + 1
+        entry = {
+            "at": now,
+            "text": (parsed.get("status") or text or "").strip()[:300],
+            "component": parsed.get("component") or "",
+            "subtype": parsed.get("subtype") or "",
+            "scope": parsed.get("scope") or "",
+            "direction": parsed.get("direction") or "",
+            "line": target.get("name") if target is not None else "",
+        }
+        self.wan["syslog_seen"] = (list(self.wan.get("syslog_seen") or []) + [entry])[-30:]
+        self.wan["syslog_stats"] = stats
+        self.save_wan()
+
+    def wan_syslog_view(self, limit=50):
+        """آخر رسائل syslog الخام بعدد السطور اللي المستخدم اختاره."""
+        with self.lock:
+            raw = [dict(item) for item in (self.wan.get("syslog_raw") or [])]
+            stats = dict(self.wan.get("syslog_stats") or {})
+        raw.reverse()
+        return {"stats": stats, "count": len(raw), "limit": limit,
+                "raw": raw[:limit]}
+
+    def _wan_unmatched_event(self, parsed, text, now):
+        """رسالة جيت واي من السوفوس مش عارفين نربطها بخط: ننبّه برضه بدل ما نسكت."""
+        if parsed.get("scope") != "gateway":
+            return []
+        direction = parsed.get("direction")
+        if direction not in ("down", "up", "failover"):
+            return []
+        kind = "down" if direction in ("down", "failover") else "up"
+        # الرجوع مش بيتمنع أبدًا: لازم يعرف لحظة ما الخدمة رجعت.
+        # الفاصل الزمني بيمنع تكرار تنبيهات الوقوع بس.
+        outage = None
+        if kind == "down":
+            if now - float(self.wan.get("gw_alert_at") or 0) < WAN_SHIFT_GAP:
+                return []
+            self.wan["gw_alert_at"] = now
+            self.wan["gw_down_at"] = now
+        else:
+            down_at = self.wan.get("gw_down_at")
+            if down_at:
+                outage = round(max(0.0, now - float(down_at)), 1)
+            self.wan["gw_down_at"] = None
+        names = [str(n) for n in (parsed.get("names") or []) if n]
+        if not names:
+            names = re.findall(r"\b\d{1,3}(?:\.\d{1,3}){3}\b", text or "")[:2]
+        short = (parsed.get("status") or text or "").strip()[:220]
+        event = {
+            "type": "wan_gateway",
+            "line_id": None,
+            "line": t("خط مش معروف"),
+            "iface": ", ".join(names) or "—",
+            "at": now,
+            "kind": kind,
+            "cause": "internet",
+            "source": "syslog",
+            "duration_s": outage,
+            "text": short,
+        }
+        self._wan_log_event({"line_id": None, "line": t("خط مش معروف"), "at": now,
+                             "kind": "gateway", "cause": "internet", "source": "syslog",
+                             "duration_s": outage, "text": short})
+        health = dict(self.wan.get("alert_health") or {})
+        health["last_event_at"] = now
+        health["last_event_type"] = "wan_gateway"
+        health["last_event_text"] = short
+        self.wan["alert_health"] = health
+        self.save_wan()
+        return [event]
+
+    def wan_syslog(self, text):
+        """بياخد رسالة syslog من Sophos ويحوّلها لحدث على الخط المناسب."""
+        parsed = parse_sophos_syslog(text)
+        now = now_ts()
+        with self.lock:
+            target = self._wan_match_line(text) if parsed.get("is_event") else None
+            self._record_syslog(text, parsed, target, now)
+            if not parsed.get("is_event"):
+                return []
+            if target is None:
+                return self._wan_unmatched_event(parsed, text, now)
+            direction = parsed.get("direction")
+            scope = parsed.get("scope") or "interface"
+            previous = target.get("status") or "unknown"
+            text_short = (parsed.get("status") or text).strip()[:220]
+            snmp_owns = self._wan_snmp_fresh(target, now)
+            iface = target.get("ifname") or target.get("descr") or ("ifIndex %s" % target.get("ifindex"))
+            kind = "note"
+            logged_duration = None
+            cause = "internet" if scope == "gateway" else "link"
+            events = []
+
+            # رسالة جيت واي = حالة الإنترنت الحقيقية على الخط
+            if scope == "gateway" and direction in ("up", "down", "failover"):
+                net = "down" if direction in ("down", "failover") else "up"
+                previous_net = target.get("net_status") or "unknown"
+                prev_net_since = target.get("net_since")
+                target["net_status"] = net
+                target["net_since"] = now
+                target["net_reason"] = "gateway"
+                target["net_text"] = text_short
+                # «رجع» مش بنقولها غير لو كان واقع فعلاً — أول رسالة «شغال»
+                # مش معناها إن النت كان واقف.
+                changed = previous_net != net and not (net == "up" and previous_net != "down")
+                if changed:
+                    kind = net
+                    if net == "down":
+                        target["sys_alert_at"] = now
+                    outage = None
+                    if net == "up" and previous_net == "down" and prev_net_since:
+                        outage = round(max(0.0, now - float(prev_net_since)), 1)
+                    events.append({
+                        "type": "wan_up" if net == "up" else "wan_down",
+                        "line_id": target["id"],
+                        "line": target["name"],
+                        "iface": iface,
+                        "ifindex": target.get("ifindex"),
+                        "at": now,
+                        "cause": "internet",
+                        "duration_s": outage,
+                        "source": "syslog",
+                        "text": text_short,
+                    })
+                target["last_event"] = {"at": now, "kind": kind, "text": text_short,
+                                        "source": "syslog", "cause": cause}
+                self._wan_log_event({
+                    "line_id": target["id"],
+                    "line": target["name"],
+                    "at": now,
+                    "kind": kind,
+                    "cause": cause,
+                    "source": "syslog",
+                    "text": text_short,
+                })
+                self.save_wan()
+                return events
+
+            if direction == "up":
+                if previous == "down" and not snmp_owns:
+                    outage = max(0.0, now - float(target.get("since") or now))
+                    kind = "up"
+                    logged_duration = round(outage, 1)
+                    target["status"] = "up"
+                    target["since"] = now
+                    target["last_change"] = now
+                    target["source"] = "syslog"
+                    events.append({
+                        "type": "wan_up",
+                        "line_id": target["id"],
+                        "line": target["name"],
+                        "iface": iface,
+                        "ifindex": target.get("ifindex"),
+                        "at": now,
+                        "duration_s": logged_duration,
+                        "source": "syslog",
+                        "text": text_short,
+                    })
+            elif direction in ("down", "failover"):
+                if previous != "down":
+                    if snmp_owns:
+                        # SNMP لسه شايف الواجهة شغالة (تحويل جيت واي مثلاً):
+                        # بنسجّل الحدث وننبّه، والحالة تفضل من SNMP لحد ما هو يقول غير كده
+                        kind = "down"
+                        if now - float(target.get("sys_alert_at") or 0) >= WAN_ERR_ALERT_GAP:
+                            target["sys_alert_at"] = now
+                            events.append({
+                                "type": "wan_down",
+                                "line_id": target["id"],
+                                "line": target["name"],
+                                "iface": iface,
+                                "ifindex": target.get("ifindex"),
+                                "at": now,
+                                "source": "syslog",
+                                "text": text_short,
+                            })
+                    else:
+                        uptime = max(0.0, now - float(target.get("since") or now))
+                        kind = "down"
+                        target["status"] = "down"
+                        target["since"] = now
+                        target["last_change"] = now
+                        target["source"] = "syslog"
+                        events.append({
+                            "type": "wan_down",
+                            "line_id": target["id"],
+                            "line": target["name"],
+                            "iface": iface,
+                            "ifindex": target.get("ifindex"),
+                            "at": now,
+                            "uptime_s": round(uptime, 1),
+                            "cause": "link",
+                            "source": "syslog",
+                            "text": text_short,
+                        })
+            target["last_event"] = {"at": now, "kind": kind, "text": text_short,
+                                    "source": "syslog", "cause": cause}
+            self._wan_log_event({
+                "line_id": target["id"],
+                "line": target["name"],
+                "at": now,
+                "kind": kind,
+                "cause": cause,
+                "source": "syslog",
+                "text": text_short,
+                "duration_s": logged_duration,
+            })
+            self.save_wan()
+            return events
+
+    def public_settings(self):
+        """الإعدادات اللي بتروح للمتصفح، من غير الـ bot token ولا الـ hash بتاع الباسورد."""
+        with self.lock:
+            settings = dict(self.settings)
+            token = settings.pop("tg_token", "") or ""
+            community = settings.pop("snmp_community", "") or ""
+            settings.pop("auth", None)
+            settings["tg_has_token"] = bool(token)
+            settings["snmp_has_community"] = bool(community)
+            settings["auth_set"] = bool(self.settings.get("auth"))
+            settings["tg_last"] = self.tg_last
+            return settings
+
+    def record_alert_result(self, ok, detail=""):
+        """بيسجل آخر محاولة تنبيه ونتيجتها، عشان تليجرام يبان من الواجهة."""
+        with self.lock:
+            health = dict(self.wan.get("alert_health") or {})
+            health["last_attempt_at"] = now_ts()
+            health["last_ok"] = bool(ok)
+            health["last_detail"] = (detail or "")[:300]
+            self.wan["alert_health"] = health
+            self.save_wan()
+
+    def set_tg_last(self, ok, detail=None):
+        with self.lock:
+            self.tg_last = {"ok": bool(ok), "detail": (detail or "")[:300], "at": now_ts()}
+
+    def test_telegram(self):
+        """بيبعت رسالة تجربة بالبيانات المحفوظة."""
+        with self.lock:
+            token = (self.settings.get("tg_token") or "").strip()
+            chat = (self.settings.get("tg_chat") or "").strip()
+        if not token:
+            return False, t("مفيش bot token محفوظ")
+        if not chat:
+            return False, t("مفيش chat id محفوظ")
+        text = t("✅ تجربة من Lan Monitoring\nالتنبيهات على تليجرام شغالة تمام.\nالوقت: %s") % local_str(now_ts())
+        ok, detail = send_telegram(token, chat, text)
+        self.set_tg_last(ok, detail)
+        return ok, (t("الرسالة اتبعتت") if ok else detail)
+
+    # ---- الباسورد والجلسات ----
+    def has_password(self):
+        with self.lock:
+            return bool(self.settings.get("auth"))
+
+    def set_password(self, password):
+        with self.lock:
+            self.settings["auth"] = hash_password(password)
+            self.save_settings()
+
+    def check_password(self, password):
+        with self.lock:
+            record = self.settings.get("auth")
+        return verify_password(password, record)
+
+    def _load_sessions(self):
+        self.sessions = {}
+        if not os.path.exists(self.sessions_path):
+            return
+        try:
+            with open(self.sessions_path, encoding="utf-8") as f:
+                raw = json.load(f)
+        except Exception:
+            return
+        items = raw.get("sessions") if isinstance(raw, dict) else raw
+        if not isinstance(items, list):
+            return
+        now = now_ts()
+        for item in items:
+            if not isinstance(item, dict):
+                continue
+            sid = str(item.get("id") or "")
+            try:
+                expires = float(item.get("expires") or 0)
+                created = float(item.get("created") or now)
+            except (TypeError, ValueError):
+                continue
+            if sid and expires > now:
+                self.sessions[sid] = {"created": created, "expires": expires}
+
+    def save_sessions(self):
+        with self.lock:
+            payload = {"version": 1, "sessions": [
+                {"id": sid, "created": val["created"], "expires": val["expires"]}
+                for sid, val in self.sessions.items()
+            ]}
+            atomic_write_json(self.sessions_path, payload)
+
+    def purge_sessions(self):
+        now = now_ts()
+        for sid in [s for s, val in self.sessions.items() if val["expires"] <= now]:
+            self.sessions.pop(sid, None)
+        if len(self.sessions) > SESSION_CAP:
+            keep = sorted(self.sessions.items(), key=lambda kv: kv[1]["created"], reverse=True)[:SESSION_CAP]
+            self.sessions = dict(keep)
+
+    def create_session(self):
+        """بيرجع الـ token الخام (بيتحفظ في الكوكي بس). على الديسك بنحفظ الـ hash بتاعه."""
+        token = secrets.token_urlsafe(32)
+        now = now_ts()
+        with self.lock:
+            self.sessions[sha256_hex(token)] = {"created": now, "expires": now + SESSION_TTL}
+            self.purge_sessions()
+            self.save_sessions()
+        return token
+
+    def session_valid(self, token):
+        if not token:
+            return False
+        sid = sha256_hex(token)
+        with self.lock:
+            entry = self.sessions.get(sid)
+            if not entry:
+                return False
+            if entry["expires"] <= now_ts():
+                self.sessions.pop(sid, None)
+                self.save_sessions()
+                return False
+            return True
+
+    def drop_session(self, token):
+        if not token:
+            return
+        with self.lock:
+            if self.sessions.pop(sha256_hex(token), None) is not None:
+                self.save_sessions()
+
+    # ---- استرجاع الباسورد بكود على تليجرام ----
+    RESET_TTL = 600              # الكود صالح 10 دقايق
+    RESET_MAX_ATTEMPTS = 5       # محاولات الكود الغلط
+    RESET_RESEND_SECONDS = 60    # أقرب وقت لإعادة الإرسال
+    RESET_START_WINDOW = 900     # نافذة عدّ الأكواد المطلوبة
+    RESET_START_MAX = 3          # أقصى عدد أكواد في النافذة
+    RESET_TICKET_TTL = 300       # صلاحية تذكرة تغيير الباسورد
+
+    def forgot_available(self):
+        """هل ينفع الاسترجاع؟ محتاج تليجرام متظبط (توكن + شات)."""
+        with self.lock:
+            settings = dict(self.settings)
+        return bool((settings.get("tg_token") or "").strip() and (settings.get("tg_chat") or "").strip())
+
+    def forgot_start(self):
+        """بيبعت كود 6 أرقام على شات تليجرام المسجل. بيرجع (بيانات, خطأ)."""
+        with self.lock:
+            settings = dict(self.settings)
+            state = dict(self.reset or {})
+        now = now_ts()
+        token = (settings.get("tg_token") or "").strip()
+        chat = (settings.get("tg_chat") or "").strip()
+        if not token or not chat:
+            return None, {"code": "tg_not_configured",
+                          "error": t("تليجرام مش متظبط في الأداة، فمش هينفع نبعت كود.")}
+        sends = [float(t) for t in (state.get("sends") or []) if now - float(t) < self.RESET_START_WINDOW]
+        if len(sends) >= self.RESET_START_MAX:
+            wait = int(self.RESET_START_WINDOW - (now - min(sends))) + 1
+            return None, {"code": "too_many", "retry_in": max(1, wait),
+                          "error": t("طلبت كود كتير. استنى %d دقيقة وجرب تاني.") % max(1, wait // 60)}
+        last = float(state.get("sent_at") or 0)
+        if last and now - last < self.RESET_RESEND_SECONDS:
+            wait = int(self.RESET_RESEND_SECONDS - (now - last)) + 1
+            return None, {"code": "cooldown", "retry_in": max(1, wait),
+                          "error": t("استنى %d ثانية قبل ما تطلب كود تاني.") % max(1, wait)}
+        code = "%06d" % secrets.randbelow(1000000)
+        text = (t("🔐 Lan Monitoring — كود استرجاع الباسورد\n"
+                "الكود: %s\n"
+                "صالح لمدة 10 دقايق.\n"
+                "لو مش انت اللي طلبته، تجاهل الرسالة.") % code)
+        ok, detail = send_telegram(token, chat, text)
+        if not ok:
+            app_log("auth", t("تعذّر إرسال كود الاسترجاع على تليجرام: %s") % detail)
+            return None, {"code": "tg_failed",
+                          "error": t("مش قادر أبعت على تليجرام: %s") % detail}
+        sends.append(now)
+        with self.lock:
+            self.reset = {"code_hash": sha256_hex(code), "expires": now + self.RESET_TTL,
+                          "attempts": 0, "sent_at": now, "sends": sends[-10:],
+                          "ticket": None, "ticket_expires": 0}
+        app_log("auth", t("اتبعت كود استرجاع على شات تليجرام"))
+        return {"ok": True, "expires_in": self.RESET_TTL,
+                "resend_in": self.RESET_RESEND_SECONDS}, None
+
+    def forgot_verify(self, code):
+        """بيتحقق من الكود. لو صح بيرجع تذكرة لتغيير الباسورد."""
+        code = re.sub(r"\D", "", str(code or ""))
+        with self.lock:
+            state = dict(self.reset or {})
+        now = now_ts()
+        if not state.get("code_hash"):
+            return None, {"code": "no_code", "error": t("مفيش كود شغال. اضغط «ابعت الكود» الأول.")}
+        if now > float(state.get("expires") or 0):
+            return None, {"code": "expired", "error": t("الكود انتهت مدته (10 دقايق). اضغط «ابعت كود تاني».")}
+        attempts = int(state.get("attempts") or 0)
+        if attempts >= self.RESET_MAX_ATTEMPTS:
+            app_log("auth", t("محاولات كود استرجاع كتير — اترفض الطلب"))
+            return None, {"code": "locked", "error": t("محاولات كتير غلط. اطلب كود جديد.")}
+        if len(code) != 6 or not hmac.compare_digest(state.get("code_hash") or "", sha256_hex(code)):
+            attempts += 1
+            with self.lock:
+                if self.reset:
+                    self.reset["attempts"] = attempts
+            left = max(0, self.RESET_MAX_ATTEMPTS - attempts)
+            app_log("auth", t("كود استرجاع غلط (محاولة %d من %d)") % (attempts, self.RESET_MAX_ATTEMPTS))
+            if not left:
+                msg = t("الكود غلط. مفيش محاولات فاضلة — اطلب كود جديد.")
+            elif left == 1:
+                msg = t("الكود غلط. فاضلة محاولة واحدة.")
+            elif left == 2:
+                msg = t("الكود غلط. فاضل محاولتين.")
+            else:
+                msg = t("الكود غلط. فاضل %d محاولات.") % left
+            return None, {"code": "bad_code", "attempts_left": left, "error": msg}
+        ticket = secrets.token_urlsafe(24)
+        with self.lock:
+            if self.reset:
+                self.reset["ticket"] = sha256_hex(ticket)
+                self.reset["ticket_expires"] = now + self.RESET_TICKET_TTL
+                self.reset["code_hash"] = None      # الكود بيستخدم مرة واحدة
+        app_log("auth", t("كود الاسترجاع اتقبل — مسموح بتغيير الباسورد"))
+        return {"ok": True, "ticket": ticket, "expires_in": self.RESET_TICKET_TTL}, None
+
+    def forgot_reset(self, ticket, password, password2):
+        """بيغيّر الباسورد بتذكرة صالحة، وبيبطل كل الجلسات القديمة."""
+        password = str(password or "")
+        if len(password) < MIN_PASSWORD_LEN:
+            return None, {"code": "weak", "error": t("الباسورد لازم %d حروف على الأقل") % MIN_PASSWORD_LEN}
+        if password != str(password2 or ""):
+            return None, {"code": "mismatch", "error": t("الباسوردين مش زي بعض")}
+        with self.lock:
+            state = dict(self.reset or {})
+        now = now_ts()
+        if not state.get("ticket") or now > float(state.get("ticket_expires") or 0):
+            return None, {"code": "ticket", "error": t("الخطوة دي انتهت صلاحيتها. ابدأ من الأول.")}
+        if not hmac.compare_digest(state["ticket"], sha256_hex(str(ticket or ""))):
+            app_log("auth", t("محاولة تغيير باسورد بتذكرة غلط — اترفضت"))
+            return None, {"code": "ticket", "error": t("حاجة مش مظبوطة. ابدأ من الأول.")}
+        self.set_password(password)
+        with self.lock:
+            self.sessions = {}          # كل الجلسات القديمة بتبطل
+            self.save_sessions()
+            self.reset = {}
+        app_log("auth", t("الباسورد اتغيّر من شاشة الاسترجاع (كود تليجرام) — كل الجلسات القديمة اتقفلت"))
+        return {"ok": True}, None
+
+    # ---- سجل الانقطاعات ----
+    def _load_incidents(self):
+        if not os.path.exists(self.incidents_path):
+            self.incidents = []
+            return
+        try:
+            with open(self.incidents_path, encoding="utf-8") as f:
+                raw = json.load(f)
+        except Exception as exc:
+            safe_print(t("[تنبيه] incidents.json فيه مشكلة، هنبدأ بسجل جديد: %s") % exc)
+            self.incidents = []
+            return
+
+        items = raw.get("incidents") if isinstance(raw, dict) else raw
+        if not isinstance(items, list):
+            self.incidents = []
+            return
+
+        clean = []
+        for item in items:
+            if not isinstance(item, dict) or "host_id" not in item:
+                continue
+            try:
+                started = float(item.get("started_at") or 0)
+            except (TypeError, ValueError):
+                continue
+            if started <= 0:
+                continue
+            ended = item.get("ended_at")
+            if ended is not None:
+                try:
+                    ended = float(ended)
+                except (TypeError, ValueError):
+                    ended = None
+            clean.append(
+                {
+                    "id": str(item.get("id") or ("i-" + uuid.uuid4().hex[:8])),
+                    "host_id": str(item.get("host_id")),
+                    "host_name": item.get("host_name"),
+                    "target": item.get("target"),
+                    "started_at": started,
+                    "ended_at": ended,
+                    "start_iso": item.get("start_iso") or iso_utc(started),
+                    "end_iso": item.get("end_iso") or iso_utc(ended),
+                    "start_local": item.get("start_local") or local_str(started),
+                    "end_local": item.get("end_local") or local_str(ended),
+                    "closed_reason": item.get("closed_reason"),
+                }
+            )
+        clean.sort(key=lambda inc: inc["started_at"])
+        self.incidents = clean[-INCIDENT_CAP:]
+
+    def save_incidents(self):
+        with self.lock:
+            atomic_write_json(self.incidents_path, {"version": 1, "incidents": self.incidents})
+
+    def _open_incident(self, host_id):
+        for inc in self.incidents:
+            if inc["host_id"] == host_id and inc.get("ended_at") is None:
+                return inc
+        return None
+
+    def _open_incident_for(self, host):
+        started = now_ts()
+        incident = {
+            "id": "i-" + uuid.uuid4().hex[:8],
+            "host_id": host["id"],
+            "host_name": host.get("name"),
+            "target": host.get("target"),
+            "started_at": started,
+            "ended_at": None,
+            "start_iso": iso_utc(started),
+            "end_iso": None,
+            "start_local": local_str(started),
+            "end_local": None,
+            "closed_reason": None,
+        }
+        self.incidents.append(incident)
+        del self.incidents[:-INCIDENT_CAP]
+        return incident
+
+    def _close_incident(self, incident, reason=None):
+        ended = now_ts()
+        incident["ended_at"] = ended
+        incident["end_iso"] = iso_utc(ended)
+        incident["end_local"] = local_str(ended)
+        if reason:
+            incident["closed_reason"] = reason
+        return incident
+
+    def _downtime_since(self, host_id, since, now):
+        """إجمالي ثواني الوقوع لجهاز من وقت معين لحد دلوقتي."""
+        total = 0.0
+        for inc in self.incidents:
+            if inc["host_id"] != host_id:
+                continue
+            end = inc.get("ended_at")
+            end = now if end is None else end
+            overlap_start = max(inc["started_at"], since)
+            overlap_end = min(end, now)
+            if overlap_end > overlap_start:
+                total += overlap_end - overlap_start
+        return total
+
+    # ---- قراءة ----
+    def _find(self, host_id):
+        for host in self.hosts:
+            if host["id"] == host_id:
+                return host
+        return None
+
+    def _status_of(self, host):
+        last = host.get("last")
+        if not last:
+            return "unknown"
+        if not last.get("ok"):
+            return "down"
+        ms = last.get("ms")
+        if ms is not None and ms >= self.settings["slow_ms"]:
+            return "slow"
+        return "up"
+
+    def _public(self, host):
+        status = self._status_of(host)
+        last = host.get("last") or {}
+        checks = int(host.get("checks") or 0)
+        fails = int(host.get("fails") or 0)
+        uptime = round(((checks - fails) / checks) * 100.0, 1) if checks > 0 else None
+
+        now = now_ts()
+        open_incident = self._open_incident(host["id"])
+        last_inc = None
+        for inc in self.incidents:
+            if inc["host_id"] == host["id"]:
+                last_inc = inc
+        last_incident = None
+        if last_inc:
+            ended = last_inc.get("ended_at")
+            last_incident = {
+                "id": last_inc["id"],
+                "started_at": last_inc["started_at"],
+                "ended_at": ended,
+                "duration_s": round((ended if ended is not None else now) - last_inc["started_at"], 1),
+                "open": ended is None,
+            }
+
+        return {
+            "id": host["id"],
+            "name": host["name"],
+            "target": host["target"],
+            "port": host.get("port"),
+            "kind": host.get("kind", "ping"),
+            "status": status,
+            "ms": last.get("ms"),
+            "via": last.get("via") or host.get("kind"),
+            "error": last.get("error"),
+            "checks": checks,
+            "fails": fails,
+            "uptime": uptime,
+            "last_check": last.get("t"),
+            "history": host.get("history") or [],
+            "last_incident": last_incident,
+            "downtime_24h": round(self._downtime_since(host["id"], now - 86400, now), 1),
+            "open_incident": bool(open_incident),
+        }
+
+    def _sync_appearance(self):
+        """لو settings.json اتغير من بره (قائمة الأيقونة)، نقرا الشكل واللغة منه."""
+        try:
+            mtime = os.path.getmtime(self.settings_path)
+        except OSError:
+            return
+        if self._settings_mtime == mtime:
+            return
+        self._settings_mtime = mtime
+        try:
+            with open(self.settings_path, encoding="utf-8") as handle:
+                saved = json.load(handle)
+        except Exception:
+            return
+        if not isinstance(saved, dict):
+            return
+        for key, allowed in (("lang", ("ar", "en")), ("theme", ("dark", "light"))):
+            value = str(saved.get(key) or "").strip().lower()
+            if value in allowed and value != self.settings.get(key):
+                self.settings[key] = value
+                if key == "lang":
+                    set_lang(value)
+
+    def snapshot(self):
+        self._sync_appearance()
+        with self.lock:
+            hosts = [self._public(h) for h in self.hosts]
+            now = now_ts()
+            mon = dict(self.monitor_state)
+            threads = {name: dict(item) for name, item in self.thread_health.items()}
+            for name, thread in (("monitor", MONITOR), ("wan", WANMON), ("syslog", SYSLOG),
+                                 ("telegram", NOTIFIER), ("watchdog", NETDOG)):
+                if thread is None:
+                    continue
+                item = dict(threads.get(name) or {})
+                try:
+                    item["alive"] = bool(thread.is_alive())
+                except Exception:
+                    pass
+                threads[name] = item
+            try:
+                interval = float(self.settings.get("interval") or 30)
+            except (TypeError, ValueError):
+                interval = 30.0
+        stall = None
+        if mon.get("last_at"):
+            stall = round(max(0.0, now - float(mon["last_at"])), 1)
+        limit = max(30.0, interval * 3.0)
+        return {
+            "settings": self.public_settings(),
+            "hosts": hosts,
+            "server_time": now,
+            "monitor": {
+                "cycles": mon.get("cycles"),
+                "last_at": mon.get("last_at"),
+                "last_cycle_s": mon.get("last_cycle_s"),
+                "stall_s": stall,
+                "limit_s": limit,
+                "interval": interval,
+                "errors": mon.get("errors"),
+                "last_error": mon.get("last_error"),
+                "last_error_at": mon.get("last_error_at"),
+                "degraded": bool(mon.get("last_error") and mon.get("last_error_at")
+                                 and (not mon.get("last_ok_at")
+                                      or float(mon["last_error_at"]) >= float(mon["last_ok_at"]))),
+                "stalled": bool(stall is not None and stall > limit),
+            },
+            "threads": threads,
+        }
+
+    def note_monitor_cycle(self, ok, error=None, cycle_s=None):
+        """بتتسجل بعد كل دورة فحص — منها الواجهة تعرف الحلقة شغالة ولا واقفة."""
+        with self.lock:
+            st = self.monitor_state
+            now = now_ts()
+            st["cycles"] = int(st.get("cycles") or 0) + 1
+            st["last_at"] = now
+            st["last_cycle_s"] = cycle_s
+            if ok:
+                st["last_ok_at"] = now
+            else:
+                st["errors"] = int(st.get("errors") or 0) + 1
+                st["last_error"] = error
+                st["last_error_at"] = now
+
+    def note_thread(self, name, alive, restarts=None, note=None):
+        """حالة خيوط الخلفية (monitor / wan / syslog / telegram / watchdog)."""
+        with self.lock:
+            item = dict(self.thread_health.get(name) or {})
+            item["alive"] = bool(alive)
+            item["at"] = now_ts()
+            if restarts is not None:
+                item["restarts"] = int(restarts)
+            if note is not None:
+                item["note"] = note
+            self.thread_health[name] = item
+
+    def incidents_public(self, host_id=None, limit=200):
+        """آخر الحوادث، الأحدث الأول."""
+        now = now_ts()
+        with self.lock:
+            result = []
+            for inc in reversed(self.incidents):
+                if host_id and inc["host_id"] != host_id:
+                    continue
+                host = self._find(inc["host_id"])
+                ended = inc.get("ended_at")
+                result.append(
+                    {
+                        "id": inc["id"],
+                        "host_id": inc["host_id"],
+                        "host_name": host["name"] if host else (inc.get("host_name") or t("جهاز محذوف")),
+                        "target": host["target"] if host else inc.get("target"),
+                        "started_at": inc["started_at"],
+                        "ended_at": ended,
+                        "start_iso": inc.get("start_iso"),
+                        "end_iso": inc.get("end_iso"),
+                        "start_local": inc.get("start_local"),
+                        "end_local": inc.get("end_local"),
+                        "duration_s": round((ended if ended is not None else now) - inc["started_at"], 1),
+                        "open": ended is None,
+                        "closed_reason": inc.get("closed_reason"),
+                    }
+                )
+                if len(result) >= limit:
+                    break
+            return {
+                "incidents": result,
+                "total": len(self.incidents),
+                "open_count": sum(1 for i in self.incidents if i.get("ended_at") is None),
+                "server_time": now,
+            }
+
+    def clear_incidents(self):
+        """بيمسح الحوادث المنتهية من السجل بس.
+
+        الحوادث المفتوحة بتفضل، لأنها حالة الجهاز دلوقتي وأي كود بيعتمد عليها
+        (زي تنبيه الرجوع ومدة الانقطاع) لازم يلاقيها. الأجهزة وإعداداتها
+        (hosts.json) مش بتتلمس خالص.
+        """
+        with self.lock:
+            before = len(self.incidents)
+            self.incidents = [inc for inc in self.incidents if inc.get("ended_at") is None]
+            removed = before - len(self.incidents)
+            if removed:
+                self.save_incidents()
+            return {"removed": removed, "kept_open": len(self.incidents)}
+
+    def clear_wan_events(self):
+        """بيمسح جدول أحداث الخطوط بس.
+
+        إعدادات الخطوط (الاسم، الـifIndex، الجيت واي، الكلمات، الأوزان) والعدادات
+        وحالة كشف التحويل كلها بتفضل زي ما هي — بنفضّي قائمة الأحداث وبس.
+        """
+        with self.lock:
+            removed = len(self.wan.get("events") or [])
+            self.wan["events"] = []
+            if removed:
+                self.save_wan()
+            return {"removed": removed}
+
+    def get_public(self, host_id):
+        with self.lock:
+            host = self._find(host_id)
+            return self._public(host) if host else None
+
+    # ---- تعديل ----
+    def add(self, payload):
+        data, error = validate_host(payload)
+        if error:
+            return None, error
+        with self.lock:
+            host = {
+                "id": "h-" + uuid.uuid4().hex[:8],
+                "name": data["name"],
+                "target": data["target"],
+                "port": data.get("port"),
+                "kind": data["kind"],
+                "checks": 0,
+                "fails": 0,
+                "history": [],
+                "last": None,
+            }
+            host["added"] = max([int(h.get("added") or 0) for h in self.hosts] or [0]) + 1
+            host["seq"] = max([int(h.get("seq") or 0) for h in self.hosts] or [0]) + 1
+            self.hosts.append(host)
+            self.save_hosts()
+            return self._public(host), None
+
+    def update(self, host_id, payload):
+        data, error = validate_host(payload, partial=True)
+        if error:
+            return None, error
+        with self.lock:
+            host = self._find(host_id)
+            if not host:
+                return None, t("الجهاز مش موجود")
+            target_changed = False
+            for key in ("name", "target", "kind", "port"):
+                if key in data and data[key] != host.get(key):
+                    if key in ("target", "kind", "port"):
+                        target_changed = True
+                    host[key] = data[key]
+            if data.get("kind") == "tcp" and not host.get("port"):
+                return None, t("فحص TCP محتاج رقم بورت")
+            if target_changed:
+                # لو العنوان اتغيّر، الأرقام القديمة مش بتاعة نفس الجهاز
+                host["checks"] = 0
+                host["fails"] = 0
+                host["history"] = []
+                host["last"] = None
+            self.save_hosts()
+            return self._public(host), None
+
+    def delete(self, host_id):
+        with self.lock:
+            for index, host in enumerate(self.hosts):
+                if host["id"] == host_id:
+                    open_inc = self._open_incident(host_id)
+                    if open_inc:
+                        self._close_incident(open_inc, t("الجهاز اتحذف من الأداة"))
+                        self.save_incidents()
+                    removed = self.hosts.pop(index)
+                    self.save_hosts()
+                    return self._public(removed), None
+            return None, t("الجهاز مش موجود")
+
+    def record(self, host_id, result):
+        with self.lock:
+            host = self._find(host_id)
+            if not host:
+                return
+            ok = bool(result.get("ok"))
+            ms = result.get("ms")
+            status = "down" if not ok else ("slow" if (ms is not None and ms >= self.settings["slow_ms"]) else "up")
+            host["last"] = {
+                "t": now_ts(),
+                "ok": ok,
+                "ms": ms,
+                "status": status,
+                "via": result.get("via") or host.get("kind"),
+                "error": result.get("error"),
+            }
+            host["checks"] = int(host.get("checks") or 0) + 1
+            if not ok:
+                host["fails"] = int(host.get("fails") or 0) + 1
+            hist = host.setdefault("history", [])
+            hist.append({"t": host["last"]["t"], "ok": ok, "ms": ms, "status": status})
+            del hist[:-HISTORY_LEN]
+
+            # سجل الانقطاعات: الحادثة بتفتح مع أول فحص فاشل وبتتقفل مع أول فحص ناجح بعده
+            incident_changed = False
+            event = None
+            if not ok:
+                if not self._open_incident(host["id"]):
+                    self._open_incident_for(host)
+                    incident_changed = True
+                    event = {
+                        "type": "down",
+                        "host_id": host["id"],
+                        "name": host["name"],
+                        "target": host["target"],
+                        "port": host.get("port"),
+                        "kind": host.get("kind"),
+                        "at": host["last"]["t"],
+                        "error": result.get("error"),
+                    }
+            else:
+                open_inc = self._open_incident(host["id"])
+                if open_inc:
+                    self._close_incident(open_inc)
+                    incident_changed = True
+                    event = {
+                        "type": "up",
+                        "host_id": host["id"],
+                        "name": host["name"],
+                        "target": host["target"],
+                        "port": host.get("port"),
+                        "kind": host.get("kind"),
+                        "at": open_inc["ended_at"],
+                        "started_at": open_inc["started_at"],
+                        "duration_s": round(open_inc["ended_at"] - open_inc["started_at"], 1),
+                    }
+
+            self.save_hosts()
+            if incident_changed:
+                self.save_incidents()
+            return event
+
+    def set_settings(self, payload):
+        if not isinstance(payload, dict):
+            return None, t("البيانات اللي وصلت مش صحيحة")
+        with self.lock:
+            if "interval" in payload:
+                try:
+                    interval = int(payload["interval"])
+                except (TypeError, ValueError):
+                    return None, t("الفاصل لازم يكون رقم بالثواني")
+                if not (5 <= interval <= 3600):
+                    return None, t("الفاصل لازم يكون بين 5 و 3600 ثانية")
+                self.settings["interval"] = interval
+            if "slow_ms" in payload:
+                try:
+                    slow = int(payload["slow_ms"])
+                except (TypeError, ValueError):
+                    return None, t("حد البطء لازم يكون رقم بالمللي ثانية")
+                if not (1 <= slow <= 60000):
+                    return None, t("حد البطء لازم يكون بين 1 و 60000 مللي ثانية")
+                self.settings["slow_ms"] = slow
+            if "alerts" in payload:
+                self.settings["alerts"] = bool(payload["alerts"])
+            if "lang" in payload:
+                value = str(payload.get("lang") or "").strip().lower()
+                if value not in ("ar", "en"):
+                    return None, t("اللغة لازم تكون ar أو en")
+                self.settings["lang"] = value
+                set_lang(value)
+            if "theme" in payload:
+                value = str(payload.get("theme") or "").strip().lower()
+                if value not in ("dark", "light"):
+                    return None, t("الثيم لازم يكون dark أو light")
+                self.settings["theme"] = value
+            if "card_size" in payload:
+                value = str(payload.get("card_size") or "").strip().lower()
+                if value not in ("sm", "md", "lg"):
+                    return None, t("حجم الكروت لازم يكون sm أو md أو lg")
+                self.settings["card_size"] = value
+
+            # ---- تنبيهات تليجرام ----
+            token = str(self.settings.get("tg_token") or "")
+            chat = str(self.settings.get("tg_chat") or "")
+            enabled = bool(self.settings.get("tg_enabled", False))
+            if "tg_token" in payload:
+                candidate = str(payload.get("tg_token") or "").strip()
+                if candidate:
+                    if not re.match(r"^\d{5,}:[A-Za-z0-9_\-]{20,}$", candidate):
+                        return None, t("شكل الـ bot token مش صح، المفروض يبقى زي 123456789:AAH...")
+                    token = candidate
+            if payload.get("clear_token"):
+                token = ""
+            if "tg_chat" in payload:
+                candidate = str(payload.get("tg_chat") or "").strip()
+                if candidate and not re.match(r"^(@[A-Za-z0-9_]{3,}|-?\d{4,})$", candidate):
+                    return None, t("الـ chat id مش صح، خليه رقم زي 123456789 أو @channel")
+                chat = candidate
+            if "tg_enabled" in payload:
+                enabled = bool(payload["tg_enabled"])
+            if enabled and not (token and chat):
+                return None, t("اكتب bot token و chat id الأول قبل ما تفعّل تنبيهات تليجرام")
+            self.settings["tg_token"] = token
+            self.settings["tg_chat"] = chat
+            self.settings["tg_enabled"] = enabled
+
+            # ---- خطوط الإنترنت ----
+            if "snmp_host" in payload:
+                candidate = str(payload.get("snmp_host") or "").strip()
+                if candidate and not re.match(r"^[A-Za-z0-9._\-:]+$", candidate):
+                    return None, t("عنوان جهاز الـSNMP مش صحيح (IP أو دومين)")
+                self.settings["snmp_host"] = candidate
+            if "snmp_community" in payload:
+                candidate = str(payload.get("snmp_community") or "").strip()
+                if len(candidate) > 64:
+                    return None, t("الـ community طويل أوي (64 حرف بحد أقصى)")
+                if candidate:
+                    self.settings["snmp_community"] = candidate
+            if payload.get("clear_snmp_community"):
+                self.settings["snmp_community"] = ""
+            if "snmp_port" in payload:
+                try:
+                    value = int(payload.get("snmp_port") or 161)
+                except (TypeError, ValueError):
+                    return None, t("بورت الـSNMP لازم يكون رقم")
+                if not (1 <= value <= 65535):
+                    return None, t("بورت الـSNMP لازم يكون بين 1 و 65535")
+                self.settings["snmp_port"] = value
+            if "snmp_interval" in payload:
+                try:
+                    value = int(payload.get("snmp_interval") or 30)
+                except (TypeError, ValueError):
+                    return None, t("فاصل قراءة الخطوط لازم يكون رقم بالثواني")
+                if not (5 <= value <= 3600):
+                    return None, t("فاصل قراءة الخطوط لازم يكون بين 5 و 3600 ثانية")
+                self.settings["snmp_interval"] = value
+            if "snmp_enabled" in payload:
+                self.settings["snmp_enabled"] = bool(payload["snmp_enabled"])
+            if "syslog_port" in payload:
+                try:
+                    value = int(payload.get("syslog_port") or 514)
+                except (TypeError, ValueError):
+                    return None, t("بورت الـsyslog لازم يكون رقم")
+                if not (1 <= value <= 65535):
+                    return None, t("بورت الـsyslog لازم يكون بين 1 و 65535")
+                self.settings["syslog_port"] = value
+            if "syslog_enabled" in payload:
+                self.settings["syslog_enabled"] = bool(payload["syslog_enabled"])
+            if "wan_err_pct" in payload:
+                try:
+                    value = float(payload.get("wan_err_pct") or 0)
+                except (TypeError, ValueError):
+                    return None, t("نسبة الأخطاء لازم تكون رقم")
+                if not (0 <= value <= 100):
+                    return None, t("نسبة الأخطاء لازم تكون بين 0 و 100")
+                self.settings["wan_err_pct"] = value
+            # ---- فحص الإنترنت الحقيقي ----
+            if "net_check_targets" in payload:
+                raw = payload.get("net_check_targets")
+                if isinstance(raw, (list, tuple)):
+                    items = [str(item).strip() for item in raw]
+                else:
+                    items = [item.strip() for item in str(raw or "").replace("\n", ",").split(",")]
+                items = [item for item in items if item]
+                if len(items) > 5:
+                    return None, t("أقصى 5 عناوين لفحص الإنترنت")
+                for item in items:
+                    if not re.match(r"^(https?://)?[A-Za-z0-9._:\-/%?=&+#~]+$", item):
+                        return None, t("العنوان مش صحيح: %s") % item
+                if not items:
+                    return None, t("اكتب عنوان واحد على الأقل لفحص الإنترنت")
+                self.settings["net_check_targets"] = ",".join(items)
+            if "net_check_interval" in payload:
+                try:
+                    value = int(payload.get("net_check_interval") or 20)
+                except (TypeError, ValueError):
+                    return None, t("فاصل فحص الإنترنت لازم يكون رقم بالثواني")
+                if not (5 <= value <= 3600):
+                    return None, t("فاصل فحص الإنترنت لازم يكون بين 5 و 3600 ثانية")
+                self.settings["net_check_interval"] = value
+            if "net_check_fails" in payload:
+                try:
+                    value = int(payload.get("net_check_fails") or 3)
+                except (TypeError, ValueError):
+                    return None, t("عدد مرات الفشل لازم يكون رقم")
+                if not (1 <= value <= 20):
+                    return None, t("عدد مرات الفشل لازم يكون بين 1 و 20")
+                self.settings["net_check_fails"] = value
+            if "net_check_min_down" in payload:
+                try:
+                    value = int(payload.get("net_check_min_down") or 60)
+                except (TypeError, ValueError):
+                    return None, t("أقل مدة انقطاع لازم تكون رقم بالثواني")
+                if not (0 <= value <= 3600):
+                    return None, t("أقل مدة انقطاع لازم تكون بين 0 و 3600 ثانية")
+                self.settings["net_check_min_down"] = value
+            if "net_check_enabled" in payload:
+                self.settings["net_check_enabled"] = bool(payload["net_check_enabled"])
+            if "net_ping_target" in payload:
+                candidate = str(payload.get("net_ping_target") or "").strip()
+                if candidate and not re.match(r"^[A-Za-z0-9][A-Za-z0-9\.\-:]{0,118}$", candidate):
+                    return None, t("هدف ping الإنترنت مش صحيح (IP أو اسم زي 8.8.8.8)")
+                self.settings["net_ping_target"] = candidate or "8.8.8.8"
+            if "net_ping_interval" in payload:
+                try:
+                    value = int(payload.get("net_ping_interval") or 15)
+                except (TypeError, ValueError):
+                    return None, t("فاصل ping الإنترنت لازم يكون رقم بالثواني")
+                if not (5 <= value <= 3600):
+                    return None, t("فاصل ping الإنترنت لازم يكون بين 5 و 3600 ثانية")
+                self.settings["net_ping_interval"] = value
+            if "net_ping_enabled" in payload:
+                self.settings["net_ping_enabled"] = bool(payload["net_ping_enabled"])
+
+            if self.settings.get("snmp_enabled") and not (self.settings.get("snmp_host") and self.settings.get("snmp_community")):
+                return None, t("اكتب عنوان جهاز الـSNMP والـ community الأول قبل ما تفعّل قراءة الخطوط")
+
+            self.save_settings()
+            return self.public_settings(), None
+
+
+# --------------------------------------------------------------------------
+# حلقة الفحص
+# --------------------------------------------------------------------------
+class Monitor(threading.Thread):
+    def __init__(self, store):
+        super().__init__(daemon=True, name="lanmonitoring-monitor")
+        self.store = store
+        self.stop_event = threading.Event()
+
+    def stop(self):
+        self.stop_event.set()
+
+    def run(self):
+        """حلقة الفحص: أي استثناء جوّاها بيتسجل ويفضل ماشي — عمرها ما تموت في صمت."""
+        while not self.stop_event.is_set():
+            started = time.time()
+            ok, error = True, None
+            try:
+                failures = self._cycle()
+                if failures:
+                    ok = False
+                    error = t("تعذّر تسجيل نتيجة %d جهاز في الدورة (الملف مقفول؟)") % failures
+            except Exception as exc:
+                ok = False
+                error = "%s: %s" % (type(exc).__name__, exc)
+                app_log("monitor", t("دورة الفحص وقعت: %s\n%s") % (error, traceback.format_exc()))
+            try:
+                self.store.note_monitor_cycle(ok, error, round(time.time() - started, 2))
+            except Exception:
+                pass
+            try:
+                interval = float(self.store.settings.get("interval") or 30)
+            except (TypeError, ValueError):
+                interval = 30.0
+            elapsed = time.time() - started
+            self.stop_event.wait(max(1.0, interval - elapsed))
+
+    def _cycle(self):
+        with self.store.lock:
+            targets = [dict(h) for h in self.store.hosts]
+        events = []
+        failures = 0
+        for host in targets:
+            if self.stop_event.is_set():
+                break
+            try:
+                result = run_check(host)
+            except Exception as exc:
+                result = {"ok": False, "ms": None, "via": host.get("kind"), "error": str(exc)}
+            try:
+                event = self.store.record(host["id"], result)
+            except Exception as exc:
+                # فشل كتابة عابر (الملف مقفول لحظة) مايوقفش الفحص كله
+                app_log("monitor", t("تعذّر تسجيل نتيجة «%s» (%s): %s") % (
+                    host.get("name"), host.get("target"), exc))
+                failures += 1
+                continue
+            if event:
+                events.append(event)
+        # التنبيه بيتجمع للدورة كلها عشان لو كتر من جهاز وقع مع بعض يوصلوا في رسالة واحدة
+        if events and NOTIFIER is not None:
+            try:
+                NOTIFIER.notify(events)
+            except Exception as exc:
+                app_log("monitor", t("تعذّر تجهيز تنبيه تليجرام: %s") % exc)
+        return failures
+
+    def check_now(self, host_id):
+        with self.store.lock:
+            host = self.store._find(host_id)
+            host_copy = dict(host) if host else None
+        if not host_copy:
+            return None
+        result = run_check(host_copy)
+        event = self.store.record(host_id, result)
+        if event and NOTIFIER:
+            NOTIFIER.notify([event])
+        return self.store.get_public(host_id)
+
+
+class Notifier(threading.Thread):
+    """بياخد أحداث الوقوع والرجوع ويبعتها تليجرام في الخلفية، من غير ما يعطّل الفحص."""
+
+    def __init__(self, store):
+        super().__init__(daemon=True, name="lanmonitoring-telegram")
+        self.store = store
+        self.queue = queue.Queue()
+
+    def notify(self, events):
+        if not events:
+            return
+        self.queue.put(list(events))
+
+    def run(self):
+        while True:
+            events = self.queue.get()
+            try:
+                self._flush(events)
+            except Exception as exc:  # أي مشكلة في الإرسال متكسرش الأداة
+                safe_print(t("[تنبيه] مشكلة في تنبيه تليجرام: %s") % exc)
+
+    def _flush(self, events):
+        with self.store.lock:
+            settings = dict(self.store.settings)
+        token = (settings.get("tg_token") or "").strip()
+        chat = (settings.get("tg_chat") or "").strip()
+        if not settings.get("tg_enabled") or not token or not chat:
+            self.store.record_alert_result(False, t("تنبيهات تليجرام مقفولة أو التوكن/الـchat ناقص"))
+            return
+
+        wan_events = [e for e in events if str(e.get("type", "")).startswith("wan_")]
+        if wan_events:
+            texts = [build_wan_text(wan_events)]
+        else:
+            texts = []
+        net_events = [e for e in events if e.get("type") in ("net_down", "net_up")]
+        if net_events:
+            texts.append(build_net_text(net_events))
+        downs = [e for e in events if e["type"] == "down"]
+        ups = [e for e in events if e["type"] == "up"]
+        if downs:
+            texts.append(build_down_text(downs))
+        if ups:
+            texts.append(build_up_text(ups))
+
+        for text in texts:
+            ok, detail = send_telegram(token, chat, text)
+            self.store.set_tg_last(ok, detail)
+            self.store.record_alert_result(ok, detail)
+            if not ok:
+                safe_print(t("[تنبيه] تليجرام: %s") % detail)
+
+
+class WanMonitor(threading.Thread):
+    """بيقرا خطوط الإنترنت بالـSNMP كل فترة، وبيبعت تنبيهات التغيير."""
+
+    def __init__(self, store):
+        super().__init__(daemon=True, name="lanmonitoring-wan")
+        self.store = store
+        self.stop_event = threading.Event()
+
+    def stop(self):
+        self.stop_event.set()
+
+    def run(self):
+        while not self.stop_event.is_set():
+            started = time.time()
+            try:
+                with self.store.lock:
+                    enabled = bool(self.store.settings.get("snmp_enabled"))
+                    has_lines = bool(self.store.wan["lines"])
+                if enabled and has_lines:
+                    events, error = self.store.wan_poll_now()
+                    if error:
+                        safe_print(t("[تنبيه] قراءة الخطوط: %s") % error)
+                    elif events and NOTIFIER is not None:
+                        NOTIFIER.notify(events)
+            except Exception as exc:  # أي مشكلة مايكسرش الأداة
+                safe_print(t("[تنبيه] مشكلة في قراءة الخطوط: %s") % exc)
+            with self.store.lock:
+                interval = float(self.store.settings.get("snmp_interval") or 30)
+            self.stop_event.wait(max(2.0, interval - (time.time() - started)))
+
+
+class LanMonitoringDog(threading.Thread):
+    """بيفحص الإنترنت الحقيقي من الجهاز ده كل فترة (HTTP)، وبيبعت تنبيه لو وقع."""
+
+    def __init__(self, store):
+        super().__init__(daemon=True, name="lanmonitoring-internet")
+        self.store = store
+        self.stop_event = threading.Event()
+        self.last_http = 0.0
+        self.last_ping = 0.0
+
+    def stop(self):
+        self.stop_event.set()
+
+    def run(self):
+        while not self.stop_event.is_set():
+            try:
+                with self.store.lock:
+                    http_on = bool(self.store.settings.get("net_check_enabled"))
+                    ping_on = bool(self.store.settings.get("net_ping_enabled"))
+                    http_interval = float(self.store.settings.get("net_check_interval") or 20)
+                    ping_interval = float(self.store.settings.get("net_ping_interval") or 15)
+                now = time.time()
+                events = []
+                if http_on and (now - self.last_http) >= http_interval:
+                    self.last_http = now
+                    events.extend(self.store.net_check_now())
+                if ping_on and (now - self.last_ping) >= ping_interval:
+                    self.last_ping = now
+                    events.extend(self.store.net_ping_now())
+                if events and NOTIFIER is not None:
+                    NOTIFIER.notify(events)
+            except Exception as exc:  # أي مشكلة مايكسرش الأداة
+                safe_print(t("[تنبيه] مشكلة في فحص الإنترنت: %s") % exc)
+            self.stop_event.wait(5.0)
+
+
+class _SyslogUDP(socketserver.ThreadingUDPServer):
+    allow_reuse_address = True
+    daemon_threads = True
+
+
+class _SyslogHandler(socketserver.BaseRequestHandler):
+    def handle(self):
+        data = self.request[0]
+        try:
+            text = data.decode("utf-8", "replace").strip()
+        except Exception:
+            return
+        if not text:
+            return
+        store = getattr(self.server, "store", None)
+        if store is None:
+            return
+        try:
+            events = store.wan_syslog(text)
+            if events and NOTIFIER is not None:
+                NOTIFIER.notify(events)
+        except Exception as exc:
+            safe_print(t("[تنبيه] syslog: %s") % exc)
+
+
+SYSLOG_ERROR_HINTS = {
+    "permission": "بورت %d محتاج صلاحية مسؤول. شغّل الأداة كـRun as administrator، "
+                  "أو غيّر البورت لبورت عادي زي 5514 وحطه في إعدادات الـsyslog في السوفوس.",
+    "in_use": "البورت %d مستخدم من برنامج تاني على الجهاز ده. اختار بورت تاني (مثلاً 5514) "
+              "وحطه في إعدادات الـsyslog في السوفوس.",
+    "unknown": "مش قادر أفتح بورت %d. جرّب بورت تاني (مثلاً 5514).",
+}
+
+
+def classify_syslog_error(exc):
+    """بيرجع نوع مشكلة فتح بورت الـsyslog."""
+    text = str(exc).lower()
+    if "permission" in text or "denied" in text or "10013" in text or "access" in text:
+        return "permission"
+    if "address already in use" in text or "in use" in text or "10048" in text or "errno 98" in text:
+        return "in_use"
+    return "unknown"
+
+
+class SyslogServer(threading.Thread):
+    """مستقبل syslog على UDP. بيشغّل/يوقف نفسه حسب الإعدادات."""
+
+    def __init__(self, store):
+        super().__init__(daemon=True, name="lanmonitoring-syslog")
+        self.store = store
+        self.server = None
+        self.port = None
+        self.error = None
+        self.stop_event = threading.Event()
+
+    def stop(self):
+        self.stop_event.set()
+        self._close()
+
+    def _close(self):
+        if self.server is not None:
+            try:
+                self.server.shutdown()
+                self.server.server_close()
+            except Exception:
+                pass
+            self.server = None
+            self.port = None
+
+    def run(self):
+        while not self.stop_event.is_set():
+            try:
+                self._tick()
+            except Exception as exc:
+                self.error = "%s: %s" % (type(exc).__name__, exc)
+                self.error_kind = "unknown"
+                app_log("syslog", t("حلقة الـsyslog وقعت: %s\n%s") % (exc, traceback.format_exc()))
+                self.stop_event.wait(5.0)
+
+    def _tick(self):
+        with self.store.lock:
+            enabled = bool(self.store.settings.get("syslog_enabled"))
+            port = int(self.store.settings.get("syslog_port") or 514)
+        if not enabled:
+            self._close()
+            self.error = None
+            self.error_kind = None
+            self.stop_event.wait(2.0)
+            return
+        if self.server is not None and self.port == port:
+            self.stop_event.wait(2.0)
+            return
+        self._close()
+        try:
+            server = _SyslogUDP(("0.0.0.0", port), _SyslogHandler)
+            server.store = self.store
+            self.server = server
+            self.port = port
+            self.error = None
+            self.error_kind = None
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+            safe_print(t("[Lan Monitoring] مستقبل syslog شغال على UDP %d") % port)
+        except OSError as exc:
+            self.error = t("مش قادر أفتح بورت %d: %s") % (port, exc)
+            self.error_kind = classify_syslog_error(exc)
+            safe_print(t("[تنبيه] syslog: %s") % self.error)
+        self.stop_event.wait(2.0)
+
+
+def build_wan_text(events):
+    """نص رسالة تليجرام لأحداث خطوط الإنترنت."""
+    parts = []
+    downs = [ev for ev in events if ev.get("type") == "wan_down"]
+    ups = [ev for ev in events if ev.get("type") == "wan_up"]
+    errors = [ev for ev in events if ev.get("type") == "wan_error"]
+    shifts = [ev for ev in events if ev.get("type") == "wan_failover"]
+    for ev in downs:
+        title = t("🔴 الإنترنت واقع على الخط") if ev.get("cause") == "internet" else t("🔴 لينك الواجهة واقع")
+        message = (
+            title + t("\n\n"
+            "الخط: %s\n"
+            "الواجهة: %s\n"
+            "وقت الوقوع: %s\n"
+            "المصدر: %s")
+            % (
+                ev.get("line"),
+                ev.get("iface") or "—",
+                local_str(ev.get("at")),
+                t("syslog من Sophos") if ev.get("source") == "syslog" else "SNMP",
+            )
+        )
+        if ev.get("uptime_s"):
+            message += t("\nكان شغال قبلها: %s") % human_duration(ev.get("uptime_s"))
+        if ev.get("text"):
+            message += t("\nرسالة الفايروول: %s") % ev.get("text")
+        parts.append(message)
+    for ev in ups:
+        title = t("🟢 رجع الإنترنت على الخط") if ev.get("cause") == "internet" else t("🟢 رجع لينك الواجهة")
+        parts.append(
+            title + t("\n\n"
+            "الخط: %s\n"
+            "الواجهة: %s\n"
+            "وقت الرجوع: %s\n"
+            "مدة الانقطاع: %s")
+            % (
+                ev.get("line"),
+                ev.get("iface") or "—",
+                local_str(ev.get("at")),
+                human_duration(ev.get("duration_s")),
+            )
+        )
+    for ev in shifts:
+        parts.append(
+            t("🔁 الترافيك اتحول بين الخطوط\n\n"
+            "بقى شايل الترافيك: %s\n"
+            "كان قبلها: %s\n"
+            "نصيب الخط الجديد من الترافيك: %s%%\n"
+            "الوقت: %s\n"
+            "المصدر: عدادات الواجهات (SNMP) — مش رسالة من السوفوس")
+            % (
+                ev.get("line") or "—",
+                ev.get("from_line") or "—",
+                ev.get("to_share") if ev.get("to_share") is not None else "—",
+                local_str(ev.get("at")),
+            )
+        )
+    gateways = [ev for ev in events if ev.get("type") == "wan_gateway"]
+    for ev in gateways:
+        if ev.get("kind") == "up":
+            message = (
+                t("🟢 السوفوس قال إن الجيت واي رجع\n\n"
+                "الجيت واي: %s\n"
+                "وقت الرجوع: %s\n"
+                "رسالة الفايروول: %s")
+                % (ev.get("iface") or "—", local_str(ev.get("at")), ev.get("text") or "—")
+            )
+            if ev.get("duration_s"):
+                message += t("\nمدة الانقطاع: %s") % human_duration(ev.get("duration_s"))
+        else:
+            message = (
+                t("🔴 السوفوس أعلن وقوع جيت واي (تحويل)\n\n"
+                "الجيت واي: %s\n"
+                "الوقت: %s\n"
+                "الخط مش معروف: الرسالة مفيش فيها كلمة من كلمات أي خط عندك\n"
+                "الحل: خلي اسم الخط في الأداة زي اسم الجيت واي ده بالظبط، أو ضيفه في «كلمات الرسالة»\n"
+                "رسالة الفايروول: %s")
+                % (ev.get("iface") or "—", local_str(ev.get("at")), ev.get("text") or "—")
+            )
+        parts.append(message)
+    for ev in errors:
+        parts.append(
+            t("⚠️ أخطاء عالية على خط الإنترنت\n\n"
+            "الخط: %s\n"
+            "نسبة الأخطاء: %.2f%% (الحد %.2f%%)\n"
+            "الوقت: %s")
+            % (
+                ev.get("line"),
+                float(ev.get("err_pct") or 0),
+                float(ev.get("limit") or 0),
+                local_str(ev.get("at")),
+            )
+        )
+    return "\n\n".join(parts)
+
+
+def _times_word(count):
+    if count == 1:
+        return t("مرة واحدة")
+    if count == 2:
+        return t("مرتين")
+    return t("%d مرات") % count
+
+
+def _net_signal_line(label, ok, ms=None, detail=""):
+    """سطر واحد في رسالة تليجرام لإشارة من إشارات الإنترنت."""
+    if ok is True:
+        suffix = (" · %d ms" % int(ms)) if ms is not None else ""
+        return t("• %s: شغال%s") % (label, suffix)
+    if ok is False:
+        return t("• %s: فاشل%s") % (label, (" — " + detail) if detail else "")
+    return t("• %s: لسه مفيش نتيجة") % label
+
+
+def build_net_text(events):
+    """رسالة تليجرام لفحص الإنترنت (HTTP + ping 8.8.8.8 + راوتر الخط)."""
+    parts = []
+    for ev in events:
+        ping_label = "ping %s" % (ev.get("ping_target") or "8.8.8.8")
+        router_label = t("راوتر الخط النشط")
+        if ev.get("type") == "net_down":
+            message = (
+                t("🔴 الإنترنت واقع على الشبكة (اللينك نفسه شغال)\n\n"
+                "الخط اللي شايل الترافيك: %s\n"
+                "إزاي عرفناه: %s\n"
+                "الفحص فشل %s ورا بعض في %s\n")
+                % (
+                    ev.get("active_line") or t("مش معروف"),
+                    ev.get("active_why") or "—",
+                    _times_word(int(ev.get("fails") or 0)),
+                    human_duration(ev.get("elapsed_s")),
+                )
+            )
+            if ev.get("last_ok_at"):
+                message += t("آخر مرة الإنترنت كان شغال: %s\n") % local_str(ev.get("last_ok_at"))
+            message += t("\nالإشارات:\n")
+            message += _net_signal_line(t("فحص HTTP"), ev.get("http_ok"), None, ev.get("http_detail") or "") + "\n"
+            message += _net_signal_line(ping_label, ev.get("ping_ok"), ev.get("ping_ms"),
+                                        ev.get("ping_error") or "") + "\n"
+            if ev.get("router_target") or ev.get("router_ok") is not None:
+                message += _net_signal_line(router_label, ev.get("router_ok"), ev.get("router_ms")) + "\n"
+            if ev.get("portal"):
+                message += (t("\nالرد جاي من صفحة تانية مش الصفحة الأصلية — ده غالباً يعني "
+                            "إن رصيد الباقة خلص أو المشغّل قافل الخدمة.\n"))
+            message += (t("\nالتحويل للخط الاحتياطي لسه يدوي — الأداة مش بتحوّل لوحدها. "
+                        "حوّل من السوفوس لو محتاج."))
+            parts.append(message)
+        elif ev.get("type") == "net_up":
+            message = (
+                t("🟢 الإنترنت رجع على الشبكة\n\n"
+                "الخط اللي شايل الترافيك: %s\n"
+                "مدة الانقطاع: %s\n")
+                % (ev.get("active_line") or t("مش معروف"), human_duration(ev.get("duration_s")))
+            )
+            signals = [_net_signal_line(t("فحص HTTP"), ev.get("http_ok")),
+                       _net_signal_line(ping_label, ev.get("ping_ok"), ev.get("ping_ms"))]
+            if ev.get("router_ok") is not None:
+                signals.append(_net_signal_line(router_label, ev.get("router_ok"), ev.get("router_ms")))
+            message += t("الإشارات دلوقتي:\n") + "\n".join(signals)
+            parts.append(message)
+    return "\n\n".join(parts)
+
+
+# --------------------------------------------------------------------------
+# سيرفر الويب
+# --------------------------------------------------------------------------
+class Handler(BaseHTTPRequestHandler):
+    server_version = "Lan Monitoring/1.0"
+    protocol_version = "HTTP/1.1"
+
+    # ---- أدوات ----
+    def log_message(self, fmt, *args):
+        # بنسيب الكونسول هادي، الأخطاء المهمة بس
+        if args and str(args[0]).startswith(("4", "5")):
+            safe_print("[http] %s" % (fmt % args))
+
+    def _send(self, code, body, ctype="application/json; charset=utf-8", headers=None):
+        if isinstance(body, str):
+            body = body.encode("utf-8")
+        self.send_response(code)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store, max-age=0")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("X-Frame-Options", "SAMEORIGIN")
+        self.send_header("Referrer-Policy", "no-referrer")
+        for name, value in (headers or []):
+            self.send_header(name, value)
+        self.end_headers()
+        try:
+            self.wfile.write(body)
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+
+    def _json(self, code, obj, headers=None):
+        self._send(code, json.dumps(obj, ensure_ascii=False), headers=headers)
+
+    # ---- الجلسة ----
+    def _cookie_token(self):
+        raw = self.headers.get("Cookie") or ""
+        for part in raw.split(";"):
+            if "=" in part:
+                name, value = part.split("=", 1)
+                if name.strip() == SESSION_COOKIE:
+                    return value.strip()
+        return None
+
+    def _is_authed(self):
+        return STORE.session_valid(self._cookie_token())
+
+    def _require_auth(self):
+        if self._is_authed():
+            return True
+        self._json(401, {"error": t("محتاج تسجيل دخول"), "login": True})
+        return False
+
+    def _session_cookie_header(self, token):
+        return (
+            "Set-Cookie",
+            "%s=%s; Path=/; HttpOnly; SameSite=Lax; Max-Age=%d" % (SESSION_COOKIE, token, SESSION_TTL),
+        )
+
+    def _clear_cookie_header(self):
+        return (
+            "Set-Cookie",
+            "%s=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0" % SESSION_COOKIE,
+        )
+
+    def _read_body(self):
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+        except (TypeError, ValueError):
+            length = 0
+        if length <= 0:
+            return {}
+        raw = self.rfile.read(min(length, 65536))
+        try:
+            return json.loads(raw.decode("utf-8"))
+        except Exception:
+            return None
+
+    # ---- GET ----
+    def do_GET(self):
+        path = urlparse(self.path).path
+        if path in ("/", "/index.html", "/diag"):
+            if self._is_authed():
+                self._serve_page()
+            else:
+                self._serve_file("login.html", "text/html; charset=utf-8")
+        elif path == "/login":
+            self._serve_file("login.html", "text/html; charset=utf-8")
+        elif path == "/logo":
+            self._serve_logo()
+        elif path == "/api/auth-state":
+            self._json(200, {
+                "needs_setup": not STORE.has_password(),
+                "authenticated": self._is_authed(),
+                "has_logo": bool(logo_path()),
+                "tool_name": TOOL_NAME,
+                "tagline": TOOL_TAGLINE,
+                "forgot_available": STORE.forgot_available(),
+                "lang": STORE.settings.get("lang", "ar"),
+                "theme": STORE.settings.get("theme", "dark"),
+            })
+        elif path == "/api/state":
+            if not self._require_auth():
+                return
+            self._json(200, STORE.snapshot())
+        elif path == "/api/incidents":
+            if not self._require_auth():
+                return
+            query = parse_qs(urlparse(self.path).query)
+            host_id = (query.get("host_id") or [None])[0]
+            try:
+                limit = max(1, min(500, int((query.get("limit") or ["200"])[0])))
+            except (TypeError, ValueError):
+                limit = 200
+            self._json(200, STORE.incidents_public(host_id=host_id, limit=limit))
+        elif path == "/api/wan":
+            if not self._require_auth():
+                return
+            self._json(200, STORE.wan_public())
+        elif path == "/api/wan/syslog":
+            if not self._require_auth():
+                return
+            query = urlparse(self.path).query
+            try:
+                limit = int((query.split("limit=")[1].split("&")[0]) if "limit=" in query else 50)
+            except (TypeError, ValueError, IndexError):
+                limit = 50
+            limit = max(1, min(600, limit))
+            self._json(200, STORE.wan_syslog_view(limit))
+        elif path == "/api/wan/selftest":
+            if not self._require_auth():
+                return
+            self._json(200, STORE.wan_selftest())
+        elif path == "/api/wan/interfaces":
+            if not self._require_auth():
+                return
+            data, error = STORE.wan_interfaces()
+            if error:
+                self._json(400, {"error": error})
+                return
+            self._json(200, data)
+        elif path == "/api/network":
+            if not self._require_auth():
+                return
+            net = default_subnet()
+            self._json(200, {
+                "local_ip": local_ipv4(),
+                "subnet": str(net) if net else None,
+            })
+        elif path == "/api/ping":
+            self._json(200, {"ok": True, "time": now_ts()})
+        elif path == "/favicon.ico":
+            self._send(204, b"", "image/x-icon")
+        else:
+            self._json(404, {"error": t("مش موجود")})
+
+    def _serve_logo(self):
+        path = logo_path()
+        if not path:
+            self._json(404, {"error": t("مفيش لوجو")})
+            return
+        ext = os.path.splitext(path)[1].lower()
+        ctype = "image/png" if ext == ".png" else "image/jpeg"
+        try:
+            with open(path, "rb") as f:
+                body = f.read()
+        except OSError:
+            self._json(404, {"error": t("مش قادر أقرا ملف اللوجو")})
+            return
+        self._send(200, body, ctype)
+
+    def _handle_setup(self, payload):
+        if STORE.has_password():
+            self._json(400, {"error": t("الباسورد متظبط بالفعل. سجّل دخول.")})
+            return
+        password = str((payload or {}).get("password") or "").strip()
+        confirm = str((payload or {}).get("password2") or "").strip()
+        if len(password) < MIN_PASSWORD_LEN:
+            self._json(400, {"error": t("الباسورد لازم %d حروف على الأقل") % MIN_PASSWORD_LEN})
+            return
+        if password != confirm:
+            self._json(400, {"error": t("الباسوردين مش زي بعض")})
+            return
+        STORE.set_password(password)
+        token = STORE.create_session()
+        safe_print(t("[Lan Monitoring] اتعمل باسورد الأدمن ✓"))
+        self._json(200, {"ok": True}, headers=[self._session_cookie_header(token)])
+
+    def _handle_login(self, payload):
+        ip = self.client_address[0]
+        if not login_allowed(ip):
+            self._json(429, {"error": t("محاولات كتير غلط. استنى دقيقة وجرّب تاني.")})
+            return
+        if not STORE.has_password():
+            self._json(400, {"error": t("لسه مفيش باسورد متظبط"), "needs_setup": True})
+            return
+        password = str((payload or {}).get("password") or "").strip()
+        if not STORE.check_password(password):
+            note_login_failure(ip)
+            safe_print(t("[Lan Monitoring] محاولة دخول غلط من %s") % ip)
+            self._json(401, {"error": t("الباسورد غلط")})
+            return
+        clear_login_failures(ip)
+        token = STORE.create_session()
+        self._json(200, {"ok": True}, headers=[self._session_cookie_header(token)])
+
+    def _handle_logout(self):
+        STORE.drop_session(self._cookie_token())
+        self._json(200, {"ok": True}, headers=[self._clear_cookie_header()])
+
+    def _serve_page(self):
+        self._serve_file("index.html", "text/html; charset=utf-8")
+
+    def _serve_file(self, filename, ctype):
+        page = os.path.join(WEB_DIR, filename)
+        try:
+            with open(page, "rb") as f:
+                body = f.read()
+        except OSError:
+            self._send(500, t("ملف الواجهة web/%s مش موجود") % filename, "text/plain; charset=utf-8")
+            return
+        self._send(200, body, ctype)
+
+    # ---- POST ----
+    def do_POST(self):
+        path = urlparse(self.path).path
+        payload = self._read_body()
+        if payload is None:
+            self._json(400, {"error": t("صيغة البيانات مش صحيحة")})
+            return
+
+        if path == "/api/setup":
+            self._handle_setup(payload)
+            return
+        if path == "/api/login":
+            self._handle_login(payload)
+            return
+        if path == "/api/logout":
+            self._handle_logout()
+            return
+        if path == "/api/forgot/start":
+            data, error = STORE.forgot_start()
+            if error:
+                self._json(400, error)
+                return
+            self._json(200, data)
+            return
+        if path == "/api/forgot/verify":
+            data, error = STORE.forgot_verify((payload or {}).get("code"))
+            if error:
+                self._json(400, error)
+                return
+            self._json(200, data)
+            return
+        if path == "/api/forgot/reset":
+            data, error = STORE.forgot_reset(
+                (payload or {}).get("ticket"),
+                (payload or {}).get("password"),
+                (payload or {}).get("password2"),
+            )
+            if error:
+                self._json(400, error)
+                return
+            token = STORE.create_session()
+            self._json(200, {"ok": True}, headers=[self._session_cookie_header(token)])
+            return
+        if not self._require_auth():
+            return
+
+        if path == "/api/monitor/restart":
+            if SUPERVISOR is None:
+                self._json(400, {"error": t("المشرف لسه ماشتغلش")})
+                return
+            ok, message = SUPERVISOR.restart("monitor")
+            self._json(200 if ok else 409, {"ok": ok, "message": message,
+                                           "monitor": STORE.snapshot().get("monitor")})
+            return
+        if path == "/api/incidents/clear":
+            self._json(200, STORE.clear_incidents())
+            return
+        if path == "/api/wan/events/clear":
+            self._json(200, STORE.clear_wan_events())
+            return
+        if path == "/api/hosts/reorder":
+            order, error = STORE.reorder(payload.get("order") if isinstance(payload, dict) else None)
+            if error:
+                self._json(400, {"error": error})
+                return
+            self._json(200, {"order": order})
+            return
+        if path == "/api/hosts/order/reset":
+            order, _ = STORE.reset_order()
+            self._json(200, {"order": order})
+            return
+        if path == "/api/hosts":
+            host, error = STORE.add(payload)
+            if error:
+                self._json(400, {"error": error})
+                return
+            # فحص فوري عشان الكارت يبان فيه حاجة على طول
+            threading.Thread(target=MONITOR.check_now, args=(host["id"],), daemon=True).start()
+            self._json(201, {"host": host})
+
+        elif path == "/api/hosts/bulk":
+            items = payload.get("hosts") if isinstance(payload, dict) else None
+            if not isinstance(items, list) or not items:
+                self._json(400, {"error": t("مفيش أجهزة محددة")})
+                return
+            if len(items) > 60:
+                self._json(400, {"error": t("أقصى عدد في المرة الواحدة 60 جهاز")})
+                return
+            added = []
+            errors = []
+            for item in items:
+                host, error = STORE.add(item)
+                if error:
+                    errors.append({"error": error})
+                    continue
+                added.append(host)
+                threading.Thread(target=MONITOR.check_now, args=(host["id"],), daemon=True).start()
+            if not added:
+                first = errors[0]["error"] if errors else t("مقدرتش أضيف الأجهزة")
+                self._json(400, {"error": first, "errors": errors})
+                return
+            safe_print(t("[Lan Monitoring] اتضاف %d جهاز من الاكتشاف") % len(added))
+            self._json(201, {"added": added, "errors": errors})
+
+        elif path == "/api/discover":
+            raw = payload.get("subnet") if isinstance(payload, dict) else ""
+            if not isinstance(raw, str):
+                raw = ""
+            net, error = parse_subnet(raw)
+            if error:
+                self._json(400, {"error": error})
+                return
+            try:
+                rows, elapsed = scan_subnet(net)
+            except Exception as exc:
+                self._json(500, {"error": t("الاكتشاف وقع: %s") % exc})
+                return
+            monitored = set()
+            for host in STORE.hosts:
+                target = (host.get("target") or "").strip().rstrip("/")
+                if target:
+                    monitored.add(target)
+            for row in rows:
+                ip = row["ip"]
+                row["monitored"] = (
+                    ip in monitored
+                    or ("http://" + ip) in monitored
+                    or ("https://" + ip) in monitored
+                )
+            safe_print(t("[Lan Monitoring] اكتشاف على %s: %d جهاز في %s ثانية") % (net, len(rows), elapsed))
+            self._json(200, {
+                "subnet": str(net),
+                "auto": not raw.strip(),
+                "local_ip": local_ipv4(),
+                "elapsed_s": elapsed,
+                "hosts": rows,
+            })
+
+        elif path == "/api/wan/walk":
+            with STORE.lock:
+                settings = dict(STORE.settings)
+            host = settings.get("snmp_host") or ""
+            community = settings.get("snmp_community") or ""
+            if not (host and community):
+                self._json(400, {"error": t("ظبط عنوان جهاز الـSNMP والـ community الأول")})
+                return
+            interfaces, error = snmp_interfaces({
+                "host": host,
+                "community": community,
+                "port": settings.get("snmp_port") or 161,
+            })
+            if error:
+                self._json(400, {"error": error})
+                return
+            existing = {int(line.get("ifindex") or 0) for line in STORE.wan["lines"]}
+            for item in interfaces:
+                item["added"] = item["ifindex"] in existing
+            self._json(200, {"host": host, "interfaces": interfaces})
+
+        elif path == "/api/wan/lines":
+            line, error = STORE.wan_add(payload)
+            if error:
+                self._json(400, {"error": error})
+                return
+            self._json(201, {"line": line})
+
+        elif path == "/api/net/check":
+            if not self._require_auth():
+                return
+            events = STORE.net_check_now()
+            events.extend(STORE.net_ping_now())
+            if events and NOTIFIER is not None:
+                NOTIFIER.notify(events)
+            self._json(200, STORE.net_public())
+        elif path == "/api/wan/poll":
+            if not STORE.wan_public().get("lines"):
+                # لسه مفيش خطوط مضافة: مفيش داعي نقرا من الفايروول أصلاً
+                data = STORE.wan_public()
+                data["needs_lines"] = True
+                self._json(200, data)
+                return
+            events, error = STORE.wan_poll_now()
+            if events and NOTIFIER is not None:
+                NOTIFIER.notify(events)
+            data = STORE.wan_public()
+            if error:
+                data["error"] = error
+                self._json(400, data)
+                return
+            self._json(200, data)
+
+        elif path == "/api/settings":
+            settings, error = STORE.set_settings(payload)
+            if error:
+                self._json(400, {"error": error})
+                return
+            self._json(200, {"settings": settings})
+
+        elif path == "/api/telegram/test":
+            ok, detail = STORE.test_telegram()
+            self._json(200 if ok else 400, {"ok": ok, "detail": detail, "settings": STORE.public_settings()})
+
+        elif path.startswith("/api/wan/lines/") and path.rstrip("/").endswith("/rebind"):
+            line_id = path[len("/api/wan/lines/"):].strip("/")[:-len("/rebind")].strip("/")
+            line, error = STORE.wan_rebind(line_id, (payload or {}).get("ifindex"))
+            if error:
+                self._json(400, {"error": error})
+                return
+            self._json(200, {"line": line})
+
+        elif path.startswith("/api/hosts/") and path.endswith("/check"):
+            host_id = path[len("/api/hosts/"):-len("/check")].strip("/")
+            host = MONITOR.check_now(host_id)
+            if not host:
+                self._json(404, {"error": t("الجهاز مش موجود")})
+                return
+            self._json(200, {"host": host})
+
+        else:
+            self._json(404, {"error": t("مش موجود")})
+
+    # ---- PUT ----
+    def do_PUT(self):
+        path = urlparse(self.path).path
+        payload = self._read_body()
+        if payload is None:
+            self._json(400, {"error": t("صيغة البيانات مش صحيحة")})
+            return
+        if not self._require_auth():
+            return
+        if path.startswith("/api/wan/lines/") and path.rstrip("/").endswith("/rebind"):
+            line_id = path[len("/api/wan/lines/"):].strip("/")[:-len("/rebind")].strip("/")
+            line, error = STORE.wan_rebind(line_id, (payload or {}).get("ifindex"))
+            if error:
+                self._json(400, {"error": error})
+                return
+            self._json(200, {"line": line})
+        elif path.startswith("/api/wan/lines/"):
+            line_id = path[len("/api/wan/lines/"):].strip("/")
+            line, error = STORE.wan_update(line_id, payload)
+            if error:
+                self._json(400, {"error": error})
+                return
+            self._json(200, {"line": line})
+        elif path.startswith("/api/hosts/"):
+            host_id = path[len("/api/hosts/"):].strip("/")
+            host, error = STORE.update(host_id, payload)
+            if error:
+                self._json(400, {"error": error})
+                return
+            threading.Thread(target=MONITOR.check_now, args=(host_id,), daemon=True).start()
+            self._json(200, {"host": host})
+        else:
+            self._json(404, {"error": t("مش موجود")})
+
+    # ---- DELETE ----
+    def do_DELETE(self):
+        path = urlparse(self.path).path
+        if not self._require_auth():
+            return
+        if path.startswith("/api/wan/lines/"):
+            line_id = path[len("/api/wan/lines/"):].strip("/")
+            line, error = STORE.wan_delete(line_id)
+            if error:
+                self._json(404, {"error": error})
+                return
+            self._json(200, {"deleted": line["id"]})
+        elif path.startswith("/api/hosts/"):
+            host_id = path[len("/api/hosts/"):].strip("/")
+            host, error = STORE.delete(host_id)
+            if error:
+                self._json(404, {"error": error})
+                return
+            self._json(200, {"deleted": host["id"]})
+        else:
+            self._json(404, {"error": t("مش موجود")})
+
+
+STORE = None
+MONITOR = None
+NOTIFIER = None
+WANMON = None
+SYSLOG = None
+NETDOG = None
+SUPERVISOR = None
+
+
+class Supervisor(threading.Thread):
+    """بيراقب خيوط الخلفية ويتأكد إنها عايشة.
+
+    كل حلقة عندها حماية جوّاها (try/except على كل دورة)، وده شبكة أمان تانية
+    فوقها: لو خيط مات لأي سبب، بيتسجل في lanmonitoring.log بالاسم والسبب، والخيوط
+    اللي ينفع تتعاد بتتعاد لوحدها من غير ما حد يعمل ريستارت للأداة.
+    """
+
+    def __init__(self, store, workers, watchers=None):
+        super().__init__(daemon=True, name="lanmonitoring-supervisor")
+        self.store = store
+        self.workers = dict(workers or {})        # الاسم -> دالة بتصنع الخيط
+        self.watchers = dict(watchers or {})      # الاسم -> خيط موجود (مراقبة بس)
+        self.live = {}
+        self.restarts = {}
+        self.stop_event = threading.Event()
+
+    def start_all(self):
+        for name, factory in self.workers.items():
+            self._spawn(name, factory)
+
+    def _publish(self, name, thread):
+        """بنحدّث المتغيرات العامة عشان باقي الكود يشوف الخيط الجديد."""
+        global MONITOR, WANMON, NETDOG
+        if name == "monitor":
+            MONITOR = thread
+        elif name == "wan":
+            WANMON = thread
+        elif name == "watchdog":
+            NETDOG = thread
+
+    def _spawn(self, name, factory):
+        thread = factory()
+        thread.start()
+        self.live[name] = thread
+        self._publish(name, thread)
+        self.store.note_thread(name, True, self.restarts.get(name, 0))
+        return thread
+
+    def thread(self, name):
+        return self.live.get(name)
+
+    def restart(self, name):
+        """إعادة تشغيل من الواجهة — بترجع (اتعمل؟، رسالة)."""
+        factory = self.workers.get(name)
+        if factory is None:
+            return False, t("الخيط ده مش قابل لإعادة التشغيل من هنا")
+        thread = self.live.get(name)
+        if thread is not None and thread.is_alive():
+            return False, t("الخيط شغال أصلًا")
+        self.restarts[name] = int(self.restarts.get(name, 0)) + 1
+        app_log("supervisor", t("إعادة تشغيل يدوية للخيط %s") % name)
+        self._spawn(name, factory)
+        return True, t("اتعاد التشغيل")
+
+    def run(self):
+        while not self.stop_event.is_set():
+            for name, factory in self.workers.items():
+                thread = self.live.get(name)
+                if thread is not None and thread.is_alive():
+                    self.store.note_thread(name, True, self.restarts.get(name, 0))
+                    continue
+                self.restarts[name] = int(self.restarts.get(name, 0)) + 1
+                app_log("supervisor", t("الخيط %s كان واقف — اتعاد تشغيله (مرة %d)") % (
+                    name, self.restarts[name]))
+                try:
+                    self._spawn(name, factory)
+                except Exception as exc:
+                    app_log("supervisor", t("تعذّر إعادة تشغيل %s: %s") % (name, exc))
+                    self.store.note_thread(name, False, self.restarts[name], str(exc))
+            for name, thread in self.watchers.items():
+                alive = bool(thread is not None and thread.is_alive())
+                self.store.note_thread(name, alive, self.restarts.get(name, 0),
+                                       None if alive else t("محتاج إعادة تشغيل الأداة"))
+                if not alive:
+                    app_log("supervisor", t("الخيط %s واقف ومش بيتعاد لوحده — اقفل الأداة وافتحها") % name)
+            self.stop_event.wait(5.0)
+
+
+def show_fatal(message):
+    """رسالة خطأ تبان للمستخدم لما الأداة بتشتغل مخفية (مفيش كونسول)."""
+    if getattr(sys, "__stdout__", None) is not None:
+        return
+    try:
+        import ctypes
+        ctypes.windll.user32.MessageBoxW(None, message, "Lan Monitoring", 0x10)
+    except Exception:
+        pass
+
+
+def _frozen_launcher_command(argv):
+    """نسخة الـexe: أوامر الإدارة (تشغيل الترايّ، بدء مع ويندوز، إيقاف). بترجع كود الخروج أو None."""
+    if not FROZEN or os.name != "nt":
+        return None
+    exe = os.path.abspath(sys.executable)
+    flags = 0x08000000  # CREATE_NO_WINDOW
+
+    def ps(cmd):
+        return subprocess.run(
+            ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-Command", cmd],
+            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            creationflags=flags, timeout=60)
+
+    arg = argv[0].lower() if argv else ""
+    if arg in ("--enable-startup", "--disable-startup"):
+        lnk = "$([Environment]::GetFolderPath('Startup'))\\LanMonitoring.lnk"
+        if arg == "--disable-startup":
+            ps("Remove-Item -LiteralPath \"%s\" -ErrorAction SilentlyContinue" % lnk)
+        else:
+            ps("$s=(New-Object -ComObject WScript.Shell).CreateShortcut(\"%s\"); $s.TargetPath='%s'; "
+               "$s.WorkingDirectory='%s'; $s.WindowStyle=7; $s.Description='Lan Monitoring'; $s.Save()"
+               % (lnk, exe.replace("'", "''"), os.path.dirname(exe).replace("'", "''")))
+        return 0
+    if arg == "--stop":
+        ps("Get-CimInstance Win32_Process -Filter \"Name='powershell.exe'\" | Where-Object { $_.CommandLine -like '*tray.ps1*' } "
+           "| ForEach-Object { Stop-Process -Id $_.ProcessId -Force }; "
+           "Get-Process -Name LanMonitoring -ErrorAction SilentlyContinue | Where-Object { $_.Id -ne %d } "
+           "| ForEach-Object { taskkill /T /F /PID $_.Id | Out-Null }" % os.getpid())
+        return 0
+    if not argv:
+        # دوبل كليك: نفك tray.ps1 والأيقونة في فولدر البيانات ونشغّل الترايّ مخفي، والترايّ بيشغّل السيرفر.
+        rt = os.path.join(DATA_DIR, "runtime")
+        os.makedirs(rt, exist_ok=True)
+        for name in ("tray.ps1", "lanmonitoring.ico"):
+            src = os.path.join(BASE_DIR, name)
+            if os.path.exists(src):
+                shutil.copy2(src, os.path.join(rt, name))
+        subprocess.Popen(
+            ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden",
+             "-File", os.path.join(rt, "tray.ps1"), "-ExePath", exe],
+            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            creationflags=flags)
+        return 0
+    return None
+
+
+def main():
+    if FROZEN:
+        _rc = _frozen_launcher_command(sys.argv[1:])
+        if _rc is not None:
+            return _rc
+        sys.argv = [a for a in sys.argv if a != "--server"]
+    # كل مخرجات الكونسول بتتسجل في logs/lanmonitoring.log، ولو مفيش كونسول (pythonw)
+    # اللوج يبقى هو الطريق الوحيد — فالترتيب مهم: اللوج الأول، بعدين ترميز الكونسول.
+    install_log_streams()
+    install_crash_logging()
+    for stream in (sys.__stdout__, sys.__stderr__):
+        try:
+            if stream is not None:
+                stream.reconfigure(encoding="utf-8", errors="replace")
+        except Exception:
+            pass
+
+    parser = argparse.ArgumentParser(description=t("Lan Monitoring — مراقبة الأجهزة والسيرفرات"))
+    parser.add_argument("--host", default="0.0.0.0", help=t("العنوان اللي السيرفر يسمع عليه (افتراضي 0.0.0.0)"))
+    parser.add_argument("--port", type=int, default=8080, help=t("البورت (افتراضي 8080)"))
+    parser.add_argument("--no-browser", action="store_true", help=t("ميفتحش المتصفح لوحده"))
+    args = parser.parse_args()
+
+    global STORE, MONITOR, NOTIFIER, WANMON, SYSLOG, NETDOG, SUPERVISOR
+    STORE = Store(BASE_DIR, DATA_DIR)
+    if MIGRATED_FROM:
+        _action, _src, _names = MIGRATED_FROM
+        if _action == "copy":
+            log_write("data", "نقل بيانات من %s إلى %s: %s" % (_src, DATA_DIR, ", ".join(_names)))
+            safe_print(t("[نقل بيانات] البيانات القديمة اتنسخت من %s لـ %s (الفولدر القديم زي ما هو).")
+                       % (_src, DATA_DIR))
+        else:
+            log_write("data", "فولدر البيانات الجديد فيه بيانات بالفعل، فمش هننقل من %s (%s) — الجديد هو اللي شغال."
+                      % (_src, ", ".join(_names)))
+            safe_print(t("[نقل بيانات] فولدر البيانات الجديد فيه بيانات بالفعل — هنشتغل بيه، والقديم في %s زي ما هو.")
+                       % _src)
+    MONITOR = Monitor(STORE)
+    NOTIFIER = Notifier(STORE)
+    WANMON = WanMonitor(STORE)
+    SYSLOG = SyslogServer(STORE)
+    NETDOG = LanMonitoringDog(STORE)
+    NOTIFIER.start()
+    SYSLOG.start()
+    SUPERVISOR = Supervisor(
+        STORE,
+        {"monitor": lambda: Monitor(STORE),
+         "wan": lambda: WanMonitor(STORE),
+         "watchdog": lambda: LanMonitoringDog(STORE)},
+        {"telegram": NOTIFIER, "syslog": SYSLOG},
+    )
+    SUPERVISOR.start_all()
+    SUPERVISOR.start()
+
+    try:
+        httpd = ThreadingHTTPServer((args.host, args.port), Handler)
+    except OSError as exc:
+        app_log("startup", t("مش قادر أفتح البورت %d: %s") % (args.port, exc))
+        safe_print(t("[خطأ] مش قادر أفتح البورت %d: %s") % (args.port, exc))
+        safe_print(t("جرّب بورت تاني:  python monitor.py --port 8081"))
+        show_fatal(t("Lan Monitoring مش قادر يفتح البورت %d.\nممكن تكون نسخة تانية شغالة بالفعل.\nالتفاصيل في logs/lanmonitoring.log") % args.port)
+        return 1
+    httpd.daemon_threads = True
+
+    ip = local_ip()
+    safe_print("")
+    safe_print(t("  Lan Monitoring شغال ✓"))
+    safe_print("  ------------------------------------------------")
+    safe_print(t("  من الكمبيوتر :  http://127.0.0.1:%d") % args.port)
+    if ip and ip != "127.0.0.1":
+        safe_print(t("  من الموبايل   :  http://%s:%d   (نفس الواي فاي)") % (ip, args.port))
+    safe_print(t("  الأجهزة: %d   |   الفحص كل %s ثانية") % (len(STORE.hosts), STORE.settings["interval"]))
+    if not STORE.has_password():
+        safe_print("")
+        safe_print(t("  ⚠ أول تشغيل: افتح اللينك ده واختار باسورد الأدمن"))
+        safe_print(t("    قبل ما تسيب الأداة شغالة على شبكة الشركة."))
+    else:
+        safe_print(t("  الدخول محمي بباسورد أدمن."))
+    safe_print("  ------------------------------------------------")
+    safe_print(t("  اقفل الشباك ده أو اضغط Ctrl+C عشان توقف الأداة"))
+    safe_print("")
+
+    if not args.no_browser:
+        threading.Timer(1.2, lambda: webbrowser.open("http://127.0.0.1:%d/" % args.port)).start()
+
+    try:
+        httpd.serve_forever()
+    except KeyboardInterrupt:
+        safe_print(t("\n[Lan Monitoring] وقفت."))
+    finally:
+        if SUPERVISOR is not None:
+            SUPERVISOR.stop_event.set()
+        MONITOR.stop()
+        if WANMON is not None:
+            WANMON.stop()
+        if SYSLOG is not None:
+            SYSLOG.stop()
+        httpd.server_close()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
