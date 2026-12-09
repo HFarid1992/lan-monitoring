@@ -30,12 +30,15 @@ function Read-Tag($root, $name = 'LanMonitoring.exe') {
 }
 
 # ---- 1) the new version starts and stays up: files swapped, backup removed
+# each case gets its own copy of the helper: it deletes its own folder when it is done
+$run1 = Join-Path $work 'run1'; New-Item -ItemType Directory -Force $run1 | Out-Null
+Copy-Item -LiteralPath $helper -Destination (Join-Path $run1 'swap.ps1') -Force
 $install1 = Join-Path $work 'install1'; New-Tree $install1 'old'
 $source1  = Join-Path $work 'new1';     New-Tree $source1  'new'
 $backup1  = Join-Path $work 'backup1'
 $log1     = Join-Path $work 'logs\update1.log'
 $dummy1 = Start-Process -FilePath 'powershell.exe' -ArgumentList '-NoProfile', '-Command', 'Start-Sleep -Seconds 4' -PassThru -WindowStyle Hidden
-& powershell.exe -NoProfile -ExecutionPolicy Bypass -File $helper -AppPid $dummy1.Id -Source $source1 -Install $install1 `
+& powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $run1 'swap.ps1') -AppPid $dummy1.Id -Source $source1 -Install $install1 `
   -Backup $backup1 -Exe 'powershell.exe' -AppArgs '-NoProfile -Command Start-Sleep -Seconds 5' -LogFile $log1 -StartWait 3
 Check ((Read-Tag $install1) -eq 'new') 'new files were copied into the install folder'
 Check ((Read-Tag (Join-Path $install1 '_internal') 'core.dll') -eq 'new') 'the _internal folder was updated too'
@@ -44,12 +47,14 @@ if (Test-Path $log1) { Write-Host '--- helper log 1'; Get-Content -LiteralPath $
 Check ((Test-Path $log1) -and ((Get-Content -LiteralPath $log1 -Raw) -match 'update finished')) 'the helper logged a finished update'
 
 # ---- 2) the new version dies: the old files come back
+$run2 = Join-Path $work 'run2'; New-Item -ItemType Directory -Force $run2 | Out-Null
+Copy-Item -LiteralPath $helper -Destination (Join-Path $run2 'swap.ps1') -Force
 $install2 = Join-Path $work 'install2'; New-Tree $install2 'old2'
 $source2  = Join-Path $work 'new2';     New-Tree $source2  'new2'
 $backup2  = Join-Path $work 'backup2'
 $log2     = Join-Path $work 'logs\update2.log'
 $dummy2 = Start-Process -FilePath 'powershell.exe' -ArgumentList '-NoProfile', '-Command', 'Start-Sleep -Seconds 4' -PassThru -WindowStyle Hidden
-& powershell.exe -NoProfile -ExecutionPolicy Bypass -File $helper -AppPid $dummy2.Id -Source $source2 -Install $install2 `
+& powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $run2 'swap.ps1') -AppPid $dummy2.Id -Source $source2 -Install $install2 `
   -Backup $backup2 -Exe 'cmd.exe' -AppArgs '/c exit 1' -LogFile $log2 -StartWait 2
 Check ((Read-Tag $install2) -eq 'old2') 'the previous version was restored when the new one died'
 Check ((Read-Tag (Join-Path $install2 '_internal') 'core.dll') -eq 'old2') 'the restored _internal folder came back too'
