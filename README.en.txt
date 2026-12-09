@@ -1,0 +1,1022 @@
+﻿==========================================================
+ Lan Monitoring - network and server monitoring
+ Version 1.5.2
+==========================================================
+
+This file explains the tool from the moment you unzip it to the last
+feature it has. Every section is numbered steps, and every button and
+field is written with the exact name you see on screen.
+
+
+==========================================================
+ 1) What the tool does
+==========================================================
+
+You have devices and servers on a network. You want to know one of
+them is down before a colleague calls to tell you.
+
+The tool runs a small web page on your machine, checks the devices
+you list every few seconds, and shows their state at a glance:
+
+  1. Every device has a card with:
+     - Its name, address and check type.
+     - Its state: up / down / slow.
+     - The last response time in milliseconds.
+     - Uptime percentage since you added it.
+     - The last 20 results as bars (green up, red down, amber slow).
+
+  2. A strip at the top with six numbers: total devices, up, down,
+     slow, average response, uptime.
+
+  3. An incident log: every time a device goes down, the down time,
+     the back time and the duration are recorded, and the log
+     survives a restart.
+
+  4. Internet lines: with a Sophos firewall, the tool reads the WAN
+     interfaces over SNMP and shows download, upload and errors per
+     line, and tells you when a line drops or the traffic switches.
+
+  5. Telegram alerts: a message on your phone when a device goes
+     down, and another when it comes back.
+
+  6. Device discovery: a button that scans the network and lists live
+     devices with IP, MAC and open ports, so you can add them in one
+     click.
+
+The problem it solves: instead of asking "is the server up?" all day,
+the page answers that for you and tells you when the answer changes.
+
+
+==========================================================
+ 2) What you need before starting
+==========================================================
+
+  1. Windows 10 or 11, 64-bit. The tool also runs on 32-bit Windows,
+     but the bundled Python in the ZIP is the 64-bit build.
+
+  2. Nothing to install. No Python setup, no libraries, no pip.
+     Python 3.12 is bundled in a folder called python\ inside the
+     program folder, so the whole folder runs from a USB stick.
+
+  3. About 50 MB of free disk space.
+
+  4. Internet: not required for the tool itself. Required only for
+     Telegram alerts and the real internet check.
+
+  5. Administrator rights: needed in one case only, if you want to
+     receive syslog on port 514. Otherwise run it with your normal
+     account.
+
+  6. If you monitor a company network, run the tool on a machine
+     inside that network (or while connected to the VPN). Checks run
+     from the machine the tool runs on, not from the phone you are
+     looking at.
+
+
+==========================================================
+ 3) Files and folders, and where the data lives
+==========================================================
+
+Two different things, keep them apart: the program folder and the
+data folder.
+
+  a) The program folder (where you unzipped):
+
+  LanMonitoring\
+  |- start-hidden.vbs      <- double-click this to start the tool
+  |- stop-hidden.bat       <- stops the app and the tray icon together
+  |- run.bat               <- visible console window (debugging only)
+  |- tray.ps1              <- the tray icon script (started by
+  |                           start-hidden.vbs)
+  |- lanmonitoring.ico     <- the tray icon image
+  |- startup-enable.bat    <- optional: start with Windows
+  |- startup-enable.vbs    <- does the actual shortcut work
+  |- startup-disable.bat   <- removes the auto-start
+  |- startup-disable.vbs   <- does the actual removal
+  |- app.py                <- the program (standard Python only)
+  |- web\index.html        <- the dashboard (Arabic and English,
+  |                           dark and light)
+  |- web\login.html        <- the login page
+  |- logo.png              <- company logo on the login page
+  |- seed.json             <- 3 example devices for the first run
+  |- python\               <- bundled Python 3.12, do not touch
+  |- README.txt            <- Arabic readme
+  |- README.en.txt         <- this file
+
+  b) The data folder:  %APPDATA%\LanMonitoring
+
+  For a user called Haitham that is:
+     C:\Users\Haitham\AppData\Roaming\LanMonitoring
+  Fast way there: press Win+R, type  %APPDATA%\LanMonitoring  and
+  press Enter.
+
+  What is inside:
+  |- hosts.json        <- your devices and their order
+  |- settings.json     <- settings, Telegram token, SNMP community,
+  |                       password hash (never the password itself)
+  |- wan.json          <- internet lines, their events and counters
+  |- incidents.json    <- the incident log
+  |- sessions.json     <- login sessions (hashes only)
+  |- logs\
+     |- lanmonitoring.log  <- everything the tool does, and errors
+     |- tray.log           <- anything wrong with the tray icon
+
+  c) Why the data is not next to the program
+
+  1. So you can upgrade without losing anything: unzip the new
+     version into a new folder, run it, and your data is there.
+  2. So the ZIP that gets shared contains no company data.
+  3. So the tool keeps working if Windows blocks writes inside
+     Program Files.
+
+  d) First run only: if the data folder is empty, the tool looks for
+  old data in %APPDATA%\Lan Monitoring (with a space) or next to
+  app.py, copies it over by itself and writes a line in the log. The
+  old folder is never modified.
+
+
+==========================================================
+ 4) First run, from zero
+==========================================================
+
+  1. Unzip the whole ZIP into a fixed folder, for example:
+     C:\Lan Monitoring
+     Important: do not run it from inside the ZIP. Extract first.
+
+  2. Double-click  start-hidden.vbs
+     - The tool starts with no window at all.
+     - A Lan Monitoring icon appears next to the clock (top right,
+       possibly hidden under the ^ arrow).
+     - The browser opens by itself on:  http://127.0.0.1:8080
+
+  3. The first time only, if Windows asks:
+     "Windows Defender Firewall has blocked some features"
+     Tick  Private networks  and click  Allow access.
+     If you cancel, the tool still runs, but only on the same
+     machine: not from your phone or another PC.
+
+  4. If no password exists yet, the tool asks you to set an
+     "admin password":
+     - At least 6 characters, letters, digits and symbols all work.
+     - Type it twice and save.
+     - This password protects everything: devices, settings, the
+       bot token. It is never shown anywhere.
+     - Set it while you are sitting at the machine, before you
+       leave the tool running in the office.
+
+  5. After you log in you will see 3 example devices (from
+     seed.json) so you can see the tool working. Delete them with
+     the delete button on each card and start adding your own.
+
+  6. A session stays open for 7 days in the same browser. To close
+     it yourself, click the exit button (the small power symbol at
+     the end of the header).
+
+  How to change the password later
+  - From the login page: click "Forgot password?" -> "Send code" ->
+    the code arrives on Telegram -> enter it -> type the new
+    password twice. This works even if you remember the old one.
+  - If Telegram is not configured at all: stop the tool, open
+    %APPDATA%\LanMonitoring\settings.json in Notepad, delete the
+    "auth" block (from its { to its }), save, and start the tool
+    again. It will ask for a new password. Devices, log and lines
+    are untouched.
+
+
+==========================================================
+ 5) Adding a device: every field explained
+==========================================================
+
+From the dashboard: click the card with  + Add device
+(or "or discover devices on the network" below it, see section 6).
+
+Fields:
+
+  1. Name
+     Anything that identifies the device for you: "Sales server",
+     "Floor 2 printer", "Router Etisalat".
+     The name is what appears on the card, in the incident log and
+     in the Telegram message, so make it meaningful.
+     Arabic names work fine and are never translated.
+
+  2. Address
+     An internal IP such as  192.168.10.25
+     or an internal DNS name such as  erp.company.local
+     or a full URL for the HTTP check such as
+     http://intranet.local
+
+  3. Check type: ping / TCP / HTTP (explained below).
+
+  4. Port
+     Optional for ping, required for TCP.
+     For HTTP, only if the site runs on a port other than 80/443.
+
+Check types, when to use each, and what a failure means:
+
+  ping
+    Asks the device "are you there?" at the network level.
+    - Use it when the device answers ping.
+    - A failure means: the device is off, the firewall blocks ICMP,
+      or the device is on a different network you cannot reach.
+    - Many company servers and printers block ICMP while running
+      perfectly. Do not use ping for those.
+
+  TCP
+    Tries to open a connection to a specific port. This is the most
+    accurate check for one service.
+    - 443 HTTPS, 80 HTTP, 3389 Remote Desktop, 445 file sharing,
+      1433 SQL Server, 22 SSH, 9100 network printer.
+    - Use it when ping does not answer but the service does.
+    - A failure means: the service is down, the firewall blocks that
+      port, or the device is off.
+
+  HTTP
+    Requests the page and treats the device as up when the response
+    is below 500.
+    - Good for websites and internal dashboards.
+    - A failure means the server returns 500 or more, or nothing at
+      all.
+
+Useful trick:
+  If the check type is ping and you typed a port, then when ping
+  fails the tool tries the port over TCP and counts the device as up
+  if the port answers. The card then says "via TCP". One device can
+  cover both.
+
+After saving: the card appears immediately and the first check runs
+in the next cycle (every 30 seconds by default).
+
+
+==========================================================
+ 6) Discovering devices on the network
+==========================================================
+
+You do not have to type every device. The filter bar has a
+"Discover devices" button.
+
+Steps:
+
+  1. Click "Discover devices".
+  2. The network field fills itself with the network of the machine
+     running the tool, for example:  192.168.1.0/24
+     You can change it to any other network, even public ranges.
+     Rejected: anything wider than /24 (such as /16), or an invalid
+     address.
+     Important: only scan networks you own or are allowed to scan.
+  3. Click "Start discovery" and wait about 10 seconds.
+
+Every live device appears on one line with:
+
+  - Its address (IP).
+  - Its name, if the network has reverse DNS (otherwise a dash).
+  - Its MAC, from the ARP table of the machine running the tool.
+  - Open ports, from these only: 80, 443, 445, 3389, 22, 9100.
+  - A guessed type: printer (9100 open), router (address ends in 1
+    or 254), server (22 or 80 or 443), workstation (445 or 3389).
+  - A suggested check type: HTTP if a web port is open, TCP on the
+    first open port, otherwise ping. You can change it per line.
+
+Then:
+
+  4. Tick the devices you want, or tick the box in the header row to
+     select all.
+  5. Click "Add selected": they are all added at once.
+     A device that already exists shows "added" and is skipped.
+
+What discovery finds and does not find:
+
+  - It finds devices that answer on the local network (ARP plus port
+    probes).
+  - It does not find devices on another network behind a router.
+  - It does not find devices whose firewall drops everything.
+  - MAC and name are not guaranteed: the MAC comes from ARP, the
+    name from DNS, and neither exists on every network.
+  - No external tools are used. No nmap, no installation, only the
+    bundled Python.
+
+Shortcut: you can open the discovery screen directly:
+  http://127.0.0.1:8080/#discover
+  http://127.0.0.1:8080/#discover=192.168.1.0/24
+
+
+==========================================================
+ 7) Device states: up, down, slow
+==========================================================
+
+  Up:    the last check succeeded and the response time is below the
+         slow threshold.
+  Down:  the last check failed.
+  Slow:  the check succeeded but the response time is above the slow
+         threshold. The card is tinted amber and labelled "Slow".
+
+The numbers that control this (from "Settings"):
+
+  1. Check interval
+     - Default 30 seconds, minimum 5, maximum 3600.
+     - Many devices: use 60 so the network is not loaded.
+     - Smaller interval means faster detection and more traffic.
+
+  2. Slow threshold (milliseconds)
+     - Default 300.
+     - Anything slower than this counts as slow.
+     - On a fast LAN 300 is fine. Over the internet or a distant
+       server, raise it to 800 or 1000 so normal latency is not
+       reported as slow.
+
+  3. Uptime percentage
+     - Counted from the moment you added the device: successful
+       checks divided by total checks.
+     - If you change the device address, the counter restarts,
+       because that is effectively a new device.
+
+On the card you also see "checked N seconds ago", and for a down
+device "down since ..." with the time.
+
+The red bar at the top: appears as soon as a device goes down, shows
+how many are down, and disappears when all of them are back. You can
+turn it off in the settings.
+
+Refresh: the page updates itself every 5 seconds without a reload.
+The clock in the header ticks every second; if it stops, the page
+itself has a problem (see section 17).
+
+
+==========================================================
+ 8) Internet lines (SNMP from a Sophos firewall)
+==========================================================
+
+This part assumes a Sophos firewall managing two or more internet
+lines. If you do not have one, skip the whole section.
+
+  a) Enable SNMP v2c on the firewall
+
+     1. In Sophos: Administration -> Device access -> SNMP
+        (on some builds it is under Configure -> System services ->
+        SNMP).
+     2. Enable SNMP v2c.
+     3. Set a community string, a read-only password, for example
+        public. Use something stronger if company policy requires.
+     4. Allow the machine running the tool to read it.
+
+  b) Point the tool at the firewall
+
+     1. "Settings" -> section "Internet lines - SNMP from the
+        firewall".
+     2. Tick the enable box.
+     3. Fill in:
+        - Firewall address (IP).
+        - Port: 161, the SNMP default.
+        - Community: the same string as on the firewall.
+        - Poll every N seconds: 30, for example.
+     4. Click "Save settings".
+
+  c) Add the lines
+
+     1. Open the "Lines" tab.
+     2. Click "+ Add line".
+     3. Click "Read firewall interfaces (SNMP)": every interface the
+        firewall reports appears.
+     4. Click the interface carrying the internet line, give it a
+        name you recognise, and save.
+     5. The field "Words from Sophos messages" links syslog messages
+        to this line. Write the port name and the line name
+        separated by a comma, for example:  Port2,WAN2
+     6. There is also a gateway ping target. If you leave it empty,
+        the firewall address is used.
+
+  d) What ifIndex means
+
+     It is the interface number inside the firewall, and the tool
+     reads the counters from it. If you make large interface changes
+     on the firewall (SD-WAN, for example), that number can change
+     and the numbers stop. The fix is one click in "Interface
+     diagnostics" (below).
+
+  e) What each number on a line card means
+
+     - Download: current download rate in Mbps, from the interface
+       counter.
+     - Upload: current upload rate in Mbps.
+     - Errors: error percentage on the interface. Above the
+       threshold you set, you get an alert. The raw counts (in and
+       out) appear in the tooltip when you hover.
+     - Gateway ping: the tool pings the line's own router every
+       cycle. This is different from SNMP: SNMP says the interface
+       is up, ping says the router itself is alive.
+     - Last switch: the last change on that line, with its kind.
+     - The "active" or "standby" badge: active is the line carrying
+       traffic right now.
+     - "Internet up / down / unknown": the real internet state from
+       the firewall gateway messages, not from the interface state.
+       The link can be up while the internet is down, and it shows
+       here.
+
+  f) Interface diagnostics (when the numbers do not move)
+
+     1. "Lines" tab -> "Interface diagnostics".
+     2. A table lists every interface: ifIndex, description, state,
+        speed, download and upload counters, and which line it is
+        bound to.
+     3. If a line points to an ifIndex that no longer exists, a red
+        warning names it. Pick the correct interface from the list
+        and click "Bind the line here". The binding is saved and the
+        counters restart for that line.
+     4. Below the table: the syslog messages that actually arrived
+        and which line each one was matched to. A count of zero
+        means the firewall is not sending gateway/interface
+        messages at all.
+
+  g) Also on the "Lines" tab
+
+     - A line showing the last successful firewall read and how long
+       ago it was.
+     - "Check internet": runs the internet check immediately.
+     - "Read now": reads the firewall counters immediately.
+     - "Clear events": empties the line events table only. Line
+       settings and counters are untouched.
+
+  h) Prepaid lines and exhausted credit
+
+     The provider still answers ping, the firewall does not
+     fail over, and the tool reports the line as up while you are
+     actually offline. That is why the tool checks the internet
+     itself over HTTP:
+     - The check leaves from the machine running the tool, so it
+       uses whichever line carries traffic now. A single line cannot
+       be tested from here.
+     - The default targets are well-known endpoints (Google,
+       Microsoft) that return a fixed answer, so a provider portal
+       page makes the check fail.
+     - No alert on a single blip: a number of consecutive failures
+       (default 3) and a minimum duration (default 60 seconds) are
+       required.
+     - The message is different: "Internet is down on the network
+       (the link itself is up)" with the name of the line carrying
+       traffic.
+     - Failover is still manual on the firewall. The tool only
+       alerts; it never changes firewall settings.
+
+
+==========================================================
+ 9) Syslog messages from Sophos
+==========================================================
+
+Syslog is a protocol devices use to send their messages to another
+machine. Here it serves one purpose: the firewall tells us the
+moment a line drops, returns or fails over, without waiting for the
+next counter read.
+
+  a) Configure the firewall
+
+     1. In Sophos: Administration -> Log settings -> Syslog.
+     2. Enable sending.
+     3. Set the IP of the machine running the tool.
+     4. Port: 514 (default), or 5514 if the tool does not run as
+        administrator, because 514 needs administrator rights on
+        Windows.
+     5. Choose UDP.
+
+  b) Configure the tool
+
+     1. "Settings" -> section "Syslog messages from Sophos".
+     2. Enable.
+     3. Set the same port as on the firewall (514 or 5514).
+     4. Click "Save settings".
+
+  c) Link messages to lines
+
+     Each line's edit form has "Words from Sophos messages". Write
+     the port name and the line name separated by a comma:
+     Port2,WAN2
+     The line whose word appears first in the message gets it.
+
+  d) What the "Last line events" table shows
+
+     - Line, event (down, back, switch).
+     - Reason: internet cut (from Sophos) or link loss (the
+       interface itself).
+     - Exact time.
+     - The original message details.
+
+     Everything is stored in wan.json and survives a restart.
+
+
+==========================================================
+ 10) Telegram alerts
+==========================================================
+
+  a) Create a bot
+
+     1. Open Telegram and search for  @BotFather  (the official
+        verified account).
+     2. Send it:  /newbot
+     3. Give it a name (anything, for example: Lan Monitoring).
+     4. Give it a username ending in bot
+        (for example: my_lanmonitoring_bot).
+     5. It replies with a line like:
+        8123456789:AAHxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+        That is the bot token. Copy it exactly.
+     6. Open your new bot and press Start. This step is required,
+        otherwise the bot cannot message you.
+
+  b) Get the chat id
+
+     - Easiest: send any message to  @userinfobot  and it replies
+       with  Id: 123456789
+     - Or: send a message to your own bot, then open in a browser
+       https://api.telegram.org/bot<TOKEN>/getUpdates
+       and look for  "chat":{"id":123456789,...}
+     - For a group: add the bot to the group and use its chat id
+       (it starts with -100).
+
+  c) Enable alerts
+
+     1. "Settings" -> section "Telegram alerts".
+     2. Paste the token into the Bot token field.
+     3. Put the number in the Chat ID field.
+     4. Tick "Send a Telegram message when a device goes down or
+        comes back".
+     5. Click "Save settings".
+     6. Click "Send a test message". If a message arrives, you are
+        done. The test uses the saved settings, so save first.
+
+  d) What triggers an alert and what does not
+
+     Triggers:
+     - A device goes down: name, address and down time.
+     - A device comes back: back time and duration.
+     - An internet line goes down or comes back.
+     - Traffic moves from one line to another.
+     - The internet is down while the link is up.
+     - High errors on a line, if you set a threshold.
+
+     Does not trigger:
+     - A message on every check cycle.
+     - One message per device when several fail in the same cycle:
+       they are grouped into one message.
+     - Anything while alerts are switched off.
+     - Repeated switch alerts more than once every 5 minutes.
+
+     A failed send (no internet, wrong token) never stops the tool,
+     and the last send status is shown in the settings.
+
+To switch it off: turn the toggle off and save. The token stays
+stored and is not used until you enable it again.
+
+
+==========================================================
+ 11) Password reset with a Telegram code
+==========================================================
+
+The idea: the code goes to the Telegram chat you registered, which
+only you control.
+
+  Steps
+
+  1. Open the login page.
+  2. Under the "Log in" button, click "Forgot password?".
+  3. Click "Send code".
+  4. A 6-digit code arrives in the Telegram chat configured in the
+     settings (same token and chat id as the alerts).
+     - The code is valid for 10 minutes.
+     - A "Send another code" button appears after one minute.
+     - At most 3 codes per 15 minutes.
+  5. Type the 6 digits and click "Verify".
+     You have 5 attempts; every wrong one is logged.
+  6. Type the new password twice (at least 6 characters) and click
+     "Save password".
+
+  Afterwards:
+  - You are logged in immediately.
+  - The old password no longer works.
+  - Every browser that was logged in is signed out.
+  - Devices, log and settings are untouched.
+
+  If Telegram is not configured (no token or chat id):
+  - The screen tells you sending is unavailable.
+  - Manual route: stop the tool, open
+    %APPDATA%\LanMonitoring\settings.json in Notepad, delete the
+    "auth" block (from its { to its }), save, and start the tool
+    again. It asks for a new password.
+
+  Security note: whoever controls that Telegram chat can reset the
+  password. Keep it on your own account.
+
+
+==========================================================
+ 12) Appearance, language and card size
+==========================================================
+
+All three live in the dashboard header and work without opening the
+settings:
+
+  1. Theme (dark / light)
+     Two buttons in the header: the moon for dark and the sun for
+     light. Dark is the default and easier on a screen running 24
+     hours. Light uses the same layout, only the colours change.
+
+  2. Language (Arabic / English)
+     Two buttons: "ع" for Arabic and "EN" for English. Arabic is the
+     default and the direction flips automatically (right to left in
+     Arabic, left to right in English). The device and line names
+     you typed are never translated.
+
+  3. Card size (small / medium / large)
+     Three buttons in the header: S / M / L (ص / م / ك in Arabic),
+     and the same control with full words in "Settings".
+     - Small: 6 cards per row, shorter cards, more devices on screen.
+     - Medium: 5 cards per row, the default.
+     - Large: 3 cards per row, bigger text.
+     The sparkline, the four card lines and the status bar scale with
+     the card, and no row is ever cut at any size.
+
+  What persists and where:
+  - All three are saved in settings.json in the data folder and
+    applied on the next start, from any browser. They belong to the
+    server, not to the browser.
+
+  RTL: with Arabic the menus, tables and cards flip direction, while
+  numbers and addresses stay left-to-right and readable.
+
+
+==========================================================
+ 13) The tray icon (next to the clock)
+==========================================================
+
+It appears when you start with start-hidden.vbs. It has exactly
+three items, in English:
+
+  1. Open Web   -> opens the dashboard in the browser.
+  2. Restart    -> stops and starts the tool again (use it if
+                   something looks stuck).
+  3. Exit       -> stops everything: the app and the icon.
+
+Why English: the tray menu is drawn with the Windows default font,
+and Arabic there shows as boxes on many machines. So the menu is
+fixed English, and theme, language and card size live in the
+dashboard header, where Arabic renders correctly everywhere.
+
+Double-clicking the icon opens the dashboard.
+Anything that goes wrong with the icon is written to
+%APPDATA%\LanMonitoring\logs\tray.log
+
+
+==========================================================
+ 14) Hidden start and starting with Windows
+==========================================================
+
+  a) Hidden start (the normal way)
+
+     Double-click  start-hidden.vbs
+     - No window.
+     - The tool runs in the background, the icon is next to the
+       clock.
+     - The browser opens by itself.
+
+     Want to watch what happens (debugging)? Use  run.bat : it opens
+     a console with the log and opens the browser. Close the window
+     or press Ctrl+C to stop.
+
+  b) Stopping
+
+     - Tray icon: right-click -> Exit
+     - Or double-click  stop-hidden.bat  (stops the app and the
+       icon together).
+
+  c) Starting with Windows (fully optional)
+
+     Want it to start when the machine boots?
+     1. Double-click  startup-enable.bat  (creates a shortcut in the
+        Windows Startup folder; the app and the icon start hidden,
+        without opening the browser).
+     2. To undo: double-click  startup-disable.bat
+
+     Note: auto-start runs under the user account that created the
+     shortcut. On a shared machine, do it on the account you want.
+
+  d) Port
+
+     Default 8080. If it is taken:
+       run.bat --port 8081
+     then open http://127.0.0.1:8081
+
+  e) Addresses
+
+     The server listens on all interfaces (0.0.0.0):
+       same machine:        http://127.0.0.1:8080
+       phone or another PC: http://192.168.x.x:8080
+       (192.168.x.x is the address of the machine running the tool)
+
+
+==========================================================
+ 15) The log file: where and what it says
+==========================================================
+
+  Location:  %APPDATA%\LanMonitoring\logs\lanmonitoring.log
+  The tray icon has its own file:  logs\tray.log
+
+  What it records:
+  - Every start and stop.
+  - Every error in checks, SNMP, syslog and Telegram.
+  - Every failed login and every reset code requested or used.
+  - Any data migration from an older version.
+  - Background thread state (supervisor lines).
+
+  When the file passes 1 MB it rotates to lanmonitoring.log.1 and a
+  new file starts, so it never fills the disk.
+
+  How to read it:
+  1. Open it in Notepad.
+  2. Press Ctrl+End to jump to the newest line.
+  3. Search for  ERROR  or  [warn] : that is where the problem is.
+
+  First thing to open when something looks broken: the log.
+  In the UI itself, the "Devices" tab shows a red bar "Checks
+  stopped since ..." with a "Restart checks" button.
+
+
+==========================================================
+ 16) Backup, restore and upgrading
+==========================================================
+
+  a) Backup
+
+     All your data is in one folder:  %APPDATA%\LanMonitoring
+     1. Stop the tool (tray icon -> Exit).
+     2. Press Win+R, type  %APPDATA%  and press Enter.
+     3. Copy the whole  LanMonitoring  folder to a USB stick.
+
+  b) Restore
+
+     1. Stop the tool.
+     2. Copy the folder back into  %APPDATA%.
+     3. Start the tool.
+
+  c) Upgrading to a new version
+
+     1. Unzip the new version into a new folder, for example
+        C:\Lan Monitoring 1.5.2.
+     2. Stop the old one (Exit from the tray icon).
+     3. Start the new one with  start-hidden.vbs.
+     4. All your data appears as it was, because it lives in
+        %APPDATA%, not in the program folder.
+     5. Delete the old folder once you are sure everything works.
+
+  d) Starting over
+
+     Stop the tool, open %APPDATA%\LanMonitoring and delete
+     hosts.json, incidents.json and wan.json (take a backup first),
+     then start it again.
+
+  e) Moving to another machine
+
+     - Program: copy the whole program folder (no installation, a
+       USB stick works).
+     - Data: copy %APPDATA%\LanMonitoring into the same place on
+       the new account.
+
+  f) Two copies at once
+
+     Two copies on the same machine cannot run together: the second
+     finds the port taken and refuses to start. That is intended, so
+     two processes never write the same files.
+
+
+==========================================================
+ 17) Troubleshooting, one case at a time
+==========================================================
+
+  (1) A device shows down but it is alive
+
+      Most likely the firewall blocks ping.
+      Fix: edit the device and change the check type to TCP on the
+      service port (443, 3389, 445), or to HTTP if it serves a page.
+
+  (2) Ping is blocked on the device
+
+      Normal on many servers, not a tool fault.
+      Fix: use TCP instead of ping, or type a port with ping so the
+      tool tries TCP on its own.
+
+  (3) The page does not open at all, on the same machine
+
+      1. Check the tray icon is next to the clock.
+      2. If not, double-click start-hidden.vbs again.
+      3. Open %APPDATA%\LanMonitoring\logs\lanmonitoring.log and
+         read the last two lines.
+      4. Try the port manually: http://127.0.0.1:8080
+
+  (4) The page does not open from a phone or another PC
+
+      Cause: Windows Firewall.
+      Fix: Windows Security -> Firewall & network protection ->
+      Allow an app through firewall -> tick Python on Private. Or
+      tick Private networks in the prompt shown on the first run.
+
+  (5) Port 8080 is already in use
+
+      Message: "Lan Monitoring could not open port 8080".
+      Fix: run with another port:
+        run.bat --port 8081
+      then open http://127.0.0.1:8081, or stop whatever holds 8080.
+
+  (6) Cards are stale and checks stopped
+
+      1. Look for the red bar "Checks stopped since ..." and click
+         "Restart checks".
+      2. If there is no bar: tray icon -> Restart.
+      3. Still nothing: open the log and read the last ERROR.
+
+  (7) The "Lines" tab is empty or every number shows a dash
+
+      1. Check SNMP is enabled in the settings and the firewall
+         address and community are correct.
+      2. Click "Interface diagnostics": if reads are failing, the
+         line above says how many times in a row and why.
+      3. Check the machine running the tool can see the firewall
+         (ping the firewall address from cmd).
+      4. If reads succeed but numbers show a dash, the last good
+         read is older than 3 cycles; the card says "numbers are
+         stale" instead of showing a misleading zero.
+
+  (8) SNMP fails
+
+      - SNMP v2c must be enabled, not v3.
+      - The community must match exactly, case sensitive.
+      - The firewall must allow the IP of the machine running the
+        tool.
+      - UDP 161 must be open between the two machines.
+
+  (9) Syslog messages never arrive
+
+      - The firewall must send to the same port configured in the
+        tool.
+      - Port 514 requires the tool to run as administrator; either
+        do that or use 5514 on both sides.
+      - At the bottom of "Interface diagnostics" there is a message
+        counter: zero means nothing arrived at all (network or
+        firewall issue).
+
+  (10) Telegram sends nothing
+
+      1. Make sure you pressed Start in the bot.
+      2. Click "Send a test message" and read the error in the
+         settings:
+         - HTTP 401 -> wrong token.
+         - HTTP 400 chat not found -> wrong chat id, or Start was
+           never pressed.
+      3. Without internet the alerts cannot work, but the tool
+         itself keeps running.
+
+  (11) The tool does not start at all
+
+      - Make sure the whole ZIP was extracted: the python\ folder
+        must sit next to run.bat.
+      - If Windows says "Windows protected your PC" or the antivirus
+        complains, that is normal for unsigned portable Python:
+        click More info -> Run anyway, or allow the folder in the
+        antivirus.
+      - Run run.bat instead of start-hidden.vbs to see the message.
+
+  (12) The tray icon is missing
+
+      - Look under the ^ arrow next to the clock.
+      - Open %APPDATA%\LanMonitoring\logs\tray.log and read the last
+        line.
+      - Try stop-hidden.bat, then start-hidden.vbs.
+      - The app still runs without the icon: open
+        http://127.0.0.1:8080 and check.
+
+  (13) Arabic shows as boxes or question marks
+
+      - That happens when a file is opened by something that does not
+        handle UTF-8.
+      - The tool writes UTF-8 and the pages declare
+        <meta charset="utf-8">, so it should not happen.
+      - In Notepad: File -> Save as, set Encoding to UTF-8.
+      - In the browser: press Ctrl+F5 to reload, and update the
+        browser.
+
+  (14) Discovery finds nothing
+
+      - The tool must run on a machine inside the network you scan.
+      - The network field must be your actual network
+        (for example 192.168.1.0/24).
+      - Many devices (firewalled Windows, printers, cameras) drop the
+        probes and never appear; add them by hand.
+
+  (15) Uptime restarts by itself
+
+      - That happens when you change the device address or check
+        type: the tool treats it as a new device and starts a new
+        measurement. That is intended.
+
+
+==========================================================
+ 18) Security notes
+==========================================================
+
+  1. The tool listens on all interfaces (0.0.0.0), so any machine on
+     the same network can reach the login page. The password is what
+     protects it, so choose a strong one.
+
+  2. The password is stored as a PBKDF2-SHA256 hash with a random
+     salt, never as text, never returned by any API response and
+     never printed to the console.
+
+  3. Five failed logins per minute from the same machine, then a
+     one-minute block.
+
+  4. The reset code is 6 random digits, stored hashed, valid for 10
+     minutes, single use, with at most 5 wrong attempts.
+
+  5. The Telegram token is stored in settings.json on your machine
+     only. It is never shown in the page and never sent to anyone
+     who opens the dashboard. If you suspect it leaked, use /revoke
+     in @BotFather and create a new bot.
+
+  6. The SNMP community is stored in settings.json too, and the page
+     only learns whether one exists, not its value.
+
+  7. There is no log of who opened the dashboard and when. If you
+     need access control, keep it on a restricted machine or use a
+     firewall.
+
+  8. The tool pings and connects only to the addresses you typed.
+     Nothing about your network leaves the machine, except Telegram
+     alerts, which carry the device name, address and time.
+
+  9. Discovery can scan any /24 you type, so only scan networks you
+     are allowed to scan.
+
+  10. Do not put the folder on an open network share: anyone who can
+      read settings.json can read the token and the community.
+
+
+==========================================================
+ 19) FAQ
+==========================================================
+
+  Q: Does the machine have to stay on 24/7?
+  A: Yes. Checks run from that machine. If it is off, there are no
+     checks and no alerts.
+
+  Q: Can it run on Windows Server?
+  A: Yes. Start it with start-hidden.vbs, and use startup-enable.bat
+     if it should start with the machine.
+
+  Q: Is it heavy?
+  A: No. Checks are small pings and connections. With hundreds of
+     devices, use a 60-second interval instead of 30.
+
+  Q: Does it run on Linux or macOS?
+  A: The code does, but this ZIP ships Windows Python plus .vbs and
+     .bat launchers. On Linux, run app.py with a normal Python.
+
+  Q: Can I monitor devices outside the company?
+  A: Yes, if the address is reachable from the machine running the
+     tool. Checks leave from your network, so a blocked address
+     shows as down.
+
+  Q: Where do I see the last outage of one device?
+  A: The "Log" tab, with a device filter. Each card also shows the
+     last outage and the total downtime in the last 24 hours.
+
+  Q: How do I clear the incident log?
+  A: "Log" tab -> "Clear log". It clears finished incidents only;
+     open ones stay so the recovery alert and the duration keep
+     working.
+
+  Q: I reordered the cards, is it saved?
+  A: Yes. Drag a card by the handle under it and drop it in place.
+     The order is saved on the server and applies to every browser.
+     "Default order" restores the order of addition.
+
+  Q: Why do download and upload show a dash?
+  A: The last successful firewall read is older than 3 cycles. The
+     tool shows a dash instead of a misleading zero. See 8-f.
+
+  Q: Where is the password stored?
+  A: As a hash in settings.json, never as text. Nothing can show you
+     the old password; if you lose it, use "Forgot password?".
+
+  Q: Is there an auto-update?
+  A: No. Download the new version, unzip it into a new folder and
+     run it; your data stays in %APPDATA%\LanMonitoring.
+
+  Q: Can I run more than one copy?
+  A: Not on the same machine (the port conflicts). On different
+     machines yes, each with its own data.
+
+  Q: Does it scan the whole network by itself?
+  A: No. It checks the devices you added. Discovery scans the
+     network, and only when you press the button.
+
+==========================================================
+ Last resort
+==========================================================
+  1. Read the log: %APPDATA%\LanMonitoring\logs\lanmonitoring.log
+  2. Read section 17 above: 15 cases with their fixes.
+  3. Run run.bat instead of start-hidden.vbs to see messages live.
+
+==========================================================
