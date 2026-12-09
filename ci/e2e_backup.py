@@ -147,6 +147,8 @@ st, plain, _ = A.call("/api/backup/export", {"protect": False, "include_telegram
 check(st == 200 and b"Router Alpha" in plain and b"SECRET-TOKEN" in plain, "plain export (token+snmp on) is readable and complete")
 stop()
 
+B_TOKEN = "999999:CURRENT-ON-B-machine-token-1"
+
 # ---- machine B: wiped, fresh
 shutil.rmtree(DATA)
 os.makedirs(DATA)
@@ -154,7 +156,7 @@ start()
 B = Client()
 PW_B = "other-dashboard-B2"
 check(B.j("/api/setup", {"password": PW_B, "password2": PW_B})[0] == 200, "B: fresh machine, own dashboard password")
-check(B.j("/api/settings", {"tg_token": "999999:CURRENT-ON-B", "tg_chat": "777", "tg_enabled": True})[0] == 200, "B: has its own Telegram token")
+check(B.j("/api/settings", {"tg_token": B_TOKEN, "tg_chat": "777777", "tg_enabled": True})[0] == 200, "B: has its own Telegram token")
 before = file_hashes()
 text = open(os.path.join(WORK, "backup.json"), encoding="utf-8").read()
 st, r = B.j("/api/backup/validate", {"file": text, "password": "wrong-password-1"})
@@ -192,7 +194,7 @@ check(p2["wan"]["lines"] == p1["wan"]["lines"], "internet lines identical")
 check(p2["incidents"] == p1["incidents"], "incidents identical")
 for key, val in p1["settings"].items():
     check(p2["settings"].get(key) == val, "setting %s restored (%r)" % (key, val if key != "auth" else "<hash>"))
-check(p2["settings"]["tg_token"] == "999999:CURRENT-ON-B" and p2["settings"]["tg_chat"] == "777", "Telegram token/chat left at this machine's own values (not in the file)")
+check(p2["settings"]["tg_token"] == B_TOKEN and p2["settings"]["tg_chat"] == "777777", "Telegram token/chat left at this machine's own values (not in the file)")
 check(p2["settings"]["snmp_community"] == "" and p2["settings"]["snmp_host"] == "", "SNMP settings left at this machine's values (empty here), not taken from the file")
 check(p2["settings"]["interval"] == 45 and p2["settings"]["card_size"] == "lg", "ordinary settings restored (interval 45, card size lg)")
 stop()
