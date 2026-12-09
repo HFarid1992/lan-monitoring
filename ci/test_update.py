@@ -176,14 +176,42 @@ def build_fake_release(work, version):
     return zip_path, md5_of(exe)
 
 
-def write_checksums(path, zip_path, exe_md5, zip_md5=None, exe_line=True):
-    """Same layout the build workflow produces: name  size  md5=hash (CRLF)."""
+def write_checksums(path, zip_path, exe_md5, zip_md5=None, exe_line=True, exe_size=None, onefile=None):
+    """Same layout the build workflow produces: name  size  md5=hash (CRLF).
+
+    onefile: path of the separate single-file exe, when the release has one. It gets its own
+    line under its own name - the bug that refused a good update was both artifacts sharing
+    the name LanMonitoring.exe.
+    """
     lines = ["%s  %d  md5=%s" % (os.path.basename(zip_path), os.path.getsize(zip_path),
                                  zip_md5 or md5_of(zip_path))]
     if exe_line:
-        lines.append("LanMonitoring.exe  1  md5=%s" % exe_md5)
+        lines.append("LanMonitoring.exe  %d  md5=%s" % (exe_size if exe_size else 1, exe_md5))
+    if onefile:
+        lines.append("%s  %d  md5=%s" % (os.path.basename(onefile), os.path.getsize(onefile),
+                                         md5_of(onefile)))
     with open(path, "w", encoding="utf-8", newline="\r\n") as fh:
         fh.write("\r\n".join(lines) + "\r\n")
+
+
+def exe_size_in_zip(zip_path):
+    with zipfile.ZipFile(zip_path) as zf:
+        return zf.getinfo("LanMonitoring/LanMonitoring.exe").file_size
+
+
+def released_app_source(tag):
+    """The app.py of an already published release, from its git tag. None when the tag is not here."""
+    try:
+        out = subprocess.run(["git", "show", "%s:app.py" % tag], cwd=ROOT,
+                             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    except Exception:
+        return None
+    if out.returncode != 0 or not out.stdout:
+        return None
+    path = os.path.join(ROOT, "_released_app_%s.py" % tag.lstrip("v"))
+    with open(path, "wb") as fh:
+        fh.write(out.stdout)
+    return path
 
 
 # --------------------------------------------------------------------------
@@ -215,7 +243,8 @@ class Client:
 
 
 class App:
-    def __init__(self, data_dir, api_base, install_dir, startup_check=False):
+    def __init__(self, data_dir, api_base, install_dir, startup_check=False, app_path=None):
+        self.app_path = app_path or APP
         self.port = free_port()
         self.base = "http://127.0.0.1:%d" % self.port
         env = dict(os.environ)
@@ -230,7 +259,7 @@ class App:
         else:
             env["LANMON_UPDATE_NO_STARTUP"] = "1"
         self.log = open(os.path.join(data_dir, "app-stdout.log"), "wb")
-        self.proc = subprocess.Popen([sys.executable, APP, "--host", "127.0.0.1",
+        self.proc = subprocess.Popen([sys.executable, self.app_path, "--host", "127.0.0.1",
                                       "--port", str(self.port), "--no-browser"],
                                      env=env, stdout=self.log, stderr=subprocess.STDOUT,
                                      cwd=ROOT)
@@ -418,6 +447,66 @@ def main():
         server2.stop()
         app3.stop()
         apps.remove(app3)
+
+        # ---------------- 11) the production bug: the LanMonitoring.exe line describes the onefile ----------------
+        # 1.5.9 shipped a checksums.txt where that line held the hash of the separate single-file
+        # exe, so a good update was refused with "fingerprint does not match". It must still be
+        # refused, and refused for the checksum reason, with nothing touched on disk.
+        onefile = os.path.join(work, "LanMonitoring-onefile-%s.exe" % new_version)
+        with open(onefile, "wb") as fh:
+            fh.write(b"MZ" + os.urandom(9000))
+        write_checksums(good_sums, zip_path, md5_of(onefile), exe_size=os.path.getsize(onefile),
+                        onefile=onefile)
+        data4 = os.path.join(work, "data4")
+        os.makedirs(data4, exist_ok=True)
+        server3 = FakeRelease(assets)
+        server3.set_release("v" + new_version, os.path.basename(zip_path))
+        app4 = App(data4, server3.base, install)
+        apps.append(app4)
+        check(app4.login(), "instance for the onefile-line case started")
+        status, body = app4.client.j("/api/update/apply", {})
+        text = json.dumps(body, ensure_ascii=False).lower()
+        check(status == 400 and body.get("ok") is False,
+              "a checksums.txt that describes the onefile on the LanMonitoring.exe line is refused (%s)" % status)
+        check("checksums.txt" in text or "\u0628\u0635\u0645\u0629" in text,
+              "the refusal names the exe-inside-the-ZIP checksum")
+        check(tree_fingerprint(install) == before, "nothing changed after the onefile-line refusal")
+        app4.stop()
+        apps.remove(app4)
+        server3.stop()
+
+        # ---------------- 12) the released 1.5.9 updater accepts the fixed checksums ----------------
+        # This is the proof that he does not need a manual install: the code he is running now,
+        # from the v1.5.9 tag, verifying a release built the new way.
+        released = released_app_source("v1.5.9")
+        if not released:
+            print("SKIP  the v1.5.9 source is not in this checkout, so the released-updater proof did not run")
+        else:
+            try:
+                write_checksums(good_sums, zip_path, exe_md5, exe_size=exe_size_in_zip(zip_path),
+                                onefile=onefile)
+                data5 = os.path.join(work, "data5")
+                os.makedirs(data5, exist_ok=True)
+                server4 = FakeRelease(assets)
+                server4.set_release("v" + new_version, os.path.basename(zip_path))
+                app5 = App(data5, server4.base, install, app_path=released)
+                apps.append(app5)
+                check(app5.login(), "the released v1.5.9 build started")
+                status, body = app5.client.j("/api/update/apply", {})
+                check(status == 200 and body.get("ok") is True,
+                      "the released v1.5.9 updater accepts the fixed checksums (%s %s)"
+                      % (status, body.get("error")))
+                check(body.get("verified") is True, "the released updater verified the ZIP and the exe inside it")
+                check(tree_fingerprint(install) == before,
+                      "the released updater changed nothing outside the swap (verify-only here)")
+                app5.stop()
+                apps.remove(app5)
+                server4.stop()
+            finally:
+                try:
+                    os.remove(released)
+                except OSError:
+                    pass
     finally:
         for app in apps:
             app.stop()
