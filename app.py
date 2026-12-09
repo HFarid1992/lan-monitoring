@@ -25,11 +25,13 @@ import shutil
 import socket
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import traceback
 import uuid
 import webbrowser
+import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.error import HTTPError, URLError
 from urllib.parse import parse_qs, urlparse
@@ -111,7 +113,7 @@ INCIDENTS_FILE = os.path.join(DATA_DIR, "incidents.json")
 SESSIONS_FILE = os.path.join(DATA_DIR, "sessions.json")
 WEB_DIR = os.path.join(BASE_DIR, "web")
 
-APP_VERSION = "1.5.4"
+APP_VERSION = "1.5.5"
 
 # --------------------------------------------------------------------------
 # الترجمة — عربي (افتراضي) وإنجليزي
@@ -480,6 +482,8 @@ DEFAULT_SETTINGS = {
     "lang": "ar",
     "theme": "dark",
     "card_size": "md",
+    # v1.5.5: عمود التنقل الجانبي مطوي ولا مفتوح (بيتحفظ مع باقي الإعدادات)
+    "nav_collapsed": False,
     "tg_enabled": False,
     "tg_token": "",
     "tg_chat": "",
@@ -527,6 +531,8 @@ TOOL_TAGLINE = "EVAS"
 MIN_PASSWORD_LEN = 6
 IS_WINDOWS = os.name == "nt"
 CREATE_NO_WINDOW = 0x08000000 if IS_WINDOWS else 0
+DETACHED_PROCESS = 0x00000008 if IS_WINDOWS else 0
+CREATE_NEW_PROCESS_GROUP = 0x00000200 if IS_WINDOWS else 0
 
 
 # --------------------------------------------------------------------------
@@ -1905,6 +1911,7 @@ class Store:
         self.settings["theme"] = "light" if theme == "light" else "dark"
         card_size = str(self.settings.get("card_size") or "md").strip().lower()
         self.settings["card_size"] = card_size if card_size in ("sm", "md", "lg") else "md"
+        self.settings["nav_collapsed"] = bool(self.settings.get("nav_collapsed", False))
         set_lang(self.settings["lang"])
         try:
             interval = int(self.settings.get("interval", 30))
@@ -3860,6 +3867,7 @@ class Store:
             stall = round(max(0.0, now - float(mon["last_at"])), 1)
         limit = max(30.0, interval * 3.0)
         return {
+            "version": APP_VERSION,
             "settings": self.public_settings(),
             "hosts": hosts,
             "server_time": now,
@@ -4138,6 +4146,8 @@ class Store:
                 if value not in ("sm", "md", "lg"):
                     return None, t("حجم الكروت لازم يكون sm أو md أو lg")
                 self.settings["card_size"] = value
+            if "nav_collapsed" in payload:
+                self.settings["nav_collapsed"] = bool(payload.get("nav_collapsed"))
 
             # ---- تنبيهات تليجرام ----
             token = str(self.settings.get("tg_token") or "")
@@ -4858,6 +4868,12 @@ class Handler(BaseHTTPRequestHandler):
             if not self._require_auth():
                 return
             self._json(200, STORE.snapshot())
+        elif path == "/api/update/check":
+            if not self._require_auth():
+                return
+            query = parse_qs(urlparse(self.path).query)
+            force = str((query.get("force") or ["0"])[0]).strip().lower() in ("1", "true", "yes")
+            self._json(200, update_check(force=force))
         elif path == "/api/incidents":
             if not self._require_auth():
                 return
@@ -5026,6 +5042,10 @@ class Handler(BaseHTTPRequestHandler):
         if not self._require_auth():
             return
 
+        if path == "/api/update/apply":
+            result = update_apply()
+            self._json(200 if result.get("ok") else 400, result)
+            return
         if path == "/api/startup":
             want = bool((payload or {}).get("enabled"))
             status = set_startup(want)
@@ -5735,6 +5755,487 @@ def _frozen_launcher_command(argv):
     return None
 
 
+# --------------------------------------------------------------------------
+# التحديث من GitHub Releases — الريبو عام، فمفيش أي توكن أو صلاحية هنا خالص
+# --------------------------------------------------------------------------
+UPDATE_API_BASE = (os.environ.get("LANMON_UPDATE_API_BASE") or "https://api.github.com").rstrip("/")
+UPDATE_REPO = (os.environ.get("LANMON_UPDATE_REPO") or "HFarid1992/lan-monitoring").strip().strip("/")
+UPDATE_STATE_FILE = os.path.join(DATA_DIR, "update.json")
+UPDATE_DAY_S = 24 * 3600
+UPDATE_TIMEOUT = 10
+UPDATE_STARTUP_CHECK = str(os.environ.get("LANMON_UPDATE_NO_STARTUP") or "").strip().lower() not in (
+    "1", "true", "yes", "on")
+
+SWAP_PS1 = r"""param(
+  [int]$AppPid,
+  [string]$Source,
+  [string]$Install,
+  [string]$Backup,
+  [string]$Exe,
+  [string]$AppArgs,
+  [string]$LogFile,
+  [int]$StartWait = 15
+)
+# Lan Monitoring update helper: waits for the app to exit, backs up the old
+# version, copies the new files in, relaunches, and rolls back if the new
+# version does not stay up. ASCII only on purpose (no BOM needed).
+$ErrorActionPreference = 'Continue'
+
+function Write-UpdLog([string]$Text) {
+  try {
+    $dir = Split-Path -Parent $LogFile
+    if (-not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
+    Add-Content -LiteralPath $LogFile -Value ("{0}  update-helper: {1}" -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $Text) -Encoding UTF8
+  } catch { }
+}
+
+function Copy-Tree([string]$From, [string]$To) {
+  $null = & robocopy.exe $From $To /E /R:2 /W:1 /NFL /NDL /NJH /NJS /NP 2>&1
+  return $LASTEXITCODE
+}
+
+function Start-AppExe {
+  $env:PYINSTALLER_RESET_ENVIRONMENT = '1'
+  foreach ($k in @('_PYI_APPLICATION_HOME_DIR', '_PYI_ARCHIVE_FILE', '_PYI_PARENT_PROCESS_LEVEL', '_MEIPASS2')) {
+    Remove-Item -Path ("Env:" + $k) -ErrorAction SilentlyContinue
+  }
+  if ([string]::IsNullOrWhiteSpace($AppArgs)) {
+    return Start-Process -FilePath $Exe -WorkingDirectory $Install -WindowStyle Hidden -PassThru
+  }
+  return Start-Process -FilePath $Exe -ArgumentList $AppArgs -WorkingDirectory $Install -WindowStyle Hidden -PassThru
+}
+
+function Restore-Old {
+  Write-UpdLog "rolling back from $Backup"
+  if (-not (Test-Path -LiteralPath $Backup)) {
+    Write-UpdLog 'no backup to roll back to'
+    return
+  }
+  $rc = Copy-Tree $Backup $Install
+  Write-UpdLog "rollback copy rc=$rc"
+  if ($rc -lt 8) {
+    try {
+      $p = Start-AppExe
+      Write-UpdLog ("previous version relaunched, pid " + $p.Id)
+    } catch {
+      Write-UpdLog ("could not relaunch the previous version: " + $_.Exception.Message)
+    }
+  }
+}
+
+Write-UpdLog "helper started for pid $AppPid"
+
+# 1) نستنى البرنامج القديم يقفل
+$deadline = (Get-Date).AddSeconds(120)
+while ((Get-Date) -lt $deadline) {
+  if (-not (Get-Process -Id $AppPid -ErrorAction SilentlyContinue)) { break }
+  Start-Sleep -Milliseconds 500
+}
+Start-Sleep -Milliseconds 900
+Write-UpdLog 'old process is gone'
+
+# 2) نسخة من النسخة الحالية قبل أي تبديل
+if (Test-Path -LiteralPath $Backup) { Remove-Item -LiteralPath $Backup -Recurse -Force -ErrorAction SilentlyContinue }
+New-Item -ItemType Directory -Force -Path $Backup | Out-Null
+$rc = Copy-Tree $Install $Backup
+Write-UpdLog "backup copy rc=$rc"
+if ($rc -ge 8) {
+  Write-UpdLog 'backup failed, nothing was changed'
+  try { Start-AppExe | Out-Null } catch { }
+  exit 1
+}
+
+# 3) نسخ الملفات الجديدة فوق القديمة (من غير مسح أي حاجة خاصة بالمستخدم)
+$rc = Copy-Tree $Source $Install
+Write-UpdLog "new files copy rc=$rc"
+if ($rc -ge 8) {
+  Write-UpdLog 'copy failed'
+  Restore-Old
+  exit 1
+}
+
+# 4) تشغيل النسخة الجديدة والتأكد إنها عايشة
+try {
+  $proc = Start-AppExe
+  Write-UpdLog ("new version started, pid " + $proc.Id)
+} catch {
+  Write-UpdLog ("could not start the new version: " + $_.Exception.Message)
+  Restore-Old
+  exit 1
+}
+Start-Sleep -Seconds $StartWait
+if (Get-Process -Id $proc.Id -ErrorAction SilentlyContinue) {
+  Write-UpdLog 'new version is running - removing the backup copy'
+  Remove-Item -LiteralPath $Backup -Recurse -Force -ErrorAction SilentlyContinue
+  Write-UpdLog 'update finished'
+} else {
+  Write-UpdLog 'new version exited - rolling back'
+  Restore-Old
+}
+
+# 5) الهيلبر بيمسح نفسه
+$self = $PSCommandPath
+try {
+  $clean = 'ping -n 3 127.0.0.1 >nul & del /f /q "' + $self + '" & rmdir /s /q "' + (Split-Path -Parent $self) + '"'
+  Start-Process -FilePath 'cmd.exe' -ArgumentList '/c', $clean -WindowStyle Hidden | Out-Null
+} catch { }
+exit 0
+"""
+
+
+def _ver_tuple(text):
+    return tuple(int(part) for part in re.findall(r"\d+", str(text or ""))[:4])
+
+
+def version_is_newer(latest, current):
+    """مقارنة أرقام بس (v1.5.6 أحدث من 1.5.5) — أي نص تاني بيرجع False."""
+    new, cur = _ver_tuple(latest), _ver_tuple(current)
+    if not new or not cur:
+        return False
+    size = max(len(new), len(cur))
+    new = new + (0,) * (size - len(new))
+    cur = cur + (0,) * (size - len(cur))
+    return new > cur
+
+
+def _update_state():
+    try:
+        with open(UPDATE_STATE_FILE, "r", encoding="utf-8") as fh:
+            data = json.load(fh)
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def _update_save_state(state):
+    try:
+        atomic_write_json(UPDATE_STATE_FILE, state)
+    except Exception as exc:
+        app_log("update", "could not save the update state: %s" % exc)
+
+
+def _http_read(url, timeout=UPDATE_TIMEOUT, limit=None):
+    req = urllib.request.Request(url, headers={
+        "User-Agent": "LanMonitoring/%s" % APP_VERSION,
+        "Accept": "application/vnd.github+json",
+    })
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        return resp.read(limit) if limit else resp.read()
+
+
+def _http_download(url, dest, timeout=240):
+    req = urllib.request.Request(url, headers={"User-Agent": "LanMonitoring/%s" % APP_VERSION})
+    with urllib.request.urlopen(req, timeout=timeout) as resp, open(dest, "wb") as out:
+        shutil.copyfileobj(resp, out, 256 * 1024)
+    return os.path.getsize(dest)
+
+
+def parse_checksums(text):
+    """بيفهم صيغة الـworkflow (name  size  md5=hash) وأي صيغة قياسية (hash  name)."""
+    found = {}
+    for raw in str(text or "").splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        match = re.search(r"\b(md5|sha256)=([0-9a-fA-F]{32,64})\b", line)
+        if match:
+            name = line.split()[0].strip().lstrip("*")
+            found[name] = (match.group(1).lower(), match.group(2).lower())
+            continue
+        parts = line.split()
+        if len(parts) >= 2 and re.fullmatch(r"[0-9a-fA-F]{32}|[0-9a-fA-F]{64}", parts[0]):
+            alg = "md5" if len(parts[0]) == 32 else "sha256"
+            found[" ".join(parts[1:]).lstrip("*")] = (alg, parts[0].lower())
+    return found
+
+
+def file_digest(path, alg):
+    hasher = hashlib.sha256() if alg == "sha256" else hashlib.md5()
+    with open(path, "rb") as fh:
+        for chunk in iter(lambda: fh.read(1024 * 1024), b""):
+            hasher.update(chunk)
+    return hasher.hexdigest()
+
+
+def update_check(force=False):
+    """حالة التحديث. أي فشل شبكة بيرجع نتيجة صامتة من غير رسالة، ومش بيوقف الأداة.
+
+    الفحص التلقائي بيحصل مرة كل 24 ساعة كتير (attempted_at)، والفحص اليدوي
+    (force) بيتخطى الشرط ده.
+    """
+    state = _update_state()
+    now = time.time()
+    try:
+        attempted = float(state.get("attempted_at") or 0)
+    except (TypeError, ValueError):
+        attempted = 0.0
+    cached = {
+        "ok": bool(state.get("ok")),
+        "current": APP_VERSION,
+        "latest": str(state.get("latest") or ""),
+        "has_update": bool(state.get("has_update")),
+        "checked_at": float(state.get("checked_at") or 0),
+        "page_url": str(state.get("page_url") or ""),
+        "zip_size": int(state.get("zip_size") or 0),
+    }
+    if not force and attempted and (now - attempted) < UPDATE_DAY_S:
+        return cached
+    try:
+        raw = _http_read("%s/repos/%s/releases/latest" % (UPDATE_API_BASE, UPDATE_REPO), limit=512 * 1024)
+        data = json.loads(raw.decode("utf-8", "replace"))
+        if not isinstance(data, dict):
+            raise ValueError("unexpected payload")
+        tag = str(data.get("tag_name") or "").strip()
+        latest = tag[1:] if tag[:1] in ("v", "V") else tag
+        if not _ver_tuple(latest):
+            raise ValueError("no version in tag: %r" % tag)
+        zip_asset, sums_asset = None, None
+        for asset in (data.get("assets") or []):
+            name = str((asset or {}).get("name") or "")
+            low = name.lower()
+            if low == "checksums.txt":
+                sums_asset = asset
+            elif low.endswith("-windows.zip"):
+                zip_asset = asset
+        result = {
+            "ok": True,
+            "current": APP_VERSION,
+            "latest": latest,
+            "has_update": version_is_newer(latest, APP_VERSION),
+            "checked_at": now,
+            "page_url": str(data.get("html_url") or ""),
+            "zip_url": str((zip_asset or {}).get("browser_download_url") or ""),
+            "zip_name": str((zip_asset or {}).get("name") or ""),
+            "zip_size": int((zip_asset or {}).get("size") or 0),
+            "sums_url": str((sums_asset or {}).get("browser_download_url") or ""),
+        }
+        state.update({
+            "attempted_at": now, "checked_at": now, "ok": True,
+            "latest": latest, "has_update": result["has_update"],
+            "page_url": result["page_url"], "zip_url": result["zip_url"],
+            "zip_name": result["zip_name"], "zip_size": result["zip_size"],
+            "sums_url": result["sums_url"],
+        })
+        _update_save_state(state)
+        app_log("update", "check: current %s / latest %s / has_update=%s"
+                % (APP_VERSION, latest, result["has_update"]))
+        return result
+    except Exception as exc:
+        state["attempted_at"] = now
+        state["ok"] = False
+        _update_save_state(state)
+        # صامت بالكامل: مفيش رسالة للمستخدم، وآخر نسخة معروفة بتفضل زي ما هي
+        app_log("update", "check failed silently: %s: %s" % (type(exc).__name__, exc))
+        cached["ok"] = False
+        return cached
+
+
+def update_install_dir():
+    override = str(os.environ.get("LANMON_UPDATE_INSTALL_DIR") or "").strip()
+    if override:
+        return os.path.abspath(override)
+    if not FROZEN or os.name != "nt":
+        return ""
+    return os.path.dirname(os.path.abspath(sys.executable))
+
+
+def _zip_extract_safe(zip_path, dest):
+    with zipfile.ZipFile(zip_path) as zf:
+        bad = zf.testzip()
+        if bad:
+            raise ValueError("damaged member: %s" % bad)
+        for item in zf.infolist():
+            name = item.filename.replace("\\", "/")
+            if name.startswith("/") or ".." in name.split("/"):
+                raise ValueError("unsafe path in zip: %s" % item.filename)
+        zf.extractall(dest)
+
+
+def _update_root(folder):
+    """الفولدر اللي فيه LanMonitoring.exe + _internal جوه الـZIP."""
+    found = []
+    for root, dirs, files in os.walk(folder):
+        names = [f.lower() for f in files]
+        dirs_low = [d.lower() for d in dirs]
+        if "lanmonitoring.exe" in names and "_internal" in dirs_low:
+            found.append(root)
+    if not found:
+        return ""
+    found.sort(key=len)
+    return found[0]
+
+
+def _update_exit():
+    """بيقفل البرنامج بعد ما الهيلبر يبقى شغال (الهيلبر بيستنى العملية تقفل)."""
+    try:
+        if SUPERVISOR is not None:
+            SUPERVISOR.stop_event.set()
+    except Exception:
+        pass
+    try:
+        if MONITOR is not None:
+            MONITOR.stop()
+    except Exception:
+        pass
+    try:
+        app_log("update", "exiting so the helper can swap the files")
+    except Exception:
+        pass
+    os._exit(0)
+
+
+def update_apply():
+    """بينزّل النسخة الجديدة، بيتحقق من البصمة، وبيسلّم التبديل لهيلبر.
+
+    مفيش أي ملف بيتغيّر في فولدر التثبيت قبل ما التنزيل والبصمة يعدّوا.
+    """
+    info = update_check(force=True)
+    if not info.get("ok"):
+        return {"ok": False, "error": _lang_pick(
+            "مش قادر أوصل لسيرفر التحديث. اتأكد من الإنترنت وجرّب تاني.",
+            "Cannot reach the update server. Check the internet connection and try again.")}
+    latest = str(info.get("latest") or "")
+    if not info.get("has_update"):
+        return {"ok": False, "error": _lang_pick(
+            "انت على آخر إصدار (%s)." % APP_VERSION,
+            "You are already on the latest version (%s)." % APP_VERSION)}
+    zip_url = str(info.get("zip_url") or "")
+    sums_url = str(info.get("sums_url") or "")
+    if not zip_url or not sums_url:
+        return {"ok": False, "error": _lang_pick(
+            "نسخة %s مش فيها ملف التحديث أو checksums.txt." % latest,
+            "Release %s does not have the update ZIP or checksums.txt." % latest)}
+
+    work = tempfile.mkdtemp(prefix="lanmon-update-")
+    keep_work = False
+    try:
+        zip_name = os.path.basename(str(info.get("zip_name") or ("LanMonitoring-%s-windows.zip" % latest)))
+        zip_path = os.path.join(work, zip_name)
+        try:
+            size = _http_download(zip_url, zip_path)
+        except Exception as exc:
+            app_log("update", "download failed: %s: %s" % (type(exc).__name__, exc))
+            return {"ok": False, "error": _lang_pick(
+                "تنزيل التحديث فشل. مفيش أي حاجة اتغيرت.",
+                "The update download failed. Nothing was changed.")}
+        try:
+            sums_text = _http_read(sums_url, timeout=30).decode("utf-8", "replace")
+        except Exception as exc:
+            app_log("update", "checksums download failed: %s: %s" % (type(exc).__name__, exc))
+            return {"ok": False, "error": _lang_pick(
+                "مش قادر أجيب checksums.txt بتاع التحديث. مفيش أي حاجة اتغيرت.",
+                "Could not fetch the update checksums.txt. Nothing was changed.")}
+        sums = parse_checksums(sums_text)
+        entry = sums.get(zip_name)
+        if not entry:
+            return {"ok": False, "error": _lang_pick(
+                "checksums.txt مش فيه سطر لملف التحديث. مفيش أي حاجة اتغيرت.",
+                "checksums.txt has no line for the update file. Nothing was changed.")}
+        digest = file_digest(zip_path, entry[0])
+        if digest != entry[1]:
+            app_log("update", "checksum mismatch for %s: %s=%s expected %s"
+                    % (zip_name, entry[0], digest, entry[1]))
+            return {"ok": False, "error": _lang_pick(
+                "بصمة ملف التحديث مش مطابقة. التحديث اتوقف ومفيش أي حاجة اتغيرت.",
+                "The update file checksum does not match. The update stopped and nothing was changed.")}
+        app_log("update", "downloaded %s (%d bytes), %s=%s ok" % (zip_name, size, entry[0], digest))
+
+        new_root = os.path.join(work, "new")
+        os.makedirs(new_root, exist_ok=True)
+        try:
+            _zip_extract_safe(zip_path, new_root)
+        except Exception as exc:
+            app_log("update", "unpack failed: %s: %s" % (type(exc).__name__, exc))
+            return {"ok": False, "error": _lang_pick(
+                "ملف التحديث تالف. مفيش أي حاجة اتغيرت.",
+                "The update file is damaged. Nothing was changed.")}
+        source = _update_root(new_root)
+        if not source:
+            return {"ok": False, "error": _lang_pick(
+                "ملف التحديث مش فيه LanMonitoring.exe. مفيش أي حاجة اتغيرت.",
+                "The update file does not contain LanMonitoring.exe. Nothing was changed.")}
+        exe_entry = sums.get("LanMonitoring.exe")
+        if exe_entry:
+            exe_path = os.path.join(source, "LanMonitoring.exe")
+            if (not os.path.exists(exe_path)
+                    or file_digest(exe_path, exe_entry[0]) != exe_entry[1]):
+                app_log("update", "exe checksum mismatch inside the update")
+                return {"ok": False, "error": _lang_pick(
+                    "بصمة LanMonitoring.exe جوه ملف التحديث مش مطابقة. مفيش أي حاجة اتغيرت.",
+                    "LanMonitoring.exe inside the update does not match checksums.txt. Nothing was changed.")}
+
+        disabled = str(os.environ.get("LANMON_UPDATE_NO_SWAP") or "").strip().lower() in ("1", "true", "yes", "on")
+        install = update_install_dir()
+        can_swap = bool(install) and FROZEN and os.name == "nt" and os.path.isdir(install) and not disabled
+        if not can_swap:
+            app_log("update", "release %s verified; file swap needs the packaged exe (frozen=%s, install=%r)"
+                    % (latest, FROZEN, install))
+            return {"ok": True, "verified": True, "swapped": False, "latest": latest, "size": size,
+                    "note": _lang_pick(
+                        "التحديث اتنزّل واتأكد منه. تبديل الملفات بيشتغل في نسخة الـexe بس.",
+                        "The update downloaded and verified. Swapping files works in the exe build only.")}
+        try:
+            probe = os.path.join(install, ".lanmon-write-test")
+            with open(probe, "w", encoding="utf-8") as fh:
+                fh.write("ok")
+            os.remove(probe)
+        except OSError:
+            return {"ok": False, "error": _lang_pick(
+                "مش قادر أكتب في فولدر البرنامج (%s). شغّل الأداة كمسؤول وجرّب تاني." % install,
+                "Cannot write to the program folder (%s). Run the app as administrator and try again." % install)}
+
+        helper = os.path.join(work, "swap.ps1")
+        with open(helper, "w", encoding="utf-8", newline="\r\n") as fh:
+            fh.write(SWAP_PS1)
+        backup = os.path.join(DATA_DIR, "update-backup", APP_VERSION)
+        log_path = os.path.join(DATA_DIR, "logs", "update.log")
+        app_args = " ".join(sys.argv[1:]) or "--server --no-browser"
+        cmd = ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden",
+               "-File", helper,
+               "-AppPid", str(os.getpid()),
+               "-Source", source,
+               "-Install", install,
+               "-Backup", backup,
+               "-Exe", os.path.join(install, "LanMonitoring.exe"),
+               "-AppArgs", app_args,
+               "-LogFile", log_path,
+               "-StartWait", "15"]
+        try:
+            proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                    stderr=subprocess.DEVNULL, close_fds=True,
+                                    creationflags=DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP,
+                                    env=_ps_env())
+        except Exception as exc:
+            app_log("update", "could not start the swap helper: %s: %s" % (type(exc).__name__, exc))
+            return {"ok": False, "error": _lang_pick(
+                "مش قادر أبدأ عملية التبديل. مفيش أي حاجة اتغيرت.",
+                "Could not start the file swap. Nothing was changed.")}
+        time.sleep(1.5)
+        if proc.poll() is not None:
+            app_log("update", "swap helper exited at once with code %s" % proc.returncode)
+            return {"ok": False, "error": _lang_pick(
+                "عملية التبديل وقفت قبل ما تبدأ. مفيش أي حاجة اتغيرت.",
+                "The file swap stopped before it started. Nothing was changed.")}
+        keep_work = True
+        app_log("update", "handed the swap over to the helper for %s" % latest)
+        threading.Timer(1.5, _update_exit).start()
+        return {"ok": True, "verified": True, "swapped": True, "restarting": True,
+                "latest": latest, "size": size}
+    finally:
+        if not keep_work:
+            shutil.rmtree(work, ignore_errors=True)
+
+
+def update_start_background_check():
+    """فحص صامت عند التشغيل (مرة كل 24 ساعة كتير). مبيوقفش الإقلاع ولا بياخد باله المستخدم لو فشل."""
+    if not UPDATE_STARTUP_CHECK:
+        return None
+    thread = threading.Thread(target=lambda: update_check(force=False),
+                              name="lanmonitoring-update-check", daemon=True)
+    thread.start()
+    return thread
+
+
 def main():
     if FROZEN:
         _rc = _frozen_launcher_command(sys.argv[1:])
@@ -5787,6 +6288,7 @@ def main():
     )
     SUPERVISOR.start_all()
     SUPERVISOR.start()
+    update_start_background_check()
 
     try:
         httpd = ThreadingHTTPServer((args.host, args.port), Handler)

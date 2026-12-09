@@ -27,6 +27,11 @@ jobs:
           echo "version=$(cat ver.txt)" >> "$GITHUB_OUTPUT"
       - name: Backup format unit tests
         run: python ci/test_backup.py
+      - name: Update control, end to end against a fake release
+        run: python ci/test_update.py
+      - name: Update swap helper (wait, back up, swap, roll back)
+        shell: pwsh
+        run: ./ci/test_swap.ps1
       - name: Build onedir (primary) and onefile
         shell: pwsh
         run: |

@@ -558,6 +558,58 @@
   }
   .tcnt.zero{background:transparent;color:var(--muted2);box-shadow:inset 0 0 0 1px var(--line)}
 
+  /* ---------- v1.5.5: عمود تنقل رأسي ---------- */
+  .shell{display:flex;align-items:flex-start;gap:12px}
+  .side{
+    flex:0 0 186px;width:186px;align-self:flex-start;position:sticky;top:8px;
+    max-height:calc(100vh - 68px);overflow-y:auto;overflow-x:hidden;
+    background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);
+    padding:6px;display:flex;flex-direction:column;gap:4px;
+    scrollbar-width:thin;
+  }
+  .side-toggle{
+    display:flex;align-items:center;justify-content:flex-end;gap:4px;
+    background:transparent;border:0;border-radius:var(--radius-sm);color:var(--muted2);
+    cursor:pointer;padding:3px 7px;font:inherit;font-size:14px;line-height:1;min-height:22px;
+  }
+  .side-toggle:hover{color:var(--txt);background:var(--hover)}
+  .side-toggle .chev{display:inline-block;transition:transform .16s ease}
+  html[dir="rtl"] .side-toggle{justify-content:flex-start}
+  html[dir="rtl"] .side-toggle .chev{transform:scaleX(-1)}
+  .snav{display:flex;flex-direction:column;gap:2px}
+  .snav .tab{
+    display:flex;align-items:center;gap:8px;width:100%;text-align:start;
+    font:inherit;font-size:12.5px;font-weight:600;color:var(--muted);cursor:pointer;
+    background:transparent;border:0;border-inline-start:2px solid transparent;
+    border-radius:var(--radius-sm);padding:7px 8px;margin:0;min-width:0;
+  }
+  .snav .tab:hover{color:var(--txt);background:var(--hover)}
+  .snav .tab.active{color:var(--txt);background:var(--accent-soft);border-inline-start-color:var(--accent)}
+  .snav .ticon{flex:0 0 auto;width:17px;text-align:center;font-size:13px;line-height:1;filter:grayscale(.35)}
+  .snav .tab.active .ticon{filter:none}
+  .snav .tlabel{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .snav .tcnt{margin-inline-start:auto}
+  .main{flex:1 1 auto;min-width:0}
+  /* مطوي: شريط رفيع بأيقونات */
+  .shell.collapsed .side{flex-basis:54px;width:54px;padding:6px 4px}
+  .shell.collapsed .snav .tlabel{display:none}
+  .shell.collapsed .snav .tab{flex-direction:column;gap:3px;padding:7px 0;justify-content:center;align-items:center}
+  .shell.collapsed .snav .tcnt{margin:0}
+  .shell.collapsed .side-toggle{justify-content:center}
+  .shell.collapsed .side-toggle .chev{transform:rotate(180deg)}
+  html[dir="rtl"] .shell.collapsed .side-toggle .chev{transform:scaleX(-1) rotate(180deg)}
+
+  /* v1.5.5: زر التحديث في آخر العمود */
+  .side-foot{margin-top:auto;padding-top:5px;border-top:1px solid var(--line)}
+  .upd-new{background:var(--accent-soft);color:var(--txt);box-shadow:inset 0 0 0 1px var(--accent)}
+  .shell.collapsed .snav .upd-new{font-size:0;width:7px;height:7px;min-width:7px;padding:0;border-radius:50%;
+    background:var(--accent);box-shadow:none;margin:2px 0 0;align-self:center}
+  .shell.collapsed .snav .upd-new.hidden{display:none}
+  .upd-box{border:1px solid var(--line);border-radius:var(--radius-sm);padding:9px 10px;background:var(--well);font-size:12px;line-height:1.7}
+  .upd-box .upd-row{display:flex;justify-content:space-between;gap:10px}
+  .upd-box .upd-row b{font-family:"Cascadia Mono",Consolas,ui-monospace,monospace;direction:ltr}
+  .upd-box .upd-note{color:var(--muted);font-size:11.5px;margin-top:6px}
+
   .hspacer{flex:1 1 auto;min-width:8px}
   .hclock{display:flex;flex-direction:column;align-items:flex-end;line-height:1.15;flex:0 0 auto}
   .hc-time{font-family:"Cascadia Mono",Consolas,ui-monospace,monospace;font-size:13.5px;font-weight:700;
@@ -619,7 +671,8 @@
   .filterbar .btn.small{padding:2px 8px;font-size:11.5px;height:22px}
 
   /* ---------- كروت الأجهزة: 5 أعمدة، 118px ---------- */
-  .cards{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin-bottom:8px}
+  /* v1.5.5: الأعمدة بتتظبط على المساحة المتاحة، فلما عمود التنقل يتطوي الكروت بتاخد العرض كله */
+  .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(205px,1fr));gap:8px;margin-bottom:8px}
   /* الارتفاع الثابت 118px لكروت الداشبورد بس. كروت الخطوط (.wan-card) بتاخد
      ارتفاع المحتوى بتاعها، وإلا آخر سطر فيها بيتقطع عند حدود الكارت. */
   .cards>.card{
@@ -829,12 +882,6 @@
       <span class="hname">Lan Monitoring</span>
       <span class="hev">EVAS</span>
     </div>
-    <nav class="htabs" id="tabs">
-      <button class="tab active" data-tab="devices" type="button">الأجهزة<b class="tcnt" id="hostBadge">0</b></button>
-      <button class="tab" data-tab="lines" type="button">الخطوط<b class="tcnt" id="wanBadge">0</b></button>
-      <button class="tab" data-tab="log" type="button">السجل<b class="tcnt zero" id="logBadge">0</b></button>
-      <button class="tab" id="setBtn" type="button">الإعدادات</button>
-    </nav>
     <div class="hspacer"></div>
     <div class="hclock"><span class="hc-time" id="hClock">--:--:--</span><span class="hc-sub" id="hSub">فحص كل 30 ث</span></div>
     <div class="hlive" id="live"><i></i><span id="liveText">مباشر</span></div>
@@ -853,6 +900,28 @@
     </div>
     <button class="hicon" id="logoutBtn" type="button" title="تسجيل الخروج" aria-label="تسجيل الخروج">⏻</button>
   </header>
+
+  <div class="shell" id="shell">
+    <aside class="side" id="side">
+      <button class="side-toggle" id="sideToggle" type="button" aria-controls="side" aria-expanded="true"
+              title="اقفل القائمة أو افتحها" aria-label="اقفل القائمة أو افتحها"><span class="chev">&#8249;</span></button>
+      <nav class="snav" id="tabs">
+        <button class="tab active" data-tab="devices" type="button"><span class="ticon">🖥</span><span class="tlabel">الأجهزة</span><b class="tcnt" id="hostBadge">0</b></button>
+        <button class="tab" data-tab="lines" type="button"><span class="ticon">🛰</span><span class="tlabel">الخطوط</span><b class="tcnt" id="wanBadge">0</b></button>
+        <button class="tab" data-tab="log" type="button"><span class="ticon">📋</span><span class="tlabel">السجل</span><b class="tcnt zero" id="logBadge">0</b></button>
+        <button class="tab" id="setBtn" type="button"><span class="ticon">⚙</span><span class="tlabel">الإعدادات</span></button>
+      </nav>
+      <div class="side-foot">
+        <nav class="snav">
+          <button class="tab" id="updBtn" type="button" title="التحديث">
+            <span class="ticon">⬇</span>
+            <span class="tlabel" id="updLabel" data-nt="1">الإصدار 1.5.5</span>
+            <b class="tcnt upd-new hidden" id="updBadge" data-nt="1">1.5.6</b>
+          </button>
+        </nav>
+      </div>
+    </aside>
+    <main class="main">
 
   <div class="alertbar hidden" id="alertBar"></div>
 
@@ -1008,9 +1077,11 @@
 
   <footer class="foot">
     الأداة بتفحص من الجهاز اللي شغالة عليه. لو الأجهزة في شبكة الشركة، شغّلها من جهاز جوّه نفس الشبكة.<br>
-    الإصدار 1.5.4<br>
+    الإصدار 1.5.5<br>
     البيانات محفوظة في <span class="mono">hosts.json</span> وسجل الانقطاعات في <span class="mono">incidents.json</span> وخطوط الإنترنت في <span class="mono">wan.json</span> — الصفحة بتحدّث نفسها كل 5 ثواني.
   </footer>
+    </main>
+  </div>
 </div>
 
 <!-- مودال إضافة/تعديل جهاز -->
@@ -1240,6 +1311,24 @@
         <button class="btn" type="button" id="setCancel">إلغاء</button>
       </div>
     </form>
+  </div>
+</div>
+
+<!-- مودال تحديث البرنامج -->
+<div class="overlay hidden" id="updModal">
+  <div class="modal">
+    <h2>تحديث البرنامج</h2>
+    <p class="hint">بينزّل النسخة الجديدة ويتحقق من بصمتها (checksums.txt) قبل أي تبديل. لو التنزيل أو البصمة فشلت، مفيش أي حاجة بتتغير.</p>
+    <div class="upd-box">
+      <div class="upd-row"><span>النسخة اللي عندك</span><b id="updFrom">1.5.5</b></div>
+      <div class="upd-row"><span>النسخة الجديدة</span><b id="updTo">-</b></div>
+      <div class="upd-note">بياناتك في %APPDATA%\LanMonitoring مش بتتلمس. النسخة القديمة بتفضل محفوظة على الديسك لحد ما الجديدة تشتغل، والبرنامج بيعيد تشغيل نفسه بعد التبديل.</div>
+    </div>
+    <div class="formerr hidden" id="updErr"></div>
+    <div class="modal-foot">
+      <button class="btn primary" type="button" id="updGo">تحديث وإعادة التشغيل</button>
+      <button class="btn" type="button" id="updCancel">إلغاء</button>
+    </div>
   </div>
 </div>
 
@@ -2242,6 +2331,131 @@
     }
   }
 
+  var navCollapsed = false;
+  var __navTouched = 0;
+  var __navRestored = false;
+
+  function applyNav(collapsed, persist){
+    navCollapsed = !!collapsed;
+    var shell = $("shell");
+    if(shell) shell.classList.toggle("collapsed", navCollapsed);
+    var btn = $("sideToggle");
+    if(btn){
+      btn.setAttribute("aria-expanded", navCollapsed ? "false" : "true");
+      btn.title = navCollapsed ? L("افتح القائمة", "Expand the menu") : L("اقفل القائمة", "Collapse the menu");
+      btn.setAttribute("aria-label", btn.title);
+    }
+    if(persist){
+      __navTouched = Date.now();
+      postSetting({nav_collapsed: navCollapsed});
+    }
+  }
+
+  // ---------- v1.5.5: التحديث من GitHub Releases (من غير أي توكن) ----------
+  var updState = {ok:false, current:"", latest:"", has_update:false, busy:false};
+  var __updStarted = false;
+
+  function renderUpdate(){
+    var btn = $("updBtn"), badge = $("updBadge"), label = $("updLabel");
+    if(!btn) return;
+    var cur = updState.current || "";
+    if(label) label.textContent = L("الإصدار ", "v") + cur;
+    var has = !!updState.has_update && !!updState.latest && updState.latest !== cur;
+    btn.classList.toggle("has-update", has);
+    if(badge){
+      badge.classList.toggle("hidden", !has);
+      if(has) badge.textContent = updState.latest;
+    }
+    var tip;
+    if(updState.busy){
+      tip = L("بيتحدّث دلوقتي…", "Updating now…");
+    } else if(has){
+      tip = L("تحديث متاح: " + updState.latest + " — عندك " + cur + ". اضغط للتحديث",
+              "Update available: " + updState.latest + " - you have " + cur + ". Click to update");
+    } else {
+      tip = L("التحديث: عندك " + cur + (updState.latest ? "، آخر إصدار " + updState.latest : ""),
+              "Update: you have " + cur + (updState.latest ? ", latest is " + updState.latest : ""));
+    }
+    btn.title = tip;
+    btn.setAttribute("aria-label", tip);
+  }
+
+  function applyUpdateState(d){
+    if(!d) return;
+    updState.ok = !!d.ok;
+    if(d.current) updState.current = String(d.current);
+    if(d.latest) updState.latest = String(d.latest);
+    updState.has_update = !!d.has_update;
+    renderUpdate();
+  }
+
+  function checkUpdate(force){
+    if(updState.busy) return Promise.resolve(null);
+    return fetch("/api/update/check" + (force ? "?force=1" : ""), {cache:"no-store"})
+      .then(function(r){ return r.json(); })
+      .then(function(d){
+        applyUpdateState(d);
+        if(force){
+          if(!d || !d.ok) toast(L("مش قادر أتأكد من التحديث دلوقتي.", "Could not check for updates right now."), false, "info");
+          else if(!d.has_update) toast(L("انت على آخر إصدار (" + (d.current || "") + ").", "You are on the latest version (" + (d.current || "") + ")."), true);
+        }
+        return d;
+      })
+      .catch(function(){
+        if(force) toast(L("مش قادر أتأكد من التحديث دلوقتي.", "Could not check for updates right now."), false, "info");
+        return null;
+      });
+  }
+
+  function openUpdateModal(){
+    var from = $("updFrom"), to = $("updTo"), err = $("updErr");
+    if(from) from.textContent = updState.current || "";
+    if(to) to.textContent = updState.latest || "";
+    if(err){ err.textContent = ""; err.classList.add("hidden"); }
+    $("updModal").classList.remove("hidden");
+  }
+
+  function runUpdate(){
+    $("updModal").classList.add("hidden");
+    updState.busy = true;
+    renderUpdate();
+    toast(L("بنزّل التحديث ونتحقق من البصمة…", "Downloading the update and checking its checksum…"), true, "info");
+    fetch("/api/update/apply", {method:"POST", headers:{"Content-Type":"application/json"}, body:"{}"})
+      .then(function(r){ return r.json().then(function(d){ return {ok:r.ok, d:d || {}}; }); })
+      .then(function(res){
+        var d = res.d || {};
+        if(res.ok && d.ok){
+          if(d.swapped){
+            toast(L("التحديث اتنزّل واتأكد منه. البرنامج بيعيد التشغيل دلوقتي…", "The update downloaded and verified. Restarting now…"), true);
+            var tries = 0;
+            var timer = setInterval(function(){
+              tries++;
+              if(tries > 12){ clearInterval(timer); return; }
+              fetch("/api/update/check", {cache:"no-store"}).then(function(r){ return r.json(); }).then(function(x){
+                if(x && x.current && x.current !== updState.current){ clearInterval(timer); location.reload(); }
+              }).catch(function(){});
+            }, 3000);
+          } else {
+            updState.busy = false;
+            toast(d.note || L("التحديث اتأكد منه.", "The update was verified."), true);
+            renderUpdate();
+          }
+        } else {
+          updState.busy = false;
+          var msg = d.error || L("التحديث فشل. مفيش أي حاجة اتغيرت.", "The update failed. Nothing was changed.");
+          toast(msg, false);
+          var err = $("updErr");
+          if(err){ err.textContent = msg; err.classList.remove("hidden"); }
+          renderUpdate();
+        }
+      })
+      .catch(function(){
+        updState.busy = false;
+        toast(L("التحديث فشل. مفيش أي حاجة اتغيرت.", "The update failed. Nothing was changed."), false);
+        renderUpdate();
+      });
+  }
+
   function switchTab(tab){
     activeTab = tab;
     Array.prototype.forEach.call(document.querySelectorAll(".tab"), function(btn){
@@ -2328,6 +2542,10 @@
           if(LANG !== sLang) setLang(sLang, false);
           // ما نرجعش نحط القيمة القديمة على وش المستخدم بعد ما يختار بنفسه
           if(CARD_SIZE !== sCard && (Date.now() - __sizeTouched) > 4000) setCardSize(sCard, false);
+          // v1.5.5: حالة عمود التنقل بتتقرا من الإعدادات أول تحميل بس (عشان مايغلبش اختيار المستخدم)
+          if(!__navRestored && (Date.now() - __navTouched) > 4000){ __navRestored = true; applyNav(!!state.settings.nav_collapsed, false); }
+          if(state.version){ updState.current = String(state.version); renderUpdate(); }
+          if(!__updStarted){ __updStarted = true; setTimeout(function(){ checkUpdate(false); }, 1500); }
           langApplied = true;
         }
         if(res[1]) incidents = res[1];
@@ -3015,6 +3233,14 @@
       .then(toLogin, toLogin);
   });
   $("setBtn").addEventListener("click", openSettings);
+  $("sideToggle").addEventListener("click", function(){ applyNav(!navCollapsed, true); });
+  if($("updBtn")) $("updBtn").addEventListener("click", function(){
+    if(updState.busy) return;
+    if(updState.has_update && updState.latest && updState.latest !== updState.current){ openUpdateModal(); return; }
+    checkUpdate(true);
+  });
+  if($("updGo")) $("updGo").addEventListener("click", runUpdate);
+  if($("updCancel")) $("updCancel").addEventListener("click", function(){ $("updModal").classList.add("hidden"); });
   $("cancelBtn").addEventListener("click", closeHostModal);
   $("setCancel").addEventListener("click", function(){ $("setModal").classList.add("hidden"); });
   $("sStartup").addEventListener("change", toggleStartup);
@@ -3051,6 +3277,7 @@
       $("setModal").classList.add("hidden");
       $("discModal").classList.add("hidden");
       $("wanModal").classList.add("hidden");
+      $("updModal").classList.add("hidden");
     }
   });
 
@@ -3941,7 +4168,8 @@
     "فاهم إن بيانات الأداة الحالية هتتغيّر، وعندي نسخة منها محفوظة في فولدر backups": "I understand the app's current data will change, and a copy of it is saved in the backups folder",
     "فحص الملف": "Check the file",
     "استيراد": "Import",
-    "الإصدار 1.5.4": "Version 1.5.4",
+    "الإصدار 1.5.5": "Version 1.5.5",
+    "اقفل القائمة أو افتحها": "Collapse or expand the menu",
     "حجم الكروت": "Card size",
     "صغير": "Small",
     "متوسط": "Medium",
@@ -4301,6 +4529,14 @@
     "الخطوط": "Lines",
     "السجل": "Log",
     "الإعدادات": "Settings",
+    "تحديث البرنامج": "Update the app",
+    "بينزّل النسخة الجديدة ويتحقق من بصمتها (checksums.txt) قبل أي تبديل. لو التنزيل أو البصمة فشلت، مفيش أي حاجة بتتغير.":
+      "Downloads the new version and verifies it against checksums.txt before anything is replaced. If the download or the checksum fails, nothing changes.",
+    "النسخة اللي عندك": "Your version",
+    "النسخة الجديدة": "New version",
+    "بياناتك في %APPDATA%\\LanMonitoring مش بتتلمس. النسخة القديمة بتفضل محفوظة على الديسك لحد ما الجديدة تشتغل، والبرنامج بيعيد تشغيل نفسه بعد التبديل.":
+      "Your data in %APPDATA%\\LanMonitoring is left untouched. The previous version stays on disk until the new one starts, and the app restarts itself after the swap.",
+    "تحديث وإعادة التشغيل": "Update and restart",
     "تسجيل الخروج": "Sign out",
     "الكل": "All",
     "دوّر بالاسم أو الـIP…": "search by name or IP…",

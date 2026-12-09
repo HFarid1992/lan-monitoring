@@ -1,0 +1,427 @@
+"""End-to-end test of the update control, against a fake GitHub release served locally.
+
+usage: python ci/test_update.py
+
+What it proves, without touching the real GitHub API:
+  * a newer release in the API shows up as an available update (the indicator data),
+  * the ZIP is downloaded and verified against checksums.txt from the same release,
+  * a bad checksum aborts cleanly and nothing in the install folder changes,
+  * a missing / broken asset aborts cleanly,
+  * an unreachable API fails silently (no error text, fast, app still fine),
+  * the daily cache means a second check does not need the network,
+  * the silent startup check runs once and records its result.
+"""
+import hashlib
+import http.cookiejar
+import http.server
+import json
+import os
+import re
+import shutil
+import socket
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import urllib.error
+import urllib.request
+import zipfile
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+APP = os.path.join(ROOT, "app.py")
+FAILS = []
+
+
+def check(ok, label):
+    print(("PASS  " if ok else "FAIL  ") + label)
+    if not ok:
+        FAILS.append(label)
+
+
+def app_version():
+    with open(APP, encoding="utf-8") as fh:
+        match = re.search(r'APP_VERSION\s*=\s*"([^"]+)"', fh.read())
+    if not match:
+        raise SystemExit("cannot read APP_VERSION from app.py")
+    return match.group(1)
+
+
+VERSION = app_version()
+
+
+def free_port():
+    sock = socket.socket()
+    sock.bind(("127.0.0.1", 0))
+    port = sock.getsockname()[1]
+    sock.close()
+    return port
+
+
+# --------------------------------------------------------------------------
+# fake release server
+# --------------------------------------------------------------------------
+class FakeRelease:
+    """Serves /repos/<repo>/releases/latest and /assets/<name> from a folder."""
+
+    def __init__(self, assets_dir):
+        self.assets_dir = assets_dir
+        self.payload = {}
+        self.status = 200
+        outer = self
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+
+            def do_GET(self):
+                path = self.path.split("?")[0]
+                if path.startswith("/repos/") and path.endswith("/releases/latest"):
+                    if outer.status != 200:
+                        self.send_response(outer.status)
+                        self.end_headers()
+                        self.wfile.write(b'{"message":"boom"}')
+                        return
+                    body = json.dumps(outer.payload).encode()
+                    self.send_response(200)
+                    self.send_header("Content-Type", "application/json")
+                    self.send_header("Content-Length", str(len(body)))
+                    self.end_headers()
+                    self.wfile.write(body)
+                    return
+                if path.startswith("/assets/"):
+                    name = os.path.basename(path)
+                    full = os.path.join(outer.assets_dir, name)
+                    if not os.path.exists(full):
+                        self.send_response(404)
+                        self.end_headers()
+                        return
+                    with open(full, "rb") as fh:
+                        body = fh.read()
+                    self.send_response(200)
+                    self.send_header("Content-Type", "application/octet-stream")
+                    self.send_header("Content-Length", str(len(body)))
+                    self.end_headers()
+                    self.wfile.write(body)
+                    return
+                self.send_response(404)
+                self.end_headers()
+
+        self.httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.port = self.httpd.server_address[1]
+        self.thread = threading.Thread(target=self.httpd.serve_forever, daemon=True)
+        self.thread.start()
+
+    @property
+    def base(self):
+        return "http://127.0.0.1:%d" % self.port
+
+    def set_release(self, tag, zip_name, sums_name="checksums.txt", broken_zip_url=False):
+        zip_path = os.path.join(self.assets_dir, zip_name)
+        sums_path = os.path.join(self.assets_dir, sums_name)
+        assets = []
+        if broken_zip_url:
+            assets.append({"name": zip_name, "size": 10,
+                           "browser_download_url": self.base + "/assets/does-not-exist.zip"})
+        elif os.path.exists(zip_path):
+            assets.append({"name": zip_name, "size": os.path.getsize(zip_path),
+                           "browser_download_url": self.base + "/assets/" + zip_name})
+        if os.path.exists(sums_path):
+            assets.append({"name": "checksums.txt", "size": os.path.getsize(sums_path),
+                           "browser_download_url": self.base + "/assets/" + sums_name})
+        self.payload = {"tag_name": tag, "html_url": self.base + "/release/" + tag, "assets": assets}
+
+    def stop(self):
+        try:
+            self.httpd.shutdown()
+            self.httpd.server_close()
+        except Exception:
+            pass
+
+
+def md5_of(path):
+    hasher = hashlib.md5()
+    with open(path, "rb") as fh:
+        for chunk in iter(lambda: fh.read(1 << 20), b""):
+            hasher.update(chunk)
+    return hasher.hexdigest()
+
+
+def build_fake_release(work, version):
+    """A ZIP shaped like the real release: LanMonitoring/LanMonitoring.exe + _internal/."""
+    stage = os.path.join(work, "stage", "LanMonitoring")
+    os.makedirs(os.path.join(stage, "_internal"), exist_ok=True)
+    exe = os.path.join(stage, "LanMonitoring.exe")
+    with open(exe, "wb") as fh:
+        fh.write(b"MZ" + os.urandom(4096) + ("fake exe " + version).encode())
+    with open(os.path.join(stage, "_internal", "base_library.zip"), "wb") as fh:
+        fh.write(b"PK\x05\x06" + b"\x00" * 18)
+    for name in ("README.en.txt", "README.ar.txt"):
+        with open(os.path.join(stage, name), "w", encoding="utf-8") as fh:
+            fh.write("Lan Monitoring %s\n" % version)
+    zip_name = "LanMonitoring-%s-windows.zip" % version
+    zip_path = os.path.join(work, zip_name)
+    with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as zf:
+        for base, _dirs, files in os.walk(os.path.join(work, "stage")):
+            for name in files:
+                full = os.path.join(base, name)
+                zf.write(full, os.path.relpath(full, os.path.join(work, "stage")))
+    return zip_path, md5_of(exe)
+
+
+def write_checksums(path, zip_path, exe_md5, zip_md5=None, exe_line=True):
+    """Same layout the build workflow produces: name  size  md5=hash (CRLF)."""
+    lines = ["%s  %d  md5=%s" % (os.path.basename(zip_path), os.path.getsize(zip_path),
+                                 zip_md5 or md5_of(zip_path))]
+    if exe_line:
+        lines.append("LanMonitoring.exe  1  md5=%s" % exe_md5)
+    with open(path, "w", encoding="utf-8", newline="\r\n") as fh:
+        fh.write("\r\n".join(lines) + "\r\n")
+
+
+# --------------------------------------------------------------------------
+# app process
+# --------------------------------------------------------------------------
+class Client:
+    def __init__(self, base):
+        self.base = base
+        self.jar = http.cookiejar.CookieJar()
+        self.op = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(self.jar))
+
+    def call(self, path, body=None, timeout=90):
+        data = None if body is None else json.dumps(body).encode()
+        req = urllib.request.Request(self.base + path, data=data,
+                                     method="POST" if body is not None else "GET",
+                                     headers={"Content-Type": "application/json"})
+        try:
+            resp = self.op.open(req, timeout=timeout)
+            return resp.status, resp.read()
+        except urllib.error.HTTPError as exc:
+            return exc.code, exc.read()
+
+    def j(self, path, body=None, timeout=90):
+        status, raw = self.call(path, body, timeout=timeout)
+        try:
+            return status, json.loads(raw.decode("utf-8", "replace"))
+        except ValueError:
+            return status, {}
+
+
+class App:
+    def __init__(self, data_dir, api_base, install_dir, startup_check=False):
+        self.port = free_port()
+        self.base = "http://127.0.0.1:%d" % self.port
+        env = dict(os.environ)
+        env["LANMONITORING_DATA_DIR"] = data_dir
+        env["LANMON_UPDATE_API_BASE"] = api_base
+        env["LANMON_UPDATE_INSTALL_DIR"] = install_dir
+        env["LANMON_UPDATE_NO_SWAP"] = "1"
+        env["PYTHONIOENCODING"] = "utf-8"
+        if startup_check:
+            env.pop("LANMON_UPDATE_NO_STARTUP", None)
+        else:
+            env["LANMON_UPDATE_NO_STARTUP"] = "1"
+        self.log = open(os.path.join(data_dir, "app-stdout.log"), "wb")
+        self.proc = subprocess.Popen([sys.executable, APP, "--host", "127.0.0.1",
+                                      "--port", str(self.port), "--no-browser"],
+                                     env=env, stdout=self.log, stderr=subprocess.STDOUT,
+                                     cwd=ROOT)
+        self.client = Client(self.base)
+        for _ in range(120):
+            time.sleep(0.25)
+            try:
+                urllib.request.urlopen(self.base + "/api/auth-state", timeout=2)
+                return
+            except Exception:
+                if self.proc.poll() is not None:
+                    raise SystemExit("app exited during startup (see %s/app-stdout.log)" % data_dir)
+        raise SystemExit("app did not answer on %s" % self.base)
+
+    def login(self, password="update-test-pw-1"):
+        status, _ = self.client.j("/api/setup", {"password": password, "password2": password})
+        if status != 200:
+            status, _ = self.client.j("/api/login", {"password": password})
+        return status == 200
+
+    def stop(self):
+        try:
+            self.proc.terminate()
+            self.proc.wait(timeout=15)
+        except Exception:
+            try:
+                self.proc.kill()
+            except Exception:
+                pass
+        try:
+            self.log.close()
+        except Exception:
+            pass
+
+
+def tree_fingerprint(folder):
+    rows = []
+    for base, dirs, files in os.walk(folder):
+        dirs.sort()
+        for name in sorted(files):
+            full = os.path.join(base, name)
+            rows.append((os.path.relpath(full, folder), os.path.getsize(full), md5_of(full)))
+    return rows
+
+
+def main():
+    work = tempfile.mkdtemp(prefix="lanmon-update-test-")
+    assets = os.path.join(work, "assets")
+    os.makedirs(assets, exist_ok=True)
+    install = os.path.join(work, "install")
+    os.makedirs(os.path.join(install, "_internal"), exist_ok=True)
+    for name, blob in (("LanMonitoring.exe", b"OLD-EXE"), ("_internal/old.dll", b"OLD-DLL"),
+                       ("user-notes.txt", b"keep me")):
+        with open(os.path.join(install, name), "wb") as fh:
+            fh.write(blob)
+    before = tree_fingerprint(install)
+
+    new_version = "9.9.9"
+    zip_path, exe_md5 = build_fake_release(work, new_version)
+    shutil.copy2(zip_path, os.path.join(assets, os.path.basename(zip_path)))
+    good_sums = os.path.join(assets, "checksums.txt")
+    write_checksums(good_sums, zip_path, exe_md5)
+
+    server = FakeRelease(assets)
+    apps = []
+    try:
+        # ---------------- 1) a newer release shows up as an update ----------------
+        data1 = os.path.join(work, "data1")
+        os.makedirs(data1, exist_ok=True)
+        server.set_release("v" + new_version, os.path.basename(zip_path))
+        app1 = App(data1, server.base, install)
+        apps.append(app1)
+        check(app1.login(), "app started and the dashboard password was set")
+
+        status, body = app1.client.j("/api/update/check?force=1")
+        check(status == 200 and body.get("ok") is True, "check answers ok (%s)" % status)
+        check(body.get("current") == VERSION, "check reports the running version %s (%s)" % (VERSION, body.get("current")))
+        check(body.get("latest") == new_version, "check reports the release version %s (%s)" % (new_version, body.get("latest")))
+        check(body.get("has_update") is True, "a newer release is reported as an available update")
+
+        # ---------------- 2) download + checksum + verify ----------------
+        status, body = app1.client.j("/api/update/apply", {})
+        check(status == 200 and body.get("ok") is True, "apply with a good release succeeds (%s %s)" % (status, body.get("error")))
+        check(body.get("verified") is True, "the downloaded ZIP was verified against checksums.txt")
+        check(body.get("swapped") is False, "the swap is skipped in this mode (not the packaged exe)")
+        check(tree_fingerprint(install) == before, "the install folder was not touched by a verify-only apply")
+
+        # ---------------- 3) a bad checksum aborts cleanly ----------------
+        write_checksums(good_sums, zip_path, exe_md5, zip_md5="0" * 32)
+        status, body = app1.client.j("/api/update/apply", {})
+        check(status == 400 and body.get("ok") is False, "a bad ZIP checksum is refused (%s)" % status)
+        text = json.dumps(body, ensure_ascii=False).lower()
+        check("checksum" in text or "بصمة" in text,
+              "the bad-checksum error names the checksum problem (%s)" % body.get("error"))
+        check(tree_fingerprint(install) == before, "nothing in the install folder changed after a bad checksum")
+
+        # ---------------- 4) a bad exe checksum inside the ZIP also aborts ----------------
+        write_checksums(good_sums, zip_path, exe_md5="1" * 32)
+        status, body = app1.client.j("/api/update/apply", {})
+        check(status == 400 and body.get("ok") is False, "a bad LanMonitoring.exe checksum is refused (%s)" % status)
+        check(tree_fingerprint(install) == before, "nothing changed after a bad exe checksum")
+
+        # ---------------- 5) checksums.txt missing the ZIP line ----------------
+        write_checksums(good_sums, zip_path, exe_md5)
+        with open(good_sums, "w", encoding="utf-8", newline="\r\n") as fh:
+            fh.write("LanMonitoring.exe  1  md5=%s\r\n" % exe_md5)
+        status, body = app1.client.j("/api/update/apply", {})
+        check(status == 400 and body.get("ok") is False, "checksums.txt without the ZIP line is refused (%s)" % status)
+
+        # ---------------- 6) download failure ----------------
+        write_checksums(good_sums, zip_path, exe_md5)
+        server.set_release("v" + new_version, os.path.basename(zip_path), broken_zip_url=True)
+        status, body = app1.client.j("/api/update/apply", {})
+        check(status == 400 and body.get("ok") is False, "a failed download is refused (%s)" % status)
+        check(tree_fingerprint(install) == before, "nothing changed after a failed download")
+        server.set_release("v" + new_version, os.path.basename(zip_path))
+
+        # ---------------- 7) the same version is not an update ----------------
+        server.set_release("v" + VERSION, os.path.basename(zip_path))
+        status, body = app1.client.j("/api/update/check?force=1")
+        check(status == 200 and body.get("has_update") is False, "the running version is not offered as an update")
+        status, body = app1.client.j("/api/update/apply", {})
+        check(status == 400 and body.get("ok") is False, "apply refuses when there is no newer version")
+
+        # ---------------- 8) daily cache: no second network call ----------------
+        server.set_release("v" + new_version, os.path.basename(zip_path))
+        status, body = app1.client.j("/api/update/check?force=1")
+        check(body.get("has_update") is True, "the newer release is visible again before the cache test")
+        server.stop()
+        started = time.time()
+        status, body = app1.client.j("/api/update/check")
+        took = time.time() - started
+        check(status == 200 and body.get("has_update") is True,
+              "the cached result still reports the update with the API down (%s)" % body.get("latest"))
+        check(took < 3.0, "the cached check answered without waiting on the network (%.2fs)" % took)
+        app1.stop()
+        apps.remove(app1)
+
+        # ---------------- 9) an unreachable API fails silently ----------------
+        dead = "http://127.0.0.1:%d" % free_port()
+        data2 = os.path.join(work, "data2")
+        os.makedirs(data2, exist_ok=True)
+        app2 = App(data2, dead, install)
+        apps.append(app2)
+        check(app2.login(), "second instance started (unreachable update API)")
+        started = time.time()
+        status, body = app2.client.j("/api/update/check?force=1")
+        took = time.time() - started
+        check(status == 200, "an unreachable API still answers 200 (%s)" % status)
+        check(body.get("ok") is False, "an unreachable API reports ok=false")
+        check(body.get("has_update") is False, "an unreachable API never claims an update")
+        check("error" not in body, "an unreachable API returns no error text to show (%s)" % sorted(body))
+        check(took < 12.0, "the failing check did not hang the app (%.2fs)" % took)
+        status, _ = app2.client.j("/api/state")
+        check(status == 200, "the dashboard still works after a failed check")
+        app2.stop()
+        apps.remove(app2)
+
+        # ---------------- 10) the silent startup check records its result ----------------
+        data3 = os.path.join(work, "data3")
+        os.makedirs(data3, exist_ok=True)
+        server2 = FakeRelease(assets)
+        server2.set_release("v" + new_version, os.path.basename(zip_path))
+        app3 = App(data3, server2.base, install, startup_check=True)
+        apps.append(app3)
+        check(app3.login(), "third instance started with the silent startup check enabled")
+        state_file = os.path.join(data3, "update.json")
+        found = False
+        for _ in range(40):
+            time.sleep(0.5)
+            if os.path.exists(state_file):
+                try:
+                    with open(state_file, encoding="utf-8") as fh:
+                        saved = json.load(fh)
+                except ValueError:
+                    continue
+                if saved.get("attempted_at"):
+                    found = True
+                    break
+        check(found, "the startup check ran on its own and saved its result")
+        check(saved.get("latest") == new_version and saved.get("has_update") is True,
+              "the startup check found the newer release (%s)" % saved.get("latest"))
+        server2.stop()
+        app3.stop()
+        apps.remove(app3)
+    finally:
+        for app in apps:
+            app.stop()
+        server.stop()
+        shutil.rmtree(work, ignore_errors=True)
+
+    if FAILS:
+        print("\n%d check(s) failed:" % len(FAILS))
+        for item in FAILS:
+            print("  - " + item)
+        return 1
+    print("\nall update checks passed")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

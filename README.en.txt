@@ -1,6 +1,6 @@
 ﻿==========================================================
  Lan Monitoring - network and server monitoring
- Version 1.5.4
+ Version 1.5.5
 ==========================================================
 
 This file explains the tool from the moment you unzip it to the last
@@ -652,6 +652,24 @@ settings:
   RTL: with Arabic the menus, tables and cards flip direction, while
   numbers and addresses stay left-to-right and readable.
 
+  The navigation column (new in 1.5.5)
+     The four sections - Devices, Lines, Log and Settings - now sit
+     in a column on the start edge of the page: on the right in
+     Arabic, on the left in English, following the page direction.
+     1. Every item carries its count badge, and the open section is
+        marked with a bar on its edge.
+     2. The small arrow at the top of the column collapses it to a
+        slim rail of icons with the badges still readable; press it
+        again to open it.
+     3. The choice is saved with the rest of the appearance
+        settings, so the column comes back the same after a reload
+        or a restart.
+     4. Collapsed, the content takes the full width and the cards
+        reflow to fill it, so no card is cut at any card size.
+     5. In a short window the column scrolls on its own instead of
+        pushing the page.
+
+
 
 ==========================================================
  13) The tray icon (next to the clock)
@@ -849,7 +867,7 @@ Anything that goes wrong with the icon is written to
   e) Upgrading to a new version
 
      1. Unzip the new version into a new folder, for example
-        C:\Lan Monitoring 1.5.4.
+        C:\Lan Monitoring 1.5.5.
      2. Stop the old one (Exit from the tray icon).
      3. Start the new one with  LanMonitoring.exe .
      4. All your data appears as it was, because it lives in
@@ -858,13 +876,46 @@ Anything that goes wrong with the icon is written to
         once: it points at the new exe from now on.
      6. Delete the old folder once you are sure everything works.
 
-  f) Starting over
+  f) Updating from inside the tool (new in 1.5.5)
+
+     The last item of the navigation column shows the version you
+     are running, and a badge with the new version number when a
+     newer one exists.
+
+     1. The tool asks GitHub for the latest release once at start,
+        then at most once a day. With no internet, or when GitHub
+        does not answer, nothing appears and nothing slows down:
+        the automatic check is silent by design.
+     2. Click the item to check right now. Up to date: one short
+        message says so. A newer version: a window shows your
+        version and the new one and waits for your answer.
+     3. On "Update and restart" it downloads the release ZIP,
+        verifies it against checksums.txt from the same release,
+        replaces the program files and starts itself again. Your
+        data in %APPDATA%\LanMonitoring is not touched.
+     4. A small helper does the swap after the tool closes: the
+        previous version stays on disk until the new one is
+        running, and the old files go back if the new version does
+        not start.
+     5. A wrong checksum, a failed download or a missing file stops
+        the update with a clear message and changes nothing. No
+        half-replaced install.
+     6. The check needs no GitHub account and no token: the repo is
+        public and the tool only reads the latest release.
+     7. If Windows refuses to write in the program folder, the
+        window says so and asks you to run the tool as
+        administrator.
+     8. What it writes: the helper logs every step in
+        %APPDATA%\LanMonitoring\logs\update.log, and the last
+        check result is kept in update.json in the data folder.
+
+  g) Starting over
 
      Stop the tool, open %APPDATA%\LanMonitoring and delete
      hosts.json, incidents.json and wan.json (take a backup first),
      then start it again.
 
-  g) Moving to another machine
+  h) Moving to another machine
 
      - The easy way: "Export backup" on the old machine, then
        "Import backup" on the new one.
@@ -872,7 +923,7 @@ Anything that goes wrong with the icon is written to
        stick works) and %APPDATA%\LanMonitoring into the same
        place on the new account.
 
-  h) Two copies at once
+  i) Two copies at once
 
      Two copies on the same machine cannot run together: the second
      finds the port taken and refuses to start. That is intended, so
