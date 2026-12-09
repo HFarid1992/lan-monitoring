@@ -652,6 +652,21 @@ settings:
   RTL: with Arabic the menus, tables and cards flip direction, while
   numbers and addresses stay left-to-right and readable.
 
+  Settings is now a list of nine sections (new in 1.5.6)
+     The gear in the sidebar opens a list instead of one long page:
+     Company branding, Appearance and language, Checks and alerts,
+     Telegram, Internet lines (SNMP), Sophos syslog, Internet check,
+     Start with Windows, Backup. Each row shows a small state on the
+     right (on/off for the ones with a switch, the current value for
+     the others), and clicking it opens just that section with a back
+     button. Saving works the same as before.
+
+  Buttons under the cards (new in 1.5.6)
+     The devices tab keeps add device and discover devices in one row
+     under the device cards, and the lines tab keeps add line, read
+     now, check internet and diagnose interfaces under the line cards.
+     The cards themselves are only cards now.
+
   Your company name and logo (new in 1.5.6)
      Dashboard -> Settings -> "Company branding".
      1. "Company name": what appears next to the app name in the
