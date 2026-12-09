@@ -7,7 +7,8 @@ What it proves, without touching the real GitHub API:
   * the ZIP is downloaded and verified against checksums.txt from the same release,
   * a bad checksum aborts cleanly and nothing in the install folder changes,
   * a missing / broken asset aborts cleanly,
-  * an unreachable API fails silently (no error text, fast, app still fine),
+  * an unreachable API answers with a reason and a releases page, fast, app still fine,
+  * the check falls back to the releases redirect and then the atom feed,
   * the daily cache means a second check does not need the network,
   * the silent startup check runs once and records its result.
 """
@@ -220,6 +221,7 @@ class App:
         env = dict(os.environ)
         env["LANMONITORING_DATA_DIR"] = data_dir
         env["LANMON_UPDATE_API_BASE"] = api_base
+        env["LANMON_UPDATE_WEB_BASE"] = api_base
         env["LANMON_UPDATE_INSTALL_DIR"] = install_dir
         env["LANMON_UPDATE_NO_SWAP"] = "1"
         env["PYTHONIOENCODING"] = "utf-8"
@@ -380,8 +382,10 @@ def main():
         check(status == 200, "an unreachable API still answers 200 (%s)" % status)
         check(body.get("ok") is False, "an unreachable API reports ok=false")
         check(body.get("has_update") is False, "an unreachable API never claims an update")
-        check("error" not in body, "an unreachable API returns no error text to show (%s)" % sorted(body))
-        check(took < 12.0, "the failing check did not hang the app (%.2fs)" % took)
+        check(bool(body.get("error")), "the failure says why it failed (%r)" % body.get("error"))
+        check(str(body.get("page_url") or "").endswith("/releases"),
+              "the failure still carries a releases page to open (%r)" % body.get("page_url"))
+        check(took < 20.0, "the failing check did not hang the app (%.2fs)" % took)
         status, _ = app2.client.j("/api/state")
         check(status == 200, "the dashboard still works after a failed check")
         app2.stop()
