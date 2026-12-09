@@ -6062,6 +6062,53 @@ def _update_save_state(state):
         app_log("update", "could not save the update state: %s" % exc)
 
 
+_SSL_CTX = None
+
+
+def ca_bundle_path():
+    """مكان ملف الـCA bundle اللي بنستخدمه. في نسخة الـexe مفيش مخزن شهادات
+    نعتمد عليه، فبنجيب certifi مع البناء ونستخدم ملفه بمساره."""
+    try:
+        import certifi
+        path = certifi.where()
+        if path and os.path.isfile(path):
+            return path
+    except Exception as exc:
+        app_log("tls", "certifi not usable: %s: %s" % (type(exc).__name__, exc))
+    return ""
+
+
+def ssl_context():
+    """سياق SSL واحد بيتستخدم في كل طلب خارجي (الفحص، البدائل، التنزيل)."""
+    global _SSL_CTX
+    if _SSL_CTX is not None:
+        return _SSL_CTX
+    cafile = ca_bundle_path()
+    try:
+        if cafile:
+            _SSL_CTX = ssl.create_default_context(cafile=cafile)
+            app_log("tls", "using CA bundle %s (%d bytes)" % (cafile, os.path.getsize(cafile)))
+        else:
+            _SSL_CTX = ssl.create_default_context()
+            app_log("tls", "no certifi bundle found, using the system default store")
+    except Exception as exc:
+        app_log("tls", "could not build the SSL context: %s: %s" % (type(exc).__name__, exc))
+        _SSL_CTX = ssl.create_default_context()
+    return _SSL_CTX
+
+
+def tls_selftest(url=None):
+    """فحص TLS حقيقي من داخل البرنامج نفسه — بيستخدمه البناء عشان يتأكد إن
+    نسخة الـexe بتقدر تعمل handshake فعلاً مش بس الكود شغال من المصدر."""
+    target = url or ("%s/repos/%s/releases/latest" % (UPDATE_API_BASE, UPDATE_REPO))
+    try:
+        raw = _http_read(target, timeout=UPDATE_TIMEOUT, limit=4096)
+        return {"ok": True, "url": target, "bytes": len(raw), "ca": ca_bundle_path()}
+    except Exception as exc:
+        return {"ok": False, "url": target, "reason": update_fail_reason(exc),
+                "error": "%s: %s" % (type(exc).__name__, exc), "ca": ca_bundle_path()}
+
+
 def _http_read(url, timeout=UPDATE_TIMEOUT, limit=None, no_proxy=False):
     req = urllib.request.Request(url, headers={
         "User-Agent": "LanMonitoring/%s" % APP_VERSION,
@@ -6071,10 +6118,11 @@ def _http_read(url, timeout=UPDATE_TIMEOUT, limit=None, no_proxy=False):
         # على ويندوز urllib بياخد البروكسي من الريجستري لوحده. لو البروكسي ده مش
         # شغال أو محتاج تسجيل دخول، الطلب بيفشل من جوه البرنامج بينما المتصفح
         # شغال عادي، فبنجرّب تاني من غير أي بروكسي.
-        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}),
+                                            urllib.request.HTTPSHandler(context=ssl_context()))
         with opener.open(req, timeout=timeout) as resp:
             return resp.read(limit) if limit else resp.read()
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
+    with urllib.request.urlopen(req, timeout=timeout, context=ssl_context()) as resp:
         return resp.read(limit) if limit else resp.read()
 
 
@@ -6166,7 +6214,7 @@ def _update_from_redirect():
     """لو الـAPI فشل: صفحة releases/latest بتحوّل على آخر إصدار، واسم التاج في آخر الرابط."""
     url = "%s/%s/releases/latest" % (UPDATE_WEB_BASE, UPDATE_REPO)
     req = urllib.request.Request(url, headers={"User-Agent": "LanMonitoring/%s" % APP_VERSION})
-    with urllib.request.urlopen(req, timeout=UPDATE_TIMEOUT) as resp:
+    with urllib.request.urlopen(req, timeout=UPDATE_TIMEOUT, context=ssl_context()) as resp:
         final = resp.geturl() or ""
     tail = final.rstrip("/").rsplit("/", 1)[-1]
     latest = tail[1:] if tail[:1] in ("v", "V") else tail
@@ -6193,7 +6241,7 @@ def _update_from_atom():
 
 def _http_download(url, dest, timeout=240):
     req = urllib.request.Request(url, headers={"User-Agent": "LanMonitoring/%s" % APP_VERSION})
-    with urllib.request.urlopen(req, timeout=timeout) as resp, open(dest, "wb") as out:
+    with urllib.request.urlopen(req, timeout=timeout, context=ssl_context()) as resp, open(dest, "wb") as out:
         shutil.copyfileobj(resp, out, 256 * 1024)
     return os.path.getsize(dest)
 
@@ -6525,7 +6573,25 @@ def main():
     parser.add_argument("--host", default="0.0.0.0", help=t("العنوان اللي السيرفر يسمع عليه (افتراضي 0.0.0.0)"))
     parser.add_argument("--port", type=int, default=8080, help=t("البورت (افتراضي 8080)"))
     parser.add_argument("--no-browser", action="store_true", help=t("ميفتحش المتصفح لوحده"))
+    parser.add_argument("--check-tls", action="store_true", help="fetch the GitHub API over TLS and report (build check)")
     args = parser.parse_args()
+
+    if args.check_tls:
+        result = tls_selftest()
+        report = os.environ.get("LANMON_TLS_REPORT") or ""
+        line = ("TLS OK  url=%s  bytes=%d  ca=%s" % (result["url"], result.get("bytes", 0), result.get("ca") or "(none)")
+                if result.get("ok") else
+                "TLS FAIL  url=%s  reason=%s  error=%s  ca=%s" % (result["url"], result.get("reason"),
+                                                                  result.get("error"), result.get("ca") or "(none)"))
+        log_write("tls", line)
+        if report:
+            try:
+                with open(report, "w", encoding="utf-8") as fh:
+                    fh.write(line + "\n")
+            except Exception:
+                pass
+        safe_print(line)
+        return 0 if result.get("ok") else 3
 
     global STORE, MONITOR, NOTIFIER, WANMON, SYSLOG, NETDOG, SUPERVISOR
     STORE = Store(BASE_DIR, DATA_DIR)
