@@ -1,6 +1,6 @@
 ﻿==========================================================
  Lan Monitoring - network and server monitoring
- Version 1.5.5
+ Version 1.5.6
 ==========================================================
 
 This file explains the tool from the moment you unzip it to the last
@@ -651,6 +651,24 @@ settings:
 
   RTL: with Arabic the menus, tables and cards flip direction, while
   numbers and addresses stay left-to-right and readable.
+
+  Your company name and logo (new in 1.5.6)
+     Dashboard -> Settings -> "Company branding".
+     1. "Company name": what appears next to the app name in the
+        header and on the sign-in page. Up to 40 characters. The
+        default is EVAS.
+     2. "Company logo": pick a PNG, JPG, WEBP or GIF from your own
+        machine, up to 400 KB. The file is copied into
+        %APPDATA%\LanMonitoring, not linked from where you picked
+        it, so it survives a restart and an app update even if you
+        move or delete the original.
+     3. The header shows the logo at its own proportions with
+        nothing drawn behind it. With no logo set, the small circle
+        mark is used instead.
+     4. "Restore the default logo" puts the logo that ships with
+        the program back.
+     5. Both travel inside a backup file, so importing a backup on
+        another machine brings the logo and the name with it.
 
   The navigation column (new in 1.5.5)
      The four sections - Devices, Lines, Log and Settings - now sit

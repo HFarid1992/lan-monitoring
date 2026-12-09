@@ -9,6 +9,7 @@ Python 3 قياسي بس (مفيش pip). بتشتغل على ويندوز ولي
 """
 
 import argparse
+import base64
 import concurrent.futures
 import datetime
 import hashlib
@@ -113,7 +114,7 @@ INCIDENTS_FILE = os.path.join(DATA_DIR, "incidents.json")
 SESSIONS_FILE = os.path.join(DATA_DIR, "sessions.json")
 WEB_DIR = os.path.join(BASE_DIR, "web")
 
-APP_VERSION = "1.5.5"
+APP_VERSION = "1.5.6"
 
 # --------------------------------------------------------------------------
 # الترجمة — عربي (افتراضي) وإنجليزي
@@ -484,6 +485,10 @@ DEFAULT_SETTINGS = {
     "card_size": "md",
     # v1.5.5: عمود التنقل الجانبي مطوي ولا مفتوح (بيتحفظ مع باقي الإعدادات)
     "nav_collapsed": False,
+    # v1.5.6: هوية الشركة — الاسم واللوجو (اللوجو data URL جوه فولدر البيانات،
+    # فبيفضل بعد التحديث وبيدخل في النسخة الاحتياطية زي باقي الإعدادات)
+    "brand_name": "EVAS",
+    "brand_logo": "",
     "tg_enabled": False,
     "tg_token": "",
     "tg_chat": "",
@@ -626,6 +631,86 @@ def note_login_failure(ip):
 def clear_login_failures(ip):
     with LOGIN_LOCK:
         LOGIN_FAILS.pop(ip, None)
+
+
+BRAND_NAME_MAX = 40
+BRAND_LOGO_MAX_BYTES = 400 * 1024
+BRAND_LOGO_TYPES = {"image/png": ".png", "image/jpeg": ".jpg", "image/webp": ".webp", "image/gif": ".gif"}
+
+
+def _clean_brand_name(value):
+    """اسم الشركة: سطر واحد، من غير مسافات زيادة، وبحد أقصى 40 حرف."""
+    text = " ".join(str(value or "").split())
+    return text[:BRAND_NAME_MAX]
+
+
+def _brand_logo_parts(data_url):
+    """بيفصل data URL للوجو لـ(mime, bytes) أو (None, None) لو مش صالح."""
+    text = str(data_url or "")
+    if not text.startswith("data:image/"):
+        return None, None
+    try:
+        header, _, payload = text.partition(",")
+        mime = header[5:].split(";")[0].strip().lower()
+        if mime not in BRAND_LOGO_TYPES or ";base64" not in header:
+            return None, None
+        blob = base64.b64decode(payload, validate=False)
+    except Exception:
+        return None, None
+    if not blob or len(blob) > BRAND_LOGO_MAX_BYTES:
+        return None, None
+    if not _image_magic_ok(blob, mime):
+        return None, None
+    return mime, blob
+
+
+def _image_magic_ok(blob, mime):
+    head = blob[:12]
+    if mime == "image/png":
+        return head.startswith(b"\x89PNG\r\n\x1a\n")
+    if mime == "image/jpeg":
+        return head.startswith(b"\xff\xd8\xff")
+    if mime == "image/gif":
+        return head.startswith(b"GIF87a") or head.startswith(b"GIF89a")
+    if mime == "image/webp":
+        return head.startswith(b"RIFF") and blob[8:12] == b"WEBP"
+    return False
+
+
+def _clean_brand_logo(value):
+    """اللوجو المخصص: data URL صالح أو فاضي (يعني اللوجو الافتراضي بتاع البرنامج)."""
+    mime, blob = _brand_logo_parts(value)
+    if not blob:
+        return ""
+    return "data:%s;base64,%s" % (mime, base64.b64encode(blob).decode("ascii"))
+
+
+def brand_logo_bytes():
+    """(mime, bytes) للوجو الشغال دلوقتي: المخصص الأول، وإلا اللي جنب البرنامج."""
+    try:
+        mime, blob = _brand_logo_parts((STORE.settings or {}).get("brand_logo") if STORE else "")
+        if blob:
+            return mime, blob
+    except Exception:
+        pass
+    path = logo_path()
+    if not path:
+        return None, None
+    ext = os.path.splitext(path)[1].lower()
+    try:
+        with open(path, "rb") as fh:
+            return ("image/png" if ext == ".png" else "image/jpeg"), fh.read()
+    except OSError:
+        return None, None
+
+
+def brand_name():
+    """اسم الشركة اللي بيتعرض في الهيدر وفي صفحة الدخول."""
+    try:
+        name = _clean_brand_name((STORE.settings or {}).get("brand_name") if STORE else "")
+        return name or TOOL_TAGLINE
+    except Exception:
+        return TOOL_TAGLINE
 
 
 def logo_path():
@@ -1912,6 +1997,8 @@ class Store:
         card_size = str(self.settings.get("card_size") or "md").strip().lower()
         self.settings["card_size"] = card_size if card_size in ("sm", "md", "lg") else "md"
         self.settings["nav_collapsed"] = bool(self.settings.get("nav_collapsed", False))
+        self.settings["brand_name"] = _clean_brand_name(self.settings.get("brand_name"))
+        self.settings["brand_logo"] = _clean_brand_logo(self.settings.get("brand_logo"))
         set_lang(self.settings["lang"])
         try:
             interval = int(self.settings.get("interval", 30))
@@ -3419,6 +3506,9 @@ class Store:
             settings["snmp_has_community"] = bool(community)
             settings["auth_set"] = bool(self.settings.get("auth"))
             settings["tg_last"] = self.tg_last
+            settings["brand_name"] = _clean_brand_name(settings.get("brand_name")) or TOOL_TAGLINE
+            settings["brand_has_logo"] = bool(_brand_logo_parts(settings.get("brand_logo"))[1])
+            settings.pop("brand_logo", None)
             return settings
 
     def record_alert_result(self, ok, detail=""):
@@ -4148,6 +4238,11 @@ class Store:
                 self.settings["card_size"] = value
             if "nav_collapsed" in payload:
                 self.settings["nav_collapsed"] = bool(payload.get("nav_collapsed"))
+            if "brand_name" in payload:
+                name = _clean_brand_name(payload.get("brand_name"))
+                if not name:
+                    return None, t("اسم الشركة مش فاضي")
+                self.settings["brand_name"] = name
 
             # ---- تنبيهات تليجرام ----
             token = str(self.settings.get("tg_token") or "")
@@ -4857,9 +4952,9 @@ class Handler(BaseHTTPRequestHandler):
             self._json(200, {
                 "needs_setup": not STORE.has_password(),
                 "authenticated": self._is_authed(),
-                "has_logo": bool(logo_path()),
+                "has_logo": bool(brand_logo_bytes()[1]),
                 "tool_name": TOOL_NAME,
-                "tagline": TOOL_TAGLINE,
+                "tagline": brand_name(),
                 "forgot_available": STORE.forgot_available(),
                 "lang": STORE.settings.get("lang", "ar"),
                 "theme": STORE.settings.get("theme", "dark"),
@@ -4930,19 +5025,11 @@ class Handler(BaseHTTPRequestHandler):
             self._json(404, {"error": t("مش موجود")})
 
     def _serve_logo(self):
-        path = logo_path()
-        if not path:
+        ctype, body = brand_logo_bytes()
+        if not body:
             self._json(404, {"error": t("مفيش لوجو")})
             return
-        ext = os.path.splitext(path)[1].lower()
-        ctype = "image/png" if ext == ".png" else "image/jpeg"
-        try:
-            with open(path, "rb") as f:
-                body = f.read()
-        except OSError:
-            self._json(404, {"error": t("مش قادر أقرا ملف اللوجو")})
-            return
-        self._send(200, body, ctype)
+        self._send(200, body, ctype, headers=[("Cache-Control", "no-store")])
 
     def _handle_setup(self, payload):
         if STORE.has_password():
@@ -5042,6 +5129,24 @@ class Handler(BaseHTTPRequestHandler):
         if not self._require_auth():
             return
 
+        if path == "/api/branding/logo":
+            data = payload or {}
+            if data.get("reset"):
+                STORE.settings["brand_logo"] = ""
+                STORE.save_settings()
+                self._json(200, {"ok": True, "has_logo": bool(brand_logo_bytes()[1]), "reset": True})
+                return
+            mime, blob = _brand_logo_parts(data.get("logo"))
+            if not blob:
+                self._json(400, {"error": _lang_pick(
+                    "اللوجو مش مقبول. استخدم صورة PNG أو JPG أو WEBP أو GIF أقل من 400 كيلوبايت.",
+                    "That logo is not accepted. Use a PNG, JPG, WEBP or GIF image under 400 KB.")})
+                return
+            STORE.settings["brand_logo"] = _clean_brand_logo(data.get("logo"))
+            STORE.save_settings()
+            app_log("branding", "logo updated (%s, %d bytes)" % (mime, len(blob)))
+            self._json(200, {"ok": True, "has_logo": True, "mime": mime, "bytes": len(blob)})
+            return
         if path == "/api/update/apply":
             result = update_apply()
             self._json(200 if result.get("ok") else 400, result)
@@ -5568,6 +5673,12 @@ def backup_check_payload(obj):
             if not isinstance(value, dict) or not all(isinstance(k, str) and isinstance(v, (str, int, float)) for k, v in value.items()):
                 raise bad("بيانات الباسورد في الملف مش صحيحة.", "The dashboard password data in the file is not valid.")
             clean_settings[key] = value
+            continue
+        if key == "brand_logo":
+            # اللوجو بيسافر جوه الإعدادات كـdata URL، وبحد أقصى معروف
+            if not isinstance(value, str) or len(value) > (BRAND_LOGO_MAX_BYTES * 4 // 3) + 200:
+                raise bad("اللوجو في الملف كبير أو مش صحيح.", "The logo in the file is too large or not valid.")
+            clean_settings[key] = _clean_brand_logo(value)
             continue
         if key not in DEFAULT_SETTINGS:
             continue   # مفتاح مش معروف: بنتجاهله
