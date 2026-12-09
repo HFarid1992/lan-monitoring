@@ -378,8 +378,12 @@ def live_tests(exe):
         check(not os.path.exists(os.path.join(install2, "NEW-FILES.txt")),
               "the file the broken version added is gone")
         check(port_open(port2, 30), "the old version was started again from the same folder")
-        for line in ("did not answer", "old files are back in place"):
-            check(line in text2, "update.log records the rollback (%r)" % line)
+        # النسخة المكسورة بتفشل بطريقتين: ويندوز يرفض يشغّلها (WinError 216)، أو تشتغل
+        # ومتردش على البورت. الاتنين نفس مسار الرجوع، واللي يهم إن السجل يقول السبب
+        # الحقيقي اللي حصل. مسار "مردّتش" نفسه متغطي في اختبارات المنطق بـstub.
+        check("could not start the new version" in text2 or "did not answer" in text2,
+              "update.log records why it rolled back (the new version did not start)")
+        check("old files are back in place" in text2, "update.log records 'old files are back in place'")
         if len(FAILS) > before2:
             print("--- update.log ---\n" + text2)
     finally:
