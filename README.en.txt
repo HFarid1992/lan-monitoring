@@ -25,6 +25,68 @@ field is written with the exact name you see on screen.
 
 Everything below explains each piece in detail.
 
+==========================================================
+ 0.1) What is new in 1.5.9
+==========================================================
+
+  1. New first tab "Home" (الرئيسية) and the app opens on it.
+     - A summary row on top: total devices, up, down, slow,
+       average latency, lines status, and the time of the last
+       incident.
+     - Below it every device as one compact row: name, target,
+       latency, uptime over the last 24 hours, incidents today,
+       and the age of the last check, with its state.
+     - Then every line as one compact row: name, interface,
+       download, upload, error percentage, the age of the last
+       reading, and its state.
+     - "Refresh now" sits at the top of the page itself and
+       shows the time of the last refresh next to it.
+
+  2. The sidebar holds the actions now (the "B" layout).
+     - Open a tab and its actions appear under it in the same
+       column: Devices has Add device and Discover devices,
+       Lines has Add line, Read now, Check internet and
+       Interface diagnostics, Settings has its nine entries.
+     - The page itself shows only the cards, with no buttons
+       floating around them.
+     - Clicking the open tab again closes its actions.
+     - With the sidebar collapsed, clicking a rail icon opens
+       the sidebar and its actions.
+
+  3. Status dots instead of numbers.
+     - Devices and Lines no longer show a count. A small dot
+       turns red when anything under that tab is down, amber
+       when something is slow, and disappears when all is well.
+     - The Log tab keeps its number: it is the count of
+       recorded incidents, and it turns red while any of them
+       is unread.
+
+  4. The log is readable now.
+     - Every row has a checkbox, and unread rows carry a dot.
+     - "Mark as read" marks the selected incidents.
+     - "Select all" ticks every row.
+     - "Delete selected" asks for confirmation first, then
+       deletes the selected incidents for good. An incident
+       that is still open (the device is down right now) can be
+       marked read but is never deleted, so the return alert
+       keeps working.
+     - The old "Clear log" button is gone from the log and from
+       the dashboard.
+
+  5. Telegram chat id from inside the app.
+     - In Settings -> Telegram alerts there is a button next to
+       the chat id field that asks the bot which chats it can
+       see, lists the groups and channels first and the private
+       chats after them, and fills the field when you pick one.
+       The field still accepts a value typed by hand.
+
+  6. English when the app is English.
+     - The diagnostics screen is fully translated.
+     - The app's own log lines are written in English too, so a
+       log you send can be read without translating it.
+     - The screen labels follow the app language as before.
+
+
 
 ==========================================================
  1) What the tool does
