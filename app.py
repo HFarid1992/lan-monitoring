@@ -6281,6 +6281,11 @@ def tls_selftest(url=None):
     try:
         raw = _http_read(target, timeout=UPDATE_TIMEOUT, limit=4096)
         return {"ok": True, "url": target, "bytes": len(raw), "ca": ca_bundle_path()}
+    except HTTPError as exc:
+        # السيرفر رد فعلاً (403 مثلاً من حد الـAPI) — يعني الـTLS نفسه نجح
+        # والشهادة اتقبلت. الفشل الحقيقي بيطلع SSL error مش HTTP error.
+        return {"ok": True, "url": target, "bytes": 0, "status": getattr(exc, "code", None),
+                "note": "server answered over TLS", "ca": ca_bundle_path()}
     except Exception as exc:
         return {"ok": False, "url": target, "reason": update_fail_reason(exc),
                 "error": "%s: %s" % (type(exc).__name__, exc), "ca": ca_bundle_path()}
@@ -6756,7 +6761,8 @@ def main():
     if args.check_tls:
         result = tls_selftest()
         report = os.environ.get("LANMON_TLS_REPORT") or ""
-        line = ("TLS OK  url=%s  bytes=%d  ca=%s" % (result["url"], result.get("bytes", 0), result.get("ca") or "(none)")
+        line = ("TLS OK  url=%s  bytes=%d  status=%s  ca=%s" % (result["url"], result.get("bytes", 0),
+                                                              result.get("status") or "-", result.get("ca") or "(none)")
                 if result.get("ok") else
                 "TLS FAIL  url=%s  reason=%s  error=%s  ca=%s" % (result["url"], result.get("reason"),
                                                                   result.get("error"), result.get("ca") or "(none)"))
