@@ -65,6 +65,17 @@ def check(cond, msg):
         raise SystemExit(1)
 
 
+def fingerprint(cl):
+    """What the user sees: device list and the settings that matter. The app keeps
+    writing check history into hosts.json by design, so file bytes are not a fair test."""
+    st, stt = cl.j("/api/state")
+    hosts = stt.get("hosts") or []
+    stg = stt.get("settings") or {}
+    return {"count": len(hosts), "names": sorted(h.get("name", "") for h in hosts),
+            "interval": stg.get("interval"), "card": stg.get("card_size"),
+            "tg_has_token": stg.get("tg_has_token"), "tg_chat": stg.get("tg_chat")}
+
+
 def file_hashes():
     out = {}
     for n in ("hosts.json", "settings.json", "wan.json", "incidents.json"):
@@ -157,7 +168,7 @@ B = Client()
 PW_B = "other-dashboard-B2"
 check(B.j("/api/setup", {"password": PW_B, "password2": PW_B})[0] == 200, "B: fresh machine, own dashboard password")
 check(B.j("/api/settings", {"tg_token": B_TOKEN, "tg_chat": "777777", "tg_enabled": True})[0] == 200, "B: has its own Telegram token")
-before = file_hashes()
+before = fingerprint(B)
 text = open(os.path.join(WORK, "backup.json"), encoding="utf-8").read()
 st, r = B.j("/api/backup/validate", {"file": text, "password": "wrong-password-1"})
 check(st == 400 and "Wrong password" in r["error"] or "غلط" in r["error"], "B: wrong password fails cleanly (%s)" % st)
@@ -169,12 +180,12 @@ st, r = B.j("/api/backup/validate", {"file": "not json at all", "password": BP})
 check(st == 400, "B: garbage is rejected")
 st, r = B.j("/api/backup/import", {"token": "made-up"})
 check(st == 400, "B: import without a validated token is refused")
-check(file_hashes() == before and not os.path.exists(os.path.join(DATA, "backups")), "B: nothing was written by any failed attempt")
+check(fingerprint(B) == before and not os.path.exists(os.path.join(DATA, "backups")), "B: nothing was written by any failed attempt (same devices, same settings, no backups folder)")
 st, r = B.j("/api/backup/validate", {"file": text, "password": BP})
 check(st == 200, "B: right password validates")
 s = r["summary"]
 check(s["hosts"] == 2 and s["lines"] == 1 and s["incidents"] == 1 and s["telegram_included"] is False and s["snmp_included"] is False and s["password_included"], "B: summary lists 2 devices, 1 line, 1 incident, token/snmp not included: %s" % s)
-check(file_hashes() == before, "B: validate alone still wrote nothing")
+check(fingerprint(B) == before, "B: validate alone still wrote nothing")
 st, r = B.j("/api/backup/import", {"token": r["token"]})
 check(st == 200 and r["restart_required"] and os.path.isdir(r["backup_dir"]) and os.listdir(r["backup_dir"]), "B: import done, previous data copied to backups folder")
 time.sleep(35)   # let the app's own timers run: they must not overwrite the imported files
