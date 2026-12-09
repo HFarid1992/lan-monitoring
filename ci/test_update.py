@@ -28,6 +28,12 @@ import urllib.error
 import urllib.request
 import zipfile
 
+try:
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+except Exception:
+    pass
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 APP = os.path.join(ROOT, "app.py")
 FAILS = []
@@ -315,8 +321,8 @@ def main():
         status, body = app1.client.j("/api/update/apply", {})
         check(status == 400 and body.get("ok") is False, "a bad ZIP checksum is refused (%s)" % status)
         text = json.dumps(body, ensure_ascii=False).lower()
-        check("checksum" in text or "بصمة" in text,
-              "the bad-checksum error names the checksum problem (%s)" % body.get("error"))
+        check("checksum" in text or "\u0628\u0635\u0645\u0629" in text,
+              "the bad-checksum error names the checksum problem")
         check(tree_fingerprint(install) == before, "nothing in the install folder changed after a bad checksum")
 
         # ---------------- 4) a bad exe checksum inside the ZIP also aborts ----------------
