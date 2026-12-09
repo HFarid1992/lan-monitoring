@@ -275,6 +275,10 @@
   .tg-msg{font-size:12px}
   .tg-msg.ok{color:var(--up-text)}
   .tg-msg.bad{color:var(--down-text)}
+  .bk-sum{font-size:12px;line-height:1.75;color:var(--txt);background:var(--panel3);border:1px solid var(--line);border-radius:var(--radius-sm);padding:9px 11px;margin:6px 0 4px}
+  .bk-sum b{font-weight:700}
+  .bk-sum ul{margin:5px 0 0;padding-inline-start:18px}
+  .bk-sum li{margin:2px 0}
 
   /* ---------- توست ---------- */
   #toasts{position:fixed;inset-inline-start:14px;bottom:14px;display:flex;flex-direction:column;gap:7px;z-index:80}
@@ -1210,11 +1214,99 @@
         </div>
       </div>
 
+      <div class="tg-box">
+        <div class="tg-title">🪟 البدء مع ويندوز</div>
+        <div class="field">
+          <label class="switch"><input type="checkbox" id="sStartup"><span>البدء مع ويندوز</span></label>
+          <div class="help" id="startupHelp">لما يكون شغال، الأداة بتبدأ لوحدها مع ويندوز وبتفتح صفحة المراقبة في المتصفح. بيتغيّر فورًا من غير «حفظ الإعدادات»، ولو مسحت الاختصار من فولدر Startup بيتقفل لوحده.</div>
+        </div>
+      </div>
+
+      <div class="tg-box">
+        <div class="tg-title">🗄️ نسخة احتياطية</div>
+        <div class="help">النسخة بتشمل الأجهزة والإعدادات وخطوط الإنترنت وسجل الانقطاعات. تقدر تنقلها لأي جهاز تاني بنفس الإصدار أو أحدث.</div>
+        <div class="row2" style="margin-top:8px">
+          <div class="field" style="margin:0">
+            <button class="btn" type="button" id="bkExportBtn">تصدير نسخة احتياطية</button>
+          </div>
+          <div class="field" style="margin:0">
+            <button class="btn" type="button" id="bkImportBtn">استيراد نسخة</button>
+          </div>
+        </div>
+      </div>
+
       <div class="modal-foot">
         <button class="btn primary" type="submit">حفظ الإعدادات</button>
         <button class="btn" type="button" id="setCancel">إلغاء</button>
       </div>
     </form>
+  </div>
+</div>
+
+<!-- مودال تصدير نسخة احتياطية -->
+<div class="overlay hidden" id="bkExpModal">
+  <div class="modal">
+    <h2>تصدير نسخة احتياطية</h2>
+    <p class="hint">ملف واحد فيه الأجهزة والإعدادات وخطوط الإنترنت وسجل الانقطاعات. باسورد لوحة التحكم بيتشمل، فبعد الاستيراد بتدخل بنفس الباسورد.</p>
+    <div class="field">
+      <label class="switch"><input type="checkbox" id="bkExpTg"><span>ضمّن توكن بوت تليجرام</span></label>
+      <div class="help">لو مقفول، الملف مش هيبقى فيه التوكن ولا Chat ID ولا مفتاح تشغيل التنبيهات، والجهاز اللي بيستورد بيسيب قيمه زي ما هي.</div>
+    </div>
+    <div class="field">
+      <label class="switch"><input type="checkbox" id="bkExpSnmp"><span>ضمّن إعدادات Sophos / SNMP</span></label>
+      <div class="help">الـcommunity والعنوان والبورت وفاصل القراءة. لو مقفول، الإعدادات دي بتفضل زي ما هي على الجهاز اللي بيستورد.</div>
+    </div>
+    <div class="field">
+      <label class="switch"><input type="checkbox" id="bkExpProtect" checked><span>حماية الملف بباسورد</span></label>
+      <div class="help">الملف بيتشفّر بمفتاح مشتق من الباسورد (ChaCha20-Poly1305). من غير الباسورد مفيش حد يقدر يفتحه، والباسورد نفسه مش بيتحفظ ولا بيتسجل في أي لوج.</div>
+    </div>
+    <div id="bkExpPwBox">
+      <div class="row2">
+        <div class="field">
+          <label for="bkExpPw1">الباسورد</label>
+          <input id="bkExpPw1" type="password" autocomplete="new-password" dir="ltr">
+        </div>
+        <div class="field">
+          <label for="bkExpPw2">الباسورد تاني</label>
+          <input id="bkExpPw2" type="password" autocomplete="new-password" dir="ltr">
+        </div>
+      </div>
+      <div class="help">8 حروف على الأقل. لو نسيت الباسورد مفيش طريقة ترجّع الملف — مفيش استرجاع.</div>
+    </div>
+    <div class="tg-msg bad hidden" id="bkExpPlain">الملف مش مشفّر: أي حد يفتحه هيشوف كل اللي جوّاه، بما فيه أي إعدادات حسّاسة.</div>
+    <div class="bk-sum" id="bkExpSummary"></div>
+    <div class="formerr hidden" id="bkExpErr"></div>
+    <div class="modal-foot">
+      <button class="btn primary" type="button" id="bkExpGo">تنزيل النسخة</button>
+      <button class="btn" type="button" id="bkExpCancel">إلغاء</button>
+    </div>
+  </div>
+</div>
+
+<!-- مودال استيراد نسخة -->
+<div class="overlay hidden" id="bkImpModal">
+  <div class="modal">
+    <h2>استيراد نسخة</h2>
+    <p class="hint">الملف بيتفحص الأول، وبعدين بيبان لك بالظبط إيه اللي هيتغيّر وإيه اللي هيفضل زي ما هو. مفيش حاجة بتتكتب قبل ما تأكد.</p>
+    <div class="field">
+      <label for="bkImpFile">ملف النسخة</label>
+      <input id="bkImpFile" type="file" accept=".json,application/json">
+    </div>
+    <div class="field">
+      <label for="bkImpPw">باسورد الملف (لو محمي)</label>
+      <input id="bkImpPw" type="password" autocomplete="new-password" dir="ltr">
+      <div class="help">لو الملف مش محمي بباسورد، سيبه فاضي.</div>
+    </div>
+    <div class="formerr hidden" id="bkImpErr"></div>
+    <div class="bk-sum hidden" id="bkImpSummary"></div>
+    <div class="field hidden" id="bkImpConfirmBox">
+      <label class="switch"><input type="checkbox" id="bkImpConfirm"><span>فاهم إن بيانات الأداة الحالية هتتغيّر، وعندي نسخة منها محفوظة في فولدر backups</span></label>
+    </div>
+    <div class="modal-foot">
+      <button class="btn" type="button" id="bkImpCheck">فحص الملف</button>
+      <button class="btn primary" type="button" id="bkImpGo" disabled>استيراد</button>
+      <button class="btn" type="button" id="bkImpCancel">إلغاء</button>
+    </div>
   </div>
 </div>
 
@@ -2313,6 +2405,291 @@
   }
 
   // ---------- مودال الإعدادات ----------
+
+  // ---------------- البدء مع ويندوز ----------------
+  var startupSupported = false;
+  function startupHelpDefault(){
+    return L("لما يكون شغال، الأداة بتبدأ لوحدها مع ويندوز وبتفتح صفحة المراقبة في المتصفح. بيتغيّر فورًا من غير «حفظ الإعدادات»، ولو مسحت الاختصار من فولدر Startup بيتقفل لوحده.",
+             "When this is on, the app starts with Windows and opens the monitoring page in the browser. It applies immediately, without Save settings; deleting the shortcut from the Startup folder turns it off.");
+  }
+
+  function loadStartupState(){
+    var box = $("sStartup"), help = $("startupHelp");
+    if(!box) return;
+    box.disabled = true;
+    help.textContent = L("بنجيب الحالة الحقيقية…", "Reading the real state…");
+    fetch("/api/startup", {cache:"no-store"})
+      .then(function(r){ return r.json().then(function(d){ return {ok:r.ok, d:d}; }); })
+      .then(function(res){
+        var d = res.d || {};
+        startupSupported = !!(res.ok && d.supported);
+        box.checked = !!d.enabled;
+        box.disabled = !startupSupported;
+        if(!startupSupported){
+          help.textContent = L("الخاصية دي شغالة في نسخة الـexe على ويندوز بس.", "This works in the Windows exe version only.");
+        } else if(d.stale){
+          help.textContent = L("فيه اختصار في فولدر Startup بيشاور على نسخة تانية من الأداة. شيله من الفولدر ده، أو شغّل المفتاح ده عشان يتظبط على النسخة الحالية.",
+                               "A Startup shortcut exists but points at another copy of the app. Remove it from that folder, or turn this switch on so it points at this copy.");
+        } else {
+          help.textContent = startupHelpDefault();
+        }
+      })
+      .catch(function(){
+        box.disabled = true;
+        help.textContent = L("مش قادر أقرا الحالة من السيرفر.", "Could not read the state from the server.");
+      });
+  }
+
+  function toggleStartup(){
+    var box = $("sStartup");
+    if(!box || !startupSupported) return;
+    var want = box.checked;
+    box.disabled = true;
+    fetch("/api/startup", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({enabled: want})})
+      .then(function(r){ return r.json().then(function(d){ return {ok:r.ok, d:d}; }); })
+      .then(function(res){
+        box.disabled = !startupSupported;
+        if(!res.ok){
+          box.checked = !want;
+          toast(res.d.error || L("مقدرتش أغيّر الإعداد", "Could not change the setting"), false);
+          return;
+        }
+        box.checked = !!res.d.enabled;
+        toast(res.d.enabled
+          ? L("✓ الأداة هتبدأ مع ويندوز وتفتح الصفحة لوحدها", "✓ The app will start with Windows and open the page")
+          : L("✓ البدء مع ويندوز اتقفل", "✓ Start with Windows is off"), true);
+      })
+      .catch(function(){
+        box.checked = !want;
+        box.disabled = false;
+        toast(L("مش قادر أوصل للسيرفر", "Cannot reach the server"), false);
+      });
+  }
+
+  // ---------------- تصدير نسخة احتياطية ----------------
+  function bkExpRefresh(){
+    var protect = $("bkExpProtect").checked;
+    $("bkExpPwBox").classList.toggle("hidden", !protect);
+    $("bkExpPlain").classList.toggle("hidden", protect);
+    var tg = $("bkExpTg").checked, snmp = $("bkExpSnmp").checked;
+    var line = L("هيطلع ملف فيه: الأجهزة والإعدادات وخطوط الإنترنت وسجل الانقطاعات وباسورد لوحة التحكم",
+                 "The file will hold: devices, settings, internet lines, the incident log and the dashboard password");
+    line += L(tg ? "، وفيه توكن بوت تليجرام" : "، ومن غير توكن تليجرام",
+              tg ? ", with the Telegram bot token" : ", without the Telegram bot token");
+    line += L(snmp ? "، وفيه إعدادات SNMP" : "، ومن غير إعدادات SNMP",
+              snmp ? ", with the SNMP settings" : ", without the SNMP settings");
+    line += L(protect ? ". الملف مشفّر بباسورد." : ". الملف مش مشفّر.", protect ? ". The file is encrypted with a password." : ". The file is not encrypted.");
+    $("bkExpSummary").textContent = line;
+  }
+
+  function openBkExport(){
+    $("bkExpTg").checked = false;
+    $("bkExpSnmp").checked = false;
+    $("bkExpProtect").checked = true;
+    $("bkExpPw1").value = "";
+    $("bkExpPw2").value = "";
+    $("bkExpErr").classList.add("hidden");
+    $("bkExpErr").textContent = "";
+    bkExpRefresh();
+    $("bkExpModal").classList.remove("hidden");
+  }
+
+  function bkDoExport(){
+    var protect = $("bkExpProtect").checked;
+    var pw1 = $("bkExpPw1").value, pw2 = $("bkExpPw2").value;
+    var err = $("bkExpErr");
+    err.classList.add("hidden");
+    if(protect && pw1.length < 8){
+      err.textContent = L("الباسورد لازم 8 حروف على الأقل.", "The password must be at least 8 characters.");
+      err.classList.remove("hidden");
+      return;
+    }
+    if(protect && pw1 !== pw2){
+      err.textContent = L("الباسوردين مش زي بعض.", "The two passwords do not match.");
+      err.classList.remove("hidden");
+      return;
+    }
+    var body = {
+      include_telegram: $("bkExpTg").checked,
+      include_snmp: $("bkExpSnmp").checked,
+      protect: protect,
+      password: protect ? pw1 : "",
+      password2: protect ? pw2 : ""
+    };
+    $("bkExpGo").disabled = true;
+    fetch("/api/backup/export", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify(body)})
+      .then(function(r){
+        if(!r.ok){
+          return r.json().then(function(d){ throw new Error(d.error || ("HTTP " + r.status)); });
+        }
+        var cd = r.headers.get("Content-Disposition") || "";
+        var m = /filename="([^"]+)"/.exec(cd);
+        var name = m ? m[1] : "LanMonitoring-backup.json";
+        return r.blob().then(function(b){ return {blob:b, name:name}; });
+      })
+      .then(function(res){
+        var url = URL.createObjectURL(res.blob);
+        var a = document.createElement("a");
+        a.href = url;
+        a.download = res.name;
+        document.body.appendChild(a);
+        a.click();
+        setTimeout(function(){
+          URL.revokeObjectURL(url);
+          if(a.parentNode) a.parentNode.removeChild(a);
+        }, 4000);
+        $("bkExpModal").classList.add("hidden");
+        toast(L("✓ النسخة اتنزلت: " + res.name, "✓ Backup downloaded: " + res.name), true);
+        if(body.include_telegram || body.include_snmp || !protect){
+          toast(L("الملف ده فيه بيانات حسّاسة — خليه معاك ومتبعتوش لحد.",
+                 "This file holds sensitive data — keep it with you and do not send it to anyone."), false, "info");
+        }
+      })
+      .catch(function(e){
+        err.textContent = e.message || L("حصلت مشكلة", "Something went wrong");
+        err.classList.remove("hidden");
+      })
+      .then(function(){ $("bkExpGo").disabled = false; });
+  }
+
+  // ---------------- استيراد نسخة ----------------
+  var bkToken = null;
+  var bkDone = false;
+
+  function bkImpReset(){
+    bkToken = null;
+    bkDone = false;
+    $("bkImpFile").value = "";
+    $("bkImpPw").value = "";
+    $("bkImpErr").classList.add("hidden");
+    $("bkImpErr").textContent = "";
+    $("bkImpSummary").classList.add("hidden");
+    $("bkImpSummary").innerHTML = "";
+    $("bkImpConfirmBox").classList.add("hidden");
+    $("bkImpConfirm").checked = false;
+    $("bkImpCheck").classList.remove("hidden");
+    $("bkImpCheck").disabled = false;
+    $("bkImpGo").disabled = true;
+    $("bkImpGo").textContent = L("استيراد", "Import");
+  }
+
+  function openBkImport(){
+    bkImpReset();
+    $("bkImpModal").classList.remove("hidden");
+  }
+
+  function bkImpShowError(text){
+    $("bkImpErr").textContent = text;
+    $("bkImpErr").classList.remove("hidden");
+  }
+
+  function bkCheckFile(){
+    var file = $("bkImpFile").files && $("bkImpFile").files[0];
+    if(!file){ bkImpShowError(L("اختار ملف النسخة الأول.", "Choose the backup file first.")); return; }
+    if(file.size > 32 * 1024 * 1024){ bkImpShowError(L("الملف كبير أوي — ده مش ملف نسخة.", "The file is too big to be a backup.")); return; }
+    $("bkImpErr").classList.add("hidden");
+    $("bkImpCheck").disabled = true;
+    var reader = new FileReader();
+    reader.onload = function(){
+      var text = String(reader.result || "");
+      fetch("/api/backup/validate", {method:"POST", headers:{"Content-Type":"application/json"},
+                                    body: JSON.stringify({file: text, password: $("bkImpPw").value})})
+        .then(function(r){ return r.json().then(function(d){ return {ok:r.ok, d:d}; }); })
+        .then(function(res){
+          if(!res.ok){
+            bkToken = null;
+            $("bkImpSummary").classList.add("hidden");
+            $("bkImpConfirmBox").classList.add("hidden");
+            $("bkImpGo").disabled = true;
+            bkImpShowError(res.d.error || L("الملف مرفوض.", "The file was rejected."));
+            return;
+          }
+          bkToken = res.d.token;
+          bkRenderSummary(res.d.summary);
+          $("bkImpConfirmBox").classList.remove("hidden");
+          $("bkImpGo").disabled = !$("bkImpConfirm").checked;
+        })
+        .catch(function(){ bkImpShowError(L("مش قادر أوصل للسيرفر", "Cannot reach the server")); })
+        .then(function(){ $("bkImpCheck").disabled = false; });
+    };
+    reader.onerror = function(){ $("bkImpCheck").disabled = false; bkImpShowError(L("مقدرتش أقرا الملف.", "Could not read the file.")); };
+    reader.readAsText(file);
+  }
+
+  function bkRenderSummary(sm){
+    var box = $("bkImpSummary");
+    var cur = sm.current || {};
+    var html = "<b>" + esc(L("الملف ده فيه: ", "This file holds: ")) + "</b>";
+    html += esc(L(sm.hosts + " جهاز، و" + sm.lines + " خط إنترنت، و" + sm.incidents + " انقطاع",
+                  sm.hosts + " devices, " + sm.lines + " internet lines and " + sm.incidents + " incidents"));
+    if(sm.created_at) html += esc(L(" — اتعملت في " + sm.created_at, " — created " + sm.created_at));
+    if(sm.app_version) html += esc(L(" من إصدار " + sm.app_version, " on version " + sm.app_version));
+    if(sm.encrypted) html += esc(L(". الملف كان مشفّر واتفك بالباسورد.", ". The file was encrypted and was opened with the password."));
+    html += "<br><b>" + esc(L("هيتغيّر:", "Will be replaced:")) + "</b><ul>";
+    html += "<li>" + esc(L("الأجهزة: عندك " + (cur.hosts == null ? "؟" : cur.hosts) + " وهيبقوا " + sm.hosts,
+                            "Devices: you have " + (cur.hosts == null ? "?" : cur.hosts) + ", they become " + sm.hosts)) + "</li>";
+    html += "<li>" + esc(L("خطوط الإنترنت: عندك " + (cur.lines == null ? "؟" : cur.lines) + " وهيبقوا " + sm.lines,
+                            "Internet lines: you have " + (cur.lines == null ? "?" : cur.lines) + ", they become " + sm.lines)) + "</li>";
+    html += "<li>" + esc(L("سجل الانقطاعات: عندك " + (cur.incidents == null ? "؟" : cur.incidents) + " وهيبقوا " + sm.incidents,
+                            "Incident log: you have " + (cur.incidents == null ? "?" : cur.incidents) + ", they become " + sm.incidents)) + "</li>";
+    html += "<li>" + esc(L("الإعدادات اللي في الملف هتتحط مكان اللي عندك (الفاصل، الشكل، اللغة، وأي إعداد تاني موجود في الملف)",
+                            "The settings in the file replace yours (interval, theme, language and any other setting the file carries)")) + "</li>";
+    if(sm.password_included){
+      html += "<li>" + esc(L("باسورد لوحة التحكم هيتغيّر لباسورد النسخة — هتدخل بيه بعد كده",
+                              "The dashboard password becomes the one from the backup — you will sign in with it afterwards")) + "</li>";
+    }
+    html += "</ul><b>" + esc(L("هيفضل زي ما هو:", "Left alone:")) + "</b><ul>";
+    if(!sm.telegram_included){
+      html += "<li>" + esc(L("توكن تليجرام و Chat ID وإعداد تشغيل التنبيهات — مش في الملف، فهيفضلوا زي ما هما",
+                              "The Telegram token, Chat ID and alert switch — not in the file, so they stay as they are")) + "</li>";
+    }
+    if(!sm.snmp_included){
+      html += "<li>" + esc(L("إعدادات Sophos / SNMP (العنوان، الـcommunity، البورت، الفاصل) — مش في الملف، فهتفضل زي ما هي",
+                              "The Sophos / SNMP settings (address, community, port, interval) — not in the file, so they stay as they are")) + "</li>";
+    }
+    html += "<li>" + esc(L("الجلسات المفتوحة ومحفوظات الفحص مش بتتغيّر", "Open sessions and check history are not changed")) + "</li>";
+    html += "</ul>";
+    html += esc(L("قبل الكتابة، نسخة من بياناتك الحالية بتتحفظ في فولدر backups جوّه فولدر بيانات الأداة.",
+                  "Before anything is written, a copy of your current data is saved in the backups folder inside the app data folder."));
+    box.innerHTML = html;
+    box.classList.remove("hidden");
+  }
+
+  function bkDoImport(){
+    if(!bkToken || !$("bkImpConfirm").checked) return;
+    $("bkImpGo").disabled = true;
+    $("bkImpCheck").disabled = true;
+    fetch("/api/backup/import", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({token: bkToken})})
+      .then(function(r){ return r.json().then(function(d){ return {ok:r.ok, d:d}; }); })
+      .then(function(res){
+        if(!res.ok){
+          bkToken = null;
+          $("bkImpGo").disabled = true;
+          bkImpShowError(res.d.error || L("الاستيراد مرفوض.", "The import was refused."));
+          $("bkImpCheck").disabled = false;
+          return;
+        }
+        bkDone = true;
+        bkToken = null;
+        $("bkImpConfirmBox").classList.add("hidden");
+        $("bkImpCheck").classList.add("hidden");
+        $("bkImpGo").disabled = false;
+        $("bkImpGo").textContent = L("تمام", "OK");
+        $("bkImpSummary").innerHTML = "<b>" + esc(L("تم الاستيراد ✓", "Imported ✓")) + "</b><br>" +
+          esc(L("اقفل الأداة وافتحها تاني (من الترايّ: Restart، أو Exit وبعدها افتحها) عشان البيانات الجديدة تتحمّل. لحد ما تعيد التشغيل، الأداة مش هتكتب فوق البيانات المستوردة.",
+                 "Close the app and start it again (tray → Restart, or Exit and open it again) so the new data is loaded. Until you restart, the app will not overwrite the imported data.")) +
+          "<br>" + esc(L("نسخة من بياناتك القديمة اتحفظت في: ", "A copy of your previous data was saved in: ")) +
+          '<span dir="ltr">' + esc(res.d.backup_dir || "") + "</span>";
+        $("bkImpSummary").classList.remove("hidden");
+        toast(L("✓ الاستيراد تم — اعمل ريستارت للأداة", "✓ Import done — restart the app"), true);
+      })
+      .catch(function(){
+        $("bkImpGo").disabled = false;
+        $("bkImpCheck").disabled = false;
+        bkImpShowError(L("مش قادر أوصل للسيرفر", "Cannot reach the server"));
+      });
+  }
+
   function openSettings(){
     syncToggles();
     $("sInterval").value = state.settings.interval;
@@ -2363,6 +2740,7 @@
     }
 
     $("setErr").classList.add("hidden");
+    loadStartupState();
     $("setModal").classList.remove("hidden");
   }
 
@@ -2639,6 +3017,23 @@
   $("setBtn").addEventListener("click", openSettings);
   $("cancelBtn").addEventListener("click", closeHostModal);
   $("setCancel").addEventListener("click", function(){ $("setModal").classList.add("hidden"); });
+  $("sStartup").addEventListener("change", toggleStartup);
+  $("bkExportBtn").addEventListener("click", openBkExport);
+  $("bkImportBtn").addEventListener("click", openBkImport);
+  $("bkExpCancel").addEventListener("click", function(){ $("bkExpModal").classList.add("hidden"); });
+  $("bkExpGo").addEventListener("click", bkDoExport);
+  $("bkExpProtect").addEventListener("change", bkExpRefresh);
+  $("bkExpTg").addEventListener("change", bkExpRefresh);
+  $("bkExpSnmp").addEventListener("change", bkExpRefresh);
+  $("bkImpCancel").addEventListener("click", function(){ $("bkImpModal").classList.add("hidden"); });
+  $("bkImpCheck").addEventListener("click", bkCheckFile);
+  $("bkImpGo").addEventListener("click", function(){
+    if(bkDone){ $("bkImpModal").classList.add("hidden"); bkImpReset(); return; }
+    bkDoImport();
+  });
+  $("bkImpConfirm").addEventListener("change", function(){
+    $("bkImpGo").disabled = !(bkToken && $("bkImpConfirm").checked);
+  });
   $("hostForm").addEventListener("submit", submitHost);
   $("setForm").addEventListener("submit", submitSettings);
   $("fKind").addEventListener("change", updateKindHelp);
@@ -3520,6 +3915,32 @@
     "الأجهزة وإعداداتها مش هتتأثر.": "Devices and their settings are not affected.",
     "الأداة بتعمل ping للهدف ده كل دورة، عشان تعرف الراوتر نفسه حي ولا لأ (مختلف عن SNMP).": "The tool pings this target every cycle to know whether the router itself is alive (separate from SNMP).",
     "الأداة بتفحص من الجهاز اللي شغالة عليه. لو الأجهزة في شبكة الشركة، شغّلها من جهاز جوّه نفس الشبكة.": "The tool checks from the machine it runs on. If the devices are on the company network, run it from a machine inside that network.",
+    "🪟 البدء مع ويندوز": "🪟 Start with Windows",
+    "البدء مع ويندوز": "Start with Windows",
+    "لما يكون شغال، الأداة بتبدأ لوحدها مع ويندوز وبتفتح صفحة المراقبة في المتصفح. بيتغيّر فورًا من غير «حفظ الإعدادات»، ولو مسحت الاختصار من فولدر Startup بيتقفل لوحده.": "When this is on, the app starts with Windows and opens the monitoring page in the browser. It applies immediately, without Save settings; deleting the shortcut from the Startup folder turns it off.",
+    "🗄️ نسخة احتياطية": "🗄️ Backup",
+    "النسخة بتشمل الأجهزة والإعدادات وخطوط الإنترنت وسجل الانقطاعات. تقدر تنقلها لأي جهاز تاني بنفس الإصدار أو أحدث.": "The backup holds the devices, settings, internet lines and the incident log. You can move it to another machine on the same or a newer version.",
+    "تصدير نسخة احتياطية": "Export backup",
+    "استيراد نسخة": "Import backup",
+    "ملف واحد فيه الأجهزة والإعدادات وخطوط الإنترنت وسجل الانقطاعات. باسورد لوحة التحكم بيتشمل، فبعد الاستيراد بتدخل بنفس الباسورد.": "One file with the devices, settings, internet lines and the incident log. The dashboard password is included, so after importing you sign in with the same password.",
+    "ضمّن توكن بوت تليجرام": "Include the Telegram bot token",
+    "لو مقفول، الملف مش هيبقى فيه التوكن ولا Chat ID ولا مفتاح تشغيل التنبيهات، والجهاز اللي بيستورد بيسيب قيمه زي ما هي.": "When off, the file holds no token, no Chat ID and no alert switch, and the importing machine keeps its own values.",
+    "ضمّن إعدادات Sophos / SNMP": "Include the Sophos / SNMP settings",
+    "الـcommunity والعنوان والبورت وفاصل القراءة. لو مقفول، الإعدادات دي بتفضل زي ما هي على الجهاز اللي بيستورد.": "The community, address, port and poll interval. When off, those settings stay as they are on the importing machine.",
+    "حماية الملف بباسورد": "Password-protect the file",
+    "الملف بيتشفّر بمفتاح مشتق من الباسورد (ChaCha20-Poly1305). من غير الباسورد مفيش حد يقدر يفتحه، والباسورد نفسه مش بيتحفظ ولا بيتسجل في أي لوج.": "The file is encrypted with a key derived from the password (ChaCha20-Poly1305). Without the password nobody can open it, and the password itself is never stored or logged.",
+    "الباسورد": "Password",
+    "الباسورد تاني": "Password again",
+    "8 حروف على الأقل. لو نسيت الباسورد مفيش طريقة ترجّع الملف — مفيش استرجاع.": "At least 8 characters. If you forget it there is no way back into the file — no recovery.",
+    "الملف مش مشفّر: أي حد يفتحه هيشوف كل اللي جوّاه، بما فيه أي إعدادات حسّاسة.": "The file is not encrypted: anyone who opens it sees everything inside, including any sensitive settings.",
+    "تنزيل النسخة": "Download the backup",
+    "الملف بيتفحص الأول، وبعدين بيبان لك بالظبط إيه اللي هيتغيّر وإيه اللي هيفضل زي ما هو. مفيش حاجة بتتكتب قبل ما تأكد.": "The file is checked first, then you see exactly what changes and what stays as it is. Nothing is written before you confirm.",
+    "ملف النسخة": "Backup file",
+    "باسورد الملف (لو محمي)": "File password (if protected)",
+    "لو الملف مش محمي بباسورد، سيبه فاضي.": "If the file is not password protected, leave this empty.",
+    "فاهم إن بيانات الأداة الحالية هتتغيّر، وعندي نسخة منها محفوظة في فولدر backups": "I understand the app's current data will change, and a copy of it is saved in the backups folder",
+    "فحص الملف": "Check the file",
+    "استيراد": "Import",
     "الإصدار 1.5.4": "Version 1.5.4",
     "حجم الكروت": "Card size",
     "صغير": "Small",
