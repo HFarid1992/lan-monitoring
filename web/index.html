@@ -275,6 +275,29 @@
   .tg-msg{font-size:12px}
   .tg-msg.ok{color:var(--up-text)}
   .tg-msg.bad{color:var(--down-text)}
+
+  /* v1.5.7: زرار جلب المحادثات جنب خانة الـChat ID، وقائمة المحادثات اللي البوت شافها */
+  .row-get{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .row-get input{flex:1 1 160px;min-width:0}
+  .row-get .btn{flex:0 0 auto;white-space:nowrap}
+  .tg-chats{margin-top:8px;border:1px solid var(--line);border-radius:10px;overflow:hidden;
+    max-height:300px;overflow-y:auto;background:var(--panel2)}
+  .tg-chats.hidden{display:none}
+  .tg-chats h4{margin:0;padding:7px 10px;font-size:11.5px;font-weight:600;color:var(--muted);
+    background:var(--panel3);border-bottom:1px solid var(--line)}
+  .tg-chat{display:flex;align-items:center;gap:8px;width:100%;padding:8px 10px;background:none;
+    border:0;border-bottom:1px solid var(--line);cursor:pointer;text-align:start;color:var(--txt);
+    font:inherit;font-size:12.5px}
+  .tg-chat:last-child{border-bottom:0}
+  .tg-chat:hover{background:var(--panel3)}
+  .tg-chat.on{background:var(--panel3);box-shadow:inset 0 0 0 1px var(--line2)}
+  .tg-chat .tkind{flex:0 0 auto;font-size:10.5px;padding:1px 7px;border-radius:999px;
+    border:1px solid var(--line2);color:var(--muted)}
+  .tg-chat .tkind.grp{color:var(--up-text);border-color:var(--up-text)}
+  .tg-chat .tkind.prv{color:var(--down-text);border-color:var(--down-text)}
+  .tg-chat .tname{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .tg-chat .tid{flex:0 0 auto;font-size:11px;color:var(--muted);direction:ltr;
+    font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
   .bk-sum{font-size:12px;line-height:1.75;color:var(--txt);background:var(--panel3);border:1px solid var(--line);border-radius:var(--radius-sm);padding:9px 11px;margin:6px 0 4px}
   .bk-sum b{font-weight:700}
   .bk-sum ul{margin:5px 0 0;padding-inline-start:18px}
@@ -954,7 +977,7 @@
         <nav class="snav">
           <button class="tab" id="updBtn" type="button" title="التحديث">
             <span class="ticon">⬇</span>
-            <span class="tlabel" id="updLabel" data-nt="1">الإصدار 1.5.6</span>
+            <span class="tlabel" id="updLabel" data-nt="1">الإصدار 1.5.7</span>
             <b class="tcnt upd-new hidden" id="updBadge" data-nt="1">1.5.6</b>
           </button>
         </nav>
@@ -1091,7 +1114,7 @@
         </table>
       </div>
       <h3 style="margin-top:18px">آخر سطور السجل</h3>
-      <div class="diag-sub">ده آخر اللي اتكتب في <span class="mono">logs/lanmonitoring.log</span>. لو حاجة فشلت، السبب الحقيقي بيبقى هنا.</div>
+      <div class="diag-sub"><span>ده آخر اللي اتكتب في</span> <span class="mono">logs/lanmonitoring.log</span><span>. لو حاجة فشلت، السبب الحقيقي بيبقى هنا.</span></div>
       <div class="diag-top">
         <button class="btn" id="appLogRefresh" type="button">تحديث السجل</button>
         <span class="diag-sub" id="appLogNote"></span>
@@ -1128,7 +1151,7 @@
 
   <footer class="foot">
     الأداة بتفحص من الجهاز اللي شغالة عليه. لو الأجهزة في شبكة الشركة، شغّلها من جهاز جوّه نفس الشبكة.<br>
-    الإصدار 1.5.6<br>
+    الإصدار 1.5.7<br>
     البيانات محفوظة في <span class="mono">hosts.json</span> وسجل الانقطاعات في <span class="mono">incidents.json</span> وخطوط الإنترنت في <span class="mono">wan.json</span> — الصفحة بتحدّث نفسها كل 5 ثواني.
   </footer>
     </main>
@@ -1294,8 +1317,13 @@
         </div>
         <div class="field">
           <label for="sTgChat">Chat ID</label>
-          <input id="sTgChat" dir="ltr" placeholder="123456789">
-          <div class="help">رقم المحادثة اللي البوت هيبعت عليها.</div>
+          <div class="row-get">
+            <input id="sTgChat" dir="ltr" placeholder="123456789">
+            <button class="btn" type="button" id="tgChatsBtn">جلب المحادثات</button>
+          </div>
+          <div class="help">رقم المحادثة اللي البوت هيبعت عليها. تقدر تكتبه بإيدك، أو تضغط الزرار وتختار من المحادثات اللي البوت شافها.</div>
+          <div class="tg-msg" id="tgChatsNote"></div>
+          <div class="tg-chats hidden" id="tgChatsList"></div>
         </div>
         <div class="tg-test">
           <button class="btn" type="button" id="tgTestBtn">ابعت رسالة تجربة</button>
@@ -4276,6 +4304,101 @@
     renderLog();
   });
 
+  // ---------- جلب المحادثات اللي البوت شافها (جديد في 1.5.7) ----------
+  function tgKindLabel(kind){
+    if(kind === "group") return L("جروب", "Group");
+    if(kind === "channel") return L("قناة", "Channel");
+    if(kind === "private") return L("خاص", "Private");
+    return L("تاني", "Other");
+  }
+
+  function renderTgChats(chats){
+    var box = $("tgChatsList");
+    box.innerHTML = "";
+    var groups = [], privs = [];
+    for(var i=0;i<chats.length;i++){
+      if(chats[i].type === "group" || chats[i].type === "channel") groups.push(chats[i]);
+      else privs.push(chats[i]);
+    }
+    var packs = [
+      [groups, L("جروبات وقنوات — دي اللي البوت بيبعت عليها للشركة", "Groups and channels - these are where the bot posts for the company")],
+      [privs, L("محادثات خاصة — لو اخترت واحدة، الرسائل هتوصلك في الخاص", "Private chats - pick one and the messages go to that DM")]
+    ];
+    for(var p=0;p<packs.length;p++){
+      var list = packs[p][0];
+      if(!list.length) continue;
+      var head = document.createElement("h4");
+      head.textContent = packs[p][1];
+      box.appendChild(head);
+      for(var k=0;k<list.length;k++){
+        var c = list[k];
+        var b = document.createElement("button");
+        b.type = "button";
+        b.className = "tg-chat";
+        b.setAttribute("data-chat-id", String(c.id));
+        b.setAttribute("title", L("حط الرقم ده في خانة الـChat ID", "Put this id in the Chat ID field"));
+        var kind = document.createElement("span");
+        kind.className = "tkind " + (c.type === "private" ? "prv" : (c.type === "group" ? "grp" : ""));
+        kind.textContent = tgKindLabel(c.type);
+        var nm = document.createElement("span");
+        nm.className = "tname";
+        nm.textContent = c.title || L("بدون اسم", "No name");
+        var id = document.createElement("span");
+        id.className = "tid";
+        id.textContent = String(c.id);
+        b.appendChild(kind); b.appendChild(nm); b.appendChild(id);
+        b.addEventListener("click", function(){
+          $("sTgChat").value = this.getAttribute("data-chat-id");
+          var note = $("tgChatsNote");
+          note.className = "tg-msg ok";
+          note.textContent = L("الرقم اتحط في الخانة — اضغط حفظ عشان يتثبت.", "The id is in the field - press Save to keep it.");
+          var all = box.querySelectorAll(".tg-chat");
+          for(var z=0;z<all.length;z++) all[z].classList.toggle("on", all[z] === this);
+        });
+        box.appendChild(b);
+      }
+    }
+    box.classList.remove("hidden");
+  }
+
+  $("tgChatsBtn").addEventListener("click", function(){
+    var btn = this, note = $("tgChatsNote"), box = $("tgChatsList");
+    btn.disabled = true;
+    box.classList.add("hidden");
+    box.innerHTML = "";
+    note.className = "tg-msg";
+    note.textContent = L("بجيب المحادثات… (ابعت رسالة في الجروب الأول لو لسه مش ظاهر)", "Fetching the chats... (send a message in the group first if it is not there yet)");
+    var body = {};
+    var typed = $("sTgToken").value.trim();
+    if(typed) body.token = typed;
+    fetch("/api/telegram/chats", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify(body)})
+      .then(function(r){ return r.json().then(function(d){ return {ok:r.ok, d:d}; }); })
+      .then(function(res){
+        btn.disabled = false;
+        if(!res.ok || !res.d.ok){
+          note.className = "tg-msg bad";
+          note.textContent = "✗ " + (res.d.detail || L("مش قادر أجيب المحادثات", "Could not fetch the chats"));
+          return;
+        }
+        var chats = res.d.chats || [];
+        if(!chats.length){
+          note.className = "tg-msg bad";
+          note.textContent = L("مفيش محادثات ظاهرة — ابعت رسالة في الجروب (أو /start في الخاص) وبعدين جرّب تاني.",
+                               "No chats yet - send a message in the group (or /start in the DM), then try again.");
+          return;
+        }
+        note.className = "tg-msg ok";
+        note.textContent = L("البوت شاف " + chats.length + " محادثة. اختار واحدة.",
+                             "The bot can see " + chats.length + " chat(s). Pick one.");
+        renderTgChats(chats);
+      })
+      .catch(function(){
+        btn.disabled = false;
+        note.className = "tg-msg bad";
+        note.textContent = L("مش قادر أوصل للسيرفر", "Cannot reach the server");
+      });
+  });
+
   $("tgTestBtn").addEventListener("click", function(){
     var btn = this;
     var msg = $("tgTestMsg");
@@ -4298,6 +4421,8 @@
 
   // ---------- الترجمة (عربي/إنجليزي) ----------
   var I18N = {
+    "ده آخر اللي اتكتب في": "This is the latest written to",
+    ". لو حاجة فشلت، السبب الحقيقي بيبقى هنا.": ". If something failed, the real reason shows up here.",
     " (اتبعت)": " (sent)",
     " (اتربطت بخط: ": " (linked to a line: ",
     " (اتعاد ": " (restarted ",
@@ -4444,7 +4569,7 @@
     "فاهم إن بيانات الأداة الحالية هتتغيّر، وعندي نسخة منها محفوظة في فولدر backups": "I understand the app's current data will change, and a copy of it is saved in the backups folder",
     "فحص الملف": "Check the file",
     "استيراد": "Import",
-    "الإصدار 1.5.6": "Version 1.5.6",
+    "الإصدار 1.5.7": "Version 1.5.7",
     "اقفل القائمة أو افتحها": "Collapse or expand the menu",
     "حجم الكروت": "Card size",
     "صغير": "Small",
@@ -4572,6 +4697,8 @@
     "رد": "Replied",
     "رسائل syslog اللي وصلت": "syslog messages received",
     "رقم المحادثة اللي البوت هيبعت عليها.": "The chat id the bot will send to.",
+    "رقم المحادثة اللي البوت هيبعت عليها. تقدر تكتبه بإيدك، أو تضغط الزرار وتختار من المحادثات اللي البوت شافها.": "The chat the bot sends to. Type it yourself, or press the button and pick from the chats the bot has seen.",
+    "جلب المحادثات": "Fetch chats",
     "سيبها فاضية = شبكة الجهاز اللي شغال عليه البرنامج (/24). أوسع من /24 مرفوض.": "Leave empty = the network of the machine running the tool (/24). Wider than /24 is rejected.",
     "سيرفر": "Server",
     "شريط أحمر فوق + رسالة تنبيه أول ما جهاز يقع.": "A red bar at the top plus an alert message as soon as a device goes down.",
