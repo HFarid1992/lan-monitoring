@@ -1,4 +1,4 @@
-name: Build Windows exe
+name: Build Windows app
 
 on:
   push:
@@ -10,69 +10,96 @@ permissions:
 
 jobs:
   build:
-    runs-on: windows-latest
+    runs-on: windows-2022
+    outputs:
+      version: ${{ steps.ver.outputs.version }}
     steps:
       - uses: actions/checkout@v4
-
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-
-      - name: Install PyInstaller
-        run: python -m pip install -r requirements-build.txt
-
+      - run: python -m pip install -r requirements-build.txt
       - name: Read version
         id: ver
         shell: bash
         run: |
           python make_version_info.py > ver.txt
           echo "version=$(cat ver.txt)" >> "$GITHUB_OUTPUT"
-
-      - name: Build LanMonitoring.exe
+      - name: Build onedir (primary) and onefile
         shell: pwsh
         run: |
-          pyinstaller --noconfirm --clean --onefile --noconsole `
-            --name LanMonitoring `
-            --icon lanmonitoring.ico `
-            --version-file version_info.txt `
-            --add-data "web;web" `
-            --add-data "logo.png;." `
-            --add-data "lanmonitoring.ico;." `
-            --add-data "tray.ps1;." `
-            --add-data "seed.json;." `
-            app.py
-
-      - name: Check the exe
+          $common = @('--noconfirm','--clean','--noconsole','--name','LanMonitoring','--icon','lanmonitoring.ico','--version-file','version_info.txt',
+            '--add-data','web;web','--add-data','logo.png;.','--add-data','lanmonitoring.ico;.','--add-data','tray.ps1;.','--add-data','seed.json;.')
+          python -m PyInstaller @common --onedir --distpath dist-dir --workpath build-dir app.py
+          python -m PyInstaller @common --onefile --distpath dist-one --workpath build-one app.py
+          if ($LASTEXITCODE -ne 0) { throw 'pyinstaller failed' }
+      - name: Static bundle check
+        shell: pwsh
+        run: ./ci/check-bundle.ps1 -OneDirInternal "$PWD/dist-dir/LanMonitoring/_internal" -OneFileExe "$PWD/dist-one/LanMonitoring.exe"
+      - name: Package
         shell: pwsh
         run: |
-          $f = Get-Item dist/LanMonitoring.exe
-          Write-Host ("size: " + $f.Length)
-          Write-Host ("version: " + $f.VersionInfo.FileVersion)
-          if ($f.Length -lt 3MB) { throw "exe is too small" }
-          # smoke test: start the server, expect the login/setup page on 8080
-          $env:LANMONITORING_DATA_DIR = Join-Path $env:RUNNER_TEMP "lm-data"
-          $p = Start-Process -FilePath $f.FullName -ArgumentList "--server","--no-browser" -PassThru
-          $ok = $false
-          for ($i = 0; $i -lt 40; $i++) {
-            Start-Sleep -Seconds 2
-            try {
-              $r = Invoke-WebRequest -Uri "http://127.0.0.1:8080/" -UseBasicParsing -TimeoutSec 5
-              if ($r.StatusCode -eq 200 -and $r.Content.Length -gt 1000) { $ok = $true; break }
-            } catch { }
-          }
-          Get-ChildItem -Recurse $env:LANMONITORING_DATA_DIR -ErrorAction SilentlyContinue | ForEach-Object { Write-Host $_.FullName }
-          Get-Content (Join-Path $env:LANMONITORING_DATA_DIR "logs\*.log") -ErrorAction SilentlyContinue | Select-Object -Last 40
-          & taskkill.exe /T /F /PID $p.Id | Out-Null
-          if (-not $ok) { throw "exe did not serve the web page" }
-
+          $v = "${{ steps.ver.outputs.version }}"
+          New-Item -ItemType Directory -Force out | Out-Null
+          Compress-Archive -Path dist-dir/LanMonitoring -DestinationPath "out/LanMonitoring-$v-windows.zip" -CompressionLevel Optimal
+          Copy-Item dist-one/LanMonitoring.exe out/LanMonitoring.exe
+          Get-ChildItem out | ForEach-Object { "{0}  {1}  md5={2}" -f $_.Name, $_.Length, (Get-FileHash $_.FullName -Algorithm MD5).Hash.ToLower() } | Tee-Object out/checksums.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: LanMonitoring-${{ steps.ver.outputs.version }}
-          path: dist/LanMonitoring.exe
+          name: release-files
+          path: out/*
 
-      - name: Publish release
-        if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
+  test-runner:
+    needs: build
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: release-files, path: out }
+      - name: Fresh extract of the ZIP, launcher mode (tray + server)
+        shell: pwsh
+        run: |
+          $dest = Join-Path $env:RUNNER_TEMP 'fresh'
+          Expand-Archive "out/LanMonitoring-${{ needs.build.outputs.version }}-windows.zip" -DestinationPath $dest
+          ./ci/smoke.ps1 -Exe "$dest/LanMonitoring/LanMonitoring.exe" -Mode launcher -DataDir (Join-Path $env:RUNNER_TEMP 'data1')
+      - name: Fresh ZIP, server mode
+        shell: pwsh
+        run: |
+          ./ci/smoke.ps1 -Exe "$env:RUNNER_TEMP/fresh/LanMonitoring/LanMonitoring.exe" -Mode server -DataDir (Join-Path $env:RUNNER_TEMP 'data2')
+      - name: Onefile exe, launcher mode
+        shell: pwsh
+        run: ./ci/smoke.ps1 -Exe "$PWD/out/LanMonitoring.exe" -Mode launcher -DataDir (Join-Path $env:RUNNER_TEMP 'data3')
+
+  test-clean-windows:
+    # Windows Server Core container: no Visual C++ redistributable, no developer tools.
+    needs: build
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: release-files, path: out }
+      - name: Extract
+        shell: pwsh
+        run: Expand-Archive "out/LanMonitoring-${{ needs.build.outputs.version }}-windows.zip" -DestinationPath "$PWD/clean"
+      - name: Run inside servercore (no VC++ runtime)
+        shell: pwsh
+        run: |
+          docker pull mcr.microsoft.com/windows/servercore:ltsc2022
+          New-Item -ItemType Directory -Force "$PWD/cleanone" | Out-Null
+          Copy-Item out/LanMonitoring.exe "$PWD/cleanone/"
+          docker run --rm --isolation=process -v "${PWD}\ci:C:\ci" -v "${PWD}\clean:C:\app" mcr.microsoft.com/windows/servercore:ltsc2022 powershell -NoProfile -ExecutionPolicy Bypass -File C:\ci\smoke.ps1 -Exe C:\app\LanMonitoring\LanMonitoring.exe -Mode server -DataDir C:\data
+          if ($LASTEXITCODE -ne 0) { throw 'onedir failed in clean container' }
+          docker run --rm --isolation=process -v "${PWD}\ci:C:\ci" -v "${PWD}\cleanone:C:\app" mcr.microsoft.com/windows/servercore:ltsc2022 powershell -NoProfile -ExecutionPolicy Bypass -File C:\ci\smoke.ps1 -Exe C:\app\LanMonitoring.exe -Mode server -DataDir C:\data
+          if ($LASTEXITCODE -ne 0) { throw 'onefile failed in clean container' }
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [build, test-runner, test-clean-windows]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: release-files, path: out }
+      - uses: softprops/action-gh-release@v2
         with:
-          files: dist/LanMonitoring.exe
+          files: out/*
           generate_release_notes: true

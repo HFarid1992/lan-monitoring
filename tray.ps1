@@ -54,6 +54,7 @@ function Start-App {
     }
     try {
         if ($Frozen) {
+            $env:PYINSTALLER_RESET_ENVIRONMENT = '1'
             $script:AppProc = Start-Process -FilePath $ExePath -ArgumentList @('--server', '--no-browser') -WindowStyle Hidden -PassThru
         } else {
             $script:AppProc = Start-Process -FilePath $Pyw -ArgumentList @($App, '--no-browser') -WorkingDirectory $Base -WindowStyle Hidden -PassThru
