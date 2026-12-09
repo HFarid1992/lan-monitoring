@@ -4,7 +4,7 @@ Network and server monitoring: ping/port checks, incident log, WAN lines over SN
 
 ## Download (Windows)
 
-Get `LanMonitoring.exe` from the [latest release](../../releases/latest). No Python needed.
+Download `LanMonitoring-<version>-windows.zip` from the [latest release](../../releases/latest), extract it anywhere, and run `LanMonitoring\LanMonitoring.exe`. No Python needed. A single-file `LanMonitoring.exe` is also attached, but the ZIP is the recommended download.
 
 - Double-click: starts hidden with a tray icon (Open Web / Restart / Exit).
 - `LanMonitoring.exe --enable-startup` / `--disable-startup`: start with Windows.
@@ -18,3 +18,7 @@ Get `LanMonitoring.exe` from the [latest release](../../releases/latest). No Pyt
 ## Build
 
 GitHub Actions builds the exe on every `v*` tag and attaches it to a release (`.github/workflows/build.yml`).
+
+## Troubleshooting
+
+If the app fails to start, the reason is written to `%APPDATA%\LanMonitoring\logs\startup-error.log`. Send that file when asking for help. Other logs are in the same folder (`lanmonitoring.log`, `tray.log`).
