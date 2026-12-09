@@ -5349,6 +5349,24 @@ def show_fatal(message):
         pass
 
 
+def _launcher_log(text):
+    try:
+        folder = os.path.join(DATA_DIR, "logs")
+        os.makedirs(folder, exist_ok=True)
+        with open(os.path.join(folder, "launcher.log"), "a", encoding="utf-8") as fh:
+            fh.write("%s %s\n" % (datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"), text))
+    except Exception:
+        pass
+
+
+def _app_is_up(port=8080):
+    try:
+        with socket.create_connection(("127.0.0.1", port), timeout=0.8):
+            return True
+    except OSError:
+        return False
+
+
 def _frozen_launcher_command(argv):
     """نسخة الـexe: أوامر الإدارة (تشغيل الترايّ، بدء مع ويندوز، إيقاف). بترجع كود الخروج أو None."""
     if not FROZEN or os.name != "nt":
@@ -5375,7 +5393,7 @@ def _frozen_launcher_command(argv):
         if arg == "--disable-startup":
             ps("Remove-Item -LiteralPath \"%s\" -ErrorAction SilentlyContinue" % lnk)
         else:
-            ps("$s=(New-Object -ComObject WScript.Shell).CreateShortcut(\"%s\"); $s.TargetPath='%s'; "
+            ps("$s=(New-Object -ComObject WScript.Shell).CreateShortcut(\"%s\"); $s.TargetPath='%s'; $s.Arguments='--autostart'; "
                "$s.WorkingDirectory='%s'; $s.WindowStyle=7; $s.Description='Lan Monitoring'; $s.Save()"
                % (lnk, exe.replace("'", "''"), os.path.dirname(exe).replace("'", "''")))
         return 0
@@ -5385,7 +5403,20 @@ def _frozen_launcher_command(argv):
            "Get-Process -Name LanMonitoring -ErrorAction SilentlyContinue | Where-Object { $_.Id -ne %d } "
            "| ForEach-Object { taskkill /T /F /PID $_.Id | Out-Null }" % os.getpid())
         return 0
-    if not argv:
+    if arg in ("", "--autostart"):
+        manual = (arg == "")   # بدء مع ويندوز (--autostart) مبيفتحش المتصفح
+        if _app_is_up():
+            # نسخة شغالة بالفعل: مفيش نسخة تانية، بس نفتح الصفحة لو البدء يدوي
+            if manual:
+                try:
+                    webbrowser.open("http://127.0.0.1:8080/")
+                    _launcher_log("already running: opened the page of the running app")
+                except Exception as exc:
+                    _launcher_log("already running: could not open browser: %s" % exc)
+            else:
+                _launcher_log("autostart: app already running, nothing to do")
+            return 0
+        _launcher_log("%s start: launching tray + server" % ("manual" if manual else "autostart"))
         # دوبل كليك: نفك tray.ps1 والأيقونة في فولدر البيانات ونشغّل الترايّ مخفي، والترايّ بيشغّل السيرفر.
         rt = os.path.join(DATA_DIR, "runtime")
         os.makedirs(rt, exist_ok=True)
@@ -5395,7 +5426,7 @@ def _frozen_launcher_command(argv):
                 shutil.copy2(src, os.path.join(rt, name))
         subprocess.Popen(
             ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden",
-             "-File", os.path.join(rt, "tray.ps1"), "-ExePath", exe],
+             "-File", os.path.join(rt, "tray.ps1"), "-ExePath", exe] + (["-OpenBrowser"] if manual else []),
             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
             creationflags=flags, env=env)
         return 0

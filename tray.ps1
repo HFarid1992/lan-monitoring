@@ -4,7 +4,7 @@
 # purpose - the theme and language toggles live in the dashboard header.
 # Everything is logged to logs\tray.log so a silent failure is never silent.
 
-param([string]$ExePath = '')
+param([string]$ExePath = '', [switch]$OpenBrowser)
 
 $ErrorActionPreference = 'Continue'
 Add-Type -AssemblyName System.Windows.Forms
@@ -15,7 +15,8 @@ $Pyw = Join-Path $Base 'python\pythonw.exe'
 $App = Join-Path $Base 'app.py'
 $Frozen = [bool]$ExePath
 $Ico = Join-Path $Base 'lanmonitoring.ico'
-$LogDir = Join-Path $env:APPDATA 'LanMonitoring\logs'
+$DataRoot = if ($env:LANMONITORING_DATA_DIR) { $env:LANMONITORING_DATA_DIR } else { Join-Path $env:APPDATA 'LanMonitoring' }
+$LogDir = Join-Path $DataRoot 'logs'
 $LogFile = Join-Path $LogDir 'tray.log'
 $Url = 'http://127.0.0.1:8080'
 $script:AppProc = $null
@@ -98,7 +99,17 @@ function Open-Dashboard {
 }
 
 $script:Mutex = New-Object System.Threading.Mutex($false, 'Local\LanMonitoringTray')
-if (-not $script:Mutex.WaitOne(0)) { exit 0 }
+if (-not $script:Mutex.WaitOne(0)) {
+    # another tray is already running: a manual second start just opens the page of the running app
+    if ($OpenBrowser) {
+        for ($i = 0; $i -lt 120; $i++) { if (Test-AppUp) { break }; Start-Sleep -Milliseconds 500 }
+        if (Test-AppUp) {
+            Write-TrayLog 'second start: app already running, opening browser'
+            try { Start-Process $Url } catch { Write-TrayLog ('cannot open browser: ' + $_.Exception.Message) }
+        }
+    }
+    exit 0
+}
 
 try {
     Write-TrayLog 'tray starting'
@@ -137,6 +148,25 @@ try {
     $notify.Visible = $true
 
     Start-App
+
+    if ($OpenBrowser) {
+        # open the page only once the server really answers; never a blank or error page
+        $script:OpenDeadline = (Get-Date).AddSeconds(90)
+        $script:OpenTimer = New-Object System.Windows.Forms.Timer
+        $script:OpenTimer.Interval = 500
+        $script:OpenTimer.add_Tick({
+            if (Test-AppUp) {
+                $script:OpenTimer.Stop()
+                Write-TrayLog 'server answered, opening browser'
+                try { Start-Process $Url; Write-TrayLog 'browser open requested' }
+                catch { Write-TrayLog ('cannot open browser (tray Open Web still works): ' + $_.Exception.Message) }
+            } elseif ((Get-Date) -gt $script:OpenDeadline) {
+                $script:OpenTimer.Stop()
+                Write-TrayLog 'server did not answer in 90s, browser not opened'
+            }
+        })
+        $script:OpenTimer.Start()
+    }
     [System.Windows.Forms.Application]::Run()
     Write-TrayLog 'tray stopped'
 } catch {
