@@ -36,13 +36,29 @@ jobs:
         shell: pwsh
         run: |
           $common = @('--noconfirm','--clean','--noconsole','--name','LanMonitoring','--icon','lanmonitoring.ico','--version-file','version_info.txt',
-            '--add-data','web;web','--add-data','logo.png;.','--add-data','lanmonitoring.ico;.','--add-data','tray.ps1;.','--add-data','seed.json;.')
+            '--add-data','web;web','--add-data','logo.png;.','--add-data','lanmonitoring.ico;.','--add-data','tray.ps1;.','--add-data','seed.json;.',
+            '--hidden-import','certifi','--collect-data','certifi')
           python -m PyInstaller @common --onedir --distpath dist-dir --workpath build-dir app.py
           python -m PyInstaller @common --onefile --distpath dist-one --workpath build-one app.py
           if ($LASTEXITCODE -ne 0) { throw 'pyinstaller failed' }
       - name: Static bundle check
         shell: pwsh
         run: ./ci/check-bundle.ps1 -OneDirInternal "$PWD/dist-dir/LanMonitoring/_internal" -OneFileExe "$PWD/dist-one/LanMonitoring.exe"
+      - name: TLS handshake from the packaged exe
+        shell: pwsh
+        run: |
+          $report = Join-Path $env:RUNNER_TEMP 'tls.txt'
+          $env:LANMON_TLS_REPORT = $report
+          & ./dist-dir/LanMonitoring/LanMonitoring.exe --check-tls
+          $code = $LASTEXITCODE
+          if (Test-Path $report) { Get-Content $report | Write-Host }
+          if ($code -ne 0) { throw "the packaged onedir exe cannot complete a TLS handshake (exit $code)" }
+          Remove-Item $report -ErrorAction SilentlyContinue
+          & ./dist-one/LanMonitoring.exe --check-tls
+          $code2 = $LASTEXITCODE
+          if (Test-Path $report) { Get-Content $report | Write-Host }
+          if ($code2 -ne 0) { throw "the packaged onefile exe cannot complete a TLS handshake (exit $code2)" }
+          # ولو الـCA bundle مش موجود، الفحص ده بيفشل — يعني البناء مش هيكمل
       - name: Version guard on the built artifacts
         shell: pwsh
         run: ./ci/check-version.ps1 -OneDirInternal "$PWD/dist-dir/LanMonitoring/_internal" -OneFileExe "$PWD/dist-one/LanMonitoring.exe" -Tag "${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || '' }}"
