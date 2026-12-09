@@ -73,7 +73,8 @@ def fingerprint(cl):
     stg = stt.get("settings") or {}
     return {"count": len(hosts), "names": sorted(h.get("name", "") for h in hosts),
             "interval": stg.get("interval"), "card": stg.get("card_size"),
-            "tg_has_token": stg.get("tg_has_token"), "tg_chat": stg.get("tg_chat")}
+            "tg_has_token": stg.get("tg_has_token"), "tg_chat": stg.get("tg_chat"),
+            "brand": stg.get("brand_name"), "brand_has_logo": stg.get("brand_has_logo")}
 
 
 def file_hashes():
@@ -130,6 +131,44 @@ subprocess.run([EXE, "--disable-startup"], timeout=90)
 st, r = A.j("/api/startup")
 check(st == 200 and r.get("enabled") is False and not lnk_exists(), "--disable-startup shows as OFF in the switch")
 
+def tiny_png(rgb):
+    """1x1 PNG بالألوان المطلوبة، عشان نتأكد إن اللوجو اللي رجع هو نفسه اللي اترفع."""
+    raw = zlib.compress(b"\x00" + bytes(rgb))
+    def chunk(kind, body):
+        return (len(body).to_bytes(4, "big") + kind + body
+                + (zlib.crc32(kind + body) & 0xffffffff).to_bytes(4, "big"))
+    ihdr = chunk(b"IHDR", (1).to_bytes(4, "big") + (1).to_bytes(4, "big") + bytes([8, 2, 0, 0, 0]))
+    return b"\x89PNG\r\n\x1a\n" + ihdr + chunk(b"IDAT", raw) + chunk(b"IEND", b"")
+
+
+def logo_bytes(cl):
+    st, body, hdr = cl.call("/logo")
+    return st, body
+
+
+COMPANY = "ACME Net"
+LOGO_A = tiny_png((200, 20, 30))
+
+# ---- branding: company name and logo (new in 1.5.6)
+st, r = A.j("/api/settings", {"brand_name": ""})
+check(st == 400, "A: an empty company name is refused")
+st, r = A.j("/api/settings", {"brand_name": COMPANY})
+check(st == 200, "A: company name saved (%s)" % r)
+st, r = A.j("/api/branding/logo", {"logo": "data:text/plain;base64,aGVsbG8="})
+check(st == 400, "A: a non-image file is refused as a logo")
+st, r = A.j("/api/branding/logo", {"logo": "data:image/png;base64," + base64.b64encode(b"not really a png" * 10).decode()})
+check(st == 400, "A: a fake PNG (wrong file signature) is refused")
+st, r = A.j("/api/branding/logo", {"logo": "data:image/png;base64," + base64.b64encode(LOGO_A).decode()})
+check(st == 200 and r.get("has_logo") is True, "A: PNG logo accepted (%s)" % r)
+st, state = A.j("/api/auth-state")
+check(state.get("tagline") == COMPANY, "A: sign-in page shows the company name, not the default (%r)" % state.get("tagline"))
+check(state.get("has_logo") is True, "A: /api/auth-state reports a logo")
+st, body = logo_bytes(A)
+check(st == 200 and body == LOGO_A, "A: /logo serves exactly the uploaded bytes (%d bytes)" % len(body))
+st, stt = A.j("/api/state")
+check(stt["settings"].get("brand_name") == COMPANY and stt["settings"].get("brand_has_logo") is True, "A: /api/state carries the name and a has-logo flag")
+check("brand_logo" not in stt["settings"], "A: the logo bytes are not shipped inside /api/state (it is polled constantly)")
+
 BP = "backup-pass-123"
 # export refuses mismatching / short passwords
 check(A.j("/api/backup/export", {"protect": True, "password": BP, "password2": "other-pass-xyz"})[0] == 400, "A: export rejects mismatching passwords")
@@ -156,6 +195,8 @@ check(payload_a["included"] == {"telegram": False, "snmp": False}, "payload reco
 # plain export works and is readable
 st, plain, _ = A.call("/api/backup/export", {"protect": False, "include_telegram": True, "include_snmp": True})
 check(st == 200 and b"Router Alpha" in plain and b"SECRET-TOKEN" in plain, "plain export (token+snmp on) is readable and complete")
+check(COMPANY.encode() in plain, "plain export carries the company name")
+check(payload_a["data"]["settings"].get("brand_logo", "").startswith("data:image/png;base64,"), "encrypted export carries the logo image itself, not a path")
 stop()
 
 B_TOKEN = "999999:CURRENT-ON-B-machine-token-1"
@@ -211,5 +252,15 @@ for key, val in p1["settings"].items():
 check(p2["settings"]["tg_token"] == B_TOKEN and p2["settings"]["tg_chat"] == "777777", "Telegram token/chat left at this machine's own values (not in the file)")
 check(p2["settings"]["snmp_community"] == "" and p2["settings"]["snmp_host"] == "", "SNMP settings left at this machine's values (empty here), not taken from the file")
 check(p2["settings"]["interval"] == 45 and p2["settings"]["card_size"] == "lg", "ordinary settings restored (interval 45, card size lg)")
+st, state = C.j("/api/auth-state")
+check(state.get("tagline") == COMPANY, "B: the company name came back from the backup (%r)" % state.get("tagline"))
+st, body = logo_bytes(C)
+check(st == 200 and body == LOGO_A, "B: /logo serves the imported logo, byte for byte")
+st, r = C.j("/api/branding/logo", {"reset": True})
+check(st == 200 and r.get("has_logo") is True, "B: restoring the default logo falls back to the one shipped with the program")
+st, state = C.j("/api/auth-state")
+check(state.get("has_logo") is True, "B: the bundled logo is served after the reset")
+st, body = logo_bytes(C)
+check(st == 200 and body != LOGO_A and body[:8] == b"\x89PNG\r\n\x1a\n", "B: after reset the served logo is the bundled PNG, not the imported one")
 stop()
 print("E2E BACKUP OK")
