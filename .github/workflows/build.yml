@@ -47,18 +47,18 @@ jobs:
       - name: TLS handshake from the packaged exe
         shell: pwsh
         run: |
+          # الـexe مبني بلا كونسول (GUI subsystem)، فـ& مش بيستنى عليه و$LASTEXITCODE
+          # بيفضل فاضي. Start-Process -Wait هو اللي بياخد كود الخروج الحقيقي.
           $report = Join-Path $env:RUNNER_TEMP 'tls.txt'
           $env:LANMON_TLS_REPORT = $report
-          & ./dist-dir/LanMonitoring/LanMonitoring.exe --check-tls
-          $code = $LASTEXITCODE
-          if (Test-Path $report) { Get-Content $report | Write-Host }
-          if ($code -ne 0) { throw "the packaged onedir exe cannot complete a TLS handshake (exit $code)" }
-          Remove-Item $report -ErrorAction SilentlyContinue
-          & ./dist-one/LanMonitoring.exe --check-tls
-          $code2 = $LASTEXITCODE
-          if (Test-Path $report) { Get-Content $report | Write-Host }
-          if ($code2 -ne 0) { throw "the packaged onefile exe cannot complete a TLS handshake (exit $code2)" }
-          # ولو الـCA bundle مش موجود، الفحص ده بيفشل — يعني البناء مش هيكمل
+          foreach ($exe in @('dist-dir/LanMonitoring/LanMonitoring.exe', 'dist-one/LanMonitoring.exe')) {
+            Remove-Item $report -ErrorAction SilentlyContinue
+            $p = Start-Process -FilePath $exe -ArgumentList '--check-tls' -Wait -PassThru -NoNewWindow
+            for ($i = 0; $i -lt 40 -and -not (Test-Path $report); $i++) { Start-Sleep -Milliseconds 250 }
+            if (Test-Path $report) { Get-Content $report | Write-Host } else { Write-Host "no TLS report written by $exe" }
+            if ($p.ExitCode -ne 0) { throw "$exe cannot complete a TLS handshake (exit $($p.ExitCode))" }
+          }
+          # لو الـCA bundle مش موجود، الفحص ده بيفشل — يعني البناء مش هيكمل
       - name: Version guard on the built artifacts
         shell: pwsh
         run: ./ci/check-version.ps1 -OneDirInternal "$PWD/dist-dir/LanMonitoring/_internal" -OneFileExe "$PWD/dist-one/LanMonitoring.exe" -Tag "${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || '' }}"
