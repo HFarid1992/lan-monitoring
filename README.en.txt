@@ -1,6 +1,6 @@
 ﻿==========================================================
  Lan Monitoring - network and server monitoring
- Version 1.6.0
+ Version 1.6.1
 ==========================================================
 
 This file explains the tool from the moment you unzip it to the last
@@ -26,8 +26,62 @@ field is written with the exact name you see on screen.
 Everything below explains each piece in detail.
 
 ==========================================================
- 0.1) What is new in 1.6.0
+ 0.1) What is new in 1.6.1
 ==========================================================
+
+  1. The two tabs in the left column carry a small count now:
+     - a red number: how many items under that tab are down.
+     - an amber number: how many are slow.
+     - when both exist, a thin line separates them and the red
+       number comes first: 2 | 5 means 2 down and 5 slow.
+     - when everything under the tab is fine, there is no number
+       and no mark at all.
+     Devices and Lines work the same way.
+  2. The update no longer uses PowerShell at all.
+     - Press Update in the tray and answer Yes: the app copies
+       itself to a temporary folder and hands the work to that
+       copy. It waits for the app to close, backs the install
+       folder up, puts the new files in place, starts the new
+       version, and waits for it to answer on the port.
+     - If the new version does not answer in about 25 seconds,
+       the old files go back exactly as they were and the old
+       version is started again.
+     - If the update cannot be done at all, the message says
+       what went wrong and gives the direct link to the update
+       file, so you can install it by hand.
+     - Every step is written to
+       %APPDATA%\LanMonitoring\logs\update.log .
+  3. In Settings, the company logo row shows the required size
+     (400 x 160 px) next to the preview, and the help line says
+     any other size is scaled to fit, never stretched.
+  4. Saving any settings section now shows "Settings saved"
+     inside the section, and the section closes by itself after
+     two seconds instead of staying open.
+  5. The devices tab shows devices only. The two internet-line
+     cards that used to sit above them are gone: the Lines tab
+     already shows the same lines with the interface, ping, the
+     SNMP reading, download, upload and errors.
+  6. On the Home tab the device list and the line list each have
+     a header row that names every column: device, IP, latency,
+     uptime 24h, incidents today, last check, status for the
+     devices, and line, interface, download, upload, errors,
+     last read, status for the lines. The small caption under
+     each value is gone, and the columns line up in both
+     languages.
+  7. You can arrange the devices yourself: drag a row in the Home
+     lists, or a card on the devices tab, to where you want it,
+     and do the same with the lines. The order is saved in your
+     data folder, so it is still there after a restart, and the
+     devices tab, the lines tab and the Home lists all use the
+     same order.
+  8. The Home tab reads top-down now: the device cards, then the
+     devices table, then the line cards, then the lines table.
+     The device cards are total devices, up, down, slow, average
+     latency and the last incident. The line cards are how many
+     lines are up out of the total, and the total download and
+     upload when the SNMP counters give them.
+
+Everything from 1.6.0 is still here:
 
   1. The tray menu has four items now: Open Web, Restart Service,
      Update, Exit. Still English only, still the same icon.
@@ -1044,19 +1098,26 @@ Anything that goes wrong with the icon is written to
         verifies it against checksums.txt from the same release,
         replaces the program files and starts itself again. Your
         data in %APPDATA%\LanMonitoring is not touched.
-     4. A small helper does the swap after the tool closes: the
-        previous version stays on disk until the new one is
-        running, and the old files go back if the new version does
-        not start.
-     5. A wrong checksum, a failed download or a missing file stops
-        the update with a clear message and changes nothing. No
-        half-replaced install.
+     4. The swap is done by the tool itself, with no PowerShell and
+        no batch file: it copies itself to a temporary folder and
+        runs that copy with --apply-update. The copy waits for the
+        tool to close, backs the program folder up, puts the new
+        files in place, starts the new version, and waits up to 25
+        seconds for it to answer on the port.
+     5. If the new version does not answer, the old files go back
+        exactly as they were (including removing any file the new
+        version added) and the old version is started again. A
+        wrong checksum, a failed download or a missing file stops
+        the update before anything is touched.
+     5a. If the swap cannot run at all, the message says what went
+        wrong and carries the direct link to the update file, so
+        you can install it by hand.
      6. The check needs no GitHub account and no token: the repo is
         public and the tool only reads the latest release.
      7. If Windows refuses to write in the program folder, the
         window says so and asks you to run the tool as
         administrator.
-     8. What it writes: the helper logs every step in
+     8. What it writes: every step of the swap goes to
         %APPDATA%\LanMonitoring\logs\update.log, and the last
         check result is kept in update.json in the data folder.
 

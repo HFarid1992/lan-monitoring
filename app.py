@@ -115,7 +115,7 @@ INCIDENTS_FILE = os.path.join(DATA_DIR, "incidents.json")
 SESSIONS_FILE = os.path.join(DATA_DIR, "sessions.json")
 WEB_DIR = os.path.join(BASE_DIR, "web")
 
-APP_VERSION = "1.6.0"
+APP_VERSION = "1.6.1"
 
 # --------------------------------------------------------------------------
 # الترجمة — عربي (افتراضي) وإنجليزي
@@ -222,6 +222,7 @@ _I18N_EN = {
     'التحويل للخط الاحتياطي لسه يدوي — الأداة مش بتحوّل لوحدها. حوّل من السوفوس لو محتاج.': 'Switching to the backup line is still manual - the tool does not switch by itself. Switch from Sophos if you need to.',
     'الترافيك اتحول من %s لـ %s (من عدادات الواجهات)': 'Traffic moved from %s to %s (from the interface counters)',
     'الترتيب مش مطابق للأجهزة الموجودة، حدّث الصفحة وجرّب تاني': 'The order does not match the current devices; refresh the page and try again',
+    'الترتيب مش مطابق للخطوط الموجودة، حدّث الصفحة وجرّب تاني': 'The order does not match the current lines; refresh the page and try again',
     'التلات إشارات متفقين: الإنترنت شغال': 'All three signals agree: the internet is up',
     'الثيم لازم يكون dark أو light': 'Theme must be dark or light',
     'حجم الكروت لازم يكون sm أو md أو lg': 'Card size must be sm, md or lg',
@@ -2250,6 +2251,21 @@ class Store:
             self.save_hosts()
             return [host["id"] for host in self.hosts], None
 
+    def reorder_wan_lines(self, order):
+        """بيحفظ ترتيب الخطوط اللي جاي من الواجهة (قائمة id بالترتيب الجديد)."""
+        if not isinstance(order, list) or not order:
+            return None, t("مفيش ترتيب وصل")
+        ids = [str(item) for item in order]
+        with self.lock:
+            known = {line["id"]: line for line in self.wan["lines"]}
+            if len(ids) != len(known) or set(ids) != set(known):
+                return None, t("الترتيب مش مطابق للخطوط الموجودة، حدّث الصفحة وجرّب تاني")
+            for index, line_id in enumerate(ids, 1):
+                known[line_id]["seq"] = index
+            self.wan["lines"].sort(key=lambda item: int(item.get("seq") or 0))
+            self.save_wan()
+            return [line["id"] for line in self.wan["lines"]], None
+
     def save_hosts(self):
         with self.lock:
             atomic_write_json(self.hosts_path, self.hosts)
@@ -2273,6 +2289,11 @@ class Store:
         lines = saved.get("lines")
         if isinstance(lines, list):
             self.wan["lines"] = [line for line in lines if isinstance(line, dict) and line.get("id")]
+            # ترتيب الخطوط اللي المستخدم عمله بإيده بيتحفظ مع البيانات
+            for index, line in enumerate(self.wan["lines"], 1):
+                if not line.get("seq"):
+                    line["seq"] = index
+            self.wan["lines"].sort(key=lambda item: int(item.get("seq") or 0))
         events = saved.get("events")
         if isinstance(events, list):
             self.wan["events"] = [ev for ev in events if isinstance(ev, dict)][-WAN_EVENT_CAP:]
@@ -2417,6 +2438,7 @@ class Store:
                     return None, t("الواجهة دي متضافة بالفعل")
             line = {
                 "id": "w-" + uuid.uuid4().hex[:8],
+                "seq": len(self.wan["lines"]) + 1,
                 "ifindex": ifindex,
                 "name": name,
                 "keywords": keywords,
@@ -5512,6 +5534,12 @@ class Handler(BaseHTTPRequestHandler):
                 item["added"] = item["ifindex"] in existing
             self._json(200, {"host": host, "interfaces": interfaces})
 
+        elif path == "/api/wan/lines/reorder":
+            order, error = STORE.reorder_wan_lines((payload or {}).get("order"))
+            if error:
+                self._json(400, {"error": error})
+                return
+            self._json(200, {"order": order})
         elif path == "/api/wan/lines":
             line, error = STORE.wan_add(payload)
             if error:
@@ -6036,6 +6064,18 @@ def _frozen_launcher_command(argv):
             creationflags=flags, timeout=60, env=env)
 
     arg = argv[0].lower() if argv else ""
+    if arg == "--apply-update":
+        # النسخة المؤقتة من البرنامج هي اللي بتنفّذ التبديل، من غير PowerShell ولا batch.
+        plan_path = argv[1] if len(argv) > 1 else ""
+        try:
+            with open(plan_path, "r", encoding="utf-8") as fh:
+                plan = json.load(fh)
+        except Exception as exc:
+            _launcher_log("apply-update: cannot read the plan %r: %s" % (plan_path, exc))
+            return 2
+        ok = apply_update_plan(plan)
+        _launcher_log("apply-update: finished ok=%s" % ok)
+        return 0 if ok else 5
     if arg in ("--update-check", "--update-apply"):
         # أوامر التحديث للترايّ: مفيش سيرفر ولا واجهة، والنتيجة بتتكتب في ملف JSON
         # لأن الـexe بيتشغل من غير كونسول (CREATE_NO_WINDOW).
@@ -6099,124 +6139,6 @@ UPDATE_WEB_BASE = (os.environ.get("LANMON_UPDATE_WEB_BASE") or "https://github.c
 UPDATE_PAGE = "%s/%s/releases" % (UPDATE_WEB_BASE, UPDATE_REPO)
 UPDATE_STARTUP_CHECK = str(os.environ.get("LANMON_UPDATE_NO_STARTUP") or "").strip().lower() not in (
     "1", "true", "yes", "on")
-
-SWAP_PS1 = r"""param(
-  [int]$AppPid,
-  [string]$Source,
-  [string]$Install,
-  [string]$Backup,
-  [string]$Exe,
-  [string]$AppArgs,
-  [string]$LogFile,
-  [int]$StartWait = 15
-)
-# Lan Monitoring update helper: waits for the app to exit, backs up the old
-# version, copies the new files in, relaunches, and rolls back if the new
-# version does not stay up. ASCII only on purpose (no BOM needed).
-$ErrorActionPreference = 'Continue'
-
-function Write-UpdLog([string]$Text) {
-  try {
-    $dir = Split-Path -Parent $LogFile
-    if (-not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
-    Add-Content -LiteralPath $LogFile -Value ("{0}  update-helper: {1}" -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $Text) -Encoding UTF8
-  } catch { }
-}
-
-function Copy-Tree([string]$From, [string]$To) {
-  # /IS: copy even when the size and the timestamp match, so an update never
-  # leaves an old file behind just because it looks the same to robocopy.
-  $null = & robocopy.exe $From $To /E /IS /R:2 /W:1 /NFL /NDL /NJH /NJS /NP 2>&1
-  return $LASTEXITCODE
-}
-
-function Start-AppExe {
-  $env:PYINSTALLER_RESET_ENVIRONMENT = '1'
-  foreach ($k in @('_PYI_APPLICATION_HOME_DIR', '_PYI_ARCHIVE_FILE', '_PYI_PARENT_PROCESS_LEVEL', '_MEIPASS2')) {
-    Remove-Item -Path ("Env:" + $k) -ErrorAction SilentlyContinue
-  }
-  if ([string]::IsNullOrWhiteSpace($AppArgs)) {
-    return Start-Process -FilePath $Exe -WorkingDirectory $Install -WindowStyle Hidden -PassThru
-  }
-  return Start-Process -FilePath $Exe -ArgumentList $AppArgs -WorkingDirectory $Install -WindowStyle Hidden -PassThru
-}
-
-function Restore-Old {
-  Write-UpdLog "rolling back from $Backup"
-  if (-not (Test-Path -LiteralPath $Backup)) {
-    Write-UpdLog 'no backup to roll back to'
-    return
-  }
-  $rc = Copy-Tree $Backup $Install
-  Write-UpdLog "rollback copy rc=$rc"
-  if ($rc -lt 8) {
-    try {
-      $p = Start-AppExe
-      Write-UpdLog ("previous version relaunched, pid " + $p.Id)
-    } catch {
-      Write-UpdLog ("could not relaunch the previous version: " + $_.Exception.Message)
-    }
-  }
-}
-
-Write-UpdLog "helper started for pid $AppPid"
-
-# 1) نستنى البرنامج القديم يقفل
-$deadline = (Get-Date).AddSeconds(120)
-while ((Get-Date) -lt $deadline) {
-  if (-not (Get-Process -Id $AppPid -ErrorAction SilentlyContinue)) { break }
-  Start-Sleep -Milliseconds 500
-}
-Start-Sleep -Milliseconds 900
-Write-UpdLog 'old process is gone'
-
-# 2) نسخة من النسخة الحالية قبل أي تبديل
-if (Test-Path -LiteralPath $Backup) { Remove-Item -LiteralPath $Backup -Recurse -Force -ErrorAction SilentlyContinue }
-New-Item -ItemType Directory -Force -Path $Backup | Out-Null
-$rc = Copy-Tree $Install $Backup
-Write-UpdLog "backup copy rc=$rc"
-if ($rc -ge 8) {
-  Write-UpdLog 'backup failed, nothing was changed'
-  try { Start-AppExe | Out-Null } catch { }
-  exit 1
-}
-
-# 3) نسخ الملفات الجديدة فوق القديمة (من غير مسح أي حاجة خاصة بالمستخدم)
-$rc = Copy-Tree $Source $Install
-Write-UpdLog "new files copy rc=$rc"
-if ($rc -ge 8) {
-  Write-UpdLog 'copy failed'
-  Restore-Old
-  exit 1
-}
-
-# 4) تشغيل النسخة الجديدة والتأكد إنها عايشة
-try {
-  $proc = Start-AppExe
-  Write-UpdLog ("new version started, pid " + $proc.Id)
-} catch {
-  Write-UpdLog ("could not start the new version: " + $_.Exception.Message)
-  Restore-Old
-  exit 1
-}
-Start-Sleep -Seconds $StartWait
-if (Get-Process -Id $proc.Id -ErrorAction SilentlyContinue) {
-  Write-UpdLog 'new version is running - removing the backup copy'
-  Remove-Item -LiteralPath $Backup -Recurse -Force -ErrorAction SilentlyContinue
-  Write-UpdLog 'update finished'
-} else {
-  Write-UpdLog 'new version exited - rolling back'
-  Restore-Old
-}
-
-# 5) الهيلبر بيمسح نفسه
-$self = $PSCommandPath
-try {
-  $clean = 'ping -n 3 127.0.0.1 >nul & del /f /q "' + $self + '" & rmdir /s /q "' + (Split-Path -Parent $self) + '"'
-  Start-Process -FilePath 'cmd.exe' -ArgumentList '/c', $clean -WindowStyle Hidden | Out-Null
-} catch { }
-exit 0
-"""
 
 
 def _ver_tuple(text):
@@ -6705,39 +6627,23 @@ def update_apply():
                 "مش قادر أكتب في فولدر البرنامج (%s). شغّل الأداة كمسؤول وجرّب تاني." % install,
                 "Cannot write to the program folder (%s). Run the app as administrator and try again." % install)}
 
-        helper = os.path.join(work, "swap.ps1")
-        with open(helper, "w", encoding="utf-8", newline="\r\n") as fh:
-            fh.write(SWAP_PS1)
         backup = os.path.join(DATA_DIR, "update-backup", APP_VERSION)
-        log_path = os.path.join(DATA_DIR, "logs", "update.log")
-        app_args = ((os.environ.get("LANMON_RESTART_ARGS") or "").strip()
-                    or " ".join(sys.argv[1:]) or "--server --no-browser")
-        cmd = ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden",
-               "-File", helper,
-               "-AppPid", str(os.getpid()),
-               "-Source", source,
-               "-Install", install,
-               "-Backup", backup,
-               "-Exe", os.path.join(install, "LanMonitoring.exe"),
-               "-AppArgs", app_args,
-               "-LogFile", log_path,
-               "-StartWait", "15"]
+        page = str(info.get("page_url") or UPDATE_PAGE)
+        # اللينك المباشر لملف التحديث نفسه: لو التبديل مشي، هو ينزّله وينصّبه بإيده
+        direct = str(info.get("zip_url") or page)
         try:
-            proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                                    stderr=subprocess.DEVNULL, close_fds=True,
-                                    creationflags=DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP,
-                                    env=_ps_env())
+            proc, applier_dir = start_update_applier(source, install, backup, latest)
         except Exception as exc:
-            app_log("update", "could not start the swap helper: %s: %s" % (type(exc).__name__, exc))
+            app_log("update", "could not start the update applier: %s: %s" % (type(exc).__name__, exc))
             return {"ok": False, "error": _lang_pick(
-                "مش قادر أبدأ عملية التبديل. مفيش أي حاجة اتغيرت.",
-                "Could not start the file swap. Nothing was changed.")}
+                "مش قادر أبدأ عملية التبديل. مفيش أي حاجة اتغيرت. تقدر تنزّل النسخة %s بنفسك من: %s" % (latest, direct),
+                "Could not start the update. Nothing was changed. You can download %s yourself from: %s" % (latest, direct))}
         time.sleep(1.5)
         if proc.poll() is not None:
-            app_log("update", "swap helper exited at once with code %s" % proc.returncode)
+            app_log("update", "the update applier exited at once with code %s" % proc.returncode)
             return {"ok": False, "error": _lang_pick(
-                "عملية التبديل وقفت قبل ما تبدأ. مفيش أي حاجة اتغيرت.",
-                "The file swap stopped before it started. Nothing was changed.")}
+                "عملية التبديل وقفت قبل ما تبدأ. مفيش أي حاجة اتغيرت. تقدر تنزّل النسخة %s بنفسك من: %s" % (latest, direct),
+                "The update stopped before it started. Nothing was changed. You can download %s yourself from: %s" % (latest, direct))}
         keep_work = True
         app_log("update", "handed the swap over to the helper for %s" % latest)
         threading.Timer(1.5, _update_exit).start()
@@ -6746,6 +6652,276 @@ def update_apply():
     finally:
         if not keep_work:
             shutil.rmtree(work, ignore_errors=True)
+
+
+UPDATE_PLAN_NAME = "update-plan.json"
+
+
+def _pid_alive(pid):
+    """هل العملية دي لسه شغالة؟ (من غير أي PowerShell)"""
+    try:
+        pid = int(pid)
+    except (TypeError, ValueError):
+        return False
+    if pid <= 0:
+        return False
+    if os.name != "nt":
+        try:
+            os.kill(pid, 0)
+            return True
+        except OSError:
+            return False
+    import ctypes
+    PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+    STILL_ACTIVE = 259
+    kernel32 = ctypes.windll.kernel32
+    handle = kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
+    if not handle:
+        return False
+    try:
+        code = ctypes.c_ulong()
+        if not kernel32.GetExitCodeProcess(handle, ctypes.byref(code)):
+            return False
+        return code.value == STILL_ACTIVE
+    finally:
+        kernel32.CloseHandle(handle)
+
+
+def _copy_tree_over(source, target):
+    """ينسخ شجرة ملفات فوق التانية، ويستبدل أي ملف قديم."""
+    os.makedirs(target, exist_ok=True)
+    for base, dirs, files in os.walk(source):
+        rel = os.path.relpath(base, source)
+        dest_dir = target if rel == "." else os.path.join(target, rel)
+        os.makedirs(dest_dir, exist_ok=True)
+        for name in files:
+            src = os.path.join(base, name)
+            dst = os.path.join(dest_dir, name)
+            try:
+                shutil.copy2(src, dst)
+            except OSError:
+                time.sleep(0.2)
+                shutil.copy2(src, dst)
+
+
+def _restore_tree(backup, target):
+    """يرجّع فولدر التثبيت زي ما كان بالحرف: بينسخ النسخة الاحتياطية،
+    وبيشيل أي ملف النسخة الجديدة كانت ضافته."""
+    _copy_tree_over(backup, target)
+    keep = set()
+    for base, dirs, files in os.walk(backup):
+        rel = os.path.relpath(base, backup)
+        for name in files:
+            keep.add(os.path.normcase(name if rel == "." else os.path.join(rel, name)))
+    for base, dirs, files in os.walk(target, topdown=False):
+        rel = os.path.relpath(base, target)
+        for name in files:
+            key = os.path.normcase(name if rel == "." else os.path.join(rel, name))
+            if key not in keep:
+                try:
+                    os.remove(os.path.join(base, name))
+                except OSError:
+                    pass
+        if rel != ".":
+            try:
+                os.rmdir(base)
+            except OSError:
+                pass
+
+
+def apply_update_plan(plan):
+    """تنفيذ التبديل من نسخة من البرنامج بره فولدر التثبيت.
+
+    مفيش PowerShell ولا ملف batch في أي خطوة: البرنامج بينسخ نفسه لفولدر مؤقت
+    ويشغّل النسخة دي بـ--apply-update، فهي اللي بتستبدل الملفات وترجّع الأداة.
+    """
+    log_path = str(plan.get("log") or "")
+
+    def log(text):
+        if not log_path:
+            return
+        try:
+            os.makedirs(os.path.dirname(log_path), exist_ok=True)
+            with open(log_path, "a", encoding="utf-8") as fh:
+                fh.write("%s  applier: %s\n" % (datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"), text))
+        except Exception:
+            pass
+
+    install = str(plan.get("install") or "")
+    source = str(plan.get("source") or "")
+    backup = str(plan.get("backup") or "")
+    exe = str(plan.get("exe") or os.path.join(install, "LanMonitoring.exe"))
+    app_args = str(plan.get("app_args") or "--server --no-browser")
+    port = int(plan.get("port") or 8080)
+    log("started for pid %s (install=%s)" % (plan.get("pid"), install))
+
+    deadline = time.time() + float(plan.get("wait") or 120)
+    while time.time() < deadline and _pid_alive(plan.get("pid")):
+        time.sleep(0.4)
+    time.sleep(0.9)
+    log("the old process is gone")
+
+    if not (os.path.isdir(install) and os.path.isdir(source)):
+        log("missing folder: install=%s source=%s" % (os.path.isdir(install), os.path.isdir(source)))
+        return False
+
+    def start_app():
+        flags = 0
+        if os.name == "nt":
+            flags = 0x08000000 | 0x00000008 | 0x00000200
+        env = dict(os.environ)
+        env["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
+        for key in ("_PYI_APPLICATION_HOME_DIR", "_PYI_ARCHIVE_FILE", "_PYI_PARENT_PROCESS_LEVEL", "_MEIPASS2"):
+            env.pop(key, None)
+        args = [exe] + ([a for a in app_args.split(" ") if a] if app_args else [])
+        return subprocess.Popen(args, cwd=install, stdin=subprocess.DEVNULL,
+                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                close_fds=True, creationflags=flags, env=env)
+
+    def wait_up(seconds):
+        end = time.time() + seconds
+        while time.time() < end:
+            try:
+                with socket.create_connection(("127.0.0.1", port), timeout=1.0):
+                    return True
+            except OSError:
+                time.sleep(0.5)
+        return False
+
+    def stop_app(proc_):
+        """النسخة الجديدة اللي مش بترد لازم تقف الأول، وإلا ملفاتها مقفولة والرجوع بيفشل."""
+        if proc_ is None:
+            return
+        try:
+            proc_.terminate()
+            proc_.wait(timeout=15)
+        except Exception:
+            try:
+                proc_.kill()
+                proc_.wait(timeout=5)
+            except Exception:
+                pass
+
+    def rollback(reason, proc_=None):
+        log(reason + " - rolling back")
+        stop_app(proc_)
+        try:
+            _restore_tree(backup, install)
+            log("the old files are back in place")
+        except Exception as exc:
+            log("rollback copy failed: %s: %s" % (type(exc).__name__, exc))
+        try:
+            start_app()
+            log("the old version was started again")
+        except Exception as exc:
+            log("could not start the old version: %s" % exc)
+        return False
+
+    try:
+        if os.path.isdir(backup):
+            shutil.rmtree(backup, ignore_errors=True)
+        shutil.copytree(install, backup)
+        log("backup copied to %s" % backup)
+    except Exception as exc:
+        log("backup failed: %s: %s - nothing was changed" % (type(exc).__name__, exc))
+        try:
+            start_app()
+        except Exception:
+            pass
+        return False
+
+    try:
+        _copy_tree_over(source, install)
+        log("new files copied")
+    except Exception as exc:
+        return rollback("copy failed: %s: %s" % (type(exc).__name__, exc))
+
+    proc = None
+    try:
+        proc = start_app()
+        log("new version started, pid %s" % proc.pid)
+    except Exception as exc:
+        return rollback("could not start the new version: %s" % exc, proc)
+
+    if wait_up(float(plan.get("start_wait") or 25)):
+        log("new version answers - update finished")
+        shutil.rmtree(backup, ignore_errors=True)
+        return True
+
+    return rollback("the new version did not answer on port %d" % port, proc)
+
+
+def start_update_applier(source, install, backup, latest):
+    """بينسخ البرنامج نفسه لفولدر مؤقت ويشغّل النسخة دي لتنفيذ التبديل.
+
+    الفولدر جوه فولدر بيانات البرنامج مش في %TEMP%: المكان ده معروف إنه بيشتغل
+    على جهازه (الترايّ نفسه بيتفك هناك وبشتغل)، ومفيش أداة تنزيل ملفات مؤقتة
+    بتمسحه في نص التبديل.
+    """
+    try:
+        os.makedirs(DATA_DIR, exist_ok=True)
+    except OSError:
+        pass
+    plan_dir = tempfile.mkdtemp(prefix=APPLIER_PREFIX, dir=DATA_DIR)
+    applier_exe = os.path.join(plan_dir, "LanMonitoring.exe")
+    shutil.copy2(os.path.abspath(sys.executable), applier_exe)
+    internal_src = os.path.join(os.path.dirname(os.path.abspath(sys.executable)), "_internal")
+    if os.path.isdir(internal_src):
+        shutil.copytree(internal_src, os.path.join(plan_dir, "_internal"))
+    plan = {
+        "source": source,
+        "install": install,
+        "backup": backup,
+        "exe": os.path.join(install, "LanMonitoring.exe"),
+        "app_args": os.environ.get("LANMON_RESTART_ARGS") or "--server --no-browser",
+        "log": os.path.join(DATA_DIR, "logs", "update.log"),
+        "pid": os.getpid(),
+        "port": int(os.environ.get("LANMON_PORT") or 8080),
+        "start_wait": 25,
+        "wait": 120,
+        "version": latest,
+    }
+    plan_path = os.path.join(plan_dir, UPDATE_PLAN_NAME)
+    with open(plan_path, "w", encoding="utf-8") as fh:
+        json.dump(plan, fh)
+    flags = 0
+    if os.name == "nt":
+        flags = 0x08000000 | 0x00000008 | 0x00000200
+    env = dict(os.environ)
+    env["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
+    for key in ("_PYI_APPLICATION_HOME_DIR", "_PYI_ARCHIVE_FILE", "_PYI_PARENT_PROCESS_LEVEL", "_MEIPASS2"):
+        env.pop(key, None)
+    proc = subprocess.Popen([applier_exe, "--apply-update", plan_path],
+                            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                            stderr=subprocess.DEVNULL, close_fds=True,
+                            creationflags=flags, env=env)
+    return proc, plan_dir
+
+
+APPLIER_PREFIX = "applier-"
+OLD_APPLIER_PREFIX = "lanmon-applier-"
+
+
+def cleanup_applier_dirs():
+    """بيمسح نسخ البرنامج المؤقتة اللي فضلت من تحديث سابق."""
+    roots = [DATA_DIR, tempfile.gettempdir()]
+    for root in roots:
+        try:
+            names = os.listdir(root)
+        except OSError:
+            continue
+        for name in names:
+            if not (name.startswith(APPLIER_PREFIX) or name.startswith(OLD_APPLIER_PREFIX)):
+                continue
+            full = os.path.join(root, name)
+            if not os.path.isdir(full):
+                continue
+            try:
+                if time.time() - os.path.getmtime(full) < 3600:
+                    continue
+            except OSError:
+                continue
+            shutil.rmtree(full, ignore_errors=True)
 
 
 def update_cli_run(apply=False, report_path=""):
@@ -6764,7 +6940,8 @@ def update_cli_run(apply=False, report_path=""):
             })
         else:
             # بعد التبديل لازم الأداة ترجع تفتح كسيرفر، مش بنفس أمر التحديث.
-            os.environ["LANMON_RESTART_ARGS"] = "--server --no-browser"
+            os.environ["LANMON_RESTART_ARGS"] = ("--server --no-browser --port "
+                                                + str(os.environ.get("LANMON_PORT") or "8080"))
             res = update_apply()
             payload.update({
                 "ok": bool(res.get("ok")),
@@ -6807,6 +6984,8 @@ def main():
     # اللوج يبقى هو الطريق الوحيد — فالترتيب مهم: اللوج الأول، بعدين ترميز الكونسول.
     install_log_streams()
     install_crash_logging()
+    # نسخ البرنامج المؤقتة اللي الهيلبر بيسيبها بعد كل تحديث بتتمسح من هنا
+    cleanup_applier_dirs()
     for stream in (sys.__stdout__, sys.__stderr__):
         try:
             if stream is not None:
@@ -6823,6 +7002,9 @@ def main():
     parser.add_argument("--update-apply", action="store_true", help="download and install the newer release, then exit (tray)")
     parser.add_argument("--report", default="", help="write the update result as JSON to this path (tray)")
     args = parser.parse_args()
+    # البورت اللي البرنامج شغال عليه فعلًا: الهيلبر بيرجّع النسخة الجديدة عليه
+    # وبينتظر عليه، فمينفعش يبقى رقم مفترض من بره.
+    os.environ["LANMON_PORT"] = str(args.port)
 
     if args.update_check or args.update_apply:
         payload = update_cli_run(args.update_apply, args.report)
