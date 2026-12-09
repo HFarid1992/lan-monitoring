@@ -49,3 +49,4 @@ if ($Mode -eq 'launcher') { & $Exe --stop; Start-Sleep 2 }
 Get-Process -Name LanMonitoring -ErrorAction SilentlyContinue | ForEach-Object { & taskkill.exe /T /F /PID $_.Id | Out-Null }
 if ($fail) { Write-Host "SMOKE FAILED: $fail"; exit 1 }
 Write-Host 'SMOKE OK'
+exit 0
