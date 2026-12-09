@@ -115,7 +115,7 @@ INCIDENTS_FILE = os.path.join(DATA_DIR, "incidents.json")
 SESSIONS_FILE = os.path.join(DATA_DIR, "sessions.json")
 WEB_DIR = os.path.join(BASE_DIR, "web")
 
-APP_VERSION = "1.5.6"
+APP_VERSION = "1.5.7"
 
 # --------------------------------------------------------------------------
 # الترجمة — عربي (افتراضي) وإنجليزي
@@ -154,6 +154,9 @@ _I18N_EN = {
     '[تنبيه] مقدرتش أقرا seed.json: %s': '[warn] could not read seed.json: %s',
     '[خطأ] مش قادر أفتح البورت %d: %s': '[error] cannot open port %d: %s',
     'ping الراوتر بتاع الخط اللي شايل الترافيك.': 'Ping for the router of the line carrying the traffic.',
+    'رد تليجرام مش مفهوم': 'Telegram sent a reply that could not be read',
+    'تليجرام رفض الطلب: %s': 'Telegram rejected the request: %s',
+    'مفيش bot token — اكتبه في الخانة الأول، أو احفظه': 'No bot token yet - type it in the field first, or save it',
     'ping على الإنترنت نفسه — إشارة مستقلة عن الـHTTP وعن ping الراوتر.': 'Ping to the internet itself - a signal independent of the HTTP check and of the router ping.',
     'syslog من Sophos': 'syslog from Sophos',
     '· شغال:': '· Up:',
@@ -739,7 +742,7 @@ def send_telegram(token, chat_id, text, timeout=10):
             method="POST",
             headers={"Content-Type": "application/x-www-form-urlencoded"},
         )
-        with urllib.request.urlopen(request, timeout=timeout) as response:
+        with urllib.request.urlopen(request, timeout=timeout, context=ssl_context()) as response:
             body = response.read(4096).decode("utf-8", "replace")
         try:
             parsed = json.loads(body)
@@ -757,6 +760,74 @@ def send_telegram(token, chat_id, text, timeout=10):
         return False, "HTTP %d %s" % (exc.code, detail[:200])
     except Exception as exc:
         return False, "%s" % exc
+
+
+TG_CHAT_ORDER = {"group": 0, "channel": 1, "private": 2, "other": 3}
+
+
+def telegram_list_chats(token, timeout=20):
+    """بنجيب المحادثات اللي البوت شافها من getUpdates.
+
+    بيرجع (ok, detail, chats). كل محادثة فيها id وtitle ونوع (group / channel /
+    private)، والجروبات الأول عشان المستخدم ميكتبش رقم محادثته الخاصة بالغلط.
+    """
+    token = (token or "").strip()
+    if not token:
+        return False, t("مفيش bot token — اكتبه في الخانة الأول، أو احفظه"), []
+    url = "%s/bot%s/getUpdates" % (TG_API_BASE, token)
+    query = urllib.parse.urlencode({
+        "timeout": "0",
+        "limit": "100",
+        "allowed_updates": json.dumps(["message", "edited_message", "channel_post", "my_chat_member"]),
+    })
+    try:
+        with urllib.request.urlopen(url + "?" + query, timeout=timeout, context=ssl_context()) as response:
+            body = response.read(1 << 20).decode("utf-8", "replace")
+    except HTTPError as exc:
+        detail = ""
+        try:
+            detail = exc.read(2048).decode("utf-8", "replace")
+        except Exception:
+            pass
+        return False, "HTTP %d %s" % (exc.code, detail[:300]), []
+    except Exception as exc:
+        return False, "%s" % exc, []
+    try:
+        parsed = json.loads(body)
+    except ValueError:
+        return False, t("رد تليجرام مش مفهوم"), []
+    if not parsed.get("ok"):
+        return False, t("تليجرام رفض الطلب: %s") % (parsed.get("description") or ""), []
+    found = {}
+    for update in parsed.get("result") or []:
+        if not isinstance(update, dict):
+            continue
+        obj = None
+        for key in ("message", "edited_message", "channel_post", "my_chat_member"):
+            if isinstance(update.get(key), dict):
+                obj = update[key]
+                break
+        chat = (obj or {}).get("chat") or {}
+        if not isinstance(chat, dict) or chat.get("id") is None:
+            continue
+        raw_type = str(chat.get("type") or "")
+        kind = raw_type if raw_type in ("group", "supergroup", "channel", "private") else "other"
+        if kind == "supergroup":
+            kind = "group"
+        name = (chat.get("title") or "").strip()
+        if not name:
+            name = " ".join(x for x in [(chat.get("first_name") or "").strip(),
+                                        (chat.get("last_name") or "").strip()] if x).strip()
+        if not name:
+            name = (chat.get("username") or "").strip()
+        at = obj.get("date") or 0
+        old = found.get(chat["id"])
+        if old is None or at >= old["last_at"]:
+            found[chat["id"]] = {"id": chat["id"], "type": kind, "raw_type": raw_type,
+                                 "title": name, "username": (chat.get("username") or "").strip(),
+                                 "last_at": at}
+    chats = sorted(found.values(), key=lambda c: (TG_CHAT_ORDER.get(c["type"], 3), -(c.get("last_at") or 0)))
+    return True, "", chats
 
 
 def host_address(event):
@@ -3562,6 +3633,15 @@ class Store:
         self.set_tg_last(ok, detail)
         return ok, (t("الرسالة اتبعتت") if ok else detail)
 
+    def telegram_chats(self, token=None):
+        """المحادثات اللي البوت شايفها — بالتوكن اللي في الخانة، أو المحفوظ."""
+        with self.lock:
+            saved = (self.settings.get("tg_token") or "").strip()
+        use = (token or "").strip() or saved
+        if not use:
+            return False, t("مفيش bot token — اكتبه في الخانة الأول، أو احفظه"), []
+        return telegram_list_chats(use)
+
     # ---- الباسورد والجلسات ----
     def has_password(self):
         with self.lock:
@@ -5381,6 +5461,10 @@ class Handler(BaseHTTPRequestHandler):
         elif path == "/api/telegram/test":
             ok, detail = STORE.test_telegram()
             self._json(200 if ok else 400, {"ok": ok, "detail": detail, "settings": STORE.public_settings()})
+
+        elif path == "/api/telegram/chats":
+            ok, detail, chats = STORE.telegram_chats((payload or {}).get("token"))
+            self._json(200 if ok else 400, {"ok": ok, "detail": detail, "chats": chats})
 
         elif path.startswith("/api/wan/lines/") and path.rstrip("/").endswith("/rebind"):
             line_id = path[len("/api/wan/lines/"):].strip("/")[:-len("/rebind")].strip("/")

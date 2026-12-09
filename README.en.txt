@@ -1,6 +1,6 @@
 ﻿==========================================================
  Lan Monitoring - network and server monitoring
- Version 1.5.6
+ Version 1.5.7
 ==========================================================
 
 This file explains the tool from the moment you unzip it to the last
@@ -651,6 +651,16 @@ settings:
 
   RTL: with Arabic the menus, tables and cards flip direction, while
   numbers and addresses stay left-to-right and readable.
+
+  Finding the chat id (new in 1.5.7)
+     Settings -> Telegram has a "Fetch chats" button next to the Chat ID
+     field. It asks Telegram which chats the bot has seen and lists them
+     with their names and ids: groups and channels first, then private
+     chats, and each row carries a small label so you do not pick your
+     own DM by mistake. Press the chat you want and its id goes into the
+     field, then press Save. Send one message in the group first (or
+     /start in the private chat), otherwise Telegram has nothing to show
+     yet. The field still takes a hand-typed id or an @channel name.
 
   If the update check fails (new in 1.5.6)
      The message now says why it failed (no DNS, TLS, refused, GitHub
