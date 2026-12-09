@@ -16,7 +16,8 @@ function Clear-Old {
   Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" -ErrorAction SilentlyContinue |
     Where-Object { $_.ProcessId -ne $PID -and $_.CommandLine -and $_.CommandLine -like '*tray.ps1*' } |
     ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
-  Get-Process -Name LanMonitoring -ErrorAction SilentlyContinue |
+  Get-Process -ErrorAction SilentlyContinue |
+    Where-Object { $_.ProcessName -like 'LanMonitoring*' } |
     ForEach-Object { & taskkill.exe /T /F /PID $_.Id | Out-Null }
   for ($i = 0; $i -lt 40; $i++) {
     $busy = $false
@@ -73,14 +74,19 @@ try {
     Write-Host ("tray process pid: " + ($tray.ProcessId -join ','))
 
     $trayLog = Join-Path $DataDir 'logs\tray.log'
-    $serverProcs = { @(Get-CimInstance Win32_Process -Filter "Name='LanMonitoring.exe'" | Where-Object { $_.CommandLine -like '*--server*' }).Count }
+    $serverProcs = { @(Get-CimInstance Win32_Process | Where-Object { $_.Name -like 'LanMonitoring*' -and $_.CommandLine -like '*--server*' }).Count }
     $trayProcs = { @(Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -like '*tray.ps1*' }).Count }
     if ($Mode -eq 'launcher') {
+      # الخطوتين بيتكتبوا في نفس اللحظة تقريبًا، فلازم نستنى التانية كمان مش نقرأ مرة واحدة
       $seen = $false
-      for ($i = 0; $i -lt 20; $i++) { if ((Test-Path $trayLog) -and ((Get-Content $trayLog -Raw) -match 'server answered, opening browser')) { $seen = $true; break }; Start-Sleep 1 }
-      if (-not $seen) { throw 'manual start: browser-open step did not run' }
-      $log = Get-Content $trayLog -Raw
-      if ($log -notmatch 'browser open requested|cannot open browser') { throw 'manual start: browser-open step has no result' }
+      for ($i = 0; $i -lt 40; $i++) {
+        if (Test-Path $trayLog) {
+          $log = Get-Content $trayLog -Raw
+          if ($log -match 'server answered, opening browser' -and $log -match 'browser open requested|cannot open browser') { $seen = $true; break }
+        }
+        Start-Sleep 1
+      }
+      if (-not $seen) { throw 'manual start: the browser-open step did not finish (see tray.log above)' }
       Write-Host 'manual start: browser-open step ran after the server answered'
       # a second start must not spawn another instance
       $s0 = & $serverProcs; $t0 = & $trayProcs
