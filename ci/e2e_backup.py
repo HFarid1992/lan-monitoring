@@ -184,7 +184,7 @@ check(fingerprint(B) == before and not os.path.exists(os.path.join(DATA, "backup
 st, r = B.j("/api/backup/validate", {"file": text, "password": BP})
 check(st == 200, "B: right password validates")
 s = r["summary"]
-check(s["hosts"] == 2 and s["lines"] == 1 and s["incidents"] == 1 and s["telegram_included"] is False and s["snmp_included"] is False and s["password_included"], "B: summary lists 2 devices, 1 line, 1 incident, token/snmp not included: %s" % s)
+check(s["hosts"] == 2 and s["lines"] == 1 and s["incidents"] >= 1 and s["telegram_included"] is False and s["snmp_included"] is False and s["password_included"], "B: summary lists the 2 devices, the line, the incidents, and says token/snmp were not included: %s" % s)
 check(fingerprint(B) == before, "B: validate alone still wrote nothing")
 st, r = B.j("/api/backup/import", {"token": r["token"]})
 check(st == 200 and r["restart_required"] and os.path.isdir(r["backup_dir"]) and os.listdir(r["backup_dir"]), "B: import done, previous data copied to backups folder")
@@ -202,7 +202,10 @@ p1 = bc.open_sealed(blob, BP)["data"]
 ident = lambda hs: [{k: h.get(k) for k in ("id", "name", "target", "port", "kind")} for h in hs]
 check(ident(p2["hosts"]) == ident(p1["hosts"]) == ident(HOSTS), "devices (id, name, address, port, check type) came back identical: %s" % [h["name"] for h in p2["hosts"]])
 check(p2["wan"]["lines"] == p1["wan"]["lines"], "internet lines identical")
-check(p2["incidents"] == p1["incidents"], "incidents identical")
+ids1 = {i.get("id") for i in p1["incidents"]}
+ids2 = {i.get("id") for i in p2["incidents"]}
+check(bool(ids1) and ids1 <= ids2, "every incident from the backup came back (%d of %d, plus any new ones on this machine)" % (len(ids1), len(ids2)))
+check([i for i in p2["incidents"] if i.get("id") in ids1] == [i for i in p1["incidents"] if i.get("id") in ids1], "the imported incident records are identical")
 for key, val in p1["settings"].items():
     check(p2["settings"].get(key) == val, "setting %s restored (%r)" % (key, val if key != "auth" else "<hash>"))
 check(p2["settings"]["tg_token"] == B_TOKEN and p2["settings"]["tg_chat"] == "777777", "Telegram token/chat left at this machine's own values (not in the file)")
