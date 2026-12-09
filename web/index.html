@@ -454,6 +454,11 @@
   .diag .chip{display:inline-block;border-radius:var(--radius-xs);padding:0 6px;font-size:11.5px;border:1px solid var(--line2);color:var(--muted)}
   .diag .chip.on{border-color:rgba(47,191,113,.45);color:var(--up-text)}
   .diag .chip.off{border-color:rgba(225,29,42,.45);color:var(--down-text)}
+  .applog{
+    margin:6px 0 0;max-height:300px;overflow:auto;direction:ltr;text-align:left;white-space:pre-wrap;
+    font-family:ui-monospace,Menlo,Consolas,monospace;font-size:11.5px;line-height:1.6;color:var(--muted);
+    background:var(--panel);border:1px solid var(--line);border-radius:var(--radius-sm);padding:8px 10px;
+  }
   .diag .sys-list{margin:7px 0 0;padding:0;list-style:none}
   .diag .sys-list li{border:1px solid var(--line);border-radius:var(--radius-sm);padding:6px 9px;margin-bottom:5px;font-size:12px;color:var(--muted);line-height:1.85;background:var(--panel3)}
   .diag .sys-list b{color:var(--txt)}
@@ -1085,6 +1090,14 @@
           <tbody id="diagBody"></tbody>
         </table>
       </div>
+      <h3 style="margin-top:18px">آخر سطور السجل</h3>
+      <div class="diag-sub">ده آخر اللي اتكتب في <span class="mono">logs/lanmonitoring.log</span>. لو حاجة فشلت، السبب الحقيقي بيبقى هنا.</div>
+      <div class="diag-top">
+        <button class="btn" id="appLogRefresh" type="button">تحديث السجل</button>
+        <span class="diag-sub" id="appLogNote"></span>
+      </div>
+      <pre class="applog" id="appLogBody"></pre>
+
       <h3 style="margin-top:18px">كشف التحويل بين الخطوط</h3>
       <div class="diag-sub" id="shiftHealth"></div>
       <div class="diag-top">
@@ -1427,6 +1440,7 @@
     <div class="formerr hidden" id="updErr"></div>
     <div class="modal-foot">
       <button class="btn primary" type="button" id="updGo">تحديث وإعادة التشغيل</button>
+      <button class="btn" type="button" id="updPage">افتح صفحة الإصدارات</button>
       <button class="btn" type="button" id="updCancel">إلغاء</button>
     </div>
   </div>
@@ -2449,7 +2463,8 @@
   }
 
   // ---------- v1.5.5: التحديث من GitHub Releases (من غير أي توكن) ----------
-  var updState = {ok:false, current:"", latest:"", has_update:false, busy:false};
+  var updState = {ok:false, current:"", latest:"", has_update:false, busy:false,
+                  error:"", page_url:"https://github.com/HFarid1992/lan-monitoring/releases"};
   var __updStarted = false;
 
   function renderUpdate(){
@@ -2480,6 +2495,8 @@
   function applyUpdateState(d){
     if(!d) return;
     updState.ok = !!d.ok;
+    updState.error = String(d.error || "");
+    if(d.page_url) updState.page_url = String(d.page_url);
     if(d.current) updState.current = String(d.current);
     if(d.latest) updState.latest = String(d.latest);
     updState.has_update = !!d.has_update;
@@ -2493,13 +2510,16 @@
       .then(function(d){
         applyUpdateState(d);
         if(force){
-          if(!d || !d.ok) toast(L("مش قادر أتأكد من التحديث دلوقتي.", "Could not check for updates right now."), false, "info");
+          if(!d || !d.ok){
+            var why = (d && d.error) ? d.error : L("الشبكة مش بترد", "the network did not answer");
+            toast(L("مش قادر أتأكد من التحديث: " + why, "Could not check for updates: " + why), false, "info");
+          }
           else if(!d.has_update) toast(L("انت على آخر إصدار (" + (d.current || "") + ").", "You are on the latest version (" + (d.current || "") + ")."), true);
         }
         return d;
       })
       .catch(function(){
-        if(force) toast(L("مش قادر أتأكد من التحديث دلوقتي.", "Could not check for updates right now."), false, "info");
+        if(force) toast(L("مش قادر أتأكد من التحديث: السيرفر المحلي مش بيرد.", "Could not check for updates: the local server did not answer."), false, "info");
         return null;
       });
   }
@@ -2508,7 +2528,10 @@
     var from = $("updFrom"), to = $("updTo"), err = $("updErr");
     if(from) from.textContent = updState.current || "";
     if(to) to.textContent = updState.latest || "";
-    if(err){ err.textContent = ""; err.classList.add("hidden"); }
+    if(err){
+      if(updState.error){ err.textContent = L("آخر فحص فشل: ", "The last check failed: ") + updState.error; err.classList.remove("hidden"); }
+      else { err.textContent = ""; err.classList.add("hidden"); }
+    }
     $("updModal").classList.remove("hidden");
   }
 
@@ -3474,6 +3497,10 @@
     checkUpdate(true);
   });
   if($("updGo")) $("updGo").addEventListener("click", runUpdate);
+  if($("updPage")) $("updPage").addEventListener("click", function(){
+    var url = updState.page_url || "https://github.com/HFarid1992/lan-monitoring/releases";
+    window.open(url, "_blank", "noopener");
+  });
   if($("updCancel")) $("updCancel").addEventListener("click", function(){ $("updModal").classList.add("hidden"); });
   $("cancelBtn").addEventListener("click", closeHostModal);
   $("setCancel").addEventListener("click", function(){ $("setModal").classList.add("hidden"); });
@@ -3948,10 +3975,25 @@
     if(linesView) linesView.classList.remove("hidden");
     if(panel) panel.classList.remove("hidden");
     diagOpen = true;
-    setTimeout(function(){ loadDiag(); loadSysRaw(); }, 60);
+    setTimeout(function(){ loadDiag(); loadSysRaw(); loadAppLog(); }, 60);
   })();
 
-  $("diagRefresh").addEventListener("click", function(){ loadDiag(); loadSysRaw(); });
+  function loadAppLog(){
+    var body = $("appLogBody"), note = $("appLogNote");
+    if(!body) return;
+    note.textContent = L("بنجيب…", "loading…");
+    fetch("/api/applog?lines=200", {cache:"no-store"})
+      .then(function(r){ return r.json(); })
+      .then(function(d){
+        body.textContent = (d && d.lines && d.lines.length) ? d.lines.join("\n") : L("(الملف فاضي)", "(the file is empty)");
+        note.textContent = d && d.exists ? (d.lines || []).length + L(" سطر · ", " lines · ") + (d.path || "") : L("مفيش ملف سجل لسه", "no log file yet");
+        body.scrollTop = body.scrollHeight;
+      })
+      .catch(function(){ note.textContent = L("مش قادر أقرا السجل", "could not read the log"); });
+  }
+
+  $("diagRefresh").addEventListener("click", function(){ loadDiag(); loadSysRaw(); loadAppLog(); });
+  if($("appLogRefresh")) $("appLogRefresh").addEventListener("click", loadAppLog);
   if($("sysRawLimit")){ $("sysRawLimit").addEventListener("change", loadSysRaw); }
 
   $("selfTestBtn").addEventListener("click", function(){
@@ -4775,6 +4817,9 @@
     "نسخة احتياطية": "Backup",
     "البدء مع ويندوز": "Start with Windows",
     "→ رجوع": "→ Back",
+    "افتح صفحة الإصدارات": "Open the releases page",
+    "آخر سطور السجل": "Last lines of the log",
+    "تحديث السجل": "Refresh the log",
     "اسم الشركة": "Company name",
     "بيظهر جنب اسم البرنامج في الهيدر وفي صفحة الدخول.": "Shown next to the app name in the header and on the sign-in page.",
     "لوجو الشركة": "Company logo",

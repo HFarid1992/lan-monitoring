@@ -652,6 +652,16 @@ settings:
   RTL: with Arabic the menus, tables and cards flip direction, while
   numbers and addresses stay left-to-right and readable.
 
+  If the update check fails (new in 1.5.6)
+     The message now says why it failed (no DNS, TLS, refused, GitHub
+     rate limit, timeout) instead of one generic line, and the update
+     window has a button that opens the releases page in your browser
+     so you can always download the ZIP by hand. The check retries
+     once, tries without the Windows proxy if one is set, and falls
+     back to the releases page and the releases feed if the API call
+     fails. The last 200 lines of logs\lanmonitoring.log are shown on
+     the diagnostics page under "Last lines of the log".
+
   Settings is now a list of nine sections (new in 1.5.6)
      The gear in the sidebar opens a list instead of one long page:
      Company branding, Appearance and language, Checks and alerts,

@@ -24,6 +24,7 @@ import socketserver
 import secrets
 import shutil
 import socket
+import ssl
 import subprocess
 import sys
 import tempfile
@@ -944,6 +945,28 @@ def install_log_streams():
         sys.stderr = _TeeStream(sys.stderr, "err")
     except Exception:
         pass
+
+
+def log_tail(lines=200):
+    """آخر سطور logs/lanmonitoring.log — عشان الواجهة تعرضها من غير ما حد يفتح الفولدر."""
+    try:
+        lines = max(1, min(2000, int(lines)))
+    except (TypeError, ValueError):
+        lines = 200
+    for path in (LOG_PATH, LOG_PATH + ".1"):
+        try:
+            if not os.path.isfile(path):
+                continue
+            with open(path, "rb") as fh:
+                fh.seek(0, os.SEEK_END)
+                size = fh.tell()
+                back = min(size, 400 * 1024)
+                fh.seek(size - back)
+                chunk = fh.read().decode("utf-8", "replace")
+            return {"path": path, "exists": True, "lines": chunk.splitlines()[-lines:]}
+        except Exception as exc:
+            return {"path": path, "exists": False, "error": str(exc)[:200], "lines": []}
+    return {"path": LOG_PATH, "exists": False, "lines": []}
 
 
 def app_log(kind, text):
@@ -4969,6 +4992,15 @@ class Handler(BaseHTTPRequestHandler):
             query = parse_qs(urlparse(self.path).query)
             force = str((query.get("force") or ["0"])[0]).strip().lower() in ("1", "true", "yes")
             self._json(200, update_check(force=force))
+        elif path == "/api/applog":
+            if not self._require_auth():
+                return
+            query = parse_qs(urlparse(self.path).query)
+            try:
+                want = int((query.get("lines") or ["200"])[0])
+            except (TypeError, ValueError):
+                want = 200
+            self._json(200, log_tail(want))
         elif path == "/api/incidents":
             if not self._require_auth():
                 return
@@ -5874,6 +5906,9 @@ UPDATE_REPO = (os.environ.get("LANMON_UPDATE_REPO") or "HFarid1992/lan-monitorin
 UPDATE_STATE_FILE = os.path.join(DATA_DIR, "update.json")
 UPDATE_DAY_S = 24 * 3600
 UPDATE_TIMEOUT = 10
+UPDATE_TRIES = 2
+UPDATE_WEB_BASE = (os.environ.get("LANMON_UPDATE_WEB_BASE") or "https://github.com").rstrip("/")
+UPDATE_PAGE = "%s/%s/releases" % (UPDATE_WEB_BASE, UPDATE_REPO)
 UPDATE_STARTUP_CHECK = str(os.environ.get("LANMON_UPDATE_NO_STARTUP") or "").strip().lower() not in (
     "1", "true", "yes", "on")
 
@@ -6027,13 +6062,133 @@ def _update_save_state(state):
         app_log("update", "could not save the update state: %s" % exc)
 
 
-def _http_read(url, timeout=UPDATE_TIMEOUT, limit=None):
+def _http_read(url, timeout=UPDATE_TIMEOUT, limit=None, no_proxy=False):
     req = urllib.request.Request(url, headers={
         "User-Agent": "LanMonitoring/%s" % APP_VERSION,
         "Accept": "application/vnd.github+json",
     })
+    if no_proxy:
+        # على ويندوز urllib بياخد البروكسي من الريجستري لوحده. لو البروكسي ده مش
+        # شغال أو محتاج تسجيل دخول، الطلب بيفشل من جوه البرنامج بينما المتصفح
+        # شغال عادي، فبنجرّب تاني من غير أي بروكسي.
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        with opener.open(req, timeout=timeout) as resp:
+            return resp.read(limit) if limit else resp.read()
     with urllib.request.urlopen(req, timeout=timeout) as resp:
         return resp.read(limit) if limit else resp.read()
+
+
+def _http_read_retry(url, timeout=UPDATE_TIMEOUT, limit=None, tries=UPDATE_TRIES):
+    """قراءة بمحاولة تانية، ومن غير بروكسي لو الأول فشل ومعانا بروكسي متظبط."""
+    last = None
+    for i in range(max(1, tries)):
+        try:
+            return _http_read(url, timeout=timeout, limit=limit)
+        except HTTPError:
+            raise
+        except Exception as exc:
+            last = exc
+            try:
+                proxied = bool(urllib.request.getproxies())
+            except Exception:
+                proxied = False
+            if proxied:
+                try:
+                    return _http_read(url, timeout=timeout, limit=limit, no_proxy=True)
+                except HTTPError:
+                    raise
+                except Exception as exc2:
+                    last = exc2
+            if i + 1 < tries:
+                time.sleep(0.8)
+    raise last
+
+
+def update_fail_reason(exc):
+    """سبب قصير ومفهوم بدل رسالة عامة، عشان يبان للمستخدم ليه الفحص فشل."""
+    text = str(exc) or ""
+    low = text.lower()
+    if isinstance(exc, HTTPError):
+        try:
+            remaining = exc.headers.get("x-ratelimit-remaining")
+        except Exception:
+            remaining = None
+        if exc.code == 403 and (remaining == "0" or "rate limit" in low):
+            return "GitHub rate limit (60/hour)"
+        if exc.code == 404:
+            return "GitHub returned 404"
+        return "GitHub returned HTTP %d" % exc.code
+    if isinstance(exc, ssl.SSLError) or "certificate" in low or "ssl" in low:
+        return "TLS/certificate error"
+    if isinstance(exc, (socket.timeout, TimeoutError)) or "timed out" in low:
+        return "timed out after %ds" % UPDATE_TIMEOUT
+    if "getaddrinfo" in low or "name or service not known" in low or "nodename nor servname" in low:
+        return "DNS lookup failed"
+    if "connection refused" in low:
+        return "connection refused"
+    if "network is unreachable" in low or "no route to host" in low:
+        return "network unreachable"
+    if isinstance(exc, URLError):
+        return str(getattr(exc, "reason", exc))[:120] or "network error"
+    return (type(exc).__name__ + (": " + text[:120] if text else "")).strip()
+
+
+def _update_from_api():
+    """المصدر الأساسي: GitHub API. بيرجع بيانات كاملة (رابط الزيب والـchecksums كمان)."""
+    raw = _http_read_retry("%s/repos/%s/releases/latest" % (UPDATE_API_BASE, UPDATE_REPO), limit=512 * 1024)
+    data = json.loads(raw.decode("utf-8", "replace"))
+    if not isinstance(data, dict):
+        raise ValueError("unexpected payload")
+    tag = str(data.get("tag_name") or "").strip()
+    latest = tag[1:] if tag[:1] in ("v", "V") else tag
+    if not _ver_tuple(latest):
+        raise ValueError("no version in tag: %r" % tag)
+    zip_asset, sums_asset = None, None
+    for asset in (data.get("assets") or []):
+        name = str((asset or {}).get("name") or "")
+        low = name.lower()
+        if low == "checksums.txt":
+            sums_asset = asset
+        elif low.endswith("-windows.zip"):
+            zip_asset = asset
+    return {
+        "latest": latest,
+        "page_url": str(data.get("html_url") or ""),
+        "zip_url": str((zip_asset or {}).get("browser_download_url") or ""),
+        "zip_name": str((zip_asset or {}).get("name") or ""),
+        "zip_size": int((zip_asset or {}).get("size") or 0),
+        "sums_url": str((sums_asset or {}).get("browser_download_url") or ""),
+        "source": "api",
+    }
+
+
+def _update_from_redirect():
+    """لو الـAPI فشل: صفحة releases/latest بتحوّل على آخر إصدار، واسم التاج في آخر الرابط."""
+    url = "%s/%s/releases/latest" % (UPDATE_WEB_BASE, UPDATE_REPO)
+    req = urllib.request.Request(url, headers={"User-Agent": "LanMonitoring/%s" % APP_VERSION})
+    with urllib.request.urlopen(req, timeout=UPDATE_TIMEOUT) as resp:
+        final = resp.geturl() or ""
+    tail = final.rstrip("/").rsplit("/", 1)[-1]
+    latest = tail[1:] if tail[:1] in ("v", "V") else tail
+    if not _ver_tuple(latest):
+        raise ValueError("no version in the releases redirect: %r" % final)
+    return {"latest": latest, "page_url": final or UPDATE_PAGE, "zip_url": "", "zip_name": "",
+            "zip_size": 0, "sums_url": "", "source": "redirect"}
+
+
+def _update_from_atom():
+    """آخر حل: خلاصة الإصدارات (atom) من غير API خالص."""
+    raw = _http_read_retry("%s/%s/releases.atom" % (UPDATE_WEB_BASE, UPDATE_REPO), limit=256 * 1024)
+    text = raw.decode("utf-8", "replace")
+    match = re.search(r"/releases/tag/([^\"<>\s]+)", text)
+    if not match:
+        raise ValueError("no release tag in the atom feed")
+    tag = urllib.parse.unquote(match.group(1)).strip()
+    latest = tag[1:] if tag[:1] in ("v", "V") else tag
+    if not _ver_tuple(latest):
+        raise ValueError("no version in the atom tag: %r" % tag)
+    return {"latest": latest, "page_url": "%s/%s/releases/tag/%s" % (UPDATE_WEB_BASE, UPDATE_REPO, tag),
+            "zip_url": "", "zip_name": "", "zip_size": 0, "sums_url": "", "source": "atom"}
 
 
 def _http_download(url, dest, timeout=240):
@@ -6088,39 +6243,36 @@ def update_check(force=False):
         "latest": str(state.get("latest") or ""),
         "has_update": bool(state.get("has_update")),
         "checked_at": float(state.get("checked_at") or 0),
-        "page_url": str(state.get("page_url") or ""),
+        "page_url": str(state.get("page_url") or UPDATE_PAGE),
         "zip_size": int(state.get("zip_size") or 0),
+        "error": str(state.get("error") or ""),
     }
     if not force and attempted and (now - attempted) < UPDATE_DAY_S:
         return cached
+    found, reasons = None, []
+    for source in (_update_from_api, _update_from_redirect, _update_from_atom):
+        try:
+            found = source()
+            break
+        except Exception as exc:
+            reasons.append(update_fail_reason(exc))
+            app_log("update", "source %s failed: %s: %s" % (source.__name__, type(exc).__name__, exc))
     try:
-        raw = _http_read("%s/repos/%s/releases/latest" % (UPDATE_API_BASE, UPDATE_REPO), limit=512 * 1024)
-        data = json.loads(raw.decode("utf-8", "replace"))
-        if not isinstance(data, dict):
-            raise ValueError("unexpected payload")
-        tag = str(data.get("tag_name") or "").strip()
-        latest = tag[1:] if tag[:1] in ("v", "V") else tag
-        if not _ver_tuple(latest):
-            raise ValueError("no version in tag: %r" % tag)
-        zip_asset, sums_asset = None, None
-        for asset in (data.get("assets") or []):
-            name = str((asset or {}).get("name") or "")
-            low = name.lower()
-            if low == "checksums.txt":
-                sums_asset = asset
-            elif low.endswith("-windows.zip"):
-                zip_asset = asset
+        if found is None:
+            raise RuntimeError("; ".join(list(dict.fromkeys(reasons))) or "all sources failed")
+        latest = found["latest"]
         result = {
             "ok": True,
             "current": APP_VERSION,
             "latest": latest,
             "has_update": version_is_newer(latest, APP_VERSION),
             "checked_at": now,
-            "page_url": str(data.get("html_url") or ""),
-            "zip_url": str((zip_asset or {}).get("browser_download_url") or ""),
-            "zip_name": str((zip_asset or {}).get("name") or ""),
-            "zip_size": int((zip_asset or {}).get("size") or 0),
-            "sums_url": str((sums_asset or {}).get("browser_download_url") or ""),
+            "page_url": found.get("page_url") or UPDATE_PAGE,
+            "zip_url": found.get("zip_url") or "",
+            "zip_name": found.get("zip_name") or "",
+            "zip_size": int(found.get("zip_size") or 0),
+            "sums_url": found.get("sums_url") or "",
+            "source": found.get("source") or "",
         }
         state.update({
             "attempted_at": now, "checked_at": now, "ok": True,
@@ -6130,16 +6282,19 @@ def update_check(force=False):
             "sums_url": result["sums_url"],
         })
         _update_save_state(state)
-        app_log("update", "check: current %s / latest %s / has_update=%s"
-                % (APP_VERSION, latest, result["has_update"]))
+        app_log("update", "check: current %s / latest %s / has_update=%s / source=%s"
+                % (APP_VERSION, latest, result["has_update"], result["source"]))
         return result
     except Exception as exc:
+        reason = str(exc) if isinstance(exc, RuntimeError) else update_fail_reason(exc)
         state["attempted_at"] = now
         state["ok"] = False
+        state["error"] = reason
         _update_save_state(state)
-        # صامت بالكامل: مفيش رسالة للمستخدم، وآخر نسخة معروفة بتفضل زي ما هي
-        app_log("update", "check failed silently: %s: %s" % (type(exc).__name__, exc))
+        app_log("update", "check failed: %s" % reason)
         cached["ok"] = False
+        cached["error"] = reason
+        cached["page_url"] = cached.get("page_url") or UPDATE_PAGE
         return cached
 
 
