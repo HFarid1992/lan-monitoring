@@ -79,7 +79,10 @@ jobs:
           python-version: "3.12"
       - name: Backup/restore, startup switch and footer, end to end against the fresh ZIP
         shell: pwsh
-        run: python ci/e2e_backup.py "$env:RUNNER_TEMP/fresh/LanMonitoring/LanMonitoring.exe" (Join-Path $env:RUNNER_TEMP 'e2e') "${{ needs.build.outputs.version }}"
+        run: |
+          $dest = Join-Path $env:RUNNER_TEMP 'e2ezip'
+          Expand-Archive "out/LanMonitoring-${{ needs.build.outputs.version }}-windows.zip" -DestinationPath $dest -Force
+          python ci/e2e_backup.py "$dest/LanMonitoring/LanMonitoring.exe" (Join-Path $env:RUNNER_TEMP 'e2e') "${{ needs.build.outputs.version }}"
       - name: Fresh extract of the ZIP, launcher mode (tray + server)
         shell: pwsh
         run: |
