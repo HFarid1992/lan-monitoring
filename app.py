@@ -720,6 +720,8 @@ def atomic_write_json(path, data):
     فـos.replace بيرمي PermissionError. بنحاول كام مرة قبل ما نستسلم، عشان
     فشل كتابة عابر مايوقفش الفحص.
     """
+    if IMPORT_PENDING.get("on") and os.path.abspath(path) in IMPORT_PENDING.get("paths", ()):
+        return   # بعد استيراد نسخة احتياطية: مننكتبش فوقها لحد إعادة التشغيل
     tmp = path + ".tmp"
     last = None
     for attempt in range(4):
@@ -4814,14 +4816,16 @@ class Handler(BaseHTTPRequestHandler):
             "%s=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0" % SESSION_COOKIE,
         )
 
-    def _read_body(self):
+    def _read_body(self, limit=65536):
         try:
             length = int(self.headers.get("Content-Length") or 0)
         except (TypeError, ValueError):
             length = 0
         if length <= 0:
             return {}
-        raw = self.rfile.read(min(length, 65536))
+        if length > limit:
+            return None
+        raw = self.rfile.read(length)
         try:
             return json.loads(raw.decode("utf-8"))
         except Exception:
@@ -4898,6 +4902,10 @@ class Handler(BaseHTTPRequestHandler):
                 "local_ip": local_ipv4(),
                 "subnet": str(net) if net else None,
             })
+        elif path == "/api/startup":
+            if not self._require_auth():
+                return
+            self._json(200, startup_status())
         elif path == "/api/ping":
             self._json(200, {"ok": True, "time": now_ts()})
         elif path == "/favicon.ico":
@@ -4975,7 +4983,7 @@ class Handler(BaseHTTPRequestHandler):
     # ---- POST ----
     def do_POST(self):
         path = urlparse(self.path).path
-        payload = self._read_body()
+        payload = self._read_body(limit=40 * 1024 * 1024 if path == "/api/backup/validate" else 65536)
         if payload is None:
             self._json(400, {"error": t("صيغة البيانات مش صحيحة")})
             return
@@ -5018,6 +5026,49 @@ class Handler(BaseHTTPRequestHandler):
         if not self._require_auth():
             return
 
+        if path == "/api/startup":
+            want = bool((payload or {}).get("enabled"))
+            status = set_startup(want)
+            if not status.get("supported"):
+                self._json(400, {"error": _lang_pick("الخاصية دي شغالة في نسخة الـexe بس.", "This works in the exe version only."), **status})
+                return
+            if status.get("enabled") != want:
+                self._json(500, {"error": _lang_pick("معرفتش أغيّر البدء مع ويندوز.", "Could not change Start with Windows."), **status})
+                return
+            self._json(200, status)
+            return
+        if path == "/api/backup/export":
+            try:
+                blob, name, info = backup_export(bool((payload or {}).get("include_telegram")),
+                                                 bool((payload or {}).get("include_snmp")),
+                                                 bool((payload or {}).get("protect")),
+                                                 (payload or {}).get("password") or "", (payload or {}).get("password2") or "")
+            except ValueError as exc:
+                self._json(400, {"error": str(exc)})
+                return
+            self._send(200, blob, "application/octet-stream", headers=[
+                ("Content-Disposition", 'attachment; filename="%s"' % name),
+                ("X-Backup-Info", json.dumps(info)), ("Access-Control-Expose-Headers", "X-Backup-Info, Content-Disposition")])
+            return
+        if path == "/api/backup/validate":
+            try:
+                raw = (payload or {}).get("file")
+                if not isinstance(raw, str):
+                    raise ValueError(_lang_pick("الملف ده مش نسخة احتياطية من Lan Monitoring.", "This file is not a Lan Monitoring backup."))
+                token, summary = backup_validate(raw.encode("utf-8"), (payload or {}).get("password") or "")
+            except ValueError as exc:
+                self._json(400, {"error": str(exc)})
+                return
+            self._json(200, {"token": token, "summary": summary})
+            return
+        if path == "/api/backup/import":
+            try:
+                result = backup_import((payload or {}).get("token"))
+            except ValueError as exc:
+                self._json(400, {"error": str(exc)})
+                return
+            self._json(200, result)
+            return
         if path == "/api/monitor/restart":
             if SUPERVISOR is None:
                 self._json(400, {"error": t("المشرف لسه ماشتغلش")})
@@ -5338,6 +5389,263 @@ class Supervisor(threading.Thread):
             self.stop_event.wait(5.0)
 
 
+# --------------------------------------------------------------------------
+# بدء مع ويندوز (نفس الآلية للمفتاح في الإعدادات وللأمر --enable-startup)
+# --------------------------------------------------------------------------
+STARTUP_LNK = "LanMonitoring.lnk"
+
+
+def _ps_env():
+    env = dict(os.environ)
+    env["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
+    for _k in ("_PYI_APPLICATION_HOME_DIR", "_PYI_ARCHIVE_FILE", "_PYI_PARENT_PROCESS_LEVEL", "_MEIPASS2"):
+        env.pop(_k, None)
+    return env
+
+
+def _run_ps(cmd, capture=False):
+    return subprocess.run(
+        ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-Command", cmd],
+        stdin=subprocess.DEVNULL, stdout=subprocess.PIPE if capture else subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL, creationflags=CREATE_NO_WINDOW, timeout=60, env=_ps_env())
+
+
+def _same_path(a, b):
+    return os.path.normcase(os.path.abspath(a)) == os.path.normcase(os.path.abspath(b))
+
+
+def startup_status():
+    """الحالة الحقيقية: الاختصار موجود في فولدر Startup ويشاور على الـexe الحالي."""
+    if not (FROZEN and os.name == "nt"):
+        return {"supported": False, "enabled": False, "stale": False}
+    try:
+        proc = _run_ps("$p=Join-Path ([Environment]::GetFolderPath('Startup')) '%s'; "
+                       "if(Test-Path -LiteralPath $p){(New-Object -ComObject WScript.Shell).CreateShortcut($p).TargetPath}" % STARTUP_LNK,
+                       capture=True)
+        target = (proc.stdout or b"").decode("utf-8", "replace").strip()
+    except Exception:
+        return {"supported": True, "enabled": False, "stale": False, "error": True}
+    if not target:
+        return {"supported": True, "enabled": False, "stale": False}
+    same = _same_path(target, sys.executable)
+    return {"supported": True, "enabled": same, "stale": not same}
+
+
+def set_startup(enabled):
+    """بيشغّل/بيطفّي البدء مع ويندوز. بيرجّع الحالة بعد التنفيذ."""
+    if not (FROZEN and os.name == "nt"):
+        return startup_status()
+    exe = os.path.abspath(sys.executable)
+    lnk = "$([Environment]::GetFolderPath('Startup'))\\%s" % STARTUP_LNK
+    if enabled:
+        _run_ps("$s=(New-Object -ComObject WScript.Shell).CreateShortcut(\"%s\"); $s.TargetPath='%s'; "
+                "$s.WorkingDirectory='%s'; $s.WindowStyle=7; $s.Description='Lan Monitoring'; $s.Save()"
+                % (lnk, exe.replace("'", "''"), os.path.dirname(exe).replace("'", "''")))
+    else:
+        _run_ps("Remove-Item -LiteralPath \"%s\" -ErrorAction SilentlyContinue" % lnk)
+    return startup_status()
+
+
+# --------------------------------------------------------------------------
+# نسخة احتياطية (تصدير / استيراد)
+# --------------------------------------------------------------------------
+BACKUP_DATA_FORMAT = "lanmonitoring-backup-data"
+BACKUP_TG_KEYS = ("tg_enabled", "tg_token", "tg_chat")
+BACKUP_SNMP_KEYS = ("snmp_enabled", "snmp_host", "snmp_community", "snmp_port", "snmp_interval")
+BACKUP_MAX_HOSTS = 5000
+_BACKUP_PENDING = {}
+IMPORT_PENDING = {"on": False}
+
+
+def _lang_pick(ar, en):
+    return en if get_lang() == "en" else ar
+
+
+def _import_crypto():
+    try:
+        import backup_crypto
+        return backup_crypto
+    except Exception:
+        return None
+
+
+def backup_build(include_telegram, include_snmp):
+    """بيجمّع بيانات النسخة من الذاكرة (نفس اللي بيتكتب في الملفات)."""
+    with STORE.lock:
+        settings = json.loads(json.dumps(STORE.settings))
+        wan = json.loads(json.dumps(STORE.wan))
+        data = {
+            "hosts": json.loads(json.dumps(STORE.hosts)),
+            "settings": settings,
+            "wan": {"lines": wan.get("lines") or [], "events": wan.get("events") or []},
+            "incidents": json.loads(json.dumps(STORE.incidents)),
+        }
+    if not include_telegram:
+        for key in BACKUP_TG_KEYS:
+            settings.pop(key, None)
+    if not include_snmp:
+        for key in BACKUP_SNMP_KEYS:
+            settings.pop(key, None)
+    return {"format": BACKUP_DATA_FORMAT, "format_version": 1, "app": "Lan Monitoring",
+            "app_version": APP_VERSION,
+            "created_at": datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+            "included": {"telegram": bool(include_telegram), "snmp": bool(include_snmp)},
+            "data": data}
+
+
+def backup_export(include_telegram, include_snmp, protect, password, password2):
+    """بيرجّع (bytes, filename, ملخص) أو يرمي ValueError برسالة مفهومة."""
+    mod = _import_crypto()
+    encrypt = bool(protect)
+    if encrypt:
+        if mod is None:
+            raise ValueError(_lang_pick("التشفير مش متاح في النسخة دي.", "Encryption is not available in this build."))
+        if password != password2:
+            raise ValueError(_lang_pick("الباسوردين مش زي بعض.", "The two passwords do not match."))
+        if len(password) < mod.MIN_PASSWORD_LEN:
+            raise ValueError(_lang_pick("باسورد النسخة لازم يكون %d حروف على الأقل." % mod.MIN_PASSWORD_LEN,
+                                        "The backup password must be at least %d characters." % mod.MIN_PASSWORD_LEN))
+    payload = backup_build(include_telegram, include_snmp)
+    if encrypt:
+        blob = mod.seal(payload, password, APP_VERSION)
+    else:
+        blob = json.dumps(payload, ensure_ascii=False, indent=2).encode("utf-8")
+    name = "LanMonitoring-backup-%s-v%s%s.json" % (datetime.date.today().isoformat(), APP_VERSION, "" if encrypt else "-PLAIN")
+    return blob, name, {"encrypted": bool(encrypt), "telegram": bool(include_telegram), "snmp": bool(include_snmp),
+                        "hosts": len(payload["data"]["hosts"]), "lines": len(payload["data"]["wan"]["lines"]),
+                        "incidents": len(payload["data"]["incidents"])}
+
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool)
+
+
+def backup_check_payload(obj):
+    """تحقق صارم من المحتوى. بيرمي ValueError برسالة، أو بيرجّع (clean, summary)."""
+    bad = lambda ar, en: ValueError(_lang_pick(ar, en))
+    if not isinstance(obj, dict) or obj.get("format") != BACKUP_DATA_FORMAT:
+        raise bad("الملف ده مش نسخة احتياطية من Lan Monitoring.", "This file is not a Lan Monitoring backup.")
+    if obj.get("format_version") != 1:
+        raise bad("النسخة دي من إصدار أحدث أو مش مدعومة.", "This backup comes from a newer or unsupported version.")
+    data = obj.get("data")
+    inc = obj.get("included")
+    if not isinstance(data, dict) or not isinstance(inc, dict) or set(data) != {"hosts", "settings", "wan", "incidents"} \
+            or not all(isinstance(inc.get(k), bool) for k in ("telegram", "snmp")):
+        raise bad("بنية الملف غلط أو ناقصة.", "The file structure is wrong or incomplete.")
+    hosts, settings, wan, incidents = data["hosts"], data["settings"], data["wan"], data["incidents"]
+    if not isinstance(hosts, list) or len(hosts) > BACKUP_MAX_HOSTS:
+        raise bad("قائمة الأجهزة مش صحيحة.", "The device list is not valid.")
+    for h in hosts:
+        if not (isinstance(h, dict) and isinstance(h.get("name"), str) and isinstance(h.get("target"), str)
+                and h["name"].strip() and h["target"].strip() and len(h["name"]) < 300 and len(h["target"]) < 600
+                and isinstance(h.get("id", ""), str)):
+            raise bad("فيه جهاز في الملف بياناته مش صحيحة.", "A device in the file has invalid data.")
+    if not isinstance(settings, dict):
+        raise bad("الإعدادات في الملف مش صحيحة.", "The settings in the file are not valid.")
+    clean_settings = {}
+    for key, value in settings.items():
+        if key == "auth":
+            if not isinstance(value, dict) or not all(isinstance(k, str) and isinstance(v, (str, int, float)) for k, v in value.items()):
+                raise bad("بيانات الباسورد في الملف مش صحيحة.", "The dashboard password data in the file is not valid.")
+            clean_settings[key] = value
+            continue
+        if key not in DEFAULT_SETTINGS:
+            continue   # مفتاح مش معروف: بنتجاهله
+        default = DEFAULT_SETTINGS[key]
+        ok = (isinstance(value, bool) if isinstance(default, bool)
+              else _is_num(value) if _is_num(default)
+              else isinstance(value, str) if isinstance(default, str) else False)
+        if not ok:
+            raise bad("قيمة الإعداد «%s» في الملف مش صحيحة." % key, "The value of setting '%s' in the file is not valid." % key)
+        clean_settings[key] = value
+    for flag, keys in (("telegram", BACKUP_TG_KEYS), ("snmp", BACKUP_SNMP_KEYS)):
+        present = [k for k in keys if k in clean_settings]
+        if inc[flag] and len(present) != len(keys):
+            raise bad("الملف بيقول إنه فيه إعدادات %s بس ناقصة." % flag, "The file says it includes %s settings but they are incomplete." % flag)
+        if not inc[flag]:
+            for k in present:
+                clean_settings.pop(k, None)
+    if not isinstance(wan, dict) or not isinstance(wan.get("lines"), list) or not isinstance(wan.get("events"), list) \
+            or not all(isinstance(x, dict) and isinstance(x.get("id"), str) and x["id"] for x in wan["lines"]) \
+            or not all(isinstance(x, dict) for x in wan["events"]):
+        raise bad("خطوط الإنترنت في الملف مش صحيحة.", "The internet lines in the file are not valid.")
+    if not isinstance(incidents, list) or len(incidents) > INCIDENT_CAP * 4 \
+            or not all(isinstance(x, dict) and "host_id" in x and _is_num(x.get("started_at")) and x["started_at"] > 0 for x in incidents):
+        raise bad("سجل الانقطاعات في الملف مش صحيح.", "The incident log in the file is not valid.")
+    clean = {"hosts": hosts, "settings": clean_settings, "wan": {"lines": wan["lines"], "events": wan["events"]},
+             "incidents": incidents, "included": {"telegram": inc["telegram"], "snmp": inc["snmp"]}}
+    with STORE.lock:
+        cur = {"hosts": len(STORE.hosts), "lines": len(STORE.wan.get("lines") or []), "incidents": len(STORE.incidents)}
+    summary = {
+        "created_at": obj.get("created_at"), "app_version": obj.get("app_version"),
+        "hosts": len(hosts), "lines": len(wan["lines"]), "incidents": len(incidents),
+        "current": cur,
+        "password_included": "auth" in clean_settings,
+        "telegram_included": inc["telegram"], "snmp_included": inc["snmp"],
+    }
+    return clean, summary
+
+
+def backup_validate(file_bytes, password):
+    """بيفك التشفير (لو موجود) ويتحقق، من غير ما يكتب أي حاجة. بيرجّع (token, summary)."""
+    mod = _import_crypto()
+    obj = None
+    try:
+        probe = json.loads(file_bytes.decode("utf-8"))
+    except Exception:
+        probe = None
+    if not isinstance(probe, dict):
+        raise ValueError(_lang_pick("الملف ده مش نسخة احتياطية من Lan Monitoring.", "This file is not a Lan Monitoring backup."))
+    encrypted = probe.get("format") == (mod.FORMAT if mod else "lanmonitoring-backup-encrypted")
+    if encrypted:
+        if mod is None:
+            raise ValueError(_lang_pick("التشفير مش متاح في النسخة دي.", "Encryption is not available in this build."))
+        if not password:
+            raise ValueError(_lang_pick("الملف محمي بباسورد. اكتب الباسورد.", "This file is password protected. Enter the password."))
+        try:
+            obj = mod.open_sealed(file_bytes, password)
+        except mod.BackupError as exc:
+            if str(exc) == "password":
+                raise ValueError(_lang_pick("الباسورد غلط أو الملف اتعدّل. محدش اتكتب.", "Wrong password, or the file was modified. Nothing was changed."))
+            raise ValueError(_lang_pick("الملف ده مش نسخة احتياطية من Lan Monitoring.", "This file is not a Lan Monitoring backup."))
+    else:
+        obj = probe
+    clean, summary = backup_check_payload(obj)
+    summary["encrypted"] = bool(encrypted)
+    token = secrets.token_urlsafe(18)
+    _BACKUP_PENDING.clear()
+    _BACKUP_PENDING[token] = {"clean": clean, "summary": summary, "expires": time.time() + 600}
+    return token, summary
+
+
+def backup_import(token):
+    """بيكتب البيانات المتحقق منها بعد ما يعمل نسخة من الحالية. بيرجّع ملخص."""
+    item = _BACKUP_PENDING.get(token or "")
+    if not item or item["expires"] < time.time():
+        raise ValueError(_lang_pick("انتهت صلاحية التأكيد. اختار الملف تاني.", "The confirmation expired. Choose the file again."))
+    clean = item["clean"]
+    stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
+    backup_dir = os.path.join(DATA_DIR, "backups", "before-import-" + stamp)
+    with STORE.lock:
+        os.makedirs(backup_dir, exist_ok=True)
+        for path in (STORE.hosts_path, STORE.settings_path, STORE.wan_path, STORE.incidents_path):
+            if os.path.exists(path):
+                shutil.copy2(path, os.path.join(backup_dir, os.path.basename(path)))
+        new_settings = dict(STORE.settings)
+        new_settings.update(clean["settings"])
+        paths = {"hosts": STORE.hosts_path, "settings": STORE.settings_path, "wan": STORE.wan_path,
+                 "incidents": STORE.incidents_path}
+        atomic_write_json(paths["hosts"], clean["hosts"])
+        atomic_write_json(paths["settings"], new_settings)
+        atomic_write_json(paths["wan"], clean["wan"])
+        atomic_write_json(paths["incidents"], {"version": 1, "incidents": clean["incidents"]})
+        IMPORT_PENDING["on"] = True      # لحد إعادة التشغيل: الأداة متكتبش فوق البيانات المستوردة
+        IMPORT_PENDING["paths"] = [os.path.abspath(p) for p in paths.values()]
+    _BACKUP_PENDING.clear()
+    return {"ok": True, "restart_required": True, "backup_dir": backup_dir, "summary": item["summary"]}
+
+
+
 def show_fatal(message):
     """رسالة خطأ تبان للمستخدم لما الأداة بتشتغل مخفية (مفيش كونسول)."""
     if getattr(sys, "__stdout__", None) is not None:
@@ -5389,13 +5697,7 @@ def _frozen_launcher_command(argv):
 
     arg = argv[0].lower() if argv else ""
     if arg in ("--enable-startup", "--disable-startup"):
-        lnk = "$([Environment]::GetFolderPath('Startup'))\\LanMonitoring.lnk"
-        if arg == "--disable-startup":
-            ps("Remove-Item -LiteralPath \"%s\" -ErrorAction SilentlyContinue" % lnk)
-        else:
-            ps("$s=(New-Object -ComObject WScript.Shell).CreateShortcut(\"%s\"); $s.TargetPath='%s'; $s.Arguments='--autostart'; "
-               "$s.WorkingDirectory='%s'; $s.WindowStyle=7; $s.Description='Lan Monitoring'; $s.Save()"
-               % (lnk, exe.replace("'", "''"), os.path.dirname(exe).replace("'", "''")))
+        set_startup(arg == "--enable-startup")
         return 0
     if arg == "--stop":
         ps("Get-CimInstance Win32_Process -Filter \"Name='powershell.exe'\" | Where-Object { $_.CommandLine -like '*tray.ps1*' } "

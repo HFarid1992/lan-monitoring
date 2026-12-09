@@ -9,6 +9,24 @@ field is written with the exact name you see on screen.
 
 
 ==========================================================
+ 0) The short version (exe first)
+==========================================================
+
+  1. Unzip the whole ZIP into a fixed folder.
+  2. Double-click  LanMonitoring.exe .
+     No Python, no installation, nothing else to install.
+  3. The page opens by itself in your default browser on
+     http://127.0.0.1:8080 once the server answers.
+  4. A Lan Monitoring icon sits next to the clock: Open Web,
+     Restart, Exit.
+  5. Settings -> "Start with Windows" if you want it at boot, and
+     Settings -> "Export backup" to carry your data to another
+     machine.
+
+Everything below explains each piece in detail.
+
+
+==========================================================
  1) What the tool does
 ==========================================================
 
@@ -51,12 +69,14 @@ the page answers that for you and tells you when the answer changes.
  2) What you need before starting
 ==========================================================
 
-  1. Windows 10 or 11, 64-bit. The tool also runs on 32-bit Windows,
-     but the bundled Python in the ZIP is the 64-bit build.
+  1. Windows 10 or 11, 64-bit (Windows Server works too). The exe in
+     the ZIP is the 64-bit build.
 
   2. Nothing to install. No Python setup, no libraries, no pip.
-     Python 3.12 is bundled in a folder called python\ inside the
-     program folder, so the whole folder runs from a USB stick.
+     LanMonitoring.exe carries Python 3.12 and everything it needs
+     inside the _internal folder next to it, so the whole folder
+     runs from a USB stick as it is. Keep the exe and _internal
+     together.
 
   3. About 50 MB of free disk space.
 
@@ -83,25 +103,12 @@ data folder.
   a) The program folder (where you unzipped):
 
   LanMonitoring\
-  |- start-hidden.vbs      <- double-click this to start the tool
-  |- stop-hidden.bat       <- stops the app and the tray icon together
-  |- run.bat               <- visible console window (debugging only)
-  |- tray.ps1              <- the tray icon script (started by
-  |                           start-hidden.vbs)
-  |- lanmonitoring.ico     <- the tray icon image
-  |- startup-enable.bat    <- optional: start with Windows
-  |- startup-enable.vbs    <- does the actual shortcut work
-  |- startup-disable.bat   <- removes the auto-start
-  |- startup-disable.vbs   <- does the actual removal
-  |- app.py                <- the program (standard Python only)
-  |- web\index.html        <- the dashboard (Arabic and English,
-  |                           dark and light)
-  |- web\login.html        <- the login page
-  |- logo.png              <- company logo on the login page
-  |- seed.json             <- 3 example devices for the first run
-  |- python\               <- bundled Python 3.12, do not touch
-  |- README.txt            <- Arabic readme
+  |- LanMonitoring.exe     <- double-click this to start the tool
+  |- _internal\            <- Python 3.12, the pages, the icon and
+  |                           the tray script. Do not move it away
+  |                           from the exe, and do not edit it.
   |- README.en.txt         <- this file
+  |- README.ar.txt         <- the Arabic readme
 
   b) The data folder:  %APPDATA%\LanMonitoring
 
@@ -130,8 +137,8 @@ data folder.
      Program Files.
 
   d) First run only: if the data folder is empty, the tool looks for
-  old data in %APPDATA%\Lan Monitoring (with a space) or next to
-  app.py, copies it over by itself and writes a line in the log. The
+  old data in %APPDATA%\Lan Monitoring (with a space) or next to the
+  exe, copies it over by itself and writes a line in the log. The
   old folder is never modified.
 
 
@@ -141,13 +148,20 @@ data folder.
 
   1. Unzip the whole ZIP into a fixed folder, for example:
      C:\Lan Monitoring
-     Important: do not run it from inside the ZIP. Extract first.
+     Important: do not run it from inside the ZIP. Extract first,
+     and keep LanMonitoring.exe next to the _internal folder.
 
-  2. Double-click  start-hidden.vbs
+  2. Double-click  LanMonitoring.exe
      - The tool starts with no window at all.
      - A Lan Monitoring icon appears next to the clock (top right,
        possibly hidden under the ^ arrow).
-     - The browser opens by itself on:  http://127.0.0.1:8080
+     - The page opens by itself in your default browser on
+       http://127.0.0.1:8080, but only after the server answers,
+       so you never get a blank or an error page.
+     - Already running? A second double-click does not start a
+       second copy: it just opens the page of the running one.
+     - If the browser cannot open for any reason, the tool keeps
+       running and the tray icon -> Open Web still works.
 
   3. The first time only, if Windows asks:
      "Windows Defender Firewall has blocked some features"
@@ -291,8 +305,8 @@ What discovery finds and does not find:
   - It does not find devices whose firewall drops everything.
   - MAC and name are not guaranteed: the MAC comes from ARP, the
     name from DNS, and neither exists on every network.
-  - No external tools are used. No nmap, no installation, only the
-    bundled Python.
+  - No external tools are used. No nmap, no installation, only what
+    is inside the exe.
 
 Shortcut: you can open the discovery screen directly:
   http://127.0.0.1:8080/#discover
@@ -643,7 +657,7 @@ settings:
  13) The tray icon (next to the clock)
 ==========================================================
 
-It appears when you start with start-hidden.vbs. It has exactly
+It appears when you start LanMonitoring.exe. It has exactly
 three items, in English:
 
   1. Open Web   -> opens the dashboard in the browser.
@@ -665,42 +679,63 @@ Anything that goes wrong with the icon is written to
  14) Hidden start and starting with Windows
 ==========================================================
 
-  a) Hidden start (the normal way)
+  a) The normal start
 
-     Double-click  start-hidden.vbs
+     Double-click  LanMonitoring.exe
      - No window.
      - The tool runs in the background, the icon is next to the
        clock.
-     - The browser opens by itself.
+     - The page opens by itself in the default browser once the
+       server answers.
+     - If the browser cannot open, the tool keeps running: tray
+       icon -> Open Web.
 
-     Want to watch what happens (debugging)? Use  run.bat : it opens
-     a console with the log and opens the browser. Close the window
-     or press Ctrl+C to stop.
+     A second double-click while it is running does not start
+     another copy: it opens the page of the running one.
 
   b) Stopping
 
      - Tray icon: right-click -> Exit
-     - Or double-click  stop-hidden.bat  (stops the app and the
-       icon together).
+     - Or from a command window:  LanMonitoring.exe --stop
 
-  c) Starting with Windows (fully optional)
+  c) Start with Windows: the switch in Settings
 
-     Want it to start when the machine boots?
-     1. Double-click  startup-enable.bat  (creates a shortcut in the
-        Windows Startup folder; the app and the icon start hidden,
-        without opening the browser).
-     2. To undo: double-click  startup-disable.bat
+     Dashboard -> Settings -> "Start with Windows"
+     1. Switch it on: the tool registers itself for Windows
+        startup, pointing at the exe you are running right now.
+     2. Switch it off: the registration is removed.
+     3. The switch shows the real state every time you open
+        Settings. If the shortcut was deleted from the Startup
+        folder by hand, the switch shows off, and if it points at
+        another copy of the tool the switch says so.
+     4. At boot with the switch on, the tool starts and opens the
+        page the same way a manual start does.
 
-     Note: auto-start runs under the user account that created the
-     shortcut. On a shared machine, do it on the account you want.
+     Note: auto-start runs under the user account that switched it
+     on. On a shared machine, do it on the account you want.
 
-  d) Port
+  d) The same thing from the command line
 
-     Default 8080. If it is taken:
-       run.bat --port 8081
+     LanMonitoring.exe --enable-startup    same as the switch on
+     LanMonitoring.exe --disable-startup   same as the switch off
+
+     The switch and these two commands use the same mechanism, so
+     whichever way you change it, the other one shows the truth.
+
+  e) Advanced: a quiet start
+
+     LanMonitoring.exe --autostart
+     starts the tool without opening the browser. It is meant for
+     scripts and scheduled tasks. The normal start and the switch
+     both open the page.
+
+  f) Port
+
+     Default 8080. If it is taken, start it from a command window:
+       LanMonitoring.exe --port 8081
      then open http://127.0.0.1:8081
 
-  e) Addresses
+  g) Addresses
 
      The server listens on all interfaces (0.0.0.0):
        same machine:        http://127.0.0.1:8080
@@ -739,43 +774,105 @@ Anything that goes wrong with the icon is written to
  16) Backup, restore and upgrading
 ==========================================================
 
-  a) Backup
+  a) Export a backup from inside the tool
+
+     Dashboard -> Settings -> "Export backup".
+     1. Choose what goes inside. Three separate switches:
+        - "Include the Telegram bot token": off by default.
+          Off means the file carries no bot token, no chat id and
+          no alert switch, and the machine that imports keeps its
+          own values.
+        - "Include the Sophos / SNMP settings": off by default.
+          Off means the file carries no community, address, port
+          or poll interval, and the importing machine keeps its
+          own.
+        - "Password-protect the file": ON by default.
+          On: type the password twice, 8 characters or more, and
+          the whole file is encrypted with a key derived from it
+          (PBKDF2-HMAC-SHA256, 600,000 rounds, then
+          ChaCha20-Poly1305, authenticated, standard library only,
+          nothing to install).
+          Off: the file is plain JSON and the window warns you
+          that anyone who opens it sees everything inside.
+     2. Before the file is produced, one line tells you exactly
+        what it contains and whether it is encrypted.
+     3. The file downloads as
+        LanMonitoring-backup-<date>-v<version>.json
+        with -PLAIN at the end when it is not encrypted.
+     4. It always carries the devices, the settings, the internet
+        lines and the incident log, plus the dashboard password
+        hash, so you sign in with the same password on the other
+        machine.
+     5. If it carries the token, the SNMP settings, or is not
+        encrypted, the tool reminds you that it holds sensitive
+        data: keep it with you and do not send it to anyone.
+
+     No recovery: if you forget the backup password, the file
+     cannot be opened by anyone. Write the password somewhere safe
+     or export again with a password you will remember.
+
+  b) Import a backup from inside the tool
+
+     Dashboard -> Settings -> "Import backup".
+     1. Choose the file. If it is protected, type its password.
+     2. Click "Check the file". Nothing is written at this point.
+        The tool decrypts it, checks the structure, the keys and
+        the types, and shows a summary: how many devices, lines
+        and incidents the file holds and how many you have now,
+        what will be replaced, and what will be left alone (the
+        Telegram and SNMP settings when they were not in the file,
+        and your open sessions).
+     3. Tick the confirmation box and click "Import".
+     4. Before anything is written, a copy of your current data is
+        saved in
+        %APPDATA%\LanMonitoring\backups\before-import-<time>
+     5. The window tells you to restart: tray icon -> Restart, or
+        Exit and start it again. Until you restart, the tool does
+        not write over the imported data.
+     6. A file that is not a backup, is damaged, has the wrong
+        password, or belongs to a newer version is refused with a
+        clear message and nothing is changed.
+
+  c) Backup by hand (still works)
 
      All your data is in one folder:  %APPDATA%\LanMonitoring
      1. Stop the tool (tray icon -> Exit).
      2. Press Win+R, type  %APPDATA%  and press Enter.
      3. Copy the whole  LanMonitoring  folder to a USB stick.
 
-  b) Restore
+  d) Restore by hand
 
      1. Stop the tool.
      2. Copy the folder back into  %APPDATA%.
      3. Start the tool.
 
-  c) Upgrading to a new version
+  e) Upgrading to a new version
 
      1. Unzip the new version into a new folder, for example
         C:\Lan Monitoring 1.5.4.
      2. Stop the old one (Exit from the tray icon).
-     3. Start the new one with  start-hidden.vbs.
+     3. Start the new one with  LanMonitoring.exe .
      4. All your data appears as it was, because it lives in
         %APPDATA%, not in the program folder.
-     5. Delete the old folder once you are sure everything works.
+     5. If the "Start with Windows" switch was on, open Settings
+        once: it points at the new exe from now on.
+     6. Delete the old folder once you are sure everything works.
 
-  d) Starting over
+  f) Starting over
 
      Stop the tool, open %APPDATA%\LanMonitoring and delete
      hosts.json, incidents.json and wan.json (take a backup first),
      then start it again.
 
-  e) Moving to another machine
+  g) Moving to another machine
 
-     - Program: copy the whole program folder (no installation, a
-       USB stick works).
-     - Data: copy %APPDATA%\LanMonitoring into the same place on
-       the new account.
+     - The easy way: "Export backup" on the old machine, then
+       "Import backup" on the new one.
+     - Or by hand: copy the program folder (no installation, a USB
+       stick works) and %APPDATA%\LanMonitoring into the same
+       place on the new account.
 
-  f) Two copies at once
+  h) Two copies at once
 
      Two copies on the same machine cannot run together: the second
      finds the port taken and refuses to start. That is intended, so
@@ -801,7 +898,8 @@ Anything that goes wrong with the icon is written to
   (3) The page does not open at all, on the same machine
 
       1. Check the tray icon is next to the clock.
-      2. If not, double-click start-hidden.vbs again.
+      2. If not, double-click LanMonitoring.exe again (a second
+         start just opens the page of the running copy).
       3. Open %APPDATA%\LanMonitoring\logs\lanmonitoring.log and
          read the last two lines.
       4. Try the port manually: http://127.0.0.1:8080
@@ -810,14 +908,15 @@ Anything that goes wrong with the icon is written to
 
       Cause: Windows Firewall.
       Fix: Windows Security -> Firewall & network protection ->
-      Allow an app through firewall -> tick Python on Private. Or
+      Allow an app through firewall -> tick LanMonitoring on
+      Private. Or
       tick Private networks in the prompt shown on the first run.
 
   (5) Port 8080 is already in use
 
       Message: "Lan Monitoring could not open port 8080".
-      Fix: run with another port:
-        run.bat --port 8081
+      Fix: start it from a command window with another port:
+        LanMonitoring.exe --port 8081
       then open http://127.0.0.1:8081, or stop whatever holds 8080.
 
   (6) Cards are stale and checks stopped
@@ -870,22 +969,25 @@ Anything that goes wrong with the icon is written to
 
   (11) The tool does not start at all
 
-      - Make sure the whole ZIP was extracted: the python\ folder
-        must sit next to run.bat.
+      - Make sure the whole ZIP was extracted: LanMonitoring.exe
+        must sit next to the _internal folder.
       - If Windows says "Windows protected your PC" or the antivirus
-        complains, that is normal for unsigned portable Python:
-        click More info -> Run anyway, or allow the folder in the
-        antivirus.
-      - Run run.bat instead of start-hidden.vbs to see the message.
+        complains, that is normal for an unsigned exe: click More
+        info -> Run anyway, or allow the folder in the antivirus.
+      - Start it from a command window (LanMonitoring.exe --server)
+        to see the message, and read
+        %APPDATA%\LanMonitoring\logs\startup-error.log.
 
   (12) The tray icon is missing
 
       - Look under the ^ arrow next to the clock.
       - Open %APPDATA%\LanMonitoring\logs\tray.log and read the last
         line.
-      - Try stop-hidden.bat, then start-hidden.vbs.
+      - Run  LanMonitoring.exe --stop , then double-click the exe
+        again.
       - The app still runs without the icon: open
-        http://127.0.0.1:8080 and check.
+        http://127.0.0.1:8080 and check. The tray icon is only the
+        tray: the page and the checks do not depend on it.
 
   (13) Arabic shows as boxes or question marks
 
@@ -962,16 +1064,17 @@ Anything that goes wrong with the icon is written to
      checks and no alerts.
 
   Q: Can it run on Windows Server?
-  A: Yes. Start it with start-hidden.vbs, and use startup-enable.bat
-     if it should start with the machine.
+  A: Yes. Start it with LanMonitoring.exe, and turn on Settings ->
+     "Start with Windows" if it should start with the machine.
 
   Q: Is it heavy?
   A: No. Checks are small pings and connections. With hundreds of
      devices, use a 60-second interval instead of 30.
 
   Q: Does it run on Linux or macOS?
-  A: The code does, but this ZIP ships Windows Python plus .vbs and
-     .bat launchers. On Linux, run app.py with a normal Python.
+  A: The code does, but this ZIP ships a Windows exe. On Linux or
+     macOS, run app.py with a normal Python 3.12 and the same folder
+     layout (web/, seed.json, logo.png, tray.ps1).
 
   Q: Can I monitor devices outside the company?
   A: Yes, if the address is reachable from the machine running the
@@ -1017,6 +1120,7 @@ Anything that goes wrong with the icon is written to
 ==========================================================
   1. Read the log: %APPDATA%\LanMonitoring\logs\lanmonitoring.log
   2. Read section 17 above: 15 cases with their fixes.
-  3. Run run.bat instead of start-hidden.vbs to see messages live.
+  3. Start it from a command window (LanMonitoring.exe --server)
+     to see messages live.
 
 ==========================================================
