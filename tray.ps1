@@ -270,6 +270,7 @@ function Exit-Tray {
         $script:Notify.Visible = $false
         $script:Notify.Dispose()
     }
+    try { $script:Mutex.ReleaseMutex() } catch { }
     [System.Windows.Forms.Application]::Exit()
 }
 
@@ -353,7 +354,13 @@ if ($SelfTest) {
 }
 
 $script:Mutex = New-Object System.Threading.Mutex($false, 'Local\LanMonitoringTray')
-if (-not $script:Mutex.WaitOne(0)) {
+# WaitOne بيرمي AbandonedMutexException لو الترايّ اللي كان ماسك المفاتيح سابها من غير
+# ما يفضّها (Exit من القائمة، أو أداة قتلته). معناها إن مفيش ترايّ شغال فعلًا، فبناخد
+# المفاتيح ونكمّل. من غير كده الترايّ الجديد كان بيقفل في هدوء ومفيش سيرفر بيقوم.
+$script:HaveLock = $false
+try { $script:HaveLock = $script:Mutex.WaitOne(0) }
+catch [System.Threading.AbandonedMutexException] { $script:HaveLock = $true }
+if (-not $script:HaveLock) {
     # another tray is already running: a manual second start just opens the page of the running app
     if ($OpenBrowser) {
         for ($i = 0; $i -lt 120; $i++) { if (Test-AppUp) { break }; Start-Sleep -Milliseconds 500 }

@@ -13,10 +13,14 @@ what was there, and every step leaves a line in update.log that he can read.
 
 The logic tests use a stub app (a tiny script that opens the port) so they run on
 any OS. --live-exe drives the packaged exe itself through --apply-update in an
-install folder whose path has a space in it, which is the shape of a real machine.
+install folder whose path has a space in it, which is the shape of a real machine,
+and it starts the applier as a copy outside that folder - the same way the app
+does it. A running exe cannot overwrite itself, so a copy is what makes the swap
+possible at all.
 """
 import hashlib
 import importlib.util
+import json
 import os
 import shutil
 import socket
@@ -267,8 +271,27 @@ def kill_app(name="LanMonitoring.exe"):
                    stderr=subprocess.DEVNULL)
 
 
+def copy_app_dir(src, dst):
+    """نسخة كاملة من فولدر البرنامج (الـexe و_internal) في مكان تاني."""
+    os.makedirs(dst, exist_ok=True)
+    for name in os.listdir(src):
+        s = os.path.join(src, name)
+        d = os.path.join(dst, name)
+        if os.path.isdir(s):
+            shutil.copytree(s, d)
+        else:
+            shutil.copy2(s, d)
+    return dst
+
+
 def live_tests(exe):
-    """Drive the packaged exe through --apply-update in a folder with a space in the path."""
+    """Drive the packaged exe through --apply-update in a folder with a space in the path.
+
+    The applier is started the way the app starts it: a copy of the program in its own
+    folder, outside the install folder. A program cannot replace the files it is running
+    from - Windows keeps the running exe and its DLLs locked - and that is the whole
+    reason start_update_applier copies itself out before handing over the swap.
+    """
     if os.name != "nt":
         print("SKIP  the live applier test runs on Windows only")
         return
@@ -281,75 +304,84 @@ def live_tests(exe):
     env["LANMONITORING_DATA_DIR"] = data
     env["LANMON_UPDATE_NO_STARTUP"] = "1"
     app_dir = os.path.dirname(os.path.abspath(exe))
-    install = os.path.join(work, "Lan Mon Test", "Program Files", "Lan Monitoring")
     kill_app()
-    try:
-        shutil.copytree(app_dir, install)
 
-        # ---------- 1) the real exe replaces the files and comes back up ----------
-        port = free_port()
-        source = os.path.join(work, "new files", "LanMonitoring")
-        shutil.copytree(app_dir, source)
-        with open(os.path.join(source, "NEW-FILES.txt"), "w", encoding="utf-8") as fh:
-            fh.write("the new version\n")
-        log = os.path.join(data, "logs", "update.log")
-        plan_path = os.path.join(work, "update plan.json")
+    def run_applier(install, source, log, port, backup, plan_name, start_wait=90):
+        """نسخة البرنامج بره فولدر التثبيت، بالظبط زي اللي البرنامج بيعملها بنفسه."""
+        applier_dir = os.path.join(work, "applier-" + plan_name.replace(" ", "-").replace(".json", ""))
+        applier_exe = os.path.join(copy_app_dir(app_dir, applier_dir), os.path.basename(exe))
+        plan_path = os.path.join(work, plan_name)
         plan = {
-            "source": source, "install": install, "backup": os.path.join(work, "backup"),
+            "source": source, "install": install, "backup": backup,
             "exe": os.path.join(install, "LanMonitoring.exe"),
             "app_args": "--server --no-browser --port %d" % port,
-            "log": log, "pid": 0, "port": port, "start_wait": 90, "wait": 5, "version": "9.9.9",
+            "log": log, "pid": 0, "port": port, "start_wait": start_wait, "wait": 5, "version": "9.9.9",
         }
-        import json
         with open(plan_path, "w", encoding="utf-8") as fh:
             json.dump(plan, fh)
         print("== install folder: %s" % install)
-        proc = subprocess.run([os.path.join(install, "LanMonitoring.exe"), "--apply-update", plan_path],
+        print("== applier copy:   %s" % applier_exe)
+        return subprocess.run([applier_exe, "--apply-update", plan_path],
                               stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                               env=env, timeout=300)
+
+    try:
+        # ---------- 1) the real exe replaces the files and comes back up ----------
+        port = free_port()
+        install = os.path.join(work, "Lan Mon Test", "Program Files", "Lan Monitoring")
+        copy_app_dir(app_dir, install)
+        source = os.path.join(work, "new files", "LanMonitoring")
+        copy_app_dir(app_dir, source)
+        with open(os.path.join(source, "NEW-FILES.txt"), "w", encoding="utf-8") as fh:
+            fh.write("the new version\n")
+        # ملف موجود عند النسخة القديمة وبيتغيّر في الجديدة: يثبت إن الاستبدال مش إضافة بس
+        marker = "README OF THE NEW VERSION"
+        with open(os.path.join(source, "README.en.txt"), "w", encoding="utf-8") as fh:
+            fh.write(marker + "\n")
+        log = os.path.join(data, "logs", "update.log")
+        backup = os.path.join(work, "backup")
+        before = len(FAILS)
+        proc = run_applier(install, source, log, port, backup, "update plan.json")
         text = read_log(log)
         check(proc.returncode == 0, "the exe --apply-update exits 0 on a good update (got %s)" % proc.returncode)
         check(os.path.exists(os.path.join(install, "NEW-FILES.txt")),
               "the new files reached an install folder whose path has spaces")
-        check(port_open(port, 20), "the new version is running from that folder and answers on port %d" % port)
+        check(marker in read_log(os.path.join(install, "README.en.txt")),
+              "a file the old version already had was overwritten with the new one")
+        check(port_open(port, 30), "the new version is running from that folder and answers on port %d" % port)
+        check(not os.path.isdir(backup), "the backup is removed once the new version answers")
         for line in ("backup copied", "new files copied", "new version answers"):
             check(line in text, "update.log records %r" % line)
+        if len(FAILS) > before:
+            print("--- update.log ---\n" + text)
         kill_app()
 
         # ---------- 2) a new exe that cannot start is rolled back ----------
         port2 = free_port()
         install2 = os.path.join(work, "Lan Mon Test 2", "Program Files", "Lan Monitoring")
-        shutil.copytree(app_dir, install2)
+        copy_app_dir(app_dir, install2)
         good_md5 = md5(os.path.join(install2, "LanMonitoring.exe"))
         source2 = os.path.join(work, "broken files", "LanMonitoring")
-        shutil.copytree(app_dir, source2)
+        copy_app_dir(app_dir, source2)
         with open(os.path.join(source2, "NEW-FILES.txt"), "w", encoding="utf-8") as fh:
             fh.write("only in the failed update\n")
         with open(os.path.join(source2, "LanMonitoring.exe"), "wb") as fh:
             fh.write(b"not an exe at all")
         log2 = os.path.join(data, "logs", "update2.log")
-        plan2_path = os.path.join(work, "update plan 2.json")
-        plan2 = {
-            "source": source2, "install": install2, "backup": os.path.join(work, "backup2"),
-            "exe": os.path.join(install2, "LanMonitoring.exe"),
-            "app_args": "--server --no-browser --port %d" % port2,
-            "log": log2, "pid": 0, "port": port2, "start_wait": 20, "wait": 5, "version": "9.9.9",
-        }
-        with open(plan2_path, "w", encoding="utf-8") as fh:
-            json.dump(plan2, fh)
-        proc2 = subprocess.run([os.path.join(install2, "LanMonitoring.exe"), "--apply-update", plan2_path],
-                               stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                               env=env, timeout=300)
+        before2 = len(FAILS)
+        proc2 = run_applier(install2, source2, log2, port2, os.path.join(work, "backup2"),
+                            "update plan 2.json", start_wait=20)
         text2 = read_log(log2)
         check(proc2.returncode != 0, "the exe --apply-update exits non-zero when the new version cannot start")
         check(md5(os.path.join(install2, "LanMonitoring.exe")) == good_md5,
               "the old exe is back in place after the rollback")
         check(not os.path.exists(os.path.join(install2, "NEW-FILES.txt")),
               "the file the broken version added is gone")
-        check(port_open(port2, 20), "the old version was started again from the same folder")
+        check(port_open(port2, 30), "the old version was started again from the same folder")
         for line in ("did not answer", "old files are back in place"):
-            check(line in text2 or "could not start the new version" in text2,
-                  "update.log records the rollback (%r)" % line)
+            check(line in text2, "update.log records the rollback (%r)" % line)
+        if len(FAILS) > before2:
+            print("--- update.log ---\n" + text2)
     finally:
         kill_app()
         shutil.rmtree(work, ignore_errors=True)
