@@ -84,6 +84,10 @@ Everything below explains each piece in detail.
      top: "Refresh now" and the time of the last refresh, on Home,
      devices, lines and the log. No tab leaves you guessing when
      it was last updated.
+ 10. Starting the tool again after you close it from the tray
+     now always brings it back. Before, the new tray could decide
+     that the old one was still running, close itself, and leave
+     you with no window and no server.
 
 Everything from 1.6.0 is still here:
 

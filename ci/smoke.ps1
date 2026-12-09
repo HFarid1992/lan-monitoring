@@ -6,6 +6,33 @@ param(
   [string]$ExpectVersion = ''
 )
 $ErrorActionPreference = 'Stop'
+
+# كل خطوة لازم تبدأ وتخلّص من غير أي نسخة قديمة شغالة. الترايّ بيحجز mutex واحد
+# للنظام كله (Local\LanMonitoringTray)، فترايّ فضل من خطوة سابقة بيخلي ترايّ
+# الخطوة الجديدة يقفل في هدوء، ومفيش سيرفر بيقوم، والخطوة تفشل بسبب ملهوش علاقة
+# بالبناء الجديد. القتل ده بيسيب الـmutex متسيّبة، وده بالظبط اللي الترايّ لازم
+# يتعامل معاه.
+function Clear-Old {
+  Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" -ErrorAction SilentlyContinue |
+    Where-Object { $_.ProcessId -ne $PID -and $_.CommandLine -and $_.CommandLine -like '*tray.ps1*' } |
+    ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+  Get-Process -Name LanMonitoring -ErrorAction SilentlyContinue |
+    ForEach-Object { & taskkill.exe /T /F /PID $_.Id | Out-Null }
+  for ($i = 0; $i -lt 40; $i++) {
+    $busy = $false
+    try {
+      $client = New-Object Net.Sockets.TcpClient
+      $client.Connect('127.0.0.1', 8080)
+      $client.Close()
+      $busy = $true
+    } catch { }
+    if (-not $busy) { return }
+    Start-Sleep -Milliseconds 500
+  }
+  throw 'port 8080 is still busy before the smoke test starts'
+}
+
+Clear-Old
 $env:LANMONITORING_DATA_DIR = $DataDir
 New-Item -ItemType Directory -Force -Path $DataDir | Out-Null
 Write-Host "exe: $Exe  mode: $Mode"
@@ -82,7 +109,7 @@ Get-ChildItem -Recurse -ErrorAction SilentlyContinue (Join-Path $DataDir 'logs')
 Get-Process | Where-Object { $_.MainWindowTitle } | ForEach-Object { Write-Host ("window: " + $_.ProcessName + ' | ' + $_.MainWindowTitle) }
 Get-CimInstance Win32_Process | Where-Object { $_.Name -in 'LanMonitoring.exe','powershell.exe' } | ForEach-Object { Write-Host ("proc: " + $_.Name + ' ' + $_.CommandLine) }
 if ($isLauncher) { & $Exe --stop; Start-Sleep 2 }
-Get-Process -Name LanMonitoring -ErrorAction SilentlyContinue | ForEach-Object { & taskkill.exe /T /F /PID $_.Id | Out-Null }
+try { Clear-Old } catch { Write-Host ('cleanup: ' + $_.Exception.Message) }
 if ($fail) { Write-Host "SMOKE FAILED: $fail"; exit 1 }
 Write-Host 'SMOKE OK'
 exit 0
