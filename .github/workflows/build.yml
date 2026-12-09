@@ -36,6 +36,21 @@ jobs:
       - name: Static bundle check
         shell: pwsh
         run: ./ci/check-bundle.ps1 -OneDirInternal "$PWD/dist-dir/LanMonitoring/_internal" -OneFileExe "$PWD/dist-one/LanMonitoring.exe"
+      - name: Version guard on the built artifacts
+        shell: pwsh
+        run: ./ci/check-version.ps1 -OneDirInternal "$PWD/dist-dir/LanMonitoring/_internal" -OneFileExe "$PWD/dist-one/LanMonitoring.exe" -Tag "${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || '' }}"
+      - name: Guard self-test (a wrong footer must fail the guard)
+        shell: pwsh
+        run: |
+          $d = Join-Path $env:RUNNER_TEMP 'badver/LanMonitoring'
+          New-Item -ItemType Directory -Force "$d/_internal" | Out-Null
+          Copy-Item -Recurse dist-dir/LanMonitoring/_internal/web "$d/_internal/web"
+          Copy-Item dist-dir/LanMonitoring/LanMonitoring.exe $d
+          $f = "$d/_internal/web/index.html"
+          [IO.File]::WriteAllText($f, ([IO.File]::ReadAllText($f, [Text.Encoding]::UTF8) -replace 'Version (\d+\.\d+\.\d+)', 'Version 0.0.1'), (New-Object Text.UTF8Encoding $false))
+          $failed = $false
+          try { ./ci/check-version.ps1 -OneDirInternal "$d/_internal" -OneFileExe "$PWD/dist-one/LanMonitoring.exe" } catch { $failed = $true; Write-Host "guard correctly failed: $($_.Exception.Message)" }
+          if (-not $failed) { throw 'guard did not catch a wrong footer version' }
       - name: Package
         shell: pwsh
         run: |
@@ -61,14 +76,14 @@ jobs:
         run: |
           $dest = Join-Path $env:RUNNER_TEMP 'fresh'
           Expand-Archive "out/LanMonitoring-${{ needs.build.outputs.version }}-windows.zip" -DestinationPath $dest
-          ./ci/smoke.ps1 -Exe "$dest/LanMonitoring/LanMonitoring.exe" -Mode launcher -DataDir (Join-Path $env:RUNNER_TEMP 'data1')
+          ./ci/smoke.ps1 -Exe "$dest/LanMonitoring/LanMonitoring.exe" -Mode launcher -DataDir (Join-Path $env:RUNNER_TEMP 'data1') -ExpectVersion "${{ needs.build.outputs.version }}"
       - name: Fresh ZIP, server mode
         shell: pwsh
         run: |
-          ./ci/smoke.ps1 -Exe "$env:RUNNER_TEMP/fresh/LanMonitoring/LanMonitoring.exe" -Mode server -DataDir (Join-Path $env:RUNNER_TEMP 'data2')
+          ./ci/smoke.ps1 -Exe "$env:RUNNER_TEMP/fresh/LanMonitoring/LanMonitoring.exe" -Mode server -DataDir (Join-Path $env:RUNNER_TEMP 'data2') -ExpectVersion "${{ needs.build.outputs.version }}"
       - name: Onefile exe, launcher mode
         shell: pwsh
-        run: ./ci/smoke.ps1 -Exe "$PWD/out/LanMonitoring.exe" -Mode launcher -DataDir (Join-Path $env:RUNNER_TEMP 'data3')
+        run: ./ci/smoke.ps1 -Exe "$PWD/out/LanMonitoring.exe" -Mode launcher -DataDir (Join-Path $env:RUNNER_TEMP 'data3') -ExpectVersion "${{ needs.build.outputs.version }}"
 
   test-clean-windows:
     # Windows Server Core container: no Visual C++ redistributable, no developer tools.
@@ -87,9 +102,9 @@ jobs:
           docker pull mcr.microsoft.com/windows/servercore:ltsc2022
           New-Item -ItemType Directory -Force "$PWD/cleanone" | Out-Null
           Copy-Item out/LanMonitoring.exe "$PWD/cleanone/"
-          docker run --rm --isolation=process -v "${PWD}\ci:C:\ci" -v "${PWD}\clean:C:\app" mcr.microsoft.com/windows/servercore:ltsc2022 powershell -NoProfile -ExecutionPolicy Bypass -File C:\ci\smoke.ps1 -Exe C:\app\LanMonitoring\LanMonitoring.exe -Mode server -DataDir C:\data
+          docker run --rm --isolation=process -v "${PWD}\ci:C:\ci" -v "${PWD}\clean:C:\app" mcr.microsoft.com/windows/servercore:ltsc2022 powershell -NoProfile -ExecutionPolicy Bypass -File C:\ci\smoke.ps1 -Exe C:\app\LanMonitoring\LanMonitoring.exe -Mode server -DataDir C:\data -ExpectVersion ${{ needs.build.outputs.version }}
           if ($LASTEXITCODE -ne 0) { throw 'onedir failed in clean container' }
-          docker run --rm --isolation=process -v "${PWD}\ci:C:\ci" -v "${PWD}\cleanone:C:\app" mcr.microsoft.com/windows/servercore:ltsc2022 powershell -NoProfile -ExecutionPolicy Bypass -File C:\ci\smoke.ps1 -Exe C:\app\LanMonitoring.exe -Mode server -DataDir C:\data
+          docker run --rm --isolation=process -v "${PWD}\ci:C:\ci" -v "${PWD}\cleanone:C:\app" mcr.microsoft.com/windows/servercore:ltsc2022 powershell -NoProfile -ExecutionPolicy Bypass -File C:\ci\smoke.ps1 -Exe C:\app\LanMonitoring.exe -Mode server -DataDir C:\data -ExpectVersion ${{ needs.build.outputs.version }}
           if ($LASTEXITCODE -ne 0) { throw 'onefile failed in clean container' }
 
   release:

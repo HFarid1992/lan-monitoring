@@ -1,6 +1,6 @@
 ﻿==========================================================
  Lan Monitoring - network and server monitoring
- Version 1.5.2
+ Version 1.5.4
 ==========================================================
 
 This file explains the tool from the moment you unzip it to the last
@@ -755,7 +755,7 @@ Anything that goes wrong with the icon is written to
   c) Upgrading to a new version
 
      1. Unzip the new version into a new folder, for example
-        C:\Lan Monitoring 1.5.2.
+        C:\Lan Monitoring 1.5.4.
      2. Stop the old one (Exit from the tray icon).
      3. Start the new one with  start-hidden.vbs.
      4. All your data appears as it was, because it lives in
