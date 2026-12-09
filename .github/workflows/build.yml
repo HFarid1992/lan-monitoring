@@ -27,19 +27,16 @@ jobs:
         run: |
           python make_version_info.py > ver.txt
           echo "version=$(cat ver.txt)" >> "$GITHUB_OUTPUT"
-      - name: Live launch of the update helper (diagnostic)
-        shell: pwsh
-        continue-on-error: true
-        run: python ci/test_swap_live.py
+      - name: Update applier (wait, back up, replace the files, roll back)
+        run: python ci/test_applier.py
+      - name: Device and line order (saved with the data, survives a restart)
+        run: python ci/test_order.py
       - name: Backup format unit tests
         run: python ci/test_backup.py
       - name: Update control, end to end against a fake release
         run: python ci/test_update.py
       - name: Chat id picker, end to end against a fake bot API
         run: python ci/test_telegram.py
-      - name: Update swap helper (wait, back up, swap, roll back)
-        shell: pwsh
-        run: ./ci/test_swap.ps1
       - name: Tray menu self-test (real menu objects, no desktop needed)
         shell: pwsh
         run: |
@@ -205,6 +202,23 @@ jobs:
       - name: Onefile exe, launcher mode
         shell: pwsh
         run: ./ci/smoke.ps1 -Exe "$PWD/out/LanMonitoring-onefile-${{ needs.build.outputs.version }}.exe" -Mode launcher -DataDir (Join-Path $env:RUNNER_TEMP 'data3') -ExpectVersion "${{ needs.build.outputs.version }}"
+      - name: Update applier on the packaged exe, in an install folder with a space in its path
+        shell: pwsh
+        run: |
+          # نفس الخطوة اللي فشلت على جهازه: الأداة بتستبدل ملفات نفسها. الفولدر هنا فيه مسافة
+          # في اسمه زي "Program Files" الحقيقي، والاختبار بيمشي الحالتين: نجاح، ورجوع لما النسخة
+          # الجديدة متقدرش تقوم.
+          $dest = Join-Path $env:RUNNER_TEMP 'applier'
+          Expand-Archive "out/LanMonitoring-${{ needs.build.outputs.version }}-windows.zip" -DestinationPath $dest -Force
+          python ci/test_applier.py --live-exe "$dest/LanMonitoring/LanMonitoring.exe"
+      - name: The whole update on the packaged exe (check, download, checksums, applier, restart)
+        shell: pwsh
+        run: |
+          # المسار اللي فشل مرتين على جهازه: البرنامج نفسه بينزّل التحديث، بيتحقق من البصمة،
+          # بينسخ نفسه ويسلّم التبديل للنسخة، والنسخة دي بتحط الملفات وتقوم النسخة الجديدة.
+          $dest = Join-Path $env:RUNNER_TEMP 'liveupdate'
+          Expand-Archive "out/LanMonitoring-${{ needs.build.outputs.version }}-windows.zip" -DestinationPath $dest -Force
+          python ci/test_update_live.py "$dest/LanMonitoring/LanMonitoring.exe"
 
   test-clean-windows:
     # Windows Server Core container: no Visual C++ redistributable, no developer tools.

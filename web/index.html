@@ -249,6 +249,11 @@
     background:var(--down-soft);border:1px solid rgba(225,29,42,.34);color:var(--down-text);
     border-radius:var(--radius-sm);padding:7px 10px;font-size:12px;margin-bottom:10px;
   }
+  .formok{
+    background:var(--up-soft);border:1px solid rgba(47,191,113,.45);color:var(--up-text);
+    border-radius:var(--radius-sm);padding:8px 10px;font-size:12.5px;margin:10px 0 0;
+    display:flex;align-items:center;gap:7px;font-weight:600;
+  }
   .modal-foot{display:flex;gap:8px;justify-content:flex-start;margin-top:14px}
   .switch{display:flex;align-items:center;gap:8px;cursor:pointer;user-select:none;font-size:12.5px}
   .switch input{appearance:none;width:38px;height:21px;border-radius:99px;background:var(--panel3);border:1px solid var(--line2);position:relative;cursor:pointer;transition:.18s;margin:0}
@@ -633,6 +638,8 @@
   .shell.collapsed .snav .tlabel{display:none}
   .shell.collapsed .snav .tab{flex-direction:column;gap:3px;padding:7px 0;justify-content:center;align-items:center}
   .shell.collapsed .snav .tcnt{margin:0}
+  .shell.collapsed .snav .tcnt.badges{gap:2px}
+  .shell.collapsed .snav .tnum{font-size:9.5px;min-width:12px;padding:0 2px;line-height:12px}
   .shell.collapsed .side-toggle{justify-content:center}
   .shell.collapsed .side-toggle .chev{transform:rotate(180deg)}
   html[dir="rtl"] .shell.collapsed .side-toggle .chev{transform:scaleX(-1) rotate(180deg)}
@@ -645,6 +652,10 @@
     background:var(--well);display:grid;place-items:center;overflow:hidden;flex:0 0 auto;
   }
   .brand-prev img{max-width:100%;max-height:100%;object-fit:contain;display:block}
+  .brand-size{
+    font-size:11px;line-height:1;color:var(--muted2);border:1px dashed var(--line2);border-radius:999px;
+    padding:4px 8px;white-space:nowrap;direction:ltr;font-variant-numeric:tabular-nums;
+  }
   .brand-file{display:none}
   .brand-pick{display:inline-block}
 
@@ -794,38 +805,6 @@
   /* v1.5.6: صف أزرار تحت الكروت — الأجهزة والخطوط بنفس الشكل */
   .actrow{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin:10px 0 4px}
 
-  /* ---------- شريط الخطوط ---------- */
-  .wanstrip{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px}
-  .wcard{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);
-    padding:9px 12px 8px;display:flex;flex-direction:column;gap:5px;min-width:0}
-  .wcard.active{border-color:var(--up-line)}
-  .w-r1{display:flex;align-items:center;gap:7px;min-width:0}
-  .w-badge{font-size:11px;font-weight:700;line-height:15px;padding:0 6px;border-radius:3px;
-    border:1px solid var(--line2);color:var(--muted2);background:var(--panel2);flex:0 0 auto}
-  .w-badge.on{color:var(--up-text);border-color:var(--up-line);background:var(--up-soft)}
-  .w-name{font-size:13.5px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .w-meta{font-family:"Cascadia Mono",Consolas,ui-monospace,monospace;font-size:11.5px;color:var(--muted2);
-    white-space:nowrap;direction:ltr;flex:0 0 auto}
-  .w-net{margin-inline-start:auto;display:inline-flex;align-items:center;gap:5px;font-size:11.5px;
-    font-weight:700;color:var(--up-text);white-space:nowrap;flex:0 0 auto}
-  .w-net i{width:5px;height:5px;border-radius:1px;background:var(--up);flex:0 0 auto}
-  .w-net.bad{color:var(--down-text)} .w-net.bad i{background:var(--down)}
-  .w-net.unk{color:var(--muted2)} .w-net.unk i{background:var(--muted2)}
-  .w-metrics{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:0}
-  .wmet{display:flex;flex-direction:column;min-width:0;padding-inline-start:9px;border-inline-start:1px solid var(--line)}
-  .wmet:first-child{border-inline-start:0;padding-inline-start:0}
-  .wmet .k{font-size:11px;color:var(--muted2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .wmet .v{font-family:"Cascadia Mono",Consolas,ui-monospace,monospace;font-size:16px;font-weight:700;
-    line-height:19px;font-variant-numeric:tabular-nums;direction:ltr}
-  .wmet .u{font-size:11px;color:var(--muted2);direction:ltr;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .wmet .u.ua{font-family:"Segoe UI",Tahoma,"Noto Sans Arabic","Dubai",sans-serif;direction:rtl;text-align:left}
-  .w-spark{display:flex;align-items:flex-end;justify-content:flex-end;gap:3px;height:15px;direction:ltr;margin-top:1px}
-  .w-spark i{flex:0 0 6px;width:6px;min-height:2px;border-radius:1px;background:var(--line2)}
-  .w-spark i.e{height:2px;opacity:.55}
-  .w-spark i.on{background:#4a4f57}
-  html[data-theme="light"] .w-spark i.on{background:#9aa4b1}
-  .wcard.active .w-spark i.on{background:var(--muted)}
-
   /* ---------- جدول الانقطاعات ---------- */
   .dlog{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden}
   .dlog-hd{display:flex;align-items:center;justify-content:space-between;gap:10px;
@@ -867,6 +846,7 @@
     border-bottom:1px solid #e11d2a;white-space:pre-wrap;direction:ltr;text-align:left}
 
   @media (max-width:1100px){
+    #homeView .hsum{grid-template-columns:repeat(3,minmax(0,1fr))}
     .cards{grid-template-columns:repeat(3,minmax(0,1fr))}
     .strip{grid-template-columns:repeat(3,minmax(0,1fr))}
     .cell:nth-child(4){border-inline-start:0}
@@ -874,7 +854,6 @@
   }
   @media (max-width:760px){
     .cards{grid-template-columns:repeat(2,minmax(0,1fr))}
-    .wanstrip{grid-template-columns:1fr}
     .strip{grid-template-columns:repeat(2,minmax(0,1fr))}
     .cell:nth-child(odd){border-inline-start:0}
     .cell:nth-child(n+3){border-top:1px solid var(--line)}
@@ -938,36 +917,61 @@
   #devActions,#wanActions{display:none}
 
   /* v1.5.8: تاب الرئيسية */
-  #homeView .hsum{display:grid;grid-template-columns:repeat(auto-fit,minmax(132px,1fr));gap:10px;margin-bottom:14px}
+  #homeView .hsum{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px}
+  #homeView .hsum.lines{grid-template-columns:repeat(3,minmax(0,220px));justify-content:start}
   #homeView .hcard{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
   #homeView .hcard .hl{font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   #homeView .hcard .hv{font-size:17px;font-weight:700;margin-top:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   #homeView .hcard .hv.up{color:var(--up-text)}
   #homeView .hcard .hv.down{color:#ff9b9b}
-  #homeView .hlist{background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+  #homeView .hlist{display:flex;flex-direction:column;gap:16px}
+  #homeView .hgroup-wrap{display:flex;flex-direction:column;gap:10px}
+  #homeView .hpanel{background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden}
   #homeView .hsec{padding:8px 12px;font-size:11px;font-weight:700;color:var(--muted);
     background:var(--panel3);border-bottom:1px solid var(--line);display:flex;justify-content:space-between;gap:8px}
-  #homeView .hrow{display:flex;align-items:center;gap:10px;padding:9px 12px;border-bottom:1px solid var(--line);font-size:12.5px}
+  /* v1.6.1: صف عناوين فوق القايمة، فالقيم مبقتش محتاجة عنوان صغير تحت كل رقم.
+     الشبكة واحدة في العناوين والصفوف، فالعمود بيفضل متراص في العربي والإنجليزي. */
+  #homeView .hrow,#homeView .hcols{display:grid;gap:10px;align-items:center;
+    grid-template-columns:minmax(104px,1.6fr) minmax(78px,1fr) 76px 88px 100px 78px 76px}
+  #homeView .hrow{padding:9px 12px;border-bottom:1px solid var(--line);font-size:12.5px}
   #homeView .hrow:last-child{border-bottom:0}
-  #homeView .hrow .hn{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
-  #homeView .hrow .ha{flex:0 0 auto;color:var(--muted);font-size:11.5px}
-  #homeView .hrow .hs{flex:0 0 auto;font-size:11px;padding:1px 8px;border-radius:999px;border:1px solid var(--line);color:var(--muted)}
+  #homeView .hcols{padding:7px 12px;border-bottom:1px solid var(--line);background:var(--panel3);
+    font-size:11px;font-weight:700;color:var(--muted)}
+  #homeView .hcols span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #homeView .hcols .hc,#homeView .hrow .hcell{text-align:center}
+  #homeView .hrow .hs{font-size:11px;padding:1px 8px;border-radius:999px;border:1px solid var(--line);
+    color:var(--muted);justify-self:center;white-space:nowrap}
+  #homeView .hrow[draggable="true"]{cursor:grab}
+  #homeView .hrow.dragging{opacity:.4}
+  #homeView .hrow.drop-before{box-shadow:inset 0 2px 0 var(--accent)}
+  #homeView .hrow.drop-after{box-shadow:inset 0 -2px 0 var(--accent)}
   #homeView .hrow .hs.up{color:var(--up-text);border-color:rgba(47,191,113,.45);background:var(--up-soft)}
   #homeView .hrow .hs.down{color:#ff9b9b;border-color:rgba(255,120,120,.45);background:rgba(255,80,80,.12)}
   #homeView .hrow .hs.slow{color:#f2c14e;border-color:rgba(242,193,78,.45);background:rgba(242,193,78,.12)}
   #homeView .hnote{padding:12px;color:var(--muted);font-size:12px}
   #homeView .hhead{display:flex;align-items:center;gap:10px;margin-bottom:10px}
   #homeView .hhead .hmeta{color:var(--muted);font-size:11.5px}
-  #homeView .hrow .hcell{flex:0 0 auto;min-width:58px;text-align:center;font-size:11.5px;color:var(--muted)}
-  #homeView .hrow .hcell b{display:block;font-size:12.5px;font-weight:700;color:var(--txt)}
+  #homeView .hrow .hcell{min-width:0;text-align:center;font-size:12px;color:var(--txt);
+    font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #homeView .hrow .hcell b{font-size:12.5px;font-weight:700;color:var(--txt)}
   #homeView .hrow .hcell.up b{color:var(--up-text)}
   #homeView .hrow .hcell.down b{color:#ff9b9b}
-  #homeView .hrow .hname{flex:1 1 150px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
-  #homeView .hrow .hsub{flex:0 1 190px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted);font-size:11.5px}
+  #homeView .hrow .hname{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+  #homeView .hrow .hsub{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+    color:var(--muted);font-size:11.5px;font-family:"Cascadia Mono",Consolas,ui-monospace,monospace;direction:ltr;unicode-bidi:isolate}
   #tabs .tab .tdot{width:8px;height:8px;border-radius:50%;flex:0 0 auto;display:inline-block}
   #tabs .tab .tdot.red{background:#e5534b}
   #tabs .tab .tdot.amber{background:#e0a13a}
   #tabs .tab .tdot.none{background:transparent}
+  /* الأجهزة والخطوط: رقمين صغيرين جنب بعض — أحمر لعدد الواقع، برتقالي لعدد
+     البطيء. الاتنين لو الاتنين موجودين، وواحد لو هو بس، ومفيش حاجة لو كله تمام. */
+  .tcnt.badges{display:inline-flex;gap:3px;align-items:center;background:transparent;
+    box-shadow:none;padding:0;min-width:0}
+  .tnum{font-family:"Cascadia Mono",Consolas,ui-monospace,monospace;font-size:11px;font-weight:700;
+    line-height:14px;min-width:15px;text-align:center;padding:0 3px;border-radius:3px;direction:ltr}
+  .tnum.red{background:#e5534b;color:#fff}
+  .tnum.amber{background:#e0a13a;color:#241a05}
+  .tsep{display:inline-block;width:1px;height:11px;background:var(--line2);margin:0 1px}
 </style>
 </head>
 <body>
@@ -1034,12 +1038,12 @@
               title="اقفل القائمة أو افتحها" aria-label="اقفل القائمة أو افتحها"><span class="chev">&#8249;</span></button>
       <nav class="snav" id="tabs">
         <button class="tab active" data-tab="home" type="button"><span class="ticon">🏠</span><span class="tlabel">الرئيسية</span></button>
-        <button class="tab" data-tab="devices" data-sub="devices" type="button"><span class="ticon">🖥</span><span class="tlabel">الأجهزة</span><b class="tcnt" id="hostBadge">0</b></button>
+        <button class="tab" data-tab="devices" data-sub="devices" type="button"><span class="ticon">🖥</span><span class="tlabel">الأجهزة</span><b class="tcnt hidden" id="hostBadge"></b></button>
         <div class="subnav hidden" data-sub="devices">
           <button class="setrow" type="button" data-act="addDeviceBtn"><span class="sicon">＋</span><span class="sname">إضافة جهاز</span></button>
           <button class="setrow" type="button" data-act="discBtn"><span class="sicon">🔍</span><span class="sname">اكتشاف الأجهزة</span></button>
         </div>
-        <button class="tab" data-tab="lines" data-sub="lines" type="button"><span class="ticon">🛰</span><span class="tlabel">الخطوط</span><b class="tcnt" id="wanBadge">0</b></button>
+        <button class="tab" data-tab="lines" data-sub="lines" type="button"><span class="ticon">🛰</span><span class="tlabel">الخطوط</span><b class="tcnt hidden" id="wanBadge"></b></button>
         <div class="subnav hidden" data-sub="lines">
           <button class="setrow" type="button" data-act="wanAddBtn"><span class="sicon">＋</span><span class="sname">إضافة خط</span></button>
           <button class="setrow" type="button" data-act="wanPollBtn"><span class="sicon">↻</span><span class="sname">قراءة الآن</span></button>
@@ -1054,7 +1058,7 @@
         <nav class="snav">
           <button class="tab" id="updBtn" type="button" title="التحديث">
             <span class="ticon">⬇</span>
-            <span class="tlabel" id="updLabel" data-nt="1">الإصدار 1.6.0</span>
+            <span class="tlabel" id="updLabel" data-nt="1">الإصدار 1.6.1</span>
             <b class="tcnt upd-new hidden" id="updBadge" data-nt="1">1.5.6</b>
           </button>
         </nav>
@@ -1066,7 +1070,6 @@
 
   <div id="homeView">
     <div class="hhead"><button class="btn small" id="homePollBtn" type="button"><span aria-hidden="true">↻</span> <span>تحديث الآن</span></button><span class="hmeta" id="homeMeta"></span></div>
-    <section class="hsum" id="homeSum"></section>
     <section class="hlist" id="homeList"></section>
   </div>
 
@@ -1091,8 +1094,6 @@
       <button class="btn primary small" id="addDeviceBtn" type="button">+ إضافة جهاز</button>
       <button class="btn small" id="discBtn" type="button" title="اكتشاف الأجهزة على الشبكة">اكتشاف الأجهزة</button>
     </div>
-
-    <section class="wanstrip" id="wanStrip"></section>
 
     <section class="dlog">
       <div class="dlog-hd">
@@ -1235,7 +1236,7 @@
 
   <footer class="foot">
     الأداة بتفحص من الجهاز اللي شغالة عليه. لو الأجهزة في شبكة الشركة، شغّلها من جهاز جوّه نفس الشبكة.<br>
-    الإصدار 1.6.0<br>
+    الإصدار 1.6.1<br>
     البيانات محفوظة في <span class="mono">hosts.json</span> وسجل الانقطاعات في <span class="mono">incidents.json</span> وخطوط الإنترنت في <span class="mono">wan.json</span> — الصفحة بتحدّث نفسها كل 5 ثواني.
   </footer>
     </main>
@@ -1340,9 +1341,10 @@
           <div class="brand-row">
             <span class="brand-prev"><img id="sBrandPrev" alt="" data-nt="1"></span>
             <label class="btn ghost small brand-pick" for="sBrandLogo" id="sBrandPick">اختار صورة</label>
+            <span class="brand-size" id="sBrandSize">400 × 160 px</span>
             <input id="sBrandLogo" class="brand-file" type="file" accept="image/png,image/jpeg,image/webp,image/gif">
           </div>
-          <div class="help">PNG أو JPG أو WEBP أو GIF، أقصى 400 كيلوبايت. الملف بيتنسخ جوّه بيانات البرنامج، فبيفضل زي ما هو بعد إعادة التشغيل وأي تحديث.</div>
+          <div class="help">المقاس الأفضل: 400 × 160 بكسل، لوجو أفقي. أي مقاس تاني بيتصغّر ويترسم كامل من غير ما يتشوه. الصيغ: PNG أو JPG أو WEBP أو GIF، وأقصى حجم للملف 400 كيلوبايت. الملف بيتنسخ جوّه بيانات البرنامج، فبيفضل زي ما هو بعد إعادة التشغيل وأي تحديث.</div>
           <div class="brand-actions">
             <button class="btn ghost small" type="button" id="sBrandReset">رجّع اللوجو الافتراضي</button>
             <span class="tg-msg" id="sBrandMsg"></span>
@@ -1535,6 +1537,7 @@
         <button class="btn primary" type="submit">حفظ الإعدادات</button>
         <button class="btn" type="button" id="setCancel">إلغاء</button>
       </div>
+      <div class="formok hidden" id="setSaved">✓ الإعدادات اتحفظت</div>
     </form>
   </div>
 </div>
@@ -1726,6 +1729,7 @@
   var hostFilter = "all";
   var hostQuery = "";
   var dragging = false;
+  var hDragId = null, hDragKind = null;   // السحب في قوايم الرئيسية
   var dragId = null;
   var wanEditId = null;
 
@@ -1928,27 +1932,6 @@
     return '<div class="' + (cls || "c-spark") + '">' + out + '</div>';
   }
 
-  // شريط أرقام (خطوط الإنترنت): بيتظبط على أقل وأكبر قيمة في آخر 20 قراءة
-  function sparkNums(vals, cls){
-    var arr = (vals || []).slice(-20);
-    var out = "";
-    var i;
-    for(i = 0; i < 20 - arr.length; i++) out += '<i class="e"></i>';
-    var nums = [];
-    for(i = 0; i < arr.length; i++){
-      if(arr[i] != null && !isNaN(arr[i])) nums.push(Number(arr[i]));
-    }
-    var mn = nums.length ? Math.min.apply(null, nums) : 0;
-    var mx = nums.length ? Math.max.apply(null, nums) : 0;
-    for(i = 0; i < arr.length; i++){
-      var v = arr[i];
-      if(v == null || isNaN(v)){ out += '<i class="e"></i>'; continue; }
-      var pct = (mx > mn) ? (20 + ((Number(v) - mn) / (mx - mn)) * 78) : 55;
-      out += '<i class="on" style="height:' + Math.round(pct) + '%" title="' + esc(Number(v).toFixed(1) + " Mbps") + '"></i>';
-    }
-    return '<div class="' + (cls || "w-spark") + '">' + out + '</div>';
-  }
-
   // ---------- شريط الإحصاءات: 6 خلايا ----------
   function renderStats(hosts, total){
     var up = 0, down = 0, slow = 0, msSum = 0, msN = 0, upSum = 0, upN = 0, downNames = [];
@@ -2096,71 +2079,6 @@
     '</article>';
   }
 
-  // ---------- شريط الخطوط ----------
-  function wanLineCard(line, active){
-    var net = line.net_effective || "unknown";
-    var netCls = net === "up" ? "" : (net === "down" ? " bad" : " unk");
-    var netTxt = net === "up" ? L("الإنترنت شغال", "internet up")
-               : (net === "down" ? L("الإنترنت واقع", "internet down") : L("غير معروف", "unknown"));
-    var iface = line.ifname || line.descr || "";
-    var meta = (iface ? iface + " · " : "") + "ifIndex " + (line.ifindex || "—");
-    var errV = (line.err_pct == null) ? "—" : Number(line.err_pct).toFixed(2);
-    var errU = "%";
-    var errTitle = (line.in_errors == null) ? L("أخطاء", "errors")
-      : L("أخطاء الواجهة: " + (line.in_errors || 0) + " داخل و" + (line.out_errors || 0) + " خارج",
-          "interface errors: " + (line.in_errors || 0) + " in / " + (line.out_errors || 0) + " out");
-    var pingV = (line.ping_ms == null) ? "—" : Math.round(line.ping_ms);
-    var ev = line.last_event;
-    var evV = (ev && ev.at) ? hhmm(ev.at) : "—";
-    var evU = ev ? ((WAN_KIND[ev.kind] || WAN_KIND.note).label) : "";
-    var hist = line.wan_hist || line.hist || [];
-    var histTitle = L("آخر قراءات التنزيل", "recent download samples");
-
-    return '<article class="wcard' + (active ? " active" : "") + '" data-id="' + esc(line.id) + '">' +
-      '<div class="w-r1">' +
-        '<span class="w-badge' + (active ? " on" : "") + '">' + esc(active ? L("نشط", "active") : L("احتياطي", "standby")) + '</span>' +
-        '<span class="w-name" data-nt="1" title="' + esc(line.name) + '">' + esc(line.name) + '</span>' +
-        '<span class="w-meta">' + esc(meta) + '</span>' +
-        '<span class="w-net' + netCls + '"><i></i>' + esc(netTxt) + '</span>' +
-      '</div>' +
-      '<div class="w-metrics">' +
-        '<div class="wmet" title="' + esc(L("تنزيل", "download")) + '"><span class="k">' + esc(L("تنزيل", "download")) + '</span>' +
-          '<span class="v">' + mbps(line.rx_mbps) + '</span><span class="u">Mbps</span></div>' +
-        '<div class="wmet" title="' + esc(L("رفع", "upload")) + '"><span class="k">' + esc(L("رفع", "upload")) + '</span>' +
-          '<span class="v">' + mbps(line.tx_mbps) + '</span><span class="u">Mbps</span></div>' +
-        '<div class="wmet" title="' + esc(errTitle) + '"><span class="k">' + esc(L("أخطاء", "errors")) + '</span>' +
-          '<span class="v">' + esc(errV) + '</span><span class="u">' + esc(errU) + '</span></div>' +
-        '<div class="wmet" title="' + esc(L("ping الجيت واي", "gateway ping")) + '"><span class="k">' + esc(L("ping الجيت واي", "gateway ping")) + '</span>' +
-          '<span class="v">' + pingV + '</span><span class="u">ms</span></div>' +
-        '<div class="wmet" title="' + esc(L("آخر تحويل", "last switch")) + '"><span class="k">' + esc(L("آخر تحويل", "last switch")) + '</span>' +
-          '<span class="v">' + esc(evV) + '</span><span class="u ua">' + esc(evU) + '</span></div>' +
-      '</div>' +
-      '<div title="' + esc(histTitle) + '">' + sparkNums(hist, "w-spark") + '</div>' +
-    '</article>';
-  }
-
-  function renderWanStrip(){
-    var box = $("wanStrip");
-    if(!box) return;
-    var lines = (wan && wan.lines) || [];
-    if(!lines.length){
-      box.innerHTML = '<div class="wcard"><div class="w-r1"><span class="w-name" data-nt="1">' +
-        esc(L("لسه مفيش خطوط مضافة", "no lines added yet")) + '</span></div>' +
-        '<div class="w-metrics"><div class="wmet"><span class="k">' +
-        esc(L("ضيف خط من الإعدادات أو من تبويب الخطوط", "add a line from settings or the lines tab")) +
-        '</span></div></div></div>';
-      return;
-    }
-    var activeId = null, best = -1;
-    lines.forEach(function(l){
-      if(l.status !== "up") return;
-      var v = (Number(l.rx_mbps) || 0) + (Number(l.tx_mbps) || 0);
-      if(v > best){ best = v; activeId = l.id; }
-    });
-    if(!activeId && lines.length === 1 && lines[0].status === "up") activeId = lines[0].id;
-    box.innerHTML = lines.slice(0, 2).map(function(l){ return wanLineCard(l, l.id === activeId); }).join("");
-  }
-
   // ---------- جدول الانقطاعات في الداشبورد ----------
   function renderDashLog(){
     var body = $("dashLogBody");
@@ -2193,16 +2111,19 @@
   }
 
   // ---------- v1.5.8: تاب الرئيسية ----------
-  function homeRow(name, meta, status, statusTxt){
-    var cls = (status === "up" || status === "down" || status === "slow") ? status : "";
-    return '<div class="hrow"><span class="hn">' + esc(name) + '</span>' +
-           '<span class="ha">' + esc(meta || "") + '</span>' +
-           '<span class="hs ' + cls + '">' + esc(statusTxt) + '</span></div>';
+  // مجموعتين جوه القايمة: الأجهزة والخطوط، وكل واحدة بتترتب لوحدها بالسحب
+  function homeCols(labels){
+    var html = '<div class="hcols">';
+    labels.forEach(function(c, i){
+      html += '<span class="' + (i < 2 ? "" : "hc") + '">' + esc(c) + '</span>';
+    });
+    return html + '</div>';
   }
 
   function renderHome(){
-    var sum = $("homeSum"), list = $("homeList");
-    if(!sum || !list) return;
+    var list = $("homeList");
+    if(!list) return;
+    if(hDragId) return;   // مفيش إعادة رسم وانت بتسحب صف
     var hosts = state.hosts || [];
     var lines = (wan && wan.lines) || [];
     var up = 0, down = 0, slow = 0, msSum = 0, msN = 0, lastInc = null;
@@ -2219,74 +2140,122 @@
     var avg = msN ? Math.round(msSum / msN) : null;
     var lUp = 0, lDown = 0;
     lines.forEach(function(l){ if(l.status === "up") lUp++; if(l.status === "down") lDown++; });
-    var lineTxt = !lines.length ? L("مفيش خطوط", "no lines") : (lUp + "/" + lines.length + " " + L("شغال", "up"));
 
-    var cards = [
+    // كل مجموعة كروتها فوق الجدول بتاعها: الأجهزة فوق جدول الأجهزة، والخطوط فوق جدول الخطوط
+    var hostCards = [
       [L("إجمالي الأجهزة", "total devices"), hosts.length, ""],
       [L("شغال", "up"), up, "up"],
       [L("واقع", "down"), down, down ? "down" : ""],
       [L("بطيء", "slow"), slow, ""],
       [L("متوسط التأخير", "avg latency"), avg == null ? "—" : (avg + " " + L("مللي", "ms")), ""],
-      [L("الخطوط", "lines"), lineTxt, ""],
       [L("آخر انقطاع", "last incident"), lastInc ? clock(lastInc) : L("مفيش", "none"), ""]
     ];
-    sum.innerHTML = cards.map(function(c){
-      return '<div class="hcard"><div class="hl">' + esc(c[0]) + '</div>' +
-             '<div class="hv ' + (c[2] || "") + '">' + esc(String(c[1])) + '</div></div>';
-    }).join("");
+    var rxSum = 0, txSum = 0, rxN = 0, txN = 0;
+    lines.forEach(function(l){
+      if(l.rx_mbps != null && !isNaN(l.rx_mbps)){ rxSum += Number(l.rx_mbps); rxN++; }
+      if(l.tx_mbps != null && !isNaN(l.tx_mbps)){ txSum += Number(l.tx_mbps); txN++; }
+    });
+    var lineCards = [
+      [L("خطوط شغالة", "lines up"), lUp + " / " + lines.length, lDown ? "down" : "", "ltr"],
+      [L("إجمالي التنزيل", "total download"), rxN ? (rxSum.toFixed(2) + " Mbps") : "—", ""],
+      [L("إجمالي الرفع", "total upload"), txN ? (txSum.toFixed(2) + " Mbps") : "—", ""]
+    ];
+    function cardsHtml(cards, cls){
+      return '<div class="hsum ' + (cls || "") + '">' + cards.map(function(c){
+        return '<div class="hcard"><div class="hl">' + esc(c[0]) + '</div>' +
+               '<div class="hv ' + (c[2] || "") + '"' + (c[3] ? ' dir="ltr"' : '') + '>' +
+               esc(String(c[1])) + '</div></div>';
+      }).join("") + '</div>';
+    }
     if($("homeMeta")) $("homeMeta").textContent = L("آخر تحديث ", "updated ") + clock(Date.now()/1000);
 
     var out = [];
+    out.push('<div class="hgroup-wrap">');
+    out.push(cardsHtml(hostCards));
+    out.push('<div class="hpanel">');
     out.push('<div class="hsec"><span>' + esc(L("الأجهزة", "devices")) + '</span><span>' + hosts.length + '</span></div>');
     if(!hosts.length){
       out.push('<div class="hnote">' + esc(L("لسه مفيش أجهزة مضافة.", "No devices added yet.")) + '</div>');
     } else {
+      out.push('<div class="hgroup" data-kind="host">');
+      out.push(homeCols([L("الجهاز", "device"), "IP", L("التأخير ms", "latency ms"),
+        L("التوفر ٢٤ ساعة", "uptime 24h"), L("انقطاعات اليوم", "incidents today"),
+        L("آخر فحص", "last check"), L("الحالة", "status")]));
       hosts.forEach(function(h){
         var st = STATUS[h.status] || STATUS.unknown;
         var incToday = 0;
         (h.incidents || []).forEach(function(i){ if((i.started_at || 0) >= todayTs) incToday++; });
         if(!h.incidents && h.last_incident && h.last_incident.started_at >= todayTs) incToday = 1;
-        var msTxt = (h.status === "down" || h.ms == null) ? "—" : (Math.round(h.ms) + " " + L("مللي", "ms"));
+        var msTxt = (h.status === "down" || h.ms == null) ? "—" : String(Math.round(h.ms));
         var upTxt = (h.uptime == null) ? "—" : (Number(h.uptime).toFixed(1) + "%");
         var ageTxt = h.last_check ? ago(h.last_check) : L("لسه", "pending");
-        out.push('<div class="hrow">' +
+        out.push('<div class="hrow" data-id="' + esc(h.id) + '" draggable="true" title="' + esc(L("اسحب الصف لتغيير الترتيب", "drag the row to reorder")) + '">' +
           '<span class="hname">' + esc(h.name) + '</span>' +
           '<span class="hsub">' + esc(h.target || "") + '</span>' +
-          '<span class="hcell"><b>' + esc(msTxt) + '</b>' + esc(L("التأخير", "latency")) + '</span>' +
-          '<span class="hcell"><b>' + esc(upTxt) + '</b>' + esc(L("توفر ٢٤ س", "uptime 24h")) + '</span>' +
-          '<span class="hcell"><b>' + esc(String(incToday)) + '</b>' + esc(L("انقطاعات اليوم", "incidents today")) + '</span>' +
-          '<span class="hcell"><b>' + esc(ageTxt) + '</b>' + esc(L("آخر فحص", "last check")) + '</span>' +
+          '<span class="hcell"><b>' + esc(msTxt) + '</b></span>' +
+          '<span class="hcell"><b>' + esc(upTxt) + '</b></span>' +
+          '<span class="hcell"><b>' + esc(String(incToday)) + '</b></span>' +
+          '<span class="hcell"><b>' + esc(ageTxt) + '</b></span>' +
           '<span class="hs ' + (h.status === "up" || h.status === "down" || h.status === "slow" ? h.status : "") + '">' + esc(st.text) + '</span>' +
         '</div>');
       });
+      out.push('</div>');
     }
+    out.push('</div>');   // نهاية لوحة الأجهزة
+    out.push('</div>');   // نهاية مجموعة الأجهزة
+    out.push('<div class="hgroup-wrap">');
+    out.push(cardsHtml(lineCards, "lines"));
+    out.push('<div class="hpanel">');
     out.push('<div class="hsec"><span>' + esc(L("الخطوط", "lines")) + '</span><span>' + lines.length + '</span></div>');
     if(!lines.length){
       out.push('<div class="hnote">' + esc(L("لسه مفيش خطوط مضافة.", "No lines added yet.")) + '</div>');
     } else {
+      out.push('<div class="hgroup" data-kind="line">');
+      out.push(homeCols([L("الخط", "line"), L("الواجهة", "interface"), L("تنزيل", "download"),
+        L("رفع", "upload"), L("أخطاء", "errors"), L("آخر قراءة", "last read"), L("الحالة", "status")]));
       lines.forEach(function(l){
         var st = (l.status === "down") ? STATUS.down : (l.status === "up" ? STATUS.up : STATUS.unknown);
         var rx = (l.rx_mbps == null) ? "—" : (Number(l.rx_mbps).toFixed(2) + " Mbps");
         var tx = (l.tx_mbps == null) ? "—" : (Number(l.tx_mbps).toFixed(2) + " Mbps");
         var errTxt = (l.err_pct == null) ? "—" : (Number(l.err_pct).toFixed(2) + "%");
         var ageTxt = l.last_poll ? ago(l.last_poll) : L("لسه", "pending");
-        out.push('<div class="hrow">' +
+        out.push('<div class="hrow" data-id="' + esc(l.id) + '" draggable="true" title="' + esc(L("اسحب الصف لتغيير الترتيب", "drag the row to reorder")) + '">' +
           '<span class="hname">' + esc(l.name || ("#" + l.ifindex)) + '</span>' +
           '<span class="hsub">' + esc(l.ifname || l.descr || "") + '</span>' +
-          '<span class="hcell"><b>' + esc(rx) + '</b>' + esc(L("تنزيل", "download")) + '</span>' +
-          '<span class="hcell"><b>' + esc(tx) + '</b>' + esc(L("رفع", "upload")) + '</span>' +
-          '<span class="hcell"><b>' + esc(errTxt) + '</b>' + esc(L("أخطاء", "errors")) + '</span>' +
-          '<span class="hcell"><b>' + esc(ageTxt) + '</b>' + esc(L("آخر قراءة", "last read")) + '</span>' +
+          '<span class="hcell"><b>' + esc(rx) + '</b></span>' +
+          '<span class="hcell"><b>' + esc(tx) + '</b></span>' +
+          '<span class="hcell"><b>' + esc(errTxt) + '</b></span>' +
+          '<span class="hcell"><b>' + esc(ageTxt) + '</b></span>' +
           '<span class="hs ' + (l.status === "up" || l.status === "down" ? l.status : "") + '">' + esc(st.text) + '</span>' +
         '</div>');
       });
+      out.push('</div>');
     }
+    out.push('</div>');   // نهاية لوحة الخطوط
+    out.push('</div>');   // نهاية مجموعة الخطوط
     list.innerHTML = out.join("");
 
     // نقاط حالة في العمود بدل الأرقام
-    var hb = $("hostBadge"), wb = $("wanBadge");
-    if(hb){ hb.textContent = ""; hb.className = "tcnt tdot " + (down ? "red" : (slow ? "amber" : "none")); }
-    if(wb){ wb.textContent = ""; wb.className = "tcnt tdot " + (lDown ? "red" : "none"); }
+    setSideBadge($("hostBadge"), down, slow);
+    setSideBadge($("wanBadge"), lDown, 0);
+  }
+
+  // شارة الأجهزة والخطوط: مفيش أي رقم ولا علامة لو كل حاجة تمام.
+  // فيه واقع -> رقم الواقع بالأحمر. مفيش واقع وفيه بطيء -> رقم البطيء بالبرتقالي.
+  function countStatus(rows, status){
+    var n = 0;
+    (rows || []).forEach(function(r){ if(r && r.status === status) n++; });
+    return n;
+  }
+
+  function setSideBadge(el, downCount, slowCount){
+    if(!el) return;
+    var html = "";
+    if(downCount > 0) html += '<i class="tnum red">' + downCount + '</i>';
+    if(downCount > 0 && slowCount > 0) html += '<i class="tsep"></i>';
+    if(slowCount > 0) html += '<i class="tnum amber">' + slowCount + '</i>';
+    el.innerHTML = html;
+    el.className = "tcnt badges" + (html ? "" : " hidden");
   }
 
   function render(){
@@ -2299,12 +2268,10 @@
     if(LIST_IN_SIDE && typeof refreshSettingsStates === "function") refreshSettingsStates();
     guard("badges", null, function(){
       var hb = $("hostBadge"), wb = $("wanBadge"), lb = $("logBadge");
-      if(hb){ hb.textContent = hosts.length; hb.classList.toggle("zero", !hosts.length); }
-      if(wb){
-        var n = ((wan && wan.lines) || []).length;
-        wb.textContent = n;
-        wb.classList.toggle("zero", !n);
-      }
+      // الأجهزة والخطوط: الرقم بيظهر بس لما فيه عطل.
+      var wanLines = (wan && wan.lines) || [];
+      setSideBadge(hb, countStatus(hosts, "down"), countStatus(hosts, "slow"));
+      setSideBadge(wb, countStatus(wanLines, "down"), countStatus(wanLines, "slow"));
       if(lb){
         var open = incidents.open_count || 0;
         lb.textContent = open;
@@ -2338,7 +2305,6 @@
       }
     });
 
-    guard("wan", "wanStrip", function(){ renderWanStrip(); });
     guard("dashlog", "dashLogBody", function(){ renderDashLog(); });
     guard("diaghealth", null, function(){ renderDiagHealth(); });
 
@@ -2652,11 +2618,7 @@
     $("wanEvBody").innerHTML = rows;
     $("wanEvEmpty").classList.toggle("hidden", (wan.events || []).length > 0);
 
-    var badge = $("wanBadge");
-    if(badge){
-      badge.textContent = lines.length;
-      badge.classList.toggle("zero", lines.length === 0);
-    }
+    setSideBadge($("wanBadge"), countStatus(lines, "down"), countStatus(lines, "slow"));
   }
 
   var navCollapsed = false;
@@ -3360,6 +3322,8 @@
   function showSetSection(key){
     var form = $("setForm");
     if(!form) return;
+    if(SAVED_TIMER){ clearTimeout(SAVED_TIMER); SAVED_TIMER = null; }
+    if($("setSaved")) $("setSaved").classList.add("hidden");
     form.classList.remove("hidden");
     if($("setList") && !LIST_IN_SIDE) $("setList").classList.add("hidden");
     if($("setHint")) $("setHint").classList.add("hidden");
@@ -3432,6 +3396,20 @@
     $("setModal").classList.remove("hidden");
   }
 
+  // بعد الحفظ: تأكيد ظاهر جوّه القسم، وبعد ثانيتين القسم بيقفل لوحده
+  var SAVED_TIMER = null;
+  function settingsSaved(){
+    var note = $("setSaved");
+    if(note) note.classList.remove("hidden");
+    if(SAVED_TIMER) clearTimeout(SAVED_TIMER);
+    SAVED_TIMER = setTimeout(function(){
+      SAVED_TIMER = null;
+      if($("setSaved")) $("setSaved").classList.add("hidden");
+      if($("setModal")) $("setModal").classList.add("hidden");
+      showSetList();
+    }, 2000);
+  }
+
   function submitSettings(ev){
     ev.preventDefault();
     var payload = {
@@ -3475,7 +3453,8 @@
           $("setErr").classList.remove("hidden");
           return;
         }
-        $("setModal").classList.add("hidden");
+        $("setErr").classList.add("hidden");
+        settingsSaved();
         toast("✓ الإعدادات اتحفظت", true);
         load();
       })
@@ -4518,6 +4497,89 @@
     render();
   });
 
+  // ---------- v1.6.1: ترتيب الأجهزة والخطوط بالسحب في الرئيسية ----------
+  function clearHomeDrop(){
+    Array.prototype.forEach.call($("homeList").querySelectorAll(".hrow"), function(el){
+      el.classList.remove("dragging", "drop-before", "drop-after");
+    });
+  }
+
+  function postHomeOrder(kind, ids){
+    var url = (kind === "line") ? "/api/wan/lines/reorder" : "/api/hosts/reorder";
+    fetch(url, {
+      method:"POST",
+      headers:{"Content-Type":"application/json"},
+      body: JSON.stringify({order: ids})
+    })
+      .then(function(r){ return r.json().then(function(d){ return {ok:r.ok, d:d}; }); })
+      .then(function(res){
+        if(!res.ok){ toast(res.d.error || L("مش قادر أحفظ الترتيب", "could not save the order"), false); }
+        else { toast(L("تم حفظ الترتيب", "order saved"), true); }
+        load();
+      })
+      .catch(function(){ toast(L("مش قادر أحفظ الترتيب", "could not save the order"), false); load(); });
+  }
+
+  $("homeList").addEventListener("dragstart", function(e){
+    var row = e.target.closest ? e.target.closest(".hrow[data-id]") : null;
+    if(!row) return;
+    var group = row.closest(".hgroup");
+    if(!group) return;
+    hDragId = row.getAttribute("data-id");
+    hDragKind = group.getAttribute("data-kind");
+    row.classList.add("dragging");
+    try {
+      e.dataTransfer.setData("text/plain", hDragId);
+      e.dataTransfer.effectAllowed = "move";
+    } catch(_){}
+  });
+
+  $("homeList").addEventListener("dragover", function(e){
+    if(!hDragId) return;
+    var row = e.target.closest ? e.target.closest(".hrow[data-id]") : null;
+    if(!row) return;
+    var group = row.closest(".hgroup");
+    if(!group || group.getAttribute("data-kind") !== hDragKind) return;
+    e.preventDefault();
+    Array.prototype.forEach.call(group.querySelectorAll(".hrow"), function(el){
+      el.classList.remove("drop-before", "drop-after");
+    });
+    if(row.getAttribute("data-id") === hDragId) return;
+    var rect = row.getBoundingClientRect();
+    var before = (e.clientY < rect.top + rect.height / 2);
+    row.classList.add(before ? "drop-before" : "drop-after");
+  });
+
+  $("homeList").addEventListener("drop", function(e){
+    if(!hDragId) return;
+    var row = e.target.closest ? e.target.closest(".hrow[data-id]") : null;
+    if(!row) return;
+    var group = row.closest(".hgroup");
+    if(!group || group.getAttribute("data-kind") !== hDragKind) return;
+    e.preventDefault();
+    var dragged = group.querySelector(".hrow.dragging");
+    if(dragged && row !== dragged){
+      if(row.classList.contains("drop-before")) group.insertBefore(dragged, row);
+      else group.insertBefore(dragged, row.nextSibling);
+    }
+    var ids = Array.prototype.map.call(group.querySelectorAll(".hrow[data-id]"), function(el){
+      return el.getAttribute("data-id");
+    });
+    var kind = hDragKind;
+    hDragId = null;
+    hDragKind = null;
+    clearHomeDrop();
+    if(ids.length) postHomeOrder(kind, ids);
+  });
+
+  $("homeList").addEventListener("dragend", function(){
+    if(!hDragId) return;
+    hDragId = null;
+    hDragKind = null;
+    clearHomeDrop();
+    renderHome();
+  });
+
   // ---------- v1.5.8: اختيارات كل تاب كسطور جوه العمود ----------
   function subFor(name){ return document.querySelector('#tabs .subnav[data-sub="' + name + '"]'); }
   function closeSubs(except){
@@ -4790,6 +4852,9 @@
     "استقبل رسائل الفايروول (واقع · رجع · تحويل)": "Receive firewall messages (down · back · failover)",
     "استقبلنا ": "Received ",
     "اسحبني للترتيب": "Drag me to reorder",
+    "اسحب الصف لتغيير الترتيب": "Drag the row to reorder",
+    "تم حفظ الترتيب": "Order saved",
+    "مش قادر أحفظ الترتيب": "Could not save the order",
     "اسم الجهاز": "Device name",
     "اسم الخط": "Line name",
     "اضغط «+ إضافة خط»": "Press \"+ Add line\"",
@@ -4840,7 +4905,7 @@
     "فاهم إن بيانات الأداة الحالية هتتغيّر، وعندي نسخة منها محفوظة في فولدر backups": "I understand the app's current data will change, and a copy of it is saved in the backups folder",
     "فحص الملف": "Check the file",
     "استيراد": "Import",
-    "الإصدار 1.6.0": "Version 1.6.0",
+    "الإصدار 1.6.1": "Version 1.6.1",
     "اقفل القائمة أو افتحها": "Collapse or expand the menu",
     "حجم الكروت": "Card size",
     "صغير": "Small",
@@ -5222,8 +5287,9 @@
     "بيظهر جنب اسم البرنامج في الهيدر وفي صفحة الدخول.": "Shown next to the app name in the header and on the sign-in page.",
     "لوجو الشركة": "Company logo",
     "اختار صورة": "Choose an image",
-    "PNG أو JPG أو WEBP أو GIF، أقصى 400 كيلوبايت. الملف بيتنسخ جوّه بيانات البرنامج، فبيفضل زي ما هو بعد إعادة التشغيل وأي تحديث.":
-      "PNG, JPG, WEBP or GIF, up to 400 KB. The file is copied into the app data folder, so it stays after a restart and after an update.",
+    "المقاس الأفضل: 400 × 160 بكسل، لوجو أفقي. أي مقاس تاني بيتصغّر ويترسم كامل من غير ما يتشوه. الصيغ: PNG أو JPG أو WEBP أو GIF، وأقصى حجم للملف 400 كيلوبايت. الملف بيتنسخ جوّه بيانات البرنامج، فبيفضل زي ما هو بعد إعادة التشغيل وأي تحديث.":
+      "Best size: 400 x 160 px, a wide logo. Any other size is scaled to fit and shown whole, never stretched. Formats: PNG, JPG, WEBP or GIF, and the file can be up to 400 KB. The file is copied into the app data folder, so it stays after a restart and after an update.",
+    "✓ الإعدادات اتحفظت": "✓ Settings saved",
     "رجّع اللوجو الافتراضي": "Restore the default logo",
     "تحديث البرنامج": "Update the app",
     "بينزّل النسخة الجديدة ويتحقق من بصمتها (checksums.txt) قبل أي تبديل. لو التنزيل أو البصمة فشلت، مفيش أي حاجة بتتغير.":
