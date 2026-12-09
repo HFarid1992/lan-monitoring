@@ -357,6 +357,12 @@
   table.log tbody tr:hover td{background:var(--hover)}
   table.log tr:last-child td{border-bottom:0}
   table.log tr.is-open td{background:var(--down-soft)}
+  table.log .ckcol{width:34px;text-align:center;padding-inline:6px}
+  table.log .ckcol input{width:14px;height:14px;cursor:pointer;accent-color:var(--accent)}
+  table.log tr.unread .h-name::before{content:"●";font-size:8px;color:var(--accent);
+    margin-inline-end:6px;vertical-align:middle}
+  table.log tr.unread td{font-weight:600}
+  #tabs .tab .tcnt.red{background:#e5534b;color:#fff;border-color:#e5534b}
   .h-name{display:block;font-weight:600}
   .h-addr{display:inline-block;font-size:11.5px;color:var(--muted2);font-family:"Cascadia Mono",Consolas,ui-monospace,monospace;direction:ltr;unicode-bidi:isolate}
   .dur{font-weight:600;color:var(--txt);white-space:nowrap;font-variant-numeric:tabular-nums;text-align:start}
@@ -919,6 +925,9 @@
   #tabs .subnav .setrow .sname{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   #tabs .subnav .setrow .sstate{font-size:10px;padding:1px 6px;border:1px solid var(--line);border-radius:999px;
     max-width:86px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:0 0 auto}
+  /* في العمود الضيق أسماء الإعدادات أهم من شريط الحالة، فالشريط بيتشال */
+  #tabs .subnav .setrow[data-set] .sstate{display:none}
+  #tabs .subnav .setrow[data-set] .sname{font-size:11.5px}
   #tabs .subnav .setrow .sstate.on{color:var(--up-text);border-color:rgba(47,191,113,.45);background:var(--up-soft)}
   #tabs .subnav .setrow .sstate.off{color:var(--muted2);background:var(--panel3)}
   #tabs .subnav .setrow .sarrow{font-size:11px;color:var(--muted2);flex:0 0 auto}
@@ -928,6 +937,37 @@
   /* سطور الأزرار القديمة تحت الكروت اتشالت من الشاشة، الزراير نفسها باقية للكود */
   #devActions,#wanActions{display:none}
 
+  /* v1.5.8: تاب الرئيسية */
+  #homeView .hsum{display:grid;grid-template-columns:repeat(auto-fit,minmax(132px,1fr));gap:10px;margin-bottom:14px}
+  #homeView .hcard{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+  #homeView .hcard .hl{font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #homeView .hcard .hv{font-size:17px;font-weight:700;margin-top:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #homeView .hcard .hv.up{color:var(--up-text)}
+  #homeView .hcard .hv.down{color:#ff9b9b}
+  #homeView .hlist{background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+  #homeView .hsec{padding:8px 12px;font-size:11px;font-weight:700;color:var(--muted);
+    background:var(--panel3);border-bottom:1px solid var(--line);display:flex;justify-content:space-between;gap:8px}
+  #homeView .hrow{display:flex;align-items:center;gap:10px;padding:9px 12px;border-bottom:1px solid var(--line);font-size:12.5px}
+  #homeView .hrow:last-child{border-bottom:0}
+  #homeView .hrow .hn{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+  #homeView .hrow .ha{flex:0 0 auto;color:var(--muted);font-size:11.5px}
+  #homeView .hrow .hs{flex:0 0 auto;font-size:11px;padding:1px 8px;border-radius:999px;border:1px solid var(--line);color:var(--muted)}
+  #homeView .hrow .hs.up{color:var(--up-text);border-color:rgba(47,191,113,.45);background:var(--up-soft)}
+  #homeView .hrow .hs.down{color:#ff9b9b;border-color:rgba(255,120,120,.45);background:rgba(255,80,80,.12)}
+  #homeView .hrow .hs.slow{color:#f2c14e;border-color:rgba(242,193,78,.45);background:rgba(242,193,78,.12)}
+  #homeView .hnote{padding:12px;color:var(--muted);font-size:12px}
+  #homeView .hhead{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+  #homeView .hhead .hmeta{color:var(--muted);font-size:11.5px}
+  #homeView .hrow .hcell{flex:0 0 auto;min-width:58px;text-align:center;font-size:11.5px;color:var(--muted)}
+  #homeView .hrow .hcell b{display:block;font-size:12.5px;font-weight:700;color:var(--txt)}
+  #homeView .hrow .hcell.up b{color:var(--up-text)}
+  #homeView .hrow .hcell.down b{color:#ff9b9b}
+  #homeView .hrow .hname{flex:1 1 150px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+  #homeView .hrow .hsub{flex:0 1 190px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted);font-size:11.5px}
+  #tabs .tab .tdot{width:8px;height:8px;border-radius:50%;flex:0 0 auto;display:inline-block}
+  #tabs .tab .tdot.red{background:#e5534b}
+  #tabs .tab .tdot.amber{background:#e0a13a}
+  #tabs .tab .tdot.none{background:transparent}
 </style>
 </head>
 <body>
@@ -993,7 +1033,8 @@
       <button class="side-toggle" id="sideToggle" type="button" aria-controls="side" aria-expanded="true"
               title="اقفل القائمة أو افتحها" aria-label="اقفل القائمة أو افتحها"><span class="chev">&#8249;</span></button>
       <nav class="snav" id="tabs">
-        <button class="tab active" data-tab="devices" data-sub="devices" type="button"><span class="ticon">🖥</span><span class="tlabel">الأجهزة</span><b class="tcnt" id="hostBadge">0</b></button>
+        <button class="tab active" data-tab="home" type="button"><span class="ticon">🏠</span><span class="tlabel">الرئيسية</span></button>
+        <button class="tab" data-tab="devices" data-sub="devices" type="button"><span class="ticon">🖥</span><span class="tlabel">الأجهزة</span><b class="tcnt" id="hostBadge">0</b></button>
         <div class="subnav hidden" data-sub="devices">
           <button class="setrow" type="button" data-act="addDeviceBtn"><span class="sicon">＋</span><span class="sname">إضافة جهاز</span></button>
           <button class="setrow" type="button" data-act="discBtn"><span class="sicon">🔍</span><span class="sname">اكتشاف الأجهزة</span></button>
@@ -1013,7 +1054,7 @@
         <nav class="snav">
           <button class="tab" id="updBtn" type="button" title="التحديث">
             <span class="ticon">⬇</span>
-            <span class="tlabel" id="updLabel" data-nt="1">الإصدار 1.5.8</span>
+            <span class="tlabel" id="updLabel" data-nt="1">الإصدار 1.5.9</span>
             <b class="tcnt upd-new hidden" id="updBadge" data-nt="1">1.5.6</b>
           </button>
         </nav>
@@ -1023,7 +1064,13 @@
 
   <div class="alertbar hidden" id="alertBar"></div>
 
-  <div id="devicesView">
+  <div id="homeView">
+    <div class="hhead"><button class="btn small" id="homePollBtn" type="button"><span aria-hidden="true">↻</span> <span>تحديث الآن</span></button><span class="hmeta" id="homeMeta"></span></div>
+    <section class="hsum" id="homeSum"></section>
+    <section class="hlist" id="homeList"></section>
+  </div>
+
+  <div id="devicesView" class="hidden">
     <section class="strip" id="stats"></section>
 
     <div class="filterbar">
@@ -1050,7 +1097,6 @@
     <section class="dlog">
       <div class="dlog-hd">
         <div class="dlog-ttl"><h3>سجل الانقطاعات</h3><span class="dlog-meta" id="dashLogMeta"></span></div>
-        <button class="btn ghost small" id="dashLogClear" type="button">مسح السجل</button>
       </div>
       <table class="tbl">
         <colgroup><col style="width:26%"><col style="width:20%"><col style="width:20%"><col style="width:18%"><col style="width:16%"></colgroup>
@@ -1069,13 +1115,15 @@
         <select id="logFilter" class="filter" aria-label="فلتر بالجهاز">
           <option value="">كل الأجهزة</option>
         </select>
-        <button class="btn danger small" id="logClearBtn" type="button" title="امسح الحوادث المنتهية من السجل">مسح السجل</button>
+        <button class="btn ghost small" id="logMarkRead" type="button">تعليم كمقروء</button>
+        <button class="btn ghost small" id="logSelAll" type="button">تحديد الكل</button>
+        <button class="btn danger small" id="logDelSel" type="button">حذف المحدد</button>
       </div>
     </div>
     <div class="table-wrap">
       <table class="log">
         <thead>
-          <tr><th>الجهاز</th><th>وقت الوقوع</th><th>وقت الرجوع</th><th>مدة الانقطاع</th></tr>
+          <tr><th class="ckcol"><input type="checkbox" id="logAll" aria-label="تحديد الكل"></th><th>الجهاز</th><th>وقت الوقوع</th><th>وقت الرجوع</th><th>مدة الانقطاع</th></tr>
         </thead>
         <tbody id="logBody"></tbody>
       </table>
@@ -1187,7 +1235,7 @@
 
   <footer class="foot">
     الأداة بتفحص من الجهاز اللي شغالة عليه. لو الأجهزة في شبكة الشركة، شغّلها من جهاز جوّه نفس الشبكة.<br>
-    الإصدار 1.5.8<br>
+    الإصدار 1.5.9<br>
     البيانات محفوظة في <span class="mono">hosts.json</span> وسجل الانقطاعات في <span class="mono">incidents.json</span> وخطوط الإنترنت في <span class="mono">wan.json</span> — الصفحة بتحدّث نفسها كل 5 ثواني.
   </footer>
     </main>
@@ -2144,11 +2192,109 @@
     }
   }
 
+  // ---------- v1.5.8: تاب الرئيسية ----------
+  function homeRow(name, meta, status, statusTxt){
+    var cls = (status === "up" || status === "down" || status === "slow") ? status : "";
+    return '<div class="hrow"><span class="hn">' + esc(name) + '</span>' +
+           '<span class="ha">' + esc(meta || "") + '</span>' +
+           '<span class="hs ' + cls + '">' + esc(statusTxt) + '</span></div>';
+  }
+
+  function renderHome(){
+    var sum = $("homeSum"), list = $("homeList");
+    if(!sum || !list) return;
+    var hosts = state.hosts || [];
+    var lines = (wan && wan.lines) || [];
+    var up = 0, down = 0, slow = 0, msSum = 0, msN = 0, lastInc = null;
+    var today = new Date(); today.setHours(0,0,0,0);
+    var todayTs = today.getTime() / 1000;
+    hosts.forEach(function(h){
+      if(h.status === "up") up++;
+      else if(h.status === "down") down++;
+      else if(h.status === "slow") slow++;
+      if(h.status !== "down" && h.ms != null && !isNaN(h.ms)){ msSum += Number(h.ms); msN++; }
+      var t = h.last_incident ? h.last_incident.started_at : null;
+      if(t && (!lastInc || t > lastInc)) lastInc = t;
+    });
+    var avg = msN ? Math.round(msSum / msN) : null;
+    var lUp = 0, lDown = 0;
+    lines.forEach(function(l){ if(l.status === "up") lUp++; if(l.status === "down") lDown++; });
+    var lineTxt = !lines.length ? L("مفيش خطوط", "no lines") : (lUp + "/" + lines.length + " " + L("شغال", "up"));
+
+    var cards = [
+      [L("إجمالي الأجهزة", "total devices"), hosts.length, ""],
+      [L("شغال", "up"), up, "up"],
+      [L("واقع", "down"), down, down ? "down" : ""],
+      [L("بطيء", "slow"), slow, ""],
+      [L("متوسط التأخير", "avg latency"), avg == null ? "—" : (avg + " " + L("مللي", "ms")), ""],
+      [L("الخطوط", "lines"), lineTxt, ""],
+      [L("آخر انقطاع", "last incident"), lastInc ? clock(lastInc) : L("مفيش", "none"), ""]
+    ];
+    sum.innerHTML = cards.map(function(c){
+      return '<div class="hcard"><div class="hl">' + esc(c[0]) + '</div>' +
+             '<div class="hv ' + (c[2] || "") + '">' + esc(String(c[1])) + '</div></div>';
+    }).join("");
+    if($("homeMeta")) $("homeMeta").textContent = L("آخر تحديث ", "updated ") + clock(Date.now()/1000);
+
+    var out = [];
+    out.push('<div class="hsec"><span>' + esc(L("الأجهزة", "devices")) + '</span><span>' + hosts.length + '</span></div>');
+    if(!hosts.length){
+      out.push('<div class="hnote">' + esc(L("لسه مفيش أجهزة مضافة.", "No devices added yet.")) + '</div>');
+    } else {
+      hosts.forEach(function(h){
+        var st = STATUS[h.status] || STATUS.unknown;
+        var incToday = 0;
+        (h.incidents || []).forEach(function(i){ if((i.started_at || 0) >= todayTs) incToday++; });
+        if(!h.incidents && h.last_incident && h.last_incident.started_at >= todayTs) incToday = 1;
+        var msTxt = (h.status === "down" || h.ms == null) ? "—" : (Math.round(h.ms) + " " + L("مللي", "ms"));
+        var upTxt = (h.uptime == null) ? "—" : (Number(h.uptime).toFixed(1) + "%");
+        var ageTxt = h.last_check ? ago(h.last_check) : L("لسه", "pending");
+        out.push('<div class="hrow">' +
+          '<span class="hname">' + esc(h.name) + '</span>' +
+          '<span class="hsub">' + esc(h.target || "") + '</span>' +
+          '<span class="hcell"><b>' + esc(msTxt) + '</b>' + esc(L("التأخير", "latency")) + '</span>' +
+          '<span class="hcell"><b>' + esc(upTxt) + '</b>' + esc(L("توفر ٢٤ س", "uptime 24h")) + '</span>' +
+          '<span class="hcell"><b>' + esc(String(incToday)) + '</b>' + esc(L("انقطاعات اليوم", "incidents today")) + '</span>' +
+          '<span class="hcell"><b>' + esc(ageTxt) + '</b>' + esc(L("آخر فحص", "last check")) + '</span>' +
+          '<span class="hs ' + (h.status === "up" || h.status === "down" || h.status === "slow" ? h.status : "") + '">' + esc(st.text) + '</span>' +
+        '</div>');
+      });
+    }
+    out.push('<div class="hsec"><span>' + esc(L("الخطوط", "lines")) + '</span><span>' + lines.length + '</span></div>');
+    if(!lines.length){
+      out.push('<div class="hnote">' + esc(L("لسه مفيش خطوط مضافة.", "No lines added yet.")) + '</div>');
+    } else {
+      lines.forEach(function(l){
+        var st = (l.status === "down") ? STATUS.down : (l.status === "up" ? STATUS.up : STATUS.unknown);
+        var rx = (l.rx_mbps == null) ? "—" : (Number(l.rx_mbps).toFixed(2) + " Mbps");
+        var tx = (l.tx_mbps == null) ? "—" : (Number(l.tx_mbps).toFixed(2) + " Mbps");
+        var errTxt = (l.err_pct == null) ? "—" : (Number(l.err_pct).toFixed(2) + "%");
+        var ageTxt = l.last_poll ? ago(l.last_poll) : L("لسه", "pending");
+        out.push('<div class="hrow">' +
+          '<span class="hname">' + esc(l.name || ("#" + l.ifindex)) + '</span>' +
+          '<span class="hsub">' + esc(l.ifname || l.descr || "") + '</span>' +
+          '<span class="hcell"><b>' + esc(rx) + '</b>' + esc(L("تنزيل", "download")) + '</span>' +
+          '<span class="hcell"><b>' + esc(tx) + '</b>' + esc(L("رفع", "upload")) + '</span>' +
+          '<span class="hcell"><b>' + esc(errTxt) + '</b>' + esc(L("أخطاء", "errors")) + '</span>' +
+          '<span class="hcell"><b>' + esc(ageTxt) + '</b>' + esc(L("آخر قراءة", "last read")) + '</span>' +
+          '<span class="hs ' + (l.status === "up" || l.status === "down" ? l.status : "") + '">' + esc(st.text) + '</span>' +
+        '</div>');
+      });
+    }
+    list.innerHTML = out.join("");
+
+    // نقاط حالة في العمود بدل الأرقام
+    var hb = $("hostBadge"), wb = $("wanBadge");
+    if(hb){ hb.textContent = ""; hb.className = "tcnt tdot " + (down ? "red" : (slow ? "amber" : "none")); }
+    if(wb){ wb.textContent = ""; wb.className = "tcnt tdot " + (lDown ? "red" : "none"); }
+  }
+
   function render(){
     var hosts = state.hosts || [];
     var shown = visibleHosts();
 
     guard("stats", "stats", function(){ renderStats(hosts, hosts.length); });
+    if($("homeView") && !$("homeView").classList.contains("hidden")) renderHome();
     guard("alert", "alertBar", function(){ renderAlert(hosts); });
     if(LIST_IN_SIDE && typeof refreshSettingsStates === "function") refreshSettingsStates();
     guard("badges", null, function(){
@@ -2232,7 +2378,10 @@
       var endTxt = i.open
         ? '<span class="open-tag">لسه واقف</span>'
         : '<span class="mono">' + stamp(i.ended_at) + '</span>';
-      body += '<tr class="' + (i.open ? "is-open" : "") + '">' +
+      var cls = (i.open ? "is-open " : "") + (i.read ? "" : "unread");
+      body += '<tr class="' + cls + '">' +
+        '<td class="ckcol"><input type="checkbox" class="logck" data-id="' + esc(i.id) + '"' +
+          (i.open ? ' data-open="1" title="' + esc(L("حادثة لسه مفتوحة — بتتعلم كمقروءة بس مش بتتمسح", "still open: can be marked read, not deleted")) + '"' : '') + '></td>' +
         '<td><span class="h-name" data-nt="1">' + esc(i.host_name) + '</span>' +
           '<span class="h-addr mono">' + esc(i.target || "") + '</span></td>' +
         '<td class="mono">' + stamp(i.started_at) + '</td>' +
@@ -2249,11 +2398,14 @@
       '</b> · مفتوح دلوقتي: <b class="bad">' + (incidents.open_count || 0) + '</b>';
 
     var badge = $("logBadge");
-    var openCount = incidents.open_count || 0;
+    var totalCount = incidents.total || 0;
     if(badge){
-      badge.textContent = openCount;
-      badge.classList.toggle("zero", openCount === 0);
+      badge.textContent = totalCount;
+      badge.classList.toggle("zero", totalCount === 0);
+      badge.classList.toggle("red", (incidents.unread_count || 0) > 0);
     }
+    var all = $("logAll");
+    if(all) all.checked = false;
   }
 
   // ---------- تبويب الخطوط ----------
@@ -2648,6 +2800,7 @@
     Array.prototype.forEach.call(document.querySelectorAll(".tab"), function(btn){
       btn.classList.toggle("active", btn.getAttribute("data-tab") === tab);
     });
+    $("homeView").classList.toggle("hidden", tab !== "home");
     $("devicesView").classList.toggle("hidden", tab !== "devices");
     $("logView").classList.toggle("hidden", tab !== "log");
     $("linesView").classList.toggle("hidden", tab !== "lines");
@@ -2655,6 +2808,7 @@
     if(tab === "lines") renderWan();
     renderAlert(state.hosts || []);
     if(tab === "devices" || tab === "lines") openSub(tab); else closeSubs();
+    if(tab === "home") renderHome();
   }
 
   // عشان تقدر تفتح تاب معين من لينك مباشر: #log أو #devices
@@ -4225,35 +4379,59 @@
       .catch(function(){ toast("مش قادر أرجّع الترتيب", false); });
   });
 
-  // مسح السجل: بيمسح الحوادث المنتهية بس. الأجهزة وإعداداتها مش بتتأثر،
-  // والحوادث اللي لسه مفتوحة بتفضل عشان تنبيه الرجوع يشتغل عادي.
-  $("logClearBtn").addEventListener("click", function(){
-    var open = incidents.open_count || 0;
-    var finished = (incidents.total || 0) - open;
-    if(!finished){
-      toast("مفيش حوادث منتهية تتمسح", false, "info");
+  // ---------- v1.5.9: تعليم كمقروء / تحديد الكل / حذف المحدد ----------
+  function logSelected(){
+    return Array.prototype.slice.call(document.querySelectorAll("#logBody .logck"))
+      .filter(function(c){ return c.checked; })
+      .map(function(c){ return c.getAttribute("data-id"); });
+  }
+  function logRefresh(){
+    load();
+    setTimeout(renderLog, 400);
+  }
+  if($("logSelAll")) $("logSelAll").addEventListener("click", function(){
+    var boxes = document.querySelectorAll("#logBody .logck");
+    var anyOff = Array.prototype.some.call(boxes, function(c){ return !c.checked; });
+    Array.prototype.forEach.call(boxes, function(c){ c.checked = anyOff; });
+    var all = $("logAll");
+    if(all) all.checked = !anyOff;
+  });
+  if($("logAll")) $("logAll").addEventListener("change", function(){
+    var on = this.checked;
+    Array.prototype.forEach.call(document.querySelectorAll("#logBody .logck"), function(c){
+      c.checked = on;
+    });
+  });
+  if($("logMarkRead")) $("logMarkRead").addEventListener("click", function(){
+    var ids = logSelected();
+    if(!ids.length){
+      toast(L("اختار حادثة الأول", "Select an incident first"), false, "info");
       return;
     }
-    var msg = "هيمسح " + finished + " حادثة منتهية من السجل نهائيًا.\n\n";
-    if(open){
-      msg += "فيه " + open + " حادثة لسه مفتوحة (جهاز واقع دلوقتي) وهتفضل زي ما هي، " +
-             "عشان تعرف امتى رجع.\n\n";
+    fetch("/api/incidents/read", {method:"POST", headers:{"Content-Type":"application/json"},
+      body: JSON.stringify({ids: ids})})
+      .then(function(){ logRefresh(); })
+      .catch(function(){ toast(L("مقدرتش أعلّم الحوادث", "Could not mark them"), false); });
+  });
+  if($("logDelSel")) $("logDelSel").addEventListener("click", function(){
+    var ids = logSelected();
+    if(!ids.length){
+      toast(L("اختار حادثة الأول", "Select an incident first"), false, "info");
+      return;
     }
-    msg += "الأجهزة وإعداداتها مش هتتأثر.";
+    var msg = L("هيتمسح " + ids.length + " حادثة من السجل نهائيًا.\n\nالأجهزة وإعداداتها مش هتتأثر.",
+                "This deletes " + ids.length + " incident(s) from the log for good.\n\nDevices and their settings are not affected.");
     if(!confirm(msg)) return;
-    var btn = this;
-    btn.disabled = true;
-    fetch("/api/incidents/clear", {method:"POST", headers:{"Content-Type":"application/json"}, body:"{}"})
+    fetch("/api/incidents/delete", {method:"POST", headers:{"Content-Type":"application/json"},
+      body: JSON.stringify({ids: ids})})
       .then(function(r){ return r.json(); })
-      .then(function(d){
-        btn.disabled = false;
-        if(d && d.error){ toast("مش قادر أمسح السجل: " + d.error, false); return; }
-        var txt = "اتمسح " + ((d && d.removed) || 0) + " حادثة من السجل";
-        if(d && d.kept_open) txt += " · " + d.kept_open + " حادثة مفتوحة فضلت";
-        toast(txt, true);
-        load();
+      .then(function(res){
+        if(res && res.skipped_open){
+          toast(L("الحوادث اللي لسه مفتوحة مش بتتمسح", "Still-open incidents are kept"), false, "info");
+        }
+        logRefresh();
       })
-      .catch(function(){ btn.disabled = false; toast("مش قادر أمسح السجل", false); });
+      .catch(function(){ toast(L("مقدرتش أحذف", "Could not delete"), false); });
   });
 
   // مسح أحداث الخطوط: بيمسح جدول الأحداث بس. إعدادات الخطوط وعداداتها
@@ -4362,6 +4540,11 @@
   }
   (function initSubs(){
     setTimeout(function(){ openSub("devices"); }, 30);
+    if($("homePollBtn")) $("homePollBtn").addEventListener("click", function(){
+      load();
+      if($("wanPollBtn")) $("wanPollBtn").click();
+      renderHome();
+    });
     var setBox = subFor("settings");
     if(setBox && $("setList")){
       setBox.appendChild($("setList"));
@@ -4620,6 +4803,10 @@
     "اكتب اسم للخط": "Enter a name for the line",
     "اكتب اسم واضح، والعنوان (IP أو دومين)، ونوع الفحص.": "Enter a clear name, the address (IP or domain) and the check type.",
     "اكتشاف الأجهزة": "Discover devices",
+    "تعليم كمقروء": "Mark as read",
+    "تحديث الآن": "Refresh now",
+    "حذف المحدد": "Delete selected",
+    "تحديد الكل": "Select all",
     "إضافة جهاز": "Add device",
     "إضافة خط": "Add line",
     "اكتشاف الأجهزة على الشبكة": "Discover devices on the network",
@@ -4653,7 +4840,7 @@
     "فاهم إن بيانات الأداة الحالية هتتغيّر، وعندي نسخة منها محفوظة في فولدر backups": "I understand the app's current data will change, and a copy of it is saved in the backups folder",
     "فحص الملف": "Check the file",
     "استيراد": "Import",
-    "الإصدار 1.5.8": "Version 1.5.8",
+    "الإصدار 1.5.9": "Version 1.5.9",
     "اقفل القائمة أو افتحها": "Collapse or expand the menu",
     "حجم الكروت": "Card size",
     "صغير": "Small",
@@ -5229,6 +5416,7 @@
   updateKindHelp();
   syncToggles();
   tick();
+  if(!location.hash && !location.search) switchTab("home");
   setInterval(tick, 1000);
   load();
   setInterval(load, REFRESH_MS);

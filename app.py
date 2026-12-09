@@ -115,7 +115,7 @@ INCIDENTS_FILE = os.path.join(DATA_DIR, "incidents.json")
 SESSIONS_FILE = os.path.join(DATA_DIR, "sessions.json")
 WEB_DIR = os.path.join(BASE_DIR, "web")
 
-APP_VERSION = "1.5.8"
+APP_VERSION = "1.5.9"
 
 # --------------------------------------------------------------------------
 # الترجمة — عربي (افتراضي) وإنجليزي
@@ -443,6 +443,46 @@ _I18N_EN = {
     '🟢 السوفوس قال إن الجيت واي رجع\n\nالجيت واي: %s\nوقت الرجوع: %s\nرسالة الفايروول: %s': '🟢 Sophos reported the gateway is back\n\nGateway: %s\nBack at: %s\nFirewall message: %s',
     '🟢 رجع الإنترنت على الخط': '🟢 Internet is back on the line',
     '🟢 رجع لينك الواجهة': '🟢 Interface link is back up',
+    "    قبل ما تسيب الأداة شغالة على شبكة الشركة.": "    before you leave the tool running on the company network.",
+    "  Lan Monitoring شغال ✓": "  Lan Monitoring is running ✓",
+    "  اقفل الشباك ده أو اضغط Ctrl+C عشان توقف الأداة": "  Close this window or press Ctrl+C to stop the tool",
+    "  الأجهزة: %d   |   الفحص كل %s ثانية": "  Devices: %d   |   checking every %s seconds",
+    "  الدخول محمي بباسورد أدمن.": "  Access is protected by an admin password.",
+    "  من الكمبيوتر :  http://127.0.0.1:%d": "  From this computer :  http://127.0.0.1:%d",
+    "  من الموبايل   :  http://%s:%d   (نفس الواي فاي)": "  From your phone   :  http://%s:%d   (same Wi-Fi)",
+    "  ⚠ أول تشغيل: افتح اللينك ده واختار باسورد الأدمن": "  ⚠ First run: open this link and set the admin password",
+    " · شغال: ": " · up: ",
+    " فشل": " failed",
+    "[نقل بيانات] البيانات القديمة اتنسخت من %s لـ %s (الفولدر القديم زي ما هو).": "[data move] old data copied from %s to %s (the old folder is left as it is).",
+    "[نقل بيانات] فولدر البيانات الجديد فيه بيانات بالفعل — هنشتغل بيه، والقديم في %s زي ما هو.": "[data move] the new data folder already has data — using it, and the old one in %s is left as it is.",
+    "\\n[Lan Monitoring] وقفت.": "\\n[Lan Monitoring] stopped.",
+    "\\nالإشارات:\\n": "\\nsignals:\\n",
+    "\\nالتحويل للخط الاحتياطي لسه يدوي — الأداة مش بتحوّل لوحدها. ": "\\nswitching to the backup line is still manual — the tool does not switch by itself. ",
+    "\\nالرد جاي من صفحة تانية مش الصفحة الأصلية — ده غالباً يعني ": "\\nthe reply came from a different page, not the original one — this usually means ",
+    "\\nرسالة الفايروول: %s": "\\nfirewall message: %s",
+    "\\nكان شغال قبلها: %s": "\\nwas up before that: %s",
+    "\\nمدة الانقطاع: %s": "\\noutage duration: %s",
+    "، ": ", ",
+    "آخر مرة الإنترنت كان شغال: %s\\n": "last time the internet was up: %s\\n",
+    "اسم الشركة مش فاضي": "company name is not empty",
+    "الإشارات دلوقتي:\\n": "signals now:\\n",
+    "الإشارات مش متفقين — فاشل: ": "signals disagree — failing: ",
+    "الإنترنت واقع — ": "the internet is down — ",
+    "الفايروول بيرجع الواجهة بس مش بيرجع عدادات (ifTable/ifXTable) — ": "the firewall returns the interface but no counters (ifTable/ifXTable) — ",
+    "قفزة غير منطقية في العدادات (%s Mbps على وصلة %s) — اتخطت ": "implausible counter jump (%s Mbps on a %s link) — skipped ",
+    "كشف التحويل شغال: الحالة الطبيعية مطلعتش تنبيه، والتحويل الحقيقي طلّع تنبيه، ": "failover detection works: the normal case raised no alert, and the real failover raised one, ",
+    "مستني نتيجة: ": "waiting for a result: ",
+    "⚠️ %d أجهزة وقعت في نفس الوقت\\n": "⚠️ %d devices went down at the same time\\n",
+    "⚠️ أخطاء عالية على خط الإنترنت\\n\\n": "⚠️ high errors on the internet line\\n\\n",
+    "⚠️ جهاز واقع\\n\\n": "⚠️ a device is down\\n\\n",
+    "✅ %d أجهزة رجعت تشتغل\\n": "✅ %d devices are back up\\n",
+    "✅ رجع اشتغل\\n\\n": "✅ it is back up\\n\\n",
+    "🔁 الترافيك اتحول بين الخطوط\\n\\n": "🔁 traffic switched between the lines\\n\\n",
+    "🔐 Lan Monitoring — كود استرجاع الباسورد\\n": "🔐 Lan Monitoring — password recovery code\\n",
+    "🔴 الإنترنت واقع على الشبكة (اللينك نفسه شغال)\\n\\n": "🔴 the internet is down on the network (the link itself is up)\\n\\n",
+    "🔴 السوفوس أعلن وقوع جيت واي (تحويل)\\n\\n": "🔴 Sophos reported a gateway down (failover)\\n\\n",
+    "🟢 الإنترنت رجع على الشبكة\\n\\n": "🟢 the internet is back on the network\\n\\n",
+    "🟢 السوفوس قال إن الجيت واي رجع\\n\\n": "🟢 Sophos said the gateway is back\\n\\n",
 }
 
 _LANG = {"value": "ar"}
@@ -3892,6 +3932,7 @@ class Store:
                     "start_local": item.get("start_local") or local_str(started),
                     "end_local": item.get("end_local") or local_str(ended),
                     "closed_reason": item.get("closed_reason"),
+                    "read": bool(item.get("read")),
                 }
             )
         clean.sort(key=lambda inc: inc["started_at"])
@@ -3921,6 +3962,7 @@ class Store:
             "start_local": local_str(started),
             "end_local": None,
             "closed_reason": None,
+            "read": False,
         }
         self.incidents.append(incident)
         del self.incidents[:-INCIDENT_CAP]
@@ -4133,6 +4175,7 @@ class Store:
                         "end_local": inc.get("end_local"),
                         "duration_s": round((ended if ended is not None else now) - inc["started_at"], 1),
                         "open": ended is None,
+                        "read": bool(inc.get("read")),
                         "closed_reason": inc.get("closed_reason"),
                     }
                 )
@@ -4142,8 +4185,43 @@ class Store:
                 "incidents": result,
                 "total": len(self.incidents),
                 "open_count": sum(1 for i in self.incidents if i.get("ended_at") is None),
+                "unread_count": sum(1 for i in self.incidents if not i.get("read")),
                 "server_time": now,
             }
+
+    def mark_incidents_read(self, ids=None, everything=False):
+        """بيعلّم حوادث كمقروءة. everything=True معناها الكل."""
+        with self.lock:
+            changed = 0
+            want = None if everything else set(ids or [])
+            for inc in self.incidents:
+                if want is not None and inc["id"] not in want:
+                    continue
+                if not inc.get("read"):
+                    inc["read"] = True
+                    changed += 1
+        if changed:
+            self.save_incidents()
+        return {"ok": True, "changed": changed}
+
+    def delete_incidents(self, ids):
+        """بيمسح حوادث محددة بالمعرّف. الحوادث المفتوحة مش بتتمسح."""
+        want = set(ids or [])
+        with self.lock:
+            keep, removed, skipped = [], 0, 0
+            for inc in self.incidents:
+                if inc["id"] in want:
+                    if inc.get("ended_at") is None:
+                        keep.append(inc)
+                        skipped += 1
+                    else:
+                        removed += 1
+                    continue
+                keep.append(inc)
+            self.incidents = keep
+        if removed:
+            self.save_incidents()
+        return {"ok": True, "removed": removed, "skipped_open": skipped}
 
     def clear_incidents(self):
         """بيمسح الحوادث المنتهية من السجل بس.
@@ -5313,6 +5391,21 @@ class Handler(BaseHTTPRequestHandler):
             ok, message = SUPERVISOR.restart("monitor")
             self._json(200 if ok else 409, {"ok": ok, "message": message,
                                            "monitor": STORE.snapshot().get("monitor")})
+            return
+        if path == "/api/incidents/read":
+            ids = payload.get("ids") if isinstance(payload, dict) else None
+            everything = bool(payload.get("all")) if isinstance(payload, dict) else False
+            if not everything and not isinstance(ids, list):
+                self._json(400, {"error": "ids required"})
+                return
+            self._json(200, STORE.mark_incidents_read(ids if isinstance(ids, list) else [], everything))
+            return
+        if path == "/api/incidents/delete":
+            ids = payload.get("ids") if isinstance(payload, dict) else None
+            if not isinstance(ids, list) or not ids:
+                self._json(400, {"error": "ids required"})
+                return
+            self._json(200, STORE.delete_incidents(ids))
             return
         if path == "/api/incidents/clear":
             self._json(200, STORE.clear_incidents())
