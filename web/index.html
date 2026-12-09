@@ -327,16 +327,16 @@
   .table-wrap{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);overflow:auto;box-shadow:var(--inset)}
   table.log{width:100%;border-collapse:collapse;font-size:12.5px;min-width:640px}
   table.log th{
-    text-align:right;font-size:11.5px;font-weight:700;color:var(--muted2);letter-spacing:.3px;
+    text-align:start;font-size:11.5px;font-weight:700;color:var(--muted2);letter-spacing:.3px;
     padding:8px 12px;border-bottom:1px solid var(--line);background:var(--panel2);white-space:nowrap;
   }
-  table.log td{padding:7px 12px;border-bottom:1px solid var(--line);vertical-align:middle}
+  table.log td{padding:7px 12px;border-bottom:1px solid var(--line);vertical-align:middle;text-align:start}
   table.log tbody tr:hover td{background:var(--hover)}
   table.log tr:last-child td{border-bottom:0}
   table.log tr.is-open td{background:var(--down-soft)}
   .h-name{display:block;font-weight:600}
-  .h-addr{display:block;font-size:11.5px;color:var(--muted2);font-family:"Cascadia Mono",Consolas,ui-monospace,monospace;direction:ltr;text-align:right}
-  .dur{font-weight:600;color:var(--txt);white-space:nowrap;font-variant-numeric:tabular-nums;text-align:right}
+  .h-addr{display:inline-block;font-size:11.5px;color:var(--muted2);font-family:"Cascadia Mono",Consolas,ui-monospace,monospace;direction:ltr;unicode-bidi:isolate}
+  .dur{font-weight:600;color:var(--txt);white-space:nowrap;font-variant-numeric:tabular-nums;text-align:start}
   .open-tag{color:var(--down-text);font-weight:600}
   .muted{color:var(--muted2);font-weight:400;font-size:11.5px}
 
@@ -355,10 +355,10 @@
   .disc-wrap{border:1px solid var(--line);border-radius:var(--radius-sm);overflow:auto;max-height:46vh;background:var(--panel)}
   table.disc{width:100%;border-collapse:collapse;font-size:12px;min-width:780px}
   table.disc th{
-    text-align:right;font-size:11.5px;font-weight:700;color:var(--muted2);padding:7px 9px;
+    text-align:start;font-size:11.5px;font-weight:700;color:var(--muted2);padding:7px 9px;
     border-bottom:1px solid var(--line);background:var(--panel2);white-space:nowrap;position:sticky;top:0;
   }
-  table.disc td{padding:6px 9px;border-bottom:1px solid var(--line);vertical-align:middle}
+  table.disc td{padding:6px 9px;border-bottom:1px solid var(--line);vertical-align:middle;text-align:start}
   table.disc tbody tr:hover td{background:var(--hover)}
   table.disc tr:last-child td{border-bottom:0}
   table.disc tr.added td{opacity:.55}
@@ -734,16 +734,31 @@
   .c-acts .icon{width:22px;height:20px;font-size:12px}
   .c-acts .drag-handle{font-size:12.5px}
 
-  .addcard{
-    height:118px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;
-    border:1px dashed var(--line2);border-radius:var(--radius);background:transparent;color:var(--muted);
-    font:inherit;font-size:12px;font-weight:600;cursor:pointer;padding:8px;
+  /* v1.5.6: قائمة أقسام الإعدادات تحت أيقونة الإعدادات */
+  .set-head{display:flex;align-items:center;gap:8px;margin:0 0 3px}
+  .set-head h2{margin:0;flex:1 1 auto;min-width:0}
+  .setlist{display:flex;flex-direction:column;gap:6px;margin:2px 0 2px}
+  .setrow{
+    display:flex;align-items:center;gap:9px;width:100%;font:inherit;font-size:12.5px;font-weight:600;
+    color:var(--txt);background:var(--panel2);border:1px solid var(--line);border-radius:var(--radius-sm);
+    padding:9px 11px;cursor:pointer;text-align:start;transition:background .14s,border-color .14s;
   }
-  .addcard:hover{border-color:var(--accent);color:var(--txt)}
-  .addcard .plus{font-size:17px;line-height:1;color:var(--muted2)}
-  .addcard:hover .plus{color:var(--accent)}
-  .addcard small{font-size:11.5px;font-weight:500;color:var(--muted2)}
-  .addcard:hover small{color:var(--muted)}
+  .setrow:hover{border-color:var(--accent);background:var(--hover)}
+  .setrow .sicon{font-size:13px;line-height:1;flex:0 0 auto}
+  .setrow .sname{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .setrow .sstate{
+    font-size:11px;font-weight:700;padding:1px 7px;border-radius:3px;flex:0 0 auto;
+    border:1px solid var(--line2);color:var(--muted2);white-space:nowrap;
+  }
+  .setrow .sstate.on{color:var(--up-text);border-color:rgba(47,191,113,.45);background:var(--up-soft)}
+  .setrow .sstate.off{color:var(--muted2);background:var(--panel3)}
+  .setrow .sarrow{color:var(--muted2);font-size:12px;flex:0 0 auto;line-height:1}
+  html[dir="rtl"] .setrow .sarrow{transform:scaleX(-1)}
+  /* في شاشة القسم الواحد العنوان فوق كفاية، فمش بنكرر عنوان الصندوق */
+  #setForm:not(.hidden) .tg-title{display:none}
+
+  /* v1.5.6: صف أزرار تحت الكروت — الأجهزة والخطوط بنفس الشكل */
+  .actrow{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin:10px 0 4px}
 
   /* ---------- شريط الخطوط ---------- */
   .wanstrip{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px}
@@ -795,7 +810,14 @@
   .t-dev{font-weight:600}
   .t-num{font-family:"Cascadia Mono",Consolas,ui-monospace,monospace;font-variant-numeric:tabular-nums;
     direction:ltr;text-align:start}
-  .t-dur{font-variant-numeric:tabular-nums;direction:rtl}
+  .t-dur{font-variant-numeric:tabular-nums;direction:inherit}
+  /* v1.5.6: محاذاة الخلية بتتحدد من اتجاه الصفحة نفسها، مش من اتجاه محتواها.
+     الأرقام والتواريخ بيفضل ترتيبها من الشمال لليمين (direction:ltr) عشان
+     التاريخ والوقت ما يتقلبوش، لكن الحافة اللي الخلية بتترص عليها هي نفس حافة
+     عنوانها: يمين في العربي، شمال في الإنجليزي. */
+  td.mono,.diag td.mono{direction:ltr}
+  html[dir="rtl"] .t-num,html[dir="rtl"] .t-dur,html[dir="rtl"] td.mono,html[dir="rtl"] .dur{text-align:right}
+  html[dir="ltr"] .t-num,html[dir="ltr"] .t-dur,html[dir="ltr"] td.mono,html[dir="ltr"] .dur{text-align:left}
   .chip-st{display:inline-block;font-size:11.5px;font-weight:700;line-height:15px;padding:0 7px;border-radius:3px;
     border:1px solid var(--line2);color:var(--muted2)}
   .chip-st.down{color:var(--down-text);border-color:var(--down-line);background:var(--down-soft)}
@@ -827,7 +849,6 @@
 
   /* ---------- حجم كروت الأجهزة: صغير / متوسط / كبير ---------- */
   html[data-card="sm"] .cards>.card{height:104px;padding:7px 10px 7px 9px}
-  html[data-card="sm"] .addcard{height:104px}
   html[data-card="sm"] .c-spark{height:20px}
   html[data-card="sm"] .c-spark i{flex-basis:4px;width:4px}
   html[data-card="sm"] .c-name{font-size:12px;line-height:16px}
@@ -837,7 +858,6 @@
   html[data-card="sm"] .c-st{font-size:11px}
 
   html[data-card="lg"] .cards>.card{height:150px;padding:11px 14px 11px 12px}
-  html[data-card="lg"] .addcard{height:150px}
   html[data-card="lg"] .c-spark{height:34px}
   html[data-card="lg"] .c-spark i{flex-basis:7px;width:7px}
   html[data-card="lg"] .c-name{font-size:14.5px;line-height:20px}
@@ -950,12 +970,16 @@
         <button class="chip" data-f="slow" type="button">بطيء</button>
       </div>
       <input id="hostSearch" class="search" type="search" placeholder="دوّر بالاسم أو الـIP…" autocomplete="off">
-      <button class="btn ghost small" id="discBtn" type="button" title="اكتشاف الأجهزة على الشبكة">اكتشاف الأجهزة</button>
       <button class="btn ghost small" id="orderReset" type="button" title="رجّع ترتيب الأجهزة زي ما اتضافت">ترتيب افتراضي</button>
       <span class="lock hidden" id="orderLock">الترتيب بيتقفل وانت بتفلتر</span>
     </div>
 
     <section class="cards" id="grid"></section>
+
+    <div class="actrow" id="devActions">
+      <button class="btn primary small" id="addDeviceBtn" type="button">+ إضافة جهاز</button>
+      <button class="btn small" id="discBtn" type="button" title="اكتشاف الأجهزة على الشبكة">اكتشاف الأجهزة</button>
+    </div>
 
     <section class="wanstrip" id="wanStrip"></section>
 
@@ -1001,16 +1025,17 @@
   <div id="linesView" class="hidden">
     <div class="wan-top">
       <div class="wan-status" id="wanStatus"></div>
-      <div class="wan-actions">
-        <button class="btn primary" id="wanAddBtn" type="button">+ إضافة خط</button>
-        <button class="btn" id="wanPollBtn" type="button">قراءة الآن</button>
-        <button class="btn" id="netCheckBtn" type="button">افحص الإنترنت</button>
-        <button class="btn" id="diagBtn" type="button">تشخيص الواجهات</button>
-      </div>
     </div>
     <div class="net-banner hidden" id="netBanner"></div>
     <div class="net-signals hidden" id="netSignals"></div>
     <section class="wan-grid" id="wanGrid"></section>
+
+    <div class="actrow" id="wanActions">
+      <button class="btn primary small" id="wanAddBtn" type="button">+ إضافة خط</button>
+      <button class="btn small" id="wanPollBtn" type="button">قراءة الآن</button>
+      <button class="btn small" id="netCheckBtn" type="button">افحص الإنترنت</button>
+      <button class="btn small" id="diagBtn" type="button">تشخيص الواجهات</button>
+    </div>
     <div class="empty hidden" id="wanEmpty">
       <h3>لسه مفيش خطوط مضافة</h3>
       <p>متابعة خطوط الإنترنت محتاجة 3 خطوات مرة واحدة بس:</p>
@@ -1019,7 +1044,6 @@
         <li><b>حط عنوان الفايروول والـ community</b> في الإعدادات.</li>
         <li><b>اضغط «+ إضافة خط»</b> واختار واجهة الـWAN من الفايروول.</li>
       </ol>
-      <button class="btn primary" id="wanEmptyAdd" type="button">+ إضافة خط</button>
     </div>
 
     <div id="wanEventsWrap">
@@ -1139,11 +1163,52 @@
 <!-- مودال الإعدادات -->
 <div class="overlay hidden" id="setModal">
   <div class="modal">
-    <h2>الإعدادات</h2>
-    <p class="hint">الإعدادات دي بتتطبق على كل الأجهزة.</p>
+    <div class="set-head">
+      <button class="btn ghost small hidden" type="button" id="setBack">→ رجوع</button>
+      <h2 id="setTitle">الإعدادات</h2>
+    </div>
+    <p class="hint" id="setHint">الإعدادات دي بتتطبق على كل الأجهزة.</p>
+    <div class="setlist" id="setList">
+      <button class="setrow" type="button" data-set="branding">
+        <span class="sicon">🏷️</span><span class="sname">هوية الشركة</span>
+        <b class="sstate" data-for="branding" data-nt="1"></b><span class="sarrow">›</span>
+      </button>
+      <button class="setrow" type="button" data-set="appearance">
+        <span class="sicon">🎨</span><span class="sname">الشكل واللغة</span>
+        <b class="sstate" data-for="appearance" data-nt="1"></b><span class="sarrow">›</span>
+      </button>
+      <button class="setrow" type="button" data-set="monitoring">
+        <span class="sicon">⏱️</span><span class="sname">الفحص والتنبيه</span>
+        <b class="sstate" data-for="monitoring" data-nt="1"></b><span class="sarrow">›</span>
+      </button>
+      <button class="setrow" type="button" data-set="telegram">
+        <span class="sicon">✈️</span><span class="sname">تنبيهات تليجرام</span>
+        <b class="sstate" data-for="telegram" data-nt="1"></b><span class="sarrow">›</span>
+      </button>
+      <button class="setrow" type="button" data-set="lines">
+        <span class="sicon">🛰️</span><span class="sname">خطوط الإنترنت (SNMP)</span>
+        <b class="sstate" data-for="lines" data-nt="1"></b><span class="sarrow">›</span>
+      </button>
+      <button class="setrow" type="button" data-set="syslog">
+        <span class="sicon">📨</span><span class="sname">رسائل Sophos (syslog)</span>
+        <b class="sstate" data-for="syslog" data-nt="1"></b><span class="sarrow">›</span>
+      </button>
+      <button class="setrow" type="button" data-set="net">
+        <span class="sicon">🌍</span><span class="sname">فحص الإنترنت</span>
+        <b class="sstate" data-for="net" data-nt="1"></b><span class="sarrow">›</span>
+      </button>
+      <button class="setrow" type="button" data-set="startup">
+        <span class="sicon">🪟</span><span class="sname">البدء مع ويندوز</span>
+        <b class="sstate" data-for="startup" data-nt="1"></b><span class="sarrow">›</span>
+      </button>
+      <button class="setrow" type="button" data-set="backup">
+        <span class="sicon">🗄️</span><span class="sname">نسخة احتياطية</span>
+        <b class="sstate" data-for="backup" data-nt="1"></b><span class="sarrow">›</span>
+      </button>
+    </div>
     <div class="formerr hidden" id="setErr"></div>
-    <form id="setForm" autocomplete="off">
-      <div class="tg-box">
+    <form id="setForm" class="hidden" autocomplete="off">
+      <div class="tg-box" data-sec="branding">
         <div class="tg-title">🏷️ هوية الشركة</div>
         <div class="field">
           <label for="sBrandName">اسم الشركة</label>
@@ -1164,7 +1229,7 @@
           </div>
         </div>
       </div>
-      <div class="field">
+      <div class="field" data-sec="appearance">
         <label>الشكل</label>
         <div class="seg">
           <button type="button" class="seg-btn" data-theme-set="dark">غامق</button>
@@ -1172,7 +1237,7 @@
         </div>
         <div class="help">التبديل بيتطبق فورًا وبيتحفظ.</div>
       </div>
-      <div class="field">
+      <div class="field" data-sec="appearance">
         <label>اللغة</label>
         <div class="seg">
           <button type="button" class="seg-btn" data-lang-set="ar">العربية</button>
@@ -1180,7 +1245,7 @@
         </div>
         <div class="help">التبديل بيتطبق فورًا وبيتحفظ.</div>
       </div>
-      <div class="field">
+      <div class="field" data-sec="appearance">
         <label>حجم الكروت</label>
         <div class="seg">
           <button type="button" class="seg-btn" data-card-set="sm">صغير</button>
@@ -1189,22 +1254,22 @@
         </div>
         <div class="help">بيغيّر عدد الأعمدة وارتفاع الكروت، وبيتحفظ مع باقي الإعدادات.</div>
       </div>
-      <div class="field">
+      <div class="field" data-sec="monitoring">
         <label for="sInterval">الفاصل بين الفحوصات (بالثواني)</label>
         <input id="sInterval" name="interval" inputmode="numeric" dir="ltr" required>
         <div class="help">أقل حاجة 5 ثواني، الافتراضي 30.</div>
       </div>
-      <div class="field">
+      <div class="field" data-sec="monitoring">
         <label for="sSlow">حد البطء (بالمللي ثانية)</label>
         <input id="sSlow" name="slow_ms" inputmode="numeric" dir="ltr" required>
         <div class="help">أي جهاز بيرد أبطأ من الرقم ده بيتحسب «بطيء». الافتراضي 300.</div>
       </div>
-      <div class="field">
+      <div class="field" data-sec="monitoring">
         <label class="switch"><input type="checkbox" id="sAlerts" name="alerts"><span>تنبيه بصري لما جهاز يقع</span></label>
         <div class="help">شريط أحمر فوق + رسالة تنبيه أول ما جهاز يقع.</div>
       </div>
 
-      <div class="tg-box">
+      <div class="tg-box" data-sec="telegram">
         <div class="tg-title">✈️ تنبيهات تليجرام</div>
         <div class="field">
           <label class="switch"><input type="checkbox" id="sTgEnabled"><span>ابعت رسالة على تليجرام لما جهاز يقع أو يرجع</span></label>
@@ -1226,7 +1291,7 @@
         <div class="help">التجربة بتستخدم البيانات المحفوظة، يعني احفظ الإعدادات الأول وبعدين جرّب.</div>
       </div>
 
-      <div class="tg-box">
+      <div class="tg-box" data-sec="lines">
         <div class="tg-title">🛰️ خطوط الإنترنت — SNMP من الفايروول</div>
         <div class="field">
           <label class="switch"><input type="checkbox" id="sSnmpEnabled"><span>اقرأ حالة الخطوط بالـSNMP (v2c)</span></label>
@@ -1256,7 +1321,7 @@
         </div>
       </div>
 
-      <div class="tg-box">
+      <div class="tg-box" data-sec="syslog">
         <div class="tg-title">📨 رسائل syslog من Sophos</div>
         <div class="field">
           <label class="switch"><input type="checkbox" id="sSyslogEnabled"><span>استقبل رسائل الفايروول (واقع · رجع · تحويل)</span></label>
@@ -1275,7 +1340,7 @@
         </div>
       </div>
 
-      <div class="tg-box">
+      <div class="tg-box" data-sec="net">
         <div class="tg-title">🌍 فحص الإنترنت الحقيقي (HTTP)</div>
         <div class="field">
           <label class="switch"><input type="checkbox" id="sNetCheckEnabled"><span>افحص الإنترنت نفسه، مش اللينك بس</span></label>
@@ -1320,7 +1385,7 @@
         </div>
       </div>
 
-      <div class="tg-box">
+      <div class="tg-box" data-sec="startup">
         <div class="tg-title">🪟 البدء مع ويندوز</div>
         <div class="field">
           <label class="switch"><input type="checkbox" id="sStartup"><span>البدء مع ويندوز</span></label>
@@ -1328,7 +1393,7 @@
         </div>
       </div>
 
-      <div class="tg-box">
+      <div class="tg-box" data-sec="backup">
         <div class="tg-title">🗄️ نسخة احتياطية</div>
         <div class="help">النسخة بتشمل الأجهزة والإعدادات وخطوط الإنترنت وسجل الانقطاعات. تقدر تنقلها لأي جهاز تاني بنفس الإصدار أو أحدث.</div>
         <div class="row2" style="margin-top:8px">
@@ -2032,18 +2097,15 @@
 
     guard("cards", "grid", function(){
       var grid = $("grid");
-      var addCard = '<button class="addcard" type="button" data-act="add">' +
-        '<span class="plus">+</span>' + esc(L("إضافة جهاز", "add device")) +
-        '<small>' + esc(L("أو اكتشف الأجهزة على الشبكة", "or discover devices")) + '</small></button>';
       var html;
       if(!hosts.length){
         html = '<div class="empty" style="grid-column:1/-1"><h3>' + esc(L("مفيش أجهزة لسه", "no devices yet")) + '</h3>' +
-               '<p>' + esc(L("ابدأ بإضافة أول جهاز أو سيرفر تتابعه.", "add the first device or server to watch.")) + '</p></div>' + addCard;
+               '<p>' + esc(L("ابدأ بإضافة أول جهاز أو سيرفر تتابعه من الزرار اللي تحت الكروت.", "add the first device or server to watch from the button under the cards.")) + '</p></div>';
       } else if(!shown.length){
         html = '<div class="empty" style="grid-column:1/-1"><h3>' + esc(L("مفيش نتائج مطابقة", "no matches")) + '</h3>' +
-               '<p>' + esc(L("مفيش جهاز مطابق للفلتر أو البحث الحالي. جرّب «الكل» أو امسح خانة البحث.", "no device matches the current filter. Try \"all\" or clear the search.")) + '</p></div>' + addCard;
+               '<p>' + esc(L("مفيش جهاز مطابق للفلتر أو البحث الحالي. جرّب «الكل» أو امسح خانة البحث.", "no device matches the current filter. Try \"all\" or clear the search.")) + '</p></div>';
       } else {
-        html = shown.map(cardHtml).join("") + addCard;
+        html = shown.map(cardHtml).join("");
       }
       if(!dragging && html !== lastGridHtml){
         grid.innerHTML = html;
@@ -2662,6 +2724,7 @@
 
   // ---------------- البدء مع ويندوز ----------------
   var startupSupported = false;
+  var startupEnabled = false;
   function startupHelpDefault(){
     return L("لما يكون شغال، الأداة بتبدأ لوحدها مع ويندوز وبتفتح صفحة المراقبة في المتصفح. بيتغيّر فورًا من غير «حفظ الإعدادات»، ولو مسحت الاختصار من فولدر Startup بيتقفل لوحده.",
              "When this is on, the app starts with Windows and opens the monitoring page in the browser. It applies immediately, without Save settings; deleting the shortcut from the Startup folder turns it off.");
@@ -2677,6 +2740,7 @@
       .then(function(res){
         var d = res.d || {};
         startupSupported = !!(res.ok && d.supported);
+        startupEnabled = !!d.enabled;
         box.checked = !!d.enabled;
         box.disabled = !startupSupported;
         if(!startupSupported){
@@ -2687,6 +2751,7 @@
         } else {
           help.textContent = startupHelpDefault();
         }
+        refreshSettingsStates();
       })
       .catch(function(){
         box.disabled = true;
@@ -2709,6 +2774,8 @@
           return;
         }
         box.checked = !!res.d.enabled;
+        startupEnabled = !!res.d.enabled;
+        refreshSettingsStates();
         toast(res.d.enabled
           ? L("✓ الأداة هتبدأ مع ويندوز وتفتح الصفحة لوحدها", "✓ The app will start with Windows and open the page")
           : L("✓ البدء مع ويندوز اتقفل", "✓ Start with Windows is off"), true);
@@ -3013,6 +3080,55 @@
       .catch(function(){ brandMsg(L("مش قادر أرجّع اللوجو الافتراضي.", "Could not restore the default logo."), false); });
   }
 
+  function setChip(key, text, cls){
+    var el = document.querySelector('.sstate[data-for="' + key + '"]');
+    if(!el) return;
+    el.textContent = text || "";
+    el.className = "sstate" + (cls ? " " + cls : "");
+  }
+
+  function refreshSettingsStates(){
+    var s = (state && state.settings) || {};
+    var name = s.brand_name || "EVAS";
+    setChip("branding", name, (s.brand_has_logo || name !== "EVAS") ? "on" : "");
+    setChip("appearance", s.theme === "light" ? L("فاتح", "light") : L("غامق", "dark"), "");
+    setChip("monitoring", L("كل " + (s.interval || 30) + " ث", "every " + (s.interval || 30) + "s"), "");
+    setChip("telegram", s.tg_enabled ? L("شغال", "on") : L("مقفول", "off"), s.tg_enabled ? "on" : "off");
+    setChip("lines", s.snmp_enabled ? L("شغال", "on") : L("مقفول", "off"), s.snmp_enabled ? "on" : "off");
+    setChip("syslog", s.syslog_enabled ? L("شغال", "on") : L("مقفول", "off"), s.syslog_enabled ? "on" : "off");
+    setChip("net", s.net_check_enabled !== false ? L("شغال", "on") : L("مقفول", "off"), s.net_check_enabled !== false ? "on" : "off");
+    if(startupSupported) setChip("startup", startupEnabled ? L("شغال", "on") : L("مقفول", "off"), startupEnabled ? "on" : "off");
+    else setChip("startup", L("في الـexe بس", "exe only"), "");
+    setChip("backup", L("تصدير · استيراد", "export · import"), "");
+  }
+
+  function showSetList(){
+    if($("setList")) $("setList").classList.remove("hidden");
+    if($("setForm")) $("setForm").classList.add("hidden");
+    if($("setBack")) $("setBack").classList.add("hidden");
+    if($("setTitle")) $("setTitle").textContent = "الإعدادات";
+    if($("setHint")) $("setHint").classList.remove("hidden");
+    if($("setErr")) $("setErr").classList.add("hidden");
+    refreshSettingsStates();
+  }
+
+  function showSetSection(key){
+    var form = $("setForm");
+    if(!form) return;
+    form.classList.remove("hidden");
+    if($("setList")) $("setList").classList.add("hidden");
+    if($("setHint")) $("setHint").classList.add("hidden");
+    var blocks = form.querySelectorAll("[data-sec]");
+    for(var i = 0; i < blocks.length; i++){
+      blocks[i].classList.toggle("hidden", blocks[i].getAttribute("data-sec") !== key);
+    }
+    var row = document.querySelector('.setrow[data-set="' + key + '"]');
+    if($("setTitle")) $("setTitle").textContent = row ? row.querySelector(".sname").textContent : "الإعدادات";
+    if($("setBack")) $("setBack").classList.remove("hidden");
+    var m = document.querySelector("#setModal .modal");
+    if(m) m.scrollTop = 0;
+  }
+
   function openSettings(){
     syncToggles();
     if($("sBrandName")) $("sBrandName").value = state.settings.brand_name || "";
@@ -3066,6 +3182,7 @@
     }
 
     $("setErr").classList.add("hidden");
+    showSetList();
     loadStartupState();
     $("setModal").classList.remove("hidden");
   }
@@ -3300,6 +3417,7 @@
 
   // ---------- أحداث ----------
   $("discBtn").addEventListener("click", openDiscover);
+  $("addDeviceBtn").addEventListener("click", function(){ openHostModal(null); });
   $("dScanBtn").addEventListener("click", runDiscover);
   $("dClose").addEventListener("click", function(){ $("discModal").classList.add("hidden"); });
   $("dAddBtn").addEventListener("click", addSelected);
@@ -3342,6 +3460,11 @@
       .then(toLogin, toLogin);
   });
   $("setBtn").addEventListener("click", openSettings);
+  if($("setList")) $("setList").addEventListener("click", function(e){
+    var row = e.target.closest(".setrow");
+    if(row) showSetSection(row.getAttribute("data-set"));
+  });
+  if($("setBack")) $("setBack").addEventListener("click", showSetList);
   if($("sBrandLogo")) $("sBrandLogo").addEventListener("change", function(e){ uploadBrandLogo(e.target.files && e.target.files[0]); });
   if($("sBrandReset")) $("sBrandReset").addEventListener("click", resetBrandLogo);
   $("sideToggle").addEventListener("click", function(){ applyNav(!navCollapsed, true); });
@@ -3535,7 +3658,7 @@
   }
 
   $("wanAddBtn").addEventListener("click", function(){ openWanModal(null); });
-  $("wanEmptyAdd").addEventListener("click", function(){ openWanModal(null); });
+  if($("wanEmptyAdd")) $("wanEmptyAdd").addEventListener("click", function(){ openWanModal(null); });
   $("wanCancel").addEventListener("click", function(){ $("wanModal").classList.add("hidden"); });
   $("wanWalkBtn").addEventListener("click", walkInterfaces);
   $("wanForm").addEventListener("submit", submitWanLine);
@@ -4641,6 +4764,17 @@
     "السجل": "Log",
     "الإعدادات": "Settings",
     "🏷️ هوية الشركة": "🏷️ Company branding",
+    "هوية الشركة": "Company branding",
+    "تنبيهات تليجرام": "Telegram alerts",
+    "الشكل واللغة": "Appearance and language",
+    "الشكل واللغة": "Appearance and language",
+    "الفحص والتنبيه": "Checks and alerts",
+    "خطوط الإنترنت (SNMP)": "Internet lines (SNMP)",
+    "رسائل Sophos (syslog)": "Sophos syslog",
+    "فحص الإنترنت": "Internet check",
+    "نسخة احتياطية": "Backup",
+    "البدء مع ويندوز": "Start with Windows",
+    "→ رجوع": "→ Back",
     "اسم الشركة": "Company name",
     "بيظهر جنب اسم البرنامج في الهيدر وفي صفحة الدخول.": "Shown next to the app name in the header and on the sign-in page.",
     "لوجو الشركة": "Company logo",
