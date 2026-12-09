@@ -5790,7 +5790,9 @@ function Write-UpdLog([string]$Text) {
 }
 
 function Copy-Tree([string]$From, [string]$To) {
-  $null = & robocopy.exe $From $To /E /R:2 /W:1 /NFL /NDL /NJH /NJS /NP 2>&1
+  # /IS: copy even when the size and the timestamp match, so an update never
+  # leaves an old file behind just because it looks the same to robocopy.
+  $null = & robocopy.exe $From $To /E /IS /R:2 /W:1 /NFL /NDL /NJH /NJS /NP 2>&1
   return $LASTEXITCODE
 }
 
