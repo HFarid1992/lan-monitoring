@@ -79,6 +79,19 @@ check("{userappdata}" not in section("[UninstallDelete]"),
       "the uninstaller deletes nothing from the data folder")
 check("--enable-startup" in iss and "--disable-startup" in iss,
       "the start-with-Windows choice uses the app's own switch, and is undone on uninstall")
+# v1.7.0: the setup always registers the service, with no choice offered, and
+# removes it again on uninstall. The app does the work; the setup only elevates.
+check("Name: \"service\"" not in iss, "the setup offers no service checkbox: the service is not a task")
+check("--install-service" in iss and "RegisterService()" in iss,
+      "the setup registers the service by itself")
+check("CurStep = ssPostInstall" in iss and "RegisterService();" in iss,
+      "the service is registered at the end of the install, silent installs included")
+check("ShellExec('runas'" in iss, "the setup asks for administrator only for the service step")
+check("--data-dir" in iss and "{userappdata}\\LanMonitoring" in iss,
+      "the service is pointed at the installing user's data folder, not the administrator's")
+check("--remove-service" in iss and "CurUninstallStep = usUninstall" in iss,
+      "the uninstaller removes the service before its exe goes")
+check("PrepareToInstall" in iss, "a running service from an older install is stopped before the file copy")
 
 app = read("app.py")
 check("def acquire_single_instance" in app, "app.py has the single-instance guard")

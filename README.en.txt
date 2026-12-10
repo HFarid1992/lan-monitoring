@@ -1192,13 +1192,19 @@ Anything that goes wrong with the icon is written to
 
      If you do not want to unzip a folder every time, run the
      installer: LanMonitoring-1.7.0-setup.exe
-     1. Double-click and press Next until it finishes. No UAC and no
-        administrator rights, because it installs for the current
-        user into %LOCALAPPDATA%\Programs\LanMonitoring.
+     1. Double-click and press Next until it finishes. The files go
+        into %LOCALAPPDATA%\Programs\LanMonitoring for the current
+        user. At the very end Windows asks once for administrator
+        approval, because the setup registers the Windows service
+        (c4) for you. If you refuse it, the program is installed and
+        works as before, but it will not start with Windows.
      2. The last screen has two choices: a desktop shortcut (not
         ticked) and "Start Lan Monitoring when Windows starts" (not
         ticked). Pick what you want; both can be changed later from
-        Settings.
+        Settings. The service is not one of the choices: the setup
+        always registers it, so the tool is monitoring from boot with
+        nobody logged in, and the icon by the clock is only for
+        opening the dashboard.
      3. "Lan Monitoring" appears in the Start Menu, with "Uninstall
         Lan Monitoring" next to it.
      4. The exe is not code-signed, so SmartScreen may say "Windows
@@ -1208,9 +1214,10 @@ Anything that goes wrong with the icon is written to
      6. To uninstall: Start Menu -> Uninstall Lan Monitoring. The
         program is removed and %APPDATA%\LanMonitoring stays exactly
         as it is, so a later reinstall finds your data.
-     7. If you registered the SYSTEM task (c3) or installed the
-        service (c4), remove it before you uninstall: both need an
-        administrator shell and the uninstaller cannot remove them.
+     7. The uninstaller stops and removes the service itself, before
+        it deletes the files. Only the SYSTEM task from c3, if you
+        registered it by hand, has to be removed first: that one needs
+        an administrator shell and the uninstaller cannot remove it.
 
   c3) A scheduled task at boot, running as SYSTEM
 
@@ -1256,7 +1263,10 @@ Anything that goes wrong with the icon is written to
 
      1. Open an administrator shell: Start, type cmd, right-click,
         Run as administrator.
-     2. Run this once (change the path if you installed elsewhere):
+     2. Only needed if you run the ZIP, or if you removed the
+        service by hand: the setup does this for you. From an
+        administrator shell, once (change the path if you installed
+        elsewhere):
 
         "C:\Users\<you>\AppData\Local\Programs\LanMonitoring\LanMonitoring.exe" --install-service
 

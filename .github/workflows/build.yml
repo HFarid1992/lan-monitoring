@@ -288,7 +288,7 @@ jobs:
           Expand-Archive "out/LanMonitoring-${{ needs.build.outputs.version }}-windows.zip" -DestinationPath $dest -Force
           python ci/e2e_v165.py "$dest/LanMonitoring/LanMonitoring.exe" (Join-Path $env:RUNNER_TEMP 'v165work') "${{ needs.build.outputs.version }}"
 
-      - name: Per-user installer on a real machine (install, run, uninstall, data kept)
+      - name: Per-user installer (always registers and starts the service, uninstall removes it, data kept)
         shell: pwsh
         run: |
           # v1.6.7: المثبّت بيتثبت من غير UAC في %LOCALAPPDATA%، بيعمل اختصار في
@@ -303,6 +303,10 @@ jobs:
           $setup = "out/LanMonitoring-${{ needs.build.outputs.version }}-setup.exe"
           Start-Process -FilePath $setup -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/CURRENTUSER',"/DIR=$inst") -Wait
           if (-not (Test-Path (Join-Path $inst 'LanMonitoring.exe'))) { throw 'the installer did not put the exe in the install folder' }
+          # v1.7.0: التسطيبة بقت بتسجل الخدمة دايمًا، والخدمة ماسكة الـexe والپورت.
+          # الخطوة دي بتثبت تحديث النسخة المتسطبة نفسها، فبنشيل الخدمة الأول.
+          & (Join-Path $inst 'LanMonitoring.exe') --remove-service | Out-Null
+          Start-Sleep -Seconds 3
           python ci/test_update_live.py (Join-Path $inst 'LanMonitoring.exe')
           if ($LASTEXITCODE -ne 0) { throw 'the update failed on the installed copy' }
           Start-Process -FilePath (Join-Path $inst 'unins000.exe') -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART') -Wait
