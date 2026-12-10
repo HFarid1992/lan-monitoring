@@ -78,6 +78,17 @@ current_hour = int(app.now_ts() // 3600) * 3600
 check((store.history.get(str(hid)) or {}).get(current_hour) is not None,
       "a normal check from record() lands in the current hour row")
 
+# ---- v1.6.6: الفحوصات اللي في الساعة الحالية (اللي لسه ما خلصتش) لازم تتعدّ كلها.
+# كانت بتتقسم على ٦٠ دقيقة، فـ ٣ فحوصات في أول ربع ساعة كانت بتطلع صفر.
+hid2 = store.add({"name": "Fresh hour", "target": "192.0.2.77", "kind": "ping", "port": ""})[0]["id"]
+for _ in range(3):
+    store.record(hid2, {"ok": False, "ms": None, "error": "closed port"})
+store.flush_history()
+day2 = store.history_series(hid2, "day", time.time())
+check(sum(p["checks"] for p in day2) == 3,
+      "checks in the current, unfinished hour are counted (%d of 3)" % sum(p["checks"] for p in day2))
+check(sum(p["down_s"] for p in day2) > 0, "the current hour carries its downtime too")
+
 history_file = os.path.join(data, "history.json")
 check(os.path.isfile(history_file), "history.json is written to the data folder")
 
