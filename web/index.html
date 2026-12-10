@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="ar" dir="rtl" data-theme="dark" data-card="md">
 <head>
 <meta charset="utf-8">
@@ -989,6 +989,21 @@
   .tnum.red{background:#e5534b;color:#fff}
   .tnum.amber{background:#e0a13a;color:#241a05}
   .tsep{display:inline-block;width:1px;height:11px;background:var(--line2);margin:0 1px}
+
+  /* v1.6.5: كارت فيه شريط 24 ساعة بمحور وقت + صفحة التقارير */
+  .c-spark.c-spark24{margin:2px 0 0}
+  .c-spark.c-spark24 i{flex:1 1 0;width:auto;min-width:2px}
+  .c-axis{display:flex;justify-content:space-between;direction:ltr;font-size:9.5px;color:var(--muted2);margin-top:3px;letter-spacing:.2px}
+  .c-axis span{flex:1 1 0;text-align:center;white-space:nowrap}
+  .c-axis span:first-child{text-align:left}
+  .c-axis span:last-child{text-align:right}
+  .c-up24{font-variant-numeric:tabular-nums}
+  .repchart{background:var(--panel3);border:1px solid var(--line);border-radius:var(--radius-sm);padding:8px 10px 4px;direction:ltr}
+  .repchart svg{width:100%;height:auto;display:block}
+  .rep-empty{padding:26px 8px;text-align:center;color:var(--muted2);font-size:12.5px}
+  #reportsView .dlog{margin-bottom:12px}
+  #reportsView .rep-sum{display:flex;gap:16px;flex-wrap:wrap;font-size:12px;color:var(--muted)}
+  #reportsView .rep-sum b{color:var(--txt);font-variant-numeric:tabular-nums}
 </style>
 </head>
 <body>
@@ -1068,6 +1083,7 @@
           <button class="setrow" type="button" data-act="diagBtn"><span class="sicon">🩺</span><span class="sname">تشخيص الواجهات</span></button>
         </div>
         <button class="tab" data-tab="log" type="button"><span class="ticon">📋</span><span class="tlabel">السجل</span><b class="tcnt zero" id="logBadge">0</b></button>
+        <button class="tab" data-tab="reports" type="button"><span class="ticon">📈</span><span class="tlabel" id="repTabLabel">التقارير</span></button>
         <button class="tab" id="setBtn" data-sub="settings" type="button"><span class="ticon">⚙</span><span class="tlabel">الإعدادات</span></button>
         <div class="subnav hidden" data-sub="settings"></div>
       </nav>
@@ -1075,7 +1091,7 @@
         <nav class="snav">
           <button class="tab" id="updBtn" type="button" title="التحديث">
             <span class="ticon">⬇</span>
-            <span class="tlabel" id="updLabel" data-nt="1">الإصدار 1.6.4</span>
+            <span class="tlabel" id="updLabel" data-nt="1">الإصدار 1.6.5</span>
             <b class="tcnt upd-new hidden" id="updBadge" data-nt="1">1.5.6</b>
           </button>
         </nav>
@@ -1124,6 +1140,46 @@
           <tr><th>الجهاز</th><th>وقت الوقوع</th><th>وقت الرجوع</th><th>المدة</th><th>الحالة</th></tr>
         </thead>
         <tbody id="dashLogBody"></tbody>
+      </table>
+    </section>
+  </div>
+
+  <div id="reportsView" class="hidden">
+    <div class="filterbar">
+      <select id="repHost" class="filter" aria-label="الجهاز"></select>
+      <div class="chips" id="repPeriod">
+        <button class="chip active" data-p="day" type="button" id="repDay">يوم</button>
+        <button class="chip" data-p="week" type="button" id="repWeek">أسبوع</button>
+        <button class="chip" data-p="month" type="button" id="repMonth">شهر</button>
+      </div>
+      <span class="hmeta" id="repMeta"></span>
+    </div>
+
+    <section class="dlog">
+      <div class="dlog-hd">
+        <div class="dlog-ttl"><h3 id="repLatTitle">زمن الاستجابة</h3><span class="dlog-meta" id="repLatMeta"></span></div>
+        <div class="rep-sum" id="repSum"></div>
+      </div>
+      <div id="repLatChart" class="repchart"></div>
+    </section>
+
+    <section class="dlog">
+      <div class="dlog-hd">
+        <div class="dlog-ttl"><h3 id="repUpTitle">نسبة التشغيل</h3><span class="dlog-meta" id="repUpMeta"></span></div>
+      </div>
+      <div id="repUpChart" class="repchart"></div>
+    </section>
+
+    <section class="dlog">
+      <div class="dlog-hd">
+        <div class="dlog-ttl"><h3 id="repIncTitle">الانقطاعات في نفس الفترة</h3><span class="dlog-meta" id="repIncMeta"></span></div>
+      </div>
+      <table class="tbl">
+        <colgroup><col style="width:26%"><col style="width:22%"><col style="width:22%"><col style="width:16%"><col style="width:14%"></colgroup>
+        <thead>
+          <tr><th id="repThDevice">الجهاز</th><th id="repThStart">وقت الوقوع</th><th id="repThEnd">وقت الرجوع</th><th id="repThDur">المدة</th><th id="repThState">الحالة</th></tr>
+        </thead>
+        <tbody id="repIncBody"></tbody>
       </table>
     </section>
   </div>
@@ -1261,7 +1317,7 @@
 
   <footer class="foot">
     الأداة بتفحص من الجهاز اللي شغالة عليه. لو الأجهزة في شبكة الشركة، شغّلها من جهاز جوّه نفس الشبكة.<br>
-    الإصدار 1.6.4<br>
+    الإصدار 1.6.5<br>
     البيانات محفوظة في <span class="mono">hosts.json</span> وسجل الانقطاعات في <span class="mono">incidents.json</span> وخطوط الإنترنت في <span class="mono">wan.json</span> — الصفحة بتحدّث نفسها كل 5 ثواني.
   </footer>
     </main>
@@ -2045,6 +2101,45 @@
     return '<div class="' + (cls || "c-spark") + '">' + out + '</div>';
   }
 
+  // v1.6.5: شريط الـ24 ساعة: كل عمود متوسط ساعة، أحمر لو الجهاز كان واقع فيها
+  function spark24(vals, downs, slowMs){
+    var arr = vals || [];
+    var dn = downs || [];
+    var n = arr.length || 30;
+    var out = "";
+    var i;
+    var seen = [];
+    for(i = 0; i < n; i++){
+      if(arr[i] != null && !isNaN(arr[i])) seen.push(Number(arr[i]));
+    }
+    var mn = seen.length ? Math.min.apply(null, seen) : 0;
+    var mx = seen.length ? Math.max.apply(null, seen) : 0;
+    for(i = 0; i < n; i++){
+      var v = arr[i];
+      var down = Number(dn[i] || 0);
+      if(v == null && down > 0){
+        out += '<i class="bad" style="height:100%" title="' + esc(L("وقت واقع", "down")) + '"></i>';
+      } else if(v == null){
+        out += '<i class="e" style="height:100%" title="' + esc(L("مفيش قراءة", "no reading")) + '"></i>';
+      } else {
+        var ms = Number(v);
+        var pct = (mx > mn) ? (24 + ((ms - mn) / (mx - mn)) * 70) : 58;
+        var k = (ms > slowMs) ? "warn" : "on";
+        out += '<i class="' + k + '" style="height:' + Math.round(pct) + '%" title="' + esc(Math.round(ms) + " ms") + '"></i>';
+      }
+    }
+    return '<div class="c-spark c-spark24">' + out + '</div>' + axis24();
+  }
+
+  function axis24(){
+    var now = new Date();
+    function at(hoursBack){
+      var d = new Date(now.getTime() - hoursBack * 3600 * 1000);
+      return two(d.getHours()) + ":00";
+    }
+    return '<div class="c-axis"><span>' + at(24) + '</span><span>' + at(18) + '</span><span>' + at(12) + '</span><span>' + at(6) + '</span><span>' + L("الآن", "now") + '</span></div>';
+  }
+
   // ---------- شريط الإحصاءات: 6 خلايا ----------
   function renderStats(hosts, total){
     var up = 0, down = 0, slow = 0, msSum = 0, msN = 0, upSum = 0, upN = 0, downNames = [];
@@ -2164,7 +2259,8 @@
       left1 = '<span class="c-ms' + cls + '"><b class="num">' + Math.round(h.ms) + '</b>' + esc(L("مللي", "ms")) + '</span>';
     }
 
-    var upt = (h.uptime == null) ? "—" : (Number(h.uptime).toFixed(1) + "%");
+    var upVal = (h.uptime_24h != null) ? h.uptime_24h : h.uptime;
+    var upt = (upVal == null) ? "—" : (Number(upVal).toFixed(1) + "%");
 
     var ago4;
     if(paused){
@@ -2175,15 +2271,15 @@
       ago4 = L("فحص قبل ", "checked ") + agoShort(h.last_check);
     }
 
-    return '<article class="card ' + st.cls + (paused ? ' paused' : '') + '" data-id="' + esc(h.id) + '"' + (canReorder() ? ' draggable="true"' : '') + '>' + +
+    return '<article class="card ' + st.cls + (paused ? ' paused' : '') + '" data-id="' + esc(h.id) + '"' + (canReorder() ? ' draggable="true"' : '') + '>' +
       '<div class="c-r1">' +
         '<span class="c-name" data-nt="1" title="' + esc(h.name) + '">' + esc(h.name) + '</span>' + left1 +
       '</div>' +
       '<div class="c-r2">' +
         '<span class="c-addr" title="' + esc(addr + (via ? " · " + via : "")) + '">' + esc(addr) + '</span>' +
-        '<span class="c-up">' + esc(upt) + '</span>' +
+        '<span class="c-up c-up24" title="' + esc(L("التوفر خلال ٢٤ ساعة", "uptime over 24h")) + '">' + esc(upt) + '</span>' +
       '</div>' +
-      sparkBars(h.history, slowMs, "c-spark") +
+      spark24(h.spark24, h.down24, slowMs) +
       '<div class="c-r4">' +
         '<span class="c-ago">' + esc(ago4) + '</span>' +
         '<span class="c-st ' + (h.status === "up" ? "up" : (h.status === "down" ? "down" : (h.status === "slow" ? "slow" : ""))) + '">' +
@@ -2947,8 +3043,10 @@
     $("homeView").classList.toggle("hidden", tab !== "home");
     $("devicesView").classList.toggle("hidden", tab !== "devices");
     $("logView").classList.toggle("hidden", tab !== "log");
+    $("reportsView").classList.toggle("hidden", tab !== "reports");
     $("linesView").classList.toggle("hidden", tab !== "lines");
     if(tab === "log") renderLog();
+    if(tab === "reports") loadReports();
     if(tab === "lines") renderWan();
     renderAlert(state.hosts || []);
     if(tab === "devices" || tab === "lines") openSub(tab); else closeSubs();
@@ -2956,9 +3054,195 @@
   }
 
   // عشان تقدر تفتح تاب معين من لينك مباشر: #log أو #devices
+  // ---------- v1.6.5: صفحة التقارير ----------
+  var repState = { host: "", period: "day", data: null };
+
+  // نصوص صفحة التقارير بتتكتب من L() مش من القاموس، عشان الترجمة ما تلخبطش النص
+  function reportLabels(){
+    var map = {
+      repTabLabel: L("التقارير", "Reports"),
+      repDay: L("يوم", "Day"),
+      repWeek: L("أسبوع", "Week"),
+      repMonth: L("شهر", "Month"),
+      repLatTitle: L("زمن الاستجابة", "Response time"),
+      repUpTitle: L("نسبة التشغيل", "Uptime"),
+      repIncTitle: L("الانقطاعات في نفس الفترة", "Incidents in the same period"),
+      repThDevice: L("الجهاز", "Device"),
+      repThStart: L("وقت الوقوع", "Down time"),
+      repThEnd: L("وقت الرجوع", "Back time"),
+      repThDur: L("المدة", "Duration"),
+      repThState: L("الحالة", "Status")
+    };
+    Object.keys(map).forEach(function(id){
+      var el = $(id);
+      if(el && el.textContent !== map[id]) el.textContent = map[id];
+    });
+  }
+
+  function repBuildHosts(){
+    var sel = $("repHost");
+    if(!sel) return;
+    var opts = "";
+    (state.hosts || []).forEach(function(h){
+      opts += '<option value="' + esc(h.id) + '" data-nt="1">' + esc(h.name) + '</option>';
+    });
+    if(sel.getAttribute("data-built") !== opts){
+      sel.innerHTML = opts;
+      sel.setAttribute("data-built", opts);
+      if(repState.host) sel.value = repState.host;
+    }
+    if(!repState.host && state.hosts && state.hosts.length){
+      repState.host = state.hosts[0].id;
+      sel.value = repState.host;
+    }
+  }
+
+  function loadReports(){
+    reportLabels();
+    repBuildHosts();
+    var hostId = repState.host;
+    if(!hostId && state.hosts && state.hosts.length) hostId = state.hosts[0].id;
+    if(!hostId){
+      $("repLatChart").innerHTML = '<div class="rep-empty">' + esc(L("مفيش أجهزة لسه", "no devices yet")) + '</div>';
+      $("repUpChart").innerHTML = '';
+      $("repIncBody").innerHTML = '';
+      return;
+    }
+    repState.host = hostId;
+    var meta = $("repMeta");
+    if(meta) meta.textContent = L("بيتحمّل…", "loading…");
+    fetch("/api/history?host=" + encodeURIComponent(hostId) + "&period=" + encodeURIComponent(repState.period), {cache: "no-store"})
+      .then(function(r){ return r.json(); })
+      .then(function(data){
+        if(!data || !data.points){ throw new Error("bad payload"); }
+        repState.data = data;
+        renderReports();
+      })
+      .catch(function(){
+        if(meta) meta.textContent = "";
+        $("repLatChart").innerHTML = '<div class="rep-empty">' + esc(L("مش قادر أجيب البيانات دلوقتي", "could not load the data now")) + '</div>';
+      });
+  }
+
+  function repTimeLabel(ms, period){
+    var d = new Date(ms);
+    if(period === "day") return two(d.getHours()) + ":" + two(d.getMinutes());
+    return d.getDate() + "/" + (d.getMonth() + 1);
+  }
+
+  function repChart(points, key, opts){
+    opts = opts || {};
+    var W = 640, H = 190, padL = 40, padR = 10, padT = 10, padB = 24;
+    var iw = W - padL - padR, ih = H - padT - padB;
+    var n = points.length, vals = [], i, v;
+    for(i = 0; i < n; i++){
+      v = points[i][key];
+      if(v != null && !isNaN(v)) vals.push(Number(v));
+    }
+    if(!vals.length){
+      return '<div class="rep-empty">' + esc(L("مفيش بيانات في الفترة دي", "no data in this period")) + '</div>';
+    }
+    var top = (opts.top != null) ? opts.top : Math.max.apply(null, vals) * 1.2;
+    top = Math.max(top, 1);
+    function X(idx){ return padL + (n <= 1 ? iw / 2 : (idx * iw) / (n - 1)); }
+    function Y(val){ return padT + ih - (Math.max(0, Math.min(top, val)) / top) * ih; }
+    var svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img">';
+    for(i = 0; i <= 4; i++){
+      var gy = padT + (ih * i) / 4;
+      var gv = Math.round(top - (top * i) / 4);
+      svg += '<line x1="' + padL + '" y1="' + gy.toFixed(1) + '" x2="' + (W - padR) + '" y2="' + gy.toFixed(1) + '" stroke="var(--line2)" stroke-width="1" stroke-dasharray="3 4"/>';
+      svg += '<text x="' + (padL - 7) + '" y="' + (gy + 3.5).toFixed(1) + '" text-anchor="end" font-size="10" fill="var(--muted2)">' + gv + '</text>';
+    }
+    if(opts.kind === "bars"){
+      var bw = Math.max(1, (iw / n) * 0.7);
+      for(i = 0; i < n; i++){
+        v = points[i][key];
+        if(v == null) continue;
+        var bh = Math.max(1, (Number(v) / 100) * ih);
+        var col = (Number(v) >= 99.5) ? "var(--up)" : (Number(v) >= 90 ? "var(--slow)" : "var(--down)");
+        svg += '<rect x="' + (X(i) - bw / 2).toFixed(1) + '" y="' + (padT + ih - bh).toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + bh.toFixed(1) + '" rx="1" fill="' + col + '"/>';
+      }
+    } else {
+      var path = "", started = false;
+      for(i = 0; i < n; i++){
+        v = points[i][key];
+        if(v == null){ started = false; continue; }
+        path += (started ? " L " : " M ") + X(i).toFixed(1) + " " + Y(Number(v)).toFixed(1);
+        started = true;
+      }
+      svg += '<path d="' + path + '" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>';
+      for(i = 0; i < n; i++){
+        var ds = Number(points[i].down_s || 0);
+        if(ds <= 0) continue;
+        var share = Math.min(1, ds / Math.max(1, points[i].checks || 1));
+        var dh = Math.max(3, share * ih * 0.6);
+        svg += '<rect x="' + (X(i) - 2).toFixed(1) + '" y="' + (padT + ih - dh).toFixed(1) + '" width="4" height="' + dh.toFixed(1) + '" fill="var(--down)" opacity="0.5"/>';
+      }
+    }
+    var steps = Math.min(5, n);
+    for(i = 0; i < steps; i++){
+      var idx = Math.round((i * (n - 1)) / Math.max(1, steps - 1));
+      var anchor = (i === 0) ? "start" : ((i === steps - 1) ? "end" : "middle");
+      svg += '<text x="' + X(idx).toFixed(1) + '" y="' + (H - 6) + '" text-anchor="' + anchor + '" font-size="10" fill="var(--muted2)">' + esc(repTimeLabel(points[idx].t * 1000, opts.period)) + '</text>';
+    }
+    svg += '</svg>';
+    return svg;
+  }
+
+  function renderReports(){
+    var data = repState.data;
+    if(!data) return;
+    var points = data.points || [];
+    var sum = data.summary || {};
+    var period = data.period || repState.period;
+    var host = (state.hosts || []).filter(function(h){ return h.id === data.host; })[0];
+    var hostName = host ? host.name : data.host;
+    var rangeTxt = (period === "day") ? L("آخر ٢٤ ساعة", "last 24 hours")
+      : ((period === "week") ? L("آخر ٧ أيام", "last 7 days") : L("آخر ٣٠ يوم", "last 30 days"));
+    if($("repMeta")) $("repMeta").textContent = hostName + " · " + rangeTxt;
+
+    var avgTxt = (sum.avg_ms == null) ? "—" : (Number(sum.avg_ms).toFixed(0) + " ms");
+    var upTxt = (sum.uptime == null) ? "—" : (Number(sum.uptime).toFixed(1) + "%");
+    if($("repSum")){
+      $("repSum").innerHTML =
+        '<span>' + esc(L("المتوسط", "average")) + ' <b>' + esc(avgTxt) + '</b></span>' +
+        '<span>' + esc(L("التوفر", "uptime")) + ' <b>' + esc(upTxt) + '</b></span>' +
+        '<span>' + esc(L("وقت الوقوع", "downtime")) + ' <b>' + esc(fmtDur(sum.down_s || 0)) + '</b></span>' +
+        '<span>' + esc(L("فحوصات", "checks")) + ' <b>' + String(sum.checks || 0) + '</b></span>';
+    }
+    if($("repLatMeta")) $("repLatMeta").textContent = L("بالملي ثانية", "in ms");
+    if($("repUpMeta")) $("repUpMeta").textContent = L("نسبة الفحوصات الناجحة في كل فترة", "share of successful checks per bucket");
+    $("repLatChart").innerHTML = repChart(points, "ms", {period: period});
+    $("repUpChart").innerHTML = repChart(points, "uptime", {kind: "bars", period: period, top: 100});
+
+    var startMs = points.length ? points[0].t * 1000 : 0;
+    var rows = (incidents.incidents || []).filter(function(it){
+      return it.host_id === data.host && (Number(it.started_at) * 1000) >= startMs;
+    });
+    var body = "";
+    rows.forEach(function(it){
+      var endTxt = it.open
+        ? '<span class="open-tag">' + esc(L("لسه واقف", "still down")) + '</span>'
+        : '<span class="mono">' + stamp(it.ended_at) + '</span>';
+      body += '<tr>' +
+        '<td><span class="h-name" data-nt="1">' + esc(it.host_name) + '</span></td>' +
+        '<td class="mono">' + stamp(it.started_at) + '</td>' +
+        '<td>' + endTxt + '</td>' +
+        '<td class="dur">' + fmtDur(it.duration_s) + '</td>' +
+        '<td>' + (it.open ? '<span class="bad">' + esc(L("واقع", "down")) + '</span>' : esc(L("اتحلّ", "recovered"))) + '</td>' +
+      '</tr>';
+    });
+    if(!rows.length){
+      body = '<tr><td colspan="5" class="muted">' + esc(L("مفيش انقطاعات في الفترة دي", "no incidents in this period")) + '</td></tr>';
+    }
+    $("repIncBody").innerHTML = body;
+    if($("repIncMeta")) $("repIncMeta").textContent = String(rows.length);
+  }
+
   function applyHash(){
     var hash = (location.hash || "").replace("#", "");
     if(hash === "log") switchTab("log");
+    else if(hash === "reports") switchTab("reports");
     else if(hash === "lines") switchTab("lines");
     else if(hash === "devices") switchTab("devices");
     else if(hash === "settings") openSettings();
@@ -4937,6 +5221,20 @@
     if($("devPollBtn")) $("devPollBtn").addEventListener("click", function(){ refreshEverything(false); });
     if($("linesPollBtn")) $("linesPollBtn").addEventListener("click", function(){ refreshEverything(true); });
     if($("logPollBtn")) $("logPollBtn").addEventListener("click", function(){ refreshEverything(false); });
+    if($("repHost")) $("repHost").addEventListener("change", function(){
+      repState.host = this.value;
+      loadReports();
+    });
+    if(typeof reportLabels === "function") reportLabels();
+    if($("repPeriod")) $("repPeriod").addEventListener("click", function(e){
+      var b = e.target.closest("[data-p]");
+      if(!b) return;
+      Array.prototype.forEach.call($("repPeriod").querySelectorAll("[data-p]"), function(x){
+        x.classList.toggle("active", x === b);
+      });
+      repState.period = b.getAttribute("data-p");
+      loadReports();
+    });
     var setBox = subFor("settings");
     if(setBox && $("setList")){
       setBox.appendChild($("setList"));
@@ -5235,7 +5533,7 @@
     "فاهم إن بيانات الأداة الحالية هتتغيّر، وعندي نسخة منها محفوظة في فولدر backups": "I understand the app's current data will change, and a copy of it is saved in the backups folder",
     "فحص الملف": "Check the file",
     "استيراد": "Import",
-    "الإصدار 1.6.4": "Version 1.6.4",
+    "الإصدار 1.6.5": "Version 1.6.5",
     "اقفل القائمة أو افتحها": "Collapse or expand the menu",
     "حجم الكروت": "Card size",
     "صغير": "Small",
@@ -5595,6 +5893,8 @@
     "مسح السجل": "Clear log",
     "إضافة جهاز": "Add device",
     "الأجهزة": "Devices",
+    "الرئيسية": "Home",
+    "التقارير": "Reports",
     "الخطوط": "Lines",
     "السجل": "Log",
     "الإعدادات": "Settings",

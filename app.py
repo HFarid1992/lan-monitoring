@@ -115,7 +115,7 @@ INCIDENTS_FILE = os.path.join(DATA_DIR, "incidents.json")
 SESSIONS_FILE = os.path.join(DATA_DIR, "sessions.json")
 WEB_DIR = os.path.join(BASE_DIR, "web")
 
-APP_VERSION = "1.6.4"
+APP_VERSION = "1.6.5"
 
 # --------------------------------------------------------------------------
 # الترجمة — عربي (افتراضي) وإنجليزي
@@ -604,6 +604,10 @@ DEFAULT_SETTINGS = {
 }
 HISTORY_LEN = 20
 INCIDENT_CAP = 500
+# v1.6.5: سجل بالساعة لكل جهاز، بيفضل 32 يوم — منه بيتبني شريط الـ24 ساعة والتقارير
+HISTORY_KEEP_HOURS = 24 * 32
+HISTORY_CARD_BUCKETS = 30
+HISTORY_PERIODS = {"day": (86400, 24), "week": (7 * 86400, 28), "month": (30 * 86400, 30)}
 WAN_EVENT_CAP = 200
 WAN_SHIFT_SETTLE = float(os.environ.get("LANMONITORING_SHIFT_SETTLE") or os.environ.get("NETWATCH_SHIFT_SETTLE") or 45)   # استقرار قبل إعلان التحويل
 WAN_SHIFT_GAP = float(os.environ.get("LANMONITORING_SHIFT_GAP") or os.environ.get("NETWATCH_SHIFT_GAP") or 300)        # ما بينبّهش على تحويل تاني بسرعة
@@ -2267,6 +2271,10 @@ class Store:
         # v1.6.4: حالة الملخص اليومي والنسخة الأسبوعية على الديسك، عشان تفضل بعد إعادة التشغيل
         self.digest_path = os.path.join(data_dir, "digest.json")
         self.autobackup_path = os.path.join(data_dir, "autobackup.json")
+        # v1.6.5: سجل القراءات بالساعة (ملف لوحده، مش جوه hosts.json)
+        self.history_path = os.path.join(data_dir, "history.json")
+        self.history = {}
+        self._history_dirty = False
         self.digest = {"last_sent": None, "attempts": 0, "attempt_date": None,
                        "last_attempt_at": None, "last_error": None}
         self.autobackup = {"last_run": None, "attempts": 0, "attempt_date": None,
@@ -2343,6 +2351,7 @@ class Store:
         self._load_sessions()
         self._load_wan()
         self._load_schedules()
+        self._load_history()
 
     # ---- v1.6.4: حالة الملخص اليومي والنسخة الأسبوعية ----
     def _load_schedules(self):
@@ -2367,6 +2376,145 @@ class Store:
     def save_autobackup(self):
         with self.lock:
             atomic_write_json(self.autobackup_path, self.autobackup)
+
+    # ---- v1.6.5: سجل القراءات بالساعة ----
+    def _load_history(self):
+        """history.json: لكل جهاز قاموس {بداية الساعة: [نجح، فشل، مجموع المللي، عدد القراءات، ثواني الوقوع]}."""
+        if not os.path.exists(self.history_path):
+            return
+        try:
+            with open(self.history_path, encoding="utf-8") as handle:
+                raw = json.load(handle)
+        except Exception as exc:
+            safe_print("[warn] history.json has a problem, starting a new one: %s" % exc)
+            return
+        items = raw.get("hosts") if isinstance(raw, dict) else None
+        if not isinstance(items, dict):
+            return
+        clean = {}
+        for host_id, rows in items.items():
+            if not isinstance(rows, dict):
+                continue
+            per_host = {}
+            for hour, row in rows.items():
+                try:
+                    key = int(float(hour))
+                except (TypeError, ValueError):
+                    continue
+                if not isinstance(row, list) or len(row) < 4:
+                    continue
+                try:
+                    per_host[key] = [int(row[0]), int(row[1]), float(row[2]), int(row[3]),
+                                     float(row[4]) if len(row) > 4 else 0.0]
+                except (TypeError, ValueError):
+                    continue
+            if per_host:
+                clean[str(host_id)] = per_host
+        self.history = clean
+
+    def save_history(self):
+        with self.lock:
+            self._history_dirty = False
+            atomic_write_json(self.history_path, {"version": 1, "hosts": self.history})
+
+    def _history_add(self, host_id, ts, ok, ms, down_s=0.0):
+        hour = int(float(ts) // 3600) * 3600
+        with self.lock:
+            per_host = self.history.setdefault(str(host_id), {})
+            row = per_host.get(hour)
+            if row is None:
+                row = [0, 0, 0.0, 0, 0.0]
+                per_host[hour] = row
+            if ok:
+                row[0] += 1
+                if ms is not None:
+                    row[2] += float(ms)
+                    row[3] += 1
+            else:
+                row[1] += 1
+                row[4] += float(down_s or 0)
+            # تقليم: مفيش داعي نحتفظ بأكتر من 32 يوم
+            oldest = hour - HISTORY_KEEP_HOURS * 3600
+            for key in [k for k in per_host if k < oldest]:
+                per_host.pop(key, None)
+            self._history_dirty = True
+
+    def flush_history(self):
+        """بيكتب السجل مرة واحدة في الدورة، مش مع كل فحص."""
+        with self.lock:
+            dirty = self._history_dirty
+        if dirty:
+            self.save_history()
+        return dirty
+
+    def _window_stats(self, rows, start, end):
+        """إحصاء نافذة زمنية من سطور الساعات: (نجح، فشل، مجموع المللي، عدد، ثواني الوقوع).
+
+        السطر بيتوزّع على النافذة بنسبة الجزء اللي جواها، عشان الحدود ما تتحسبش مرتين.
+        """
+        ok = fail = 0.0
+        ms_sum = 0.0
+        ms_n = 0.0
+        down = 0.0
+        first = int(start // 3600) * 3600
+        hour = first
+        while hour < end:
+            row = rows.get(hour)
+            if row:
+                h_start = max(float(hour), float(start))
+                h_end = min(hour + 3600.0, float(end))
+                if h_end > h_start:
+                    frac = (h_end - h_start) / 3600.0
+                    ok += row[0] * frac
+                    fail += row[1] * frac
+                    ms_sum += row[2] * frac
+                    ms_n += row[3] * frac
+                    down += row[4] * frac
+            hour += 3600
+        return ok, fail, ms_sum, ms_n, down
+
+    def history_series(self, host_id, period="day", now=None):
+        """سلسلة للتقارير: كل نقطة فيها التأخير والتوفر وثواني الوقوع."""
+        now = now_ts() if now is None else now
+        period = period if period in HISTORY_PERIODS else "day"
+        span, count = HISTORY_PERIODS[period]
+        start = now - span
+        width = float(span) / count
+        with self.lock:
+            rows = dict(self.history.get(str(host_id)) or {})
+        points = []
+        for index in range(count):
+            b_start = start + index * width
+            b_end = b_start + width
+            ok, fail, ms_sum, ms_n, down = self._window_stats(rows, b_start, b_end)
+            total = ok + fail
+            points.append({
+                "t": int(round(b_start)),
+                "ms": round(ms_sum / ms_n, 1) if ms_n > 0 else None,
+                "uptime": round(100.0 * ok / total, 1) if total > 0 else None,
+                "down_s": int(round(down)),
+                "checks": int(round(total)),
+            })
+        return points
+
+    def spark24(self, host_id, now=None):
+        """شريط الـ24 ساعة اللي في الكارت: 30 عمود متوسط تأخير + التوفر خلال اليوم."""
+        now = now_ts() if now is None else now
+        start = now - 86400.0
+        width = 86400.0 / HISTORY_CARD_BUCKETS
+        with self.lock:
+            rows = self.history.get(str(host_id)) or {}
+        bars = []
+        downs = []
+        for index in range(HISTORY_CARD_BUCKETS):
+            b_start = start + index * width
+            ok, fail, ms_sum, ms_n, down = self._window_stats(rows, b_start, b_start + width)
+            bars.append(round(ms_sum / ms_n, 1) if ms_n > 0 else None)
+            downs.append(int(round(down)))
+        ok, fail, _ms, _n, _d = self._window_stats(rows, start, now)
+        total = ok + fail
+        uptime = round(100.0 * ok / total, 1) if total > 0 else None
+        return bars, downs, uptime
 
     def mark_digest(self, today, ok, detail=""):
         """بيسجل نتيجة محاولة إرسال الملخص النهارده (نجحت ولا لأ، وكام محاولة)."""
@@ -4380,6 +4528,10 @@ class Store:
 
         now = now_ts()
         paused = self.is_paused(host, now)
+        try:
+            spark24, down24, uptime_24h = self.spark24(host["id"], now)
+        except Exception:
+            spark24, down24, uptime_24h = [], [], None
         open_incident = self._open_incident(host["id"])
         last_inc = None
         for inc in self.incidents:
@@ -4417,6 +4569,9 @@ class Store:
             "last_incident": last_incident,
             "downtime_24h": round(self._downtime_since(host["id"], now - 86400, now), 1),
             "open_incident": bool(open_incident),
+            "spark24": spark24,
+            "down24": down24,
+            "uptime_24h": uptime_24h,
         }
 
     # ---- v1.6.4: إيقاف جهاز مؤقتًا (نافذة صيانة) ----
@@ -4849,6 +5004,12 @@ class Store:
             self.save_hosts()
             if incident_changed:
                 self.save_incidents()
+            try:
+                # v1.6.5: بنسجل القراءة في السجل بالساعة (والوقوع بالتقريب حسب الفاصل)
+                self._history_add(host["id"], host["last"]["t"], ok, ms,
+                                  down_s=0.0 if ok else float(self.settings.get("interval") or 30))
+            except Exception:
+                pass
             return event
 
     def set_settings(self, payload):
@@ -5122,6 +5283,11 @@ class Monitor(threading.Thread):
                 app_log("monitor", t("دورة الفحص وقعت: %s\n%s") % (error, traceback.format_exc()))
             try:
                 self.store.note_monitor_cycle(ok, error, round(time.time() - started, 2))
+            except Exception:
+                pass
+            try:
+                # v1.6.5: السجل بيتكتب مرة واحدة في الدورة
+                self.store.flush_history()
             except Exception:
                 pass
             try:
@@ -5799,6 +5965,30 @@ class Handler(BaseHTTPRequestHandler):
             except (TypeError, ValueError):
                 limit = 200
             self._json(200, STORE.incidents_public(host_id=host_id, limit=limit))
+        elif path == "/api/history":
+            # v1.6.5: بيانات صفحة التقارير — سلسلة الجهاز والفترة اللي اختارها
+            if not self._require_auth():
+                return
+            query = parse_qs(urlparse(self.path).query)
+            host_id = (query.get("host") or [""])[0]
+            period = (query.get("period") or ["day"])[0]
+            if not STORE._find(host_id):
+                self._json(404, {"error": t("الجهاز مش موجود")})
+                return
+            points = STORE.history_series(host_id, period)
+            values = [p["ms"] for p in points if p["ms"] is not None]
+            ups = [p["uptime"] for p in points if p["uptime"] is not None]
+            self._json(200, {
+                "host": host_id,
+                "period": period if period in HISTORY_PERIODS else "day",
+                "points": points,
+                "summary": {
+                    "avg_ms": round(sum(values) / len(values), 1) if values else None,
+                    "uptime": round(sum(ups) / len(ups), 1) if ups else None,
+                    "down_s": sum(p["down_s"] for p in points),
+                    "checks": sum(p["checks"] for p in points),
+                },
+            })
         elif path == "/api/wan":
             if not self._require_auth():
                 return

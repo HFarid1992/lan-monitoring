@@ -37,6 +37,8 @@ jobs:
         run: python ci/test_backup_name.py
       - name: Repeat alerts, daily digest, weekly backup and the maintenance pause
         run: python ci/test_alerts.py
+      - name: 24-hour history, the card strip and the report series
+        run: python ci/test_history.py
       - name: Update control, end to end against a fake release
         run: python ci/test_update.py
       - name: Chat id picker, end to end against a fake bot API
@@ -231,6 +233,14 @@ jobs:
           $dest = Join-Path $env:RUNNER_TEMP 'v164'
           Expand-Archive "out/LanMonitoring-${{ needs.build.outputs.version }}-windows.zip" -DestinationPath $dest -Force
           python ci/e2e_v164.py "$dest/LanMonitoring/LanMonitoring.exe" (Join-Path $env:RUNNER_TEMP 'v164work') "${{ needs.build.outputs.version }}"
+      - name: 24-hour strip and the reports page on the packaged exe
+        shell: pwsh
+        run: |
+          # الجديد في 1.6.5: /api/state بيشيل شريط الـ24 ساعة، و/api/history بيرجع
+          # يوم/أسبوع/شهر، وhistory.json بيتقرا تاني بعد إعادة التشغيل.
+          $dest = Join-Path $env:RUNNER_TEMP 'v165'
+          Expand-Archive "out/LanMonitoring-${{ needs.build.outputs.version }}-windows.zip" -DestinationPath $dest -Force
+          python ci/e2e_v165.py "$dest/LanMonitoring/LanMonitoring.exe" (Join-Path $env:RUNNER_TEMP 'v165work') "${{ needs.build.outputs.version }}"
 
   test-clean-windows:
     # Windows Server Core container: no Visual C++ redistributable, no developer tools.
