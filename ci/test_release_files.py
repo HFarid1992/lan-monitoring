@@ -1,4 +1,4 @@
-"""v1.6.7: the release files that carry the scheduled task and the installer.
+"""v1.7.0: the release files that carry the scheduled task, the service and the installer.
 
 Run in the build job: python ci/test_release_files.py
 
@@ -85,11 +85,21 @@ check("def acquire_single_instance" in app, "app.py has the single-instance guar
 check('"--install-task"' in app and '"--remove-task"' in app and '"--task-status"' in app,
       "the exe has commands to install, remove and inspect the task")
 check("if not acquire_single_instance():" in app, "the server refuses to become a second instance")
-check("APP_VERSION = \"1.6.9\"" in app, "app.py carries version 1.6.9")
+check('APP_VERSION = "1.7.0"' in app, "app.py carries version 1.7.0")
+check('"--install-service"' in app and '"--remove-service"' in app and '"--service-status"' in app,
+      "the exe has commands to install, remove and inspect the Windows service")
+check('SERVICE_NAME = "LanMonitoring"' in app, "the Windows service is named LanMonitoring")
+check("SERVICE_AUTO_START" in app and "LocalSystem" in app,
+      "the service starts at boot and runs as LocalSystem")
+check("SC_ACTION_RESTART" in app, "the service manager restarts the process if it dies")
+check("StartServiceCtrlDispatcherW" in app and "RegisterServiceCtrlHandlerExW" in app,
+      "the exe talks to the service manager as a real service")
+check('"--data-dir"' in app, "the service can be pointed at the user's data folder")
+check("ci/test_service.ps1" in workflow, "build.yml proves the Windows service on the runner")
 
 if FAILS:
     print("\n%d check(s) failed:" % len(FAILS))
     for f in FAILS:
         print("  - " + f)
     sys.exit(1)
-print("\nv1.6.9 release file checks passed")
+print("\nv1.7.0 release file checks passed")

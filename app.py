@@ -94,7 +94,23 @@ def _migrate_data(target):
     return None
 
 
+def _argv_value(flag):
+    """قيمة --flag من سطر الأوامر (بيفضل شغال حتى قبل argparse)."""
+    argv = list(sys.argv[1:])
+    for index, item in enumerate(argv):
+        if item == flag and index + 1 < len(argv):
+            return argv[index + 1]
+        if item.startswith(flag + "="):
+            return item.split("=", 1)[1]
+    return ""
+
+
 def _resolve_data_dir():
+    # v1.7.0: --data-dir بيغلب كل حاجة، لأن الخدمة بتشتغل بحساب SYSTEM
+    # و%APPDATA% بتاعها مش بتاع المستخدم اللي سطّب الأداة.
+    from_cli = (_argv_value("--data-dir") or "").strip()
+    if from_cli:
+        return os.path.abspath(from_cli)
     override = (os.environ.get("LANMONITORING_DATA_DIR")
                 or os.environ.get("NETWATCH_DATA_DIR") or "").strip()
     if override:
@@ -115,7 +131,7 @@ INCIDENTS_FILE = os.path.join(DATA_DIR, "incidents.json")
 SESSIONS_FILE = os.path.join(DATA_DIR, "sessions.json")
 WEB_DIR = os.path.join(BASE_DIR, "web")
 
-APP_VERSION = "1.6.9"
+APP_VERSION = "1.7.0"
 
 # --------------------------------------------------------------------------
 # الترجمة — عربي (افتراضي) وإنجليزي
@@ -6934,6 +6950,422 @@ def remove_scheduled_task():
 
 
 # --------------------------------------------------------------------------
+# v1.7.0: خدمة ويندوز حقيقية (Windows service) — بديل التاسك اللي بيقوم مع SYSTEM
+# --------------------------------------------------------------------------
+SERVICE_NAME = "LanMonitoring"
+SERVICE_DISPLAY = "Lan Monitoring"
+SERVICE_DESCRIPTION = ("Lan Monitoring: monitors devices and internet lines and serves the "
+                       "dashboard. Data folder: %s")
+SERVER_HTTPD = None
+SHUTDOWN = threading.Event()
+
+SC_MANAGER_CONNECT = 0x0001
+SC_MANAGER_CREATE_SERVICE = 0x0002
+SC_MANAGER_ALL_ACCESS = 0xF003F
+SERVICE_QUERY_STATUS = 0x0004
+SERVICE_START = 0x0010
+SERVICE_STOP = 0x0020
+SERVICE_CHANGE_CONFIG = 0x0002
+SERVICE_DELETE = 0x00010000
+SERVICE_ALL_ACCESS = 0xF01FF
+SERVICE_WIN32_OWN_PROCESS = 0x00000010
+SERVICE_AUTO_START = 0x00000002
+SERVICE_ERROR_NORMAL = 0x00000001
+SERVICE_CONTROL_STOP = 0x00000001
+SERVICE_CONTROL_INTERROGATE = 0x00000004
+SERVICE_CONTROL_SHUTDOWN = 0x00000005
+SERVICE_STOPPED = 0x00000001
+SERVICE_START_PENDING = 0x00000002
+SERVICE_STOP_PENDING = 0x00000003
+SERVICE_RUNNING = 0x00000004
+SERVICE_ACCEPT_STOP = 0x00000001
+SERVICE_ACCEPT_SHUTDOWN = 0x00000004
+SERVICE_CONFIG_DESCRIPTION = 1
+SERVICE_CONFIG_FAILURE_ACTIONS = 2
+SC_ACTION_RESTART = 1
+SERVICE_NO_CHANGE = 0xFFFFFFFF
+SERVICE_STATE_NAMES = {1: "stopped", 2: "start_pending", 3: "stop_pending", 4: "running",
+                       5: "continue_pending", 6: "pause_pending", 7: "paused"}
+ERROR_ACCESS_DENIED = 5
+ERROR_SERVICE_DOES_NOT_EXIST = 1060
+ERROR_SERVICE_ALREADY_RUNNING = 1056
+ERROR_SERVICE_NOT_ACTIVE = 1062
+ERROR_SERVICE_EXISTS = 1073
+ERROR_SERVICE_MARKED_FOR_DELETE = 1072
+
+
+def request_shutdown():
+    """يقفل السيرفر من خيط تاني — الخدمة بتقفل كده لما الـSCM يطلب Stop."""
+    SHUTDOWN.set()
+    httpd = SERVER_HTTPD
+    if httpd is not None:
+        try:
+            threading.Thread(target=httpd.shutdown, daemon=True).start()
+        except Exception:
+            pass
+
+
+def _advapi32():
+    """advapi32 + أنواع ويندوز. بتترمي على غير ويندوز، فمفيش أي أثر على لينكس."""
+    import ctypes
+    from ctypes import wintypes
+    advapi32 = ctypes.WinDLL("advapi32", use_last_error=True)
+
+    class SERVICE_STATUS(ctypes.Structure):
+        _fields_ = [("dwServiceType", wintypes.DWORD), ("dwCurrentState", wintypes.DWORD),
+                    ("dwControlsAccepted", wintypes.DWORD), ("dwWin32ExitCode", wintypes.DWORD),
+                    ("dwServiceSpecificExitCode", wintypes.DWORD), ("dwCheckPoint", wintypes.DWORD),
+                    ("dwWaitHint", wintypes.DWORD)]
+
+    class SERVICE_STATUS_PROCESS(ctypes.Structure):
+        _fields_ = [("dwServiceType", wintypes.DWORD), ("dwCurrentState", wintypes.DWORD),
+                    ("dwControlsAccepted", wintypes.DWORD), ("dwWin32ExitCode", wintypes.DWORD),
+                    ("dwServiceSpecificExitCode", wintypes.DWORD), ("dwCheckPoint", wintypes.DWORD),
+                    ("dwWaitHint", wintypes.DWORD), ("dwProcessId", wintypes.DWORD),
+                    ("dwServiceFlags", wintypes.DWORD)]
+
+    class SERVICE_DESCRIPTIONW(ctypes.Structure):
+        _fields_ = [("lpDescription", wintypes.LPWSTR)]
+
+    class SC_ACTION(ctypes.Structure):
+        _fields_ = [("Type", wintypes.DWORD), ("Delay", wintypes.DWORD)]
+
+    class SERVICE_FAILURE_ACTIONSW(ctypes.Structure):
+        _fields_ = [("dwResetPeriod", wintypes.DWORD), ("lpRebootMsg", wintypes.LPWSTR),
+                    ("lpCommand", wintypes.LPWSTR), ("cActions", wintypes.DWORD),
+                    ("lpsaActions", ctypes.POINTER(SC_ACTION))]
+
+    class SERVICE_TABLE_ENTRYW(ctypes.Structure):
+        _fields_ = [("lpServiceName", wintypes.LPWSTR), ("lpServiceProc", ctypes.c_void_p)]
+
+    advapi32.OpenSCManagerW.restype = wintypes.HANDLE
+    advapi32.OpenSCManagerW.argtypes = [wintypes.LPCWSTR, wintypes.LPCWSTR, wintypes.DWORD]
+    advapi32.CreateServiceW.restype = wintypes.HANDLE
+    advapi32.CreateServiceW.argtypes = [wintypes.HANDLE, wintypes.LPCWSTR, wintypes.LPCWSTR,
+                                        wintypes.DWORD, wintypes.DWORD, wintypes.DWORD,
+                                        wintypes.DWORD, wintypes.LPCWSTR, wintypes.LPCWSTR,
+                                        ctypes.POINTER(wintypes.DWORD), wintypes.LPCWSTR,
+                                        wintypes.LPCWSTR, wintypes.LPCWSTR]
+    advapi32.OpenServiceW.restype = wintypes.HANDLE
+    advapi32.OpenServiceW.argtypes = [wintypes.HANDLE, wintypes.LPCWSTR, wintypes.DWORD]
+    advapi32.CloseServiceHandle.argtypes = [wintypes.HANDLE]
+    advapi32.StartServiceW.argtypes = [wintypes.HANDLE, wintypes.DWORD, ctypes.c_void_p]
+    advapi32.ControlService.argtypes = [wintypes.HANDLE, wintypes.DWORD,
+                                        ctypes.POINTER(SERVICE_STATUS)]
+    advapi32.QueryServiceStatusEx.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p,
+                                              wintypes.DWORD, ctypes.POINTER(wintypes.DWORD)]
+    advapi32.DeleteService.argtypes = [wintypes.HANDLE]
+    advapi32.ChangeServiceConfigW.argtypes = [wintypes.HANDLE, wintypes.DWORD, wintypes.DWORD,
+                                              wintypes.DWORD, wintypes.LPCWSTR, wintypes.LPCWSTR,
+                                              ctypes.POINTER(wintypes.DWORD), wintypes.LPCWSTR,
+                                              wintypes.LPCWSTR, wintypes.LPCWSTR, wintypes.LPCWSTR]
+    advapi32.ChangeServiceConfig2W.argtypes = [wintypes.HANDLE, wintypes.DWORD, ctypes.c_void_p]
+    # الجزء اللي بيتكلم مع مدير الخدمات: الهاندل 64-بت، فلازم restype مضبوط
+    advapi32.RegisterServiceCtrlHandlerExW.restype = wintypes.HANDLE
+    advapi32.RegisterServiceCtrlHandlerExW.argtypes = [wintypes.LPCWSTR, ctypes.c_void_p,
+                                                       ctypes.c_void_p]
+    advapi32.SetServiceStatus.argtypes = [wintypes.HANDLE, ctypes.c_void_p]
+    advapi32.StartServiceCtrlDispatcherW.argtypes = [ctypes.c_void_p]
+    return ctypes, wintypes, advapi32, SERVICE_STATUS, SERVICE_STATUS_PROCESS, SERVICE_DESCRIPTIONW, \
+        SC_ACTION, SERVICE_FAILURE_ACTIONSW, SERVICE_TABLE_ENTRYW
+
+
+def service_status():
+    """حالة الخدمة من الـSCM (قراءة بس)."""
+    if os.name != "nt":
+        return {"supported": False, "installed": False}
+    try:
+        (ctypes, wintypes, advapi32, SERVICE_STATUS, SERVICE_STATUS_PROCESS, _desc, _act,
+         _fa, _table) = _advapi32()
+    except Exception as exc:
+        return {"supported": True, "installed": False, "error": True, "detail": str(exc)}
+    scm = advapi32.OpenSCManagerW(None, None, SC_MANAGER_CONNECT)
+    if not scm:
+        return {"supported": True, "installed": False, "error": True,
+                "detail": "OpenSCManager %s" % ctypes.get_last_error()}
+    try:
+        handle = advapi32.OpenServiceW(scm, SERVICE_NAME, SERVICE_QUERY_STATUS)
+        if not handle:
+            code = ctypes.get_last_error()
+            if code == ERROR_SERVICE_DOES_NOT_EXIST:
+                return {"supported": True, "installed": False}
+            return {"supported": True, "installed": False, "error": True, "detail": "OpenService %s" % code}
+        try:
+            info = SERVICE_STATUS_PROCESS()
+            needed = wintypes.DWORD(0)
+            ok = advapi32.QueryServiceStatusEx(handle, 0, ctypes.byref(info), ctypes.sizeof(info),
+                                               ctypes.byref(needed))
+            if not ok:
+                return {"supported": True, "installed": True, "error": True,
+                        "detail": "QueryServiceStatusEx %s" % ctypes.get_last_error()}
+            state = int(info.dwCurrentState)
+            task = scheduled_task_status()
+            return {"supported": True, "installed": True,
+                    "state": SERVICE_STATE_NAMES.get(state, str(state)),
+                    "state_code": state,
+                    "pid": int(info.dwProcessId) or None,
+                    "task_present": bool(task.get("installed"))}
+        finally:
+            advapi32.CloseServiceHandle(handle)
+    finally:
+        advapi32.CloseServiceHandle(scm)
+
+
+def _service_config(advapi32, ctypes, handle, binary_path, description):
+    """بيظبط المسار والوصف وأوامر إعادة التشغيل على خدمة موجودة أو جديدة."""
+    advapi32.ChangeServiceConfigW(handle, SERVICE_NO_CHANGE, SERVICE_AUTO_START,
+                                  SERVICE_NO_CHANGE, binary_path, None, None, None, None, None,
+                                  None)
+    desc = description
+    advapi32.ChangeServiceConfig2W(handle, SERVICE_CONFIG_DESCRIPTION,
+                                   ctypes.byref(_ServiceDesc(ctypes, desc)))
+    # SCM يعيد تشغيل الخدمة لو العملية ماتت — 3 محاولات كل 5 ثواني
+    actions = (_SCAction(ctypes) * 3)()
+    for index in range(3):
+        actions[index].Type = SC_ACTION_RESTART
+        actions[index].Delay = 5000
+    failure = _FailureActions(ctypes, actions)
+    advapi32.ChangeServiceConfig2W(handle, SERVICE_CONFIG_FAILURE_ACTIONS, ctypes.byref(failure))
+
+
+def _ServiceDesc(ctypes, text):
+    from ctypes import wintypes
+
+    class SERVICE_DESCRIPTIONW(ctypes.Structure):
+        _fields_ = [("lpDescription", wintypes.LPWSTR)]
+    return SERVICE_DESCRIPTIONW(text)
+
+
+def _SCAction(ctypes):
+    from ctypes import wintypes
+
+    class SC_ACTION(ctypes.Structure):
+        _fields_ = [("Type", wintypes.DWORD), ("Delay", wintypes.DWORD)]
+    return SC_ACTION
+
+
+def _FailureActions(ctypes, actions):
+    from ctypes import wintypes
+
+    class SERVICE_FAILURE_ACTIONSW(ctypes.Structure):
+        _fields_ = [("dwResetPeriod", wintypes.DWORD), ("lpRebootMsg", wintypes.LPWSTR),
+                    ("lpCommand", wintypes.LPWSTR), ("cActions", wintypes.DWORD),
+                    ("lpsaActions", ctypes.POINTER(type(actions[0])))]
+    return SERVICE_FAILURE_ACTIONSW(86400, None, None, len(actions), actions)
+
+
+def install_service(remove_task=True, port=None, start_now=True):
+    """بيسجل خدمة ويندوز حقيقية (محتاج شل أدمن). بيرجّع (نجح، رسالة، تفاصيل)."""
+    detail = {"service": SERVICE_NAME, "data_dir": DATA_DIR, "removed_task": False}
+    if os.name != "nt":
+        return False, _lang_pick("الخدمة شغالة على ويندوز بس.", "The service works on Windows only."), detail
+    if not FROZEN:
+        return False, _lang_pick("سطّب الخدمة من نسخة الـexe مش من بايثون.",
+                                 "Install the service from the exe, not from Python."), detail
+    port = int(port or os.environ.get("LANMON_PORT") or 8080)
+    exe = os.path.abspath(sys.executable)
+    binary = '"%s" --service --no-browser --port %d --data-dir "%s"' % (exe, port, DATA_DIR)
+    detail.update({"exe": exe, "port": port, "binary": binary})
+    notes = []
+    if remove_task:
+        try:
+            if scheduled_task_status().get("installed"):
+                ok_task, _task_msg = remove_scheduled_task()
+                detail["removed_task"] = bool(ok_task)
+                notes.append(_lang_pick(
+                    "التاسك القديم اتشال، فالخدمة والتاسك مش هيشتغلوا مع بعض.",
+                    "The old scheduled task was removed, so the service and the task never run side by side.")
+                    if ok_task else
+                    _lang_pick("التاسك القديم لسه موجود — شيله بـ --remove-task.",
+                               "The old scheduled task is still there — remove it with --remove-task."))
+        except Exception as exc:
+            app_log("service", "removing the scheduled task failed: %s" % exc)
+    try:
+        (ctypes, wintypes, advapi32, SERVICE_STATUS, SERVICE_STATUS_PROCESS, _desc, _act,
+         _fa, _table) = _advapi32()
+    except Exception as exc:
+        return False, str(exc), detail
+    scm = advapi32.OpenSCManagerW(None, None, SC_MANAGER_ALL_ACCESS)
+    if not scm:
+        code = ctypes.get_last_error()
+        hint = _lang_pick("محتاج تشغّل الأمر من شل أدمن (Run as administrator).",
+                          "Run the command from an administrator shell.")
+        return False, (_lang_pick("مش قادر أفتح مدير الخدمات: %s", "Could not open the service manager: %s")
+                       % code) + "\n" + hint, detail
+    try:
+        handle = advapi32.CreateServiceW(scm, SERVICE_NAME, SERVICE_DISPLAY, SERVICE_ALL_ACCESS,
+                                         SERVICE_WIN32_OWN_PROCESS, SERVICE_AUTO_START,
+                                         SERVICE_ERROR_NORMAL, binary, None, None, None,
+                                         "LocalSystem", None)
+        created = bool(handle)
+        if not handle:
+            code = ctypes.get_last_error()
+            if code == ERROR_ACCESS_DENIED:
+                hint = _lang_pick("محتاج تشغّل الأمر من شل أدمن (Run as administrator).",
+                                  "Run the command from an administrator shell.")
+                return False, (_lang_pick("مش قادر أسجل الخدمة: صلاحيات مرفوضة.",
+                                          "Could not create the service: access denied.") + "\n" + hint), detail
+            if code not in (ERROR_SERVICE_EXISTS, ERROR_SERVICE_MARKED_FOR_DELETE):
+                return False, _lang_pick("مش قادر أسجل الخدمة (كود %s).",
+                                         "Could not create the service (code %s).") % code, detail
+            handle = advapi32.OpenServiceW(scm, SERVICE_NAME, SERVICE_ALL_ACCESS)
+            if not handle:
+                return False, _lang_pick("الخدمة موجودة بس مش قادر أفتحها (كود %s).",
+                                         "The service exists but could not be opened (code %s).") % \
+                    ctypes.get_last_error(), detail
+            detail["updated"] = True
+        try:
+            _service_config(advapi32, ctypes, handle, binary, SERVICE_DESCRIPTION % DATA_DIR)
+            started = True
+            if start_now:
+                if not advapi32.StartServiceW(handle, 0, None):
+                    code = ctypes.get_last_error()
+                    started = code == ERROR_SERVICE_ALREADY_RUNNING
+                    if not started:
+                        notes.append(_lang_pick("الخدمة اتسجلت بس ما اشتغلتش (كود %s).",
+                                                "The service is registered but did not start (code %s).") % code)
+            detail["started"] = started
+        finally:
+            advapi32.CloseServiceHandle(handle)
+    finally:
+        advapi32.CloseServiceHandle(scm)
+    app_log("service", "service %s %s -> %s (data %s, port %s)" % (
+        "updated" if detail.get("updated") else "installed", SERVICE_NAME, exe, DATA_DIR, port))
+    message = _lang_pick(
+        "الخدمة اتسجلت وبتقوم مع الويندوز من غير ما حد يعمل دخول.",
+        "The service is registered and starts at boot with nobody logged in.")
+    if created:
+        message += " " + _lang_pick("هتلاقيها في services.msc باسم %s.", "You will see it in services.msc as %s.") % SERVICE_NAME
+    return True, " ".join([message] + notes), detail
+
+
+def remove_service(stop_first=True):
+    """بيوقف الخدمة ويشيلها من الـSCM (محتاج شل أدمن). البيانات في فولدرها مش بتتلمس."""
+    detail = {"service": SERVICE_NAME, "data_dir": DATA_DIR}
+    if os.name != "nt":
+        return False, _lang_pick("الخدمة شغالة على ويندوز بس.", "The service works on Windows only."), detail
+    try:
+        (ctypes, wintypes, advapi32, SERVICE_STATUS, SERVICE_STATUS_PROCESS, _desc, _act,
+         _fa, _table) = _advapi32()
+    except Exception as exc:
+        return False, str(exc), detail
+    scm = advapi32.OpenSCManagerW(None, None, SC_MANAGER_ALL_ACCESS)
+    if not scm:
+        hint = _lang_pick("محتاج تشغّل الأمر من شل أدمن (Run as administrator).",
+                          "Run the command from an administrator shell.")
+        return False, (_lang_pick("مش قادر أفتح مدير الخدمات: %s", "Could not open the service manager: %s")
+                       % ctypes.get_last_error()) + "\n" + hint, detail
+    try:
+        handle = advapi32.OpenServiceW(scm, SERVICE_NAME, SERVICE_STOP | SERVICE_QUERY_STATUS | SERVICE_DELETE)
+        if not handle:
+            code = ctypes.get_last_error()
+            if code == ERROR_SERVICE_DOES_NOT_EXIST:
+                return True, _lang_pick("الخدمة مش مسجلة أصلًا.", "The service is not installed."), detail
+            return False, _lang_pick("مش قادر أفتح الخدمة (كود %s).",
+                                     "Could not open the service (code %s).") % code, detail
+        try:
+            if stop_first:
+                status = SERVICE_STATUS()
+                if advapi32.ControlService(handle, SERVICE_CONTROL_STOP, ctypes.byref(status)):
+                    for _ in range(60):
+                        info = SERVICE_STATUS_PROCESS()
+                        needed = wintypes.DWORD(0)
+                        if not advapi32.QueryServiceStatusEx(handle, 0, ctypes.byref(info),
+                                                             ctypes.sizeof(info), ctypes.byref(needed)):
+                            break
+                        if int(info.dwCurrentState) == SERVICE_STOPPED:
+                            break
+                        time.sleep(0.5)
+            if not advapi32.DeleteService(handle):
+                code = ctypes.get_last_error()
+                if code != ERROR_SERVICE_MARKED_FOR_DELETE:
+                    return False, _lang_pick("مش قادر أشيل الخدمة (كود %s).",
+                                             "Could not delete the service (code %s).") % code, detail
+        finally:
+            advapi32.CloseServiceHandle(handle)
+    finally:
+        advapi32.CloseServiceHandle(scm)
+    app_log("service", "service removed: %s (data folder left alone: %s)" % (SERVICE_NAME, DATA_DIR))
+    return True, _lang_pick("الخدمة اتشالت. فولدر البيانات %s زي ما هو.",
+                            "The service is removed. The data folder %s is untouched.") % DATA_DIR, detail
+
+
+def run_as_service(serve_func, host="0.0.0.0", port=8080, ready_timeout=90.0):
+    """الجزء اللي بيتكلم مع SCM: تسجيل الهاندلر، تشغيل السيرفر، والإبلاغ بالحالة."""
+    if os.name != "nt":
+        safe_print(_lang_pick("الخدمة شغالة على ويندوز بس.", "The service works on Windows only."))
+        return 1
+    ctypes, wintypes, advapi32, SERVICE_STATUS, SERVICE_STATUS_PROCESS, _desc, _act, _fa, \
+        SERVICE_TABLE_ENTRYW = _advapi32()
+
+    state = {"handle": None, "thread": None, "exit": 0}
+
+    def report(current, accepted=SERVICE_ACCEPT_STOP | SERVICE_ACCEPT_SHUTDOWN, hint=0, checkpoint=0):
+        status = SERVICE_STATUS(SERVICE_WIN32_OWN_PROCESS, current, accepted, 0, 0, checkpoint, hint)
+        if state["handle"]:
+            advapi32.SetServiceStatus(state["handle"], ctypes.byref(status))
+
+    def on_control(control, event_type, data, context):
+        if control in (SERVICE_CONTROL_STOP, SERVICE_CONTROL_SHUTDOWN):
+            report(SERVICE_STOP_PENDING, 0, 20000, 1)
+            app_log("service", "SCM asked the service to stop")
+            request_shutdown()
+        return 0
+
+    handler = ctypes.WINFUNCTYPE(wintypes.DWORD, wintypes.DWORD, wintypes.DWORD,
+                                 ctypes.c_void_p, ctypes.c_void_p)(on_control)
+    main_func = ctypes.WINFUNCTYPE(None, wintypes.DWORD, ctypes.POINTER(wintypes.LPWSTR))
+
+    def service_main(argc, argv):
+        state["handle"] = advapi32.RegisterServiceCtrlHandlerExW(
+            SERVICE_NAME, ctypes.cast(handler, ctypes.c_void_p), None)
+        if not state["handle"]:
+            return
+        report(SERVICE_START_PENDING, 0, 20000, 1)
+        worker = threading.Thread(target=lambda: state.update({"exit": serve_func()}), daemon=True,
+                                  name="lanmonitoring-service")
+        state["thread"] = worker
+        worker.start()
+        # بنقول RUNNING لما الداشبورد يبقى بيرد فعلًا، مش قبل كده
+        deadline = time.time() + ready_timeout
+        while time.time() < deadline:
+            if not worker.is_alive():
+                break
+            try:
+                with socket.create_connection(("127.0.0.1", port), timeout=1.0):
+                    break
+            except OSError:
+                time.sleep(0.4)
+        if worker.is_alive():
+            report(SERVICE_RUNNING)
+            app_log("service", "service running on port %s (data %s)" % (port, DATA_DIR))
+        worker.join()
+        report(SERVICE_STOPPED)
+        app_log("service", "service stopped (exit %s)" % state.get("exit"))
+
+    service_main_cb = main_func(service_main)
+    table = (SERVICE_TABLE_ENTRYW * 2)()
+    table[0].lpServiceName = SERVICE_NAME
+    table[0].lpServiceProc = ctypes.cast(service_main_cb, ctypes.c_void_p)
+    table[1].lpServiceName = None
+    table[1].lpServiceProc = None
+    ok = advapi32.StartServiceCtrlDispatcherW(ctypes.byref(table))
+    if not ok:
+        code = ctypes.get_last_error()
+        if code == 1063:
+            safe_print(_lang_pick(
+                "الأمر ده بيتشغل من مدير الخدمات (services.msc) مش من الشل. "
+                "سجّل الخدمة بـ --install-service.",
+                "This command is started by the service manager (services.msc), not from a shell. "
+                "Install the service with --install-service."))
+            return 0
+        safe_print(_lang_pick("مدير الخدمات ما قبلش الاتصال (كود %s).",
+                              "The service manager did not accept the connection (code %s).") % code)
+        return 1
+    return 0
+
+
+# --------------------------------------------------------------------------
 # نسخة احتياطية (تصدير / استيراد)
 # --------------------------------------------------------------------------
 BACKUP_DATA_FORMAT = "lanmonitoring-backup-data"
@@ -8239,81 +8671,8 @@ def update_start_background_check():
     return thread
 
 
-def main():
-    if FROZEN:
-        _rc = _frozen_launcher_command(sys.argv[1:])
-        if _rc is not None:
-            return _rc
-        sys.argv = [a for a in sys.argv if a != "--server"]
-    # كل مخرجات الكونسول بتتسجل في logs/lanmonitoring.log، ولو مفيش كونسول (pythonw)
-    # اللوج يبقى هو الطريق الوحيد — فالترتيب مهم: اللوج الأول، بعدين ترميز الكونسول.
-    install_log_streams()
-    install_crash_logging()
-    # نسخ البرنامج المؤقتة اللي الهيلبر بيسيبها بعد كل تحديث بتتمسح من هنا
-    cleanup_applier_dirs()
-    for stream in (sys.__stdout__, sys.__stderr__):
-        try:
-            if stream is not None:
-                stream.reconfigure(encoding="utf-8", errors="replace")
-        except Exception:
-            pass
-
-    parser = argparse.ArgumentParser(description=t("Lan Monitoring — مراقبة الأجهزة والسيرفرات"))
-    parser.add_argument("--host", default="0.0.0.0", help=t("العنوان اللي السيرفر يسمع عليه (افتراضي 0.0.0.0)"))
-    parser.add_argument("--port", type=int, default=8080, help=t("البورت (افتراضي 8080)"))
-    parser.add_argument("--no-browser", action="store_true", help=t("ميفتحش المتصفح لوحده"))
-    parser.add_argument("--check-tls", action="store_true", help="fetch the GitHub API over TLS and report (build check)")
-    parser.add_argument("--update-check", action="store_true", help="check for a newer release, print JSON, exit (tray)")
-    parser.add_argument("--update-apply", action="store_true", help="download and install the newer release, then exit (tray)")
-    parser.add_argument("--report", default="", help="write the update result as JSON to this path (tray)")
-    parser.add_argument("--install-task", action="store_true", help="register the boot task that runs as SYSTEM (administrator shell)")
-    parser.add_argument("--remove-task", action="store_true", help="remove the boot task (administrator shell)")
-    parser.add_argument("--task-status", action="store_true", help="print the boot task state as JSON and exit")
-    args = parser.parse_args()
-    # البورت اللي البرنامج شغال عليه فعلًا: الهيلبر بيرجّع النسخة الجديدة عليه
-    # وبينتظر عليه، فمينفعش يبقى رقم مفترض من بره.
-    os.environ["LANMON_PORT"] = str(args.port)
-
-    if args.update_check or args.update_apply:
-        payload = update_cli_run(args.update_apply, args.report)
-        safe_print(json.dumps(payload))
-        return 0 if payload.get("ok") else 4
-
-    if args.install_task or args.remove_task or args.task_status:
-        if args.task_status:
-            payload = dict(scheduled_task_status())
-            payload["ok"] = True
-        else:
-            ok, message = install_scheduled_task() if args.install_task else remove_scheduled_task()
-            payload = {"ok": bool(ok), "message": message, "task": TASK_NAME, "data_dir": DATA_DIR}
-        payload["current"] = APP_VERSION
-        safe_print(json.dumps(payload, ensure_ascii=False))
-        if args.report:
-            try:
-                with open(args.report, "w", encoding="utf-8") as fh:
-                    json.dump(payload, fh, ensure_ascii=False)
-            except Exception:
-                pass
-        return 0 if payload.get("ok") else 6
-
-    if args.check_tls:
-        result = tls_selftest()
-        report = os.environ.get("LANMON_TLS_REPORT") or ""
-        line = ("TLS OK  url=%s  bytes=%d  status=%s  ca=%s" % (result["url"], result.get("bytes", 0),
-                                                              result.get("status") or "-", result.get("ca") or "(none)")
-                if result.get("ok") else
-                "TLS FAIL  url=%s  reason=%s  error=%s  ca=%s" % (result["url"], result.get("reason"),
-                                                                  result.get("error"), result.get("ca") or "(none)"))
-        log_write("tls", line)
-        if report:
-            try:
-                with open(report, "w", encoding="utf-8") as fh:
-                    fh.write(line + "\n")
-            except Exception:
-                pass
-        safe_print(line)
-        return 0 if result.get("ok") else 3
-
+def serve(args):
+    """بيشغّل السيرفر والمراقبة على البورت اللي في args (بيستدعيه main والخدمة)."""
     # v1.6.7: نسخة واحدة بس. الترايّ والاختصار والتاسك ممكن يبدأوا نفس البرنامج
     # في نفس اللحظة، والاتنين بيكتبوا نفس الملفات — التاني بيقفل من هنا بهدوء.
     if not acquire_single_instance():
@@ -8339,6 +8698,8 @@ def main():
             show_fatal(t("Lan Monitoring مش قادر يفتح البورت %d.\nممكن تكون نسخة تانية شغالة بالفعل.\nالتفاصيل في logs/lanmonitoring.log") % args.port)
         return 1
     httpd.daemon_threads = True
+    global SERVER_HTTPD
+    SERVER_HTTPD = httpd
 
     global STORE, MONITOR, NOTIFIER, WANMON, SYSLOG, NETDOG, SUPERVISOR
     STORE = Store(BASE_DIR, DATA_DIR)
@@ -8409,6 +8770,117 @@ def main():
             SYSLOG.stop()
         httpd.server_close()
     return 0
+
+def main():
+    if FROZEN:
+        _rc = _frozen_launcher_command(sys.argv[1:])
+        if _rc is not None:
+            return _rc
+        sys.argv = [a for a in sys.argv if a != "--server"]
+    # كل مخرجات الكونسول بتتسجل في logs/lanmonitoring.log، ولو مفيش كونسول (pythonw)
+    # اللوج يبقى هو الطريق الوحيد — فالترتيب مهم: اللوج الأول، بعدين ترميز الكونسول.
+    install_log_streams()
+    install_crash_logging()
+    # نسخ البرنامج المؤقتة اللي الهيلبر بيسيبها بعد كل تحديث بتتمسح من هنا
+    cleanup_applier_dirs()
+    for stream in (sys.__stdout__, sys.__stderr__):
+        try:
+            if stream is not None:
+                stream.reconfigure(encoding="utf-8", errors="replace")
+        except Exception:
+            pass
+
+    parser = argparse.ArgumentParser(description=t("Lan Monitoring — مراقبة الأجهزة والسيرفرات"))
+    parser.add_argument("--host", default="0.0.0.0", help=t("العنوان اللي السيرفر يسمع عليه (افتراضي 0.0.0.0)"))
+    parser.add_argument("--port", type=int, default=8080, help=t("البورت (افتراضي 8080)"))
+    parser.add_argument("--no-browser", action="store_true", help=t("ميفتحش المتصفح لوحده"))
+    parser.add_argument("--check-tls", action="store_true", help="fetch the GitHub API over TLS and report (build check)")
+    parser.add_argument("--update-check", action="store_true", help="check for a newer release, print JSON, exit (tray)")
+    parser.add_argument("--update-apply", action="store_true", help="download and install the newer release, then exit (tray)")
+    parser.add_argument("--report", default="", help="write the update result as JSON to this path (tray)")
+    parser.add_argument("--install-task", action="store_true", help="register the boot task that runs as SYSTEM (administrator shell)")
+    parser.add_argument("--remove-task", action="store_true", help="remove the boot task (administrator shell)")
+    parser.add_argument("--task-status", action="store_true", help="print the boot task state as JSON and exit")
+    parser.add_argument("--data-dir", default="", help="data folder to use (the service passes the user's folder)")
+    parser.add_argument("--install-service", action="store_true", help="register the Windows service (administrator shell)")
+    parser.add_argument("--remove-service", action="store_true", help="stop and remove the Windows service (administrator shell)")
+    parser.add_argument("--service-status", action="store_true", help="print the Windows service state as JSON and exit")
+    parser.add_argument("--keep-task", action="store_true", help="do not remove the scheduled task when installing the service")
+    parser.add_argument("--no-start", action="store_true", help="register the service without starting it now")
+    parser.add_argument("--service", action="store_true", help="run as the Windows service (started by the service manager)")
+    args = parser.parse_args()
+    # البورت اللي البرنامج شغال عليه فعلًا: الهيلبر بيرجّع النسخة الجديدة عليه
+    # وبينتظر عليه، فمينفعش يبقى رقم مفترض من بره.
+    os.environ["LANMON_PORT"] = str(args.port)
+
+    if args.update_check or args.update_apply:
+        payload = update_cli_run(args.update_apply, args.report)
+        safe_print(json.dumps(payload))
+        return 0 if payload.get("ok") else 4
+
+    if args.install_task or args.remove_task or args.task_status:
+        if args.task_status:
+            payload = dict(scheduled_task_status())
+            payload["ok"] = True
+        else:
+            ok, message = install_scheduled_task() if args.install_task else remove_scheduled_task()
+            payload = {"ok": bool(ok), "message": message, "task": TASK_NAME, "data_dir": DATA_DIR}
+        payload["current"] = APP_VERSION
+        safe_print(json.dumps(payload, ensure_ascii=False))
+        if args.report:
+            try:
+                with open(args.report, "w", encoding="utf-8") as fh:
+                    json.dump(payload, fh, ensure_ascii=False)
+            except Exception:
+                pass
+        return 0 if payload.get("ok") else 6
+
+    if args.check_tls:
+        result = tls_selftest()
+        report = os.environ.get("LANMON_TLS_REPORT") or ""
+        line = ("TLS OK  url=%s  bytes=%d  status=%s  ca=%s" % (result["url"], result.get("bytes", 0),
+                                                              result.get("status") or "-", result.get("ca") or "(none)")
+                if result.get("ok") else
+                "TLS FAIL  url=%s  reason=%s  error=%s  ca=%s" % (result["url"], result.get("reason"),
+                                                                  result.get("error"), result.get("ca") or "(none)"))
+        log_write("tls", line)
+        if report:
+            try:
+                with open(report, "w", encoding="utf-8") as fh:
+                    fh.write(line + "\n")
+            except Exception:
+                pass
+        safe_print(line)
+        return 0 if result.get("ok") else 3
+
+    if args.install_service or args.remove_service or args.service_status:
+        if args.service_status:
+            payload = dict(service_status())
+            payload["ok"] = True
+        else:
+            if args.install_service:
+                ok, message, extra = install_service(remove_task=not args.keep_task,
+                                                     port=args.port, start_now=not args.no_start)
+            else:
+                ok, message, extra = remove_service()
+            payload = {"ok": bool(ok), "message": message, "service": SERVICE_NAME,
+                       "data_dir": DATA_DIR}
+            payload.update(extra or {})
+        payload["current"] = APP_VERSION
+        safe_print(json.dumps(payload, ensure_ascii=False))
+        if args.report:
+            try:
+                with open(args.report, "w", encoding="utf-8") as fh:
+                    json.dump(payload, fh, ensure_ascii=False)
+            except Exception:
+                pass
+        return 0 if payload.get("ok") else 6
+
+    # v1.7.0: الخدمة نفسها. الـSCM هو اللي بيبدأ العملية دي بالأمر --service.
+    if args.service:
+        return run_as_service(lambda: serve(args), host=args.host, port=args.port)
+
+    return serve(args)
 
 
 def write_startup_error(text):
