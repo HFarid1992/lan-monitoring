@@ -1091,7 +1091,7 @@
         <nav class="snav">
           <button class="tab" id="updBtn" type="button" title="التحديث">
             <span class="ticon">⬇</span>
-            <span class="tlabel" id="updLabel" data-nt="1">الإصدار 1.6.5</span>
+            <span class="tlabel" id="updLabel" data-nt="1">الإصدار 1.6.6</span>
             <b class="tcnt upd-new hidden" id="updBadge" data-nt="1">1.5.6</b>
           </button>
         </nav>
@@ -1317,7 +1317,7 @@
 
   <footer class="foot">
     الأداة بتفحص من الجهاز اللي شغالة عليه. لو الأجهزة في شبكة الشركة، شغّلها من جهاز جوّه نفس الشبكة.<br>
-    الإصدار 1.6.5<br>
+    الإصدار 1.6.6<br>
     البيانات محفوظة في <span class="mono">hosts.json</span> وسجل الانقطاعات في <span class="mono">incidents.json</span> وخطوط الإنترنت في <span class="mono">wan.json</span> — الصفحة بتحدّث نفسها كل 5 ثواني.
   </footer>
     </main>
@@ -1364,10 +1364,10 @@
         </div>
         <div class="row2" style="margin-top:6px">
           <button class="btn" type="button" data-pause="240">٤ ساعات</button>
-          <button class="btn" type="button" data-pause="till">لبكرة الصبح</button>
+          <button class="btn" type="button" data-pause="manual">إيقاف يدوي</button>
         </div>
         <div class="row2" style="margin-top:6px">
-          <button class="btn hidden" type="button" data-pause="0" id="hostResumeBtn">رجّع الفحص الآن</button>
+          <button class="btn hidden" type="button" data-pause="0" id="hostResumeBtn">تشغيل الآن</button>
         </div>
       </div>
       <div class="modal-foot">
@@ -1655,9 +1655,9 @@
 
       <!-- v1.6.4: نسخة أسبوعية لوحدها -->
       <div class="tg-box" data-sec="backup">
-        <div class="tg-title">🗓️ نسخة أسبوعية لوحدها</div>
+        <div class="tg-title">🗓️ نسخة لوحدها (كل يوم أو كل أسبوع)</div>
         <div class="field">
-          <label class="switch"><input type="checkbox" id="sAutoBackup"><span>خد نسخة لوحدها كل أسبوع</span></label>
+          <label class="switch"><input type="checkbox" id="sAutoBackup"><span>خد نسخة لوحدها في الميعاد</span></label>
           <div class="help">بتتكتب في الفولدر اللي تختاره بنفس اسم ملف التصدير اليدوي، وبتشيل الأقدم منها بس — أي ملف تاني في الفولدر مش بيتلمس.</div>
         </div>
         <div class="field">
@@ -1668,22 +1668,27 @@
           </div>
           <div class="help" id="autoBackupHelp"></div>
         </div>
-        <div class="row2">
+        <div class="field">
+          <label for="sAutoBackupFreq">كل قد إيه</label>
+          <select id="sAutoBackupFreq">
+            <option value="week">كل أسبوع</option>
+            <option value="day">كل يوم</option>
+          </select>
+        </div>
+        <div class="row2" id="abWeekRow">
           <div class="field">
             <label for="sAutoBackupDow">اليوم</label>
-            <select id="sAutoBackupDow">
-              <option value="6">الأحد</option>
-              <option value="0">الاتنين</option>
-              <option value="1">التلات</option>
-              <option value="2">الأربع</option>
-              <option value="3">الخميس</option>
-              <option value="4">الجمعة</option>
-              <option value="5">السبت</option>
-            </select>
+            <select id="sAutoBackupDow"></select>
           </div>
           <div class="field">
             <label for="sAutoBackupTime">الساعة</label>
             <input id="sAutoBackupTime" type="time" dir="ltr" step="60">
+          </div>
+        </div>
+        <div class="row2 hidden" id="abDayRow">
+          <div class="field">
+            <label for="sAutoBackupDailyTime">الساعة (كل يوم)</label>
+            <input id="sAutoBackupDailyTime" type="time" dir="ltr" step="60">
           </div>
         </div>
         <div class="field">
@@ -1692,8 +1697,12 @@
           <div class="help">لما العدد يزيد، بتتشال أقدم نسخة هي اللي كتبتها الأداة.</div>
         </div>
         <div class="field">
-          <label class="switch"><input type="checkbox" id="sAutoBackupSecrets"><span>ضمّن توكن تليجرام وإعدادات SNMP</span></label>
-          <div class="help">لو مقفول، النسخة بتشمل الأجهزة والإعدادات وسجل الانقطاعات من غير بيانات الدخول دي.</div>
+          <label class="switch"><input type="checkbox" id="sAutoBackupSecrets"><span>ضمّن توكن بوت تليجرام والـChat ID</span></label>
+          <div class="help">لو مقفول، النسخة بتطلع من غير التوكن والـChat ID، ومفيش واحد منهم بيرجع من الملف. مقفول افتراضيًا.</div>
+        </div>
+        <div class="field">
+          <label class="switch"><input type="checkbox" id="sAutoBackupSnmp"><span>ضمّن إعدادات Sophos / SNMP</span></label>
+          <div class="help">العنوان والـcommunity والبورت وفاصل القراءة وإعدادات syslog. لو مقفول، الإعدادات دي ما بتطلعش في الملف، والجهاز اللي بيستورد بيسيب قيمه زي ما هي. مقفول افتراضيًا.</div>
         </div>
         <div class="field">
           <button class="btn" type="button" id="sAutoBackupNow">اعمل نسخة دلوقتي</button>
@@ -2212,26 +2221,28 @@
     if(!box) return;
     var m = state.monitor || {};
     var th = state.threads || {};
-    var head = "حلقة فحص الأجهزة: " + (m.stalled ? '<b class="bad">واقفة</b>' : "شغالة") +
-      " · الفاصل " + (m.interval || "—") + " ثانية" +
-      " · دورات: " + (m.cycles || 0) +
-      " · آخر دورة: " + (m.last_at ? ("من " + fmtDur(m.stall_s)) : "لسه مابدأتش") +
-      " · أخطاء: " + (m.errors || 0);
+    var head = L("حلقة فحص الأجهزة: ", "Device check loop: ") + (m.stalled ? '<b class="bad">' + L("واقفة", "stopped") + '</b>' : L("شغالة", "running")) +
+      L(" · الفاصل ", " · every ") + (m.interval || "—") + L(" ثانية", "s") +
+      L(" · دورات: ", " · cycles: ") + (m.cycles || 0) +
+      L(" · آخر دورة: ", " · last cycle: ") + (m.last_at ? (L("من ", "") + fmtDur(m.stall_s)) : L("لسه مابدأتش", "not started yet")) +
+      L(" · أخطاء: ", " · errors: ") + (m.errors || 0);
     var out = [head];
     if(m.last_error){
-      out.push("آخر خطأ: <span class='mono'>" + esc(m.last_error) + "</span>" +
+      out.push(L("آخر خطأ: ", "Last error: ") + "<span class='mono'>" + esc(m.last_error) + "</span>" +
                (m.last_error_at ? (" · " + clock(m.last_error_at)) : ""));
     }
-    var names = {monitor:"الفحص", wan:"خطوط الإنترنت", syslog:"syslog", telegram:"تليجرام", watchdog:"فحص الإنترنت"};
+    var names = {monitor: L("الفحص", "checks"), wan: L("خطوط الإنترنت", "internet lines"), syslog: "syslog",
+                 telegram: L("تليجرام", "telegram"), watchdog: L("فحص الإنترنت", "internet check"),
+                 digest: "digest", autobackup: "autobackup"};
     var tbits = [];
     Object.keys(th).forEach(function(k){
       var it = th[k] || {};
       var label = names[k] || k;
       var restarts = it.restarts || 0;
-      tbits.push(label + ": " + (it.alive ? "شغال" : '<b class="bad">واقف</b>') +
-                 (restarts ? " (اتعاد " + restarts + " مرة)" : ""));
+      tbits.push(label + ": " + (it.alive ? L("شغال", "running") : '<b class="bad">' + L("واقف", "stopped") + '</b>') +
+                 (restarts ? L(" (اتعاد ", " (restarted ") + restarts + L(" مرة)", " times)") : ""));
     });
-    if(tbits.length) out.push("خيوط الخلفية — " + tbits.join(" · "));
+    if(tbits.length) out.push(L("خيوط الخلفية — ", "Background threads — ") + tbits.join(" · "));
     box.innerHTML = out.join("<br>");
   }
 
@@ -2243,7 +2254,7 @@
     var addr = (h.target || "") + " · " + kind;
     var via = (h.via && h.via !== h.kind) ? (L("عن طريق ", "via ") + kindLabel(h.via)) : "";
     var paused = !!h.paused;
-    var pauseTxt = L("لحد ", "till ") + hhmm(h.pause_until);
+    var pauseTxt = h.pause_manual ? L("يدويًا", "manually") : (L("لحد ", "till ") + hhmm(h.pause_until));
 
     var left1;
     if(paused){
@@ -2289,8 +2300,8 @@
         (canReorder() ? '<span class="drag-handle" title="' + esc(L("اسحبني للترتيب", "drag to reorder")) + '">⠿</span>' : '') +
         '<button class="icon" data-act="check" type="button" title="' + esc(L("فحص الآن", "check now")) + '">⟳</button>' +
         (paused
-          ? '<button class="icon" data-act="resume" type="button" title="' + esc(L("رجّع الفحص الآن", "resume checking now")) + '">▶</button>'
-          : '<button class="icon" data-act="pause" type="button" title="' + esc(L("إيقاف مؤقت (صيانة)", "pause (maintenance)")) + '">⏸</button>') +
+          ? '<button class="icon" data-act="resume" type="button" title="' + esc(L("تشغيل الآن", "start now")) + '">▶</button>'
+          : '<button class="icon" data-act="pause" type="button" title="' + esc(L("إيقاف مؤقت أو يدوي", "pause (timed or manual)")) + '">⏸</button>') +
         '<button class="icon" data-act="edit" type="button" title="' + esc(L("تعديل", "edit")) + '">✎</button>' +
         '<button class="icon danger" data-act="del" type="button" title="' + esc(L("حذف", "delete")) + '">🗑</button>' +
       '</div>' +
@@ -2455,7 +2466,9 @@
         var msTxt = (h.status === "down" || h.status === "paused" || h.ms == null) ? "—" : String(Math.round(h.ms));
         var upTxt = (h.uptime == null) ? "—" : (Number(h.uptime).toFixed(1) + "%");
         var ageTxt = h.paused ? "—" : (h.last_check ? ago(h.last_check) : L("لسه", "pending"));
-        var statusTxt = h.paused ? (L("موقوف لحد ", "paused till ") + hhmm(h.pause_until)) : st.text;
+        var statusTxt = h.paused
+          ? (h.pause_manual ? L("موقوف يدويًا", "Paused manually") : (L("موقوف لحد ", "paused till ") + hhmm(h.pause_until)))
+          : st.text;
         var statusCls = h.paused ? "paused" : (h.status === "up" || h.status === "down" || h.status === "slow" ? h.status : "");
         out.push('<div class="hrow" data-id="' + esc(h.id) + '" draggable="true" title="' + esc(L("اسحب الصف لتغيير الترتيب", "drag the row to reorder")) + '">' +
           '<span class="hname">' + esc(h.name) + '</span>' +
@@ -3857,10 +3870,15 @@
     $("sDigestTime").value = state.settings.digest_time || "08:00";
     $("sAutoBackup").checked = !!state.settings.auto_backup;
     $("sAutoBackupDir").value = state.settings.auto_backup_dir || "";
+    fillWeekdays();
+    $("sAutoBackupFreq").value = (state.settings.auto_backup_freq === "day") ? "day" : "week";
     $("sAutoBackupDow").value = String(state.settings.auto_backup_dow == null ? 6 : state.settings.auto_backup_dow);
     $("sAutoBackupTime").value = state.settings.auto_backup_time || "09:00";
+    $("sAutoBackupDailyTime").value = state.settings.auto_backup_daily_time || "09:00";
+    syncBackupFreq();
     $("sAutoBackupKeep").value = state.settings.auto_backup_keep || 8;
     $("sAutoBackupSecrets").checked = !!state.settings.auto_backup_secrets;
+    $("sAutoBackupSnmp").checked = !!state.settings.auto_backup_snmp;
     fillScheduleHelp();
 
     $("sTgEnabled").checked = !!state.settings.tg_enabled;
@@ -3935,10 +3953,13 @@
       digest_time: $("sDigestTime").value || "08:00",
       auto_backup: $("sAutoBackup").checked,
       auto_backup_dir: $("sAutoBackupDir").value.trim(),
+      auto_backup_freq: $("sAutoBackupFreq").value,
       auto_backup_dow: $("sAutoBackupDow").value,
       auto_backup_time: $("sAutoBackupTime").value || "09:00",
+      auto_backup_daily_time: $("sAutoBackupDailyTime").value || "09:00",
       auto_backup_keep: $("sAutoBackupKeep").value,
-      auto_backup_secrets: $("sAutoBackupSecrets").checked
+      auto_backup_secrets: $("sAutoBackupSecrets").checked,
+      auto_backup_snmp: $("sAutoBackupSnmp").checked
     };
     var tokenValue = $("sTgToken").value.trim();
     if(tokenValue) payload.tg_token = tokenValue;
@@ -4217,6 +4238,7 @@
   $("sStartup").addEventListener("change", toggleStartup);
   // v1.6.4: النسخة الأسبوعية — اختيار فولدر، وتشغيلها مرة دلوقتي
   if($("sAutoBackupPick")) $("sAutoBackupPick").addEventListener("click", pickBackupFolder);
+  if($("sAutoBackupFreq")) $("sAutoBackupFreq").addEventListener("change", syncBackupFreq);
   if($("sAutoBackupNow")) $("sAutoBackupNow").addEventListener("click", autoBackupNow);
   if($("sAutoBackupDir")) $("sAutoBackupDir").addEventListener("change", fillScheduleHelp);
   if($("sAutoBackup")) $("sAutoBackup").addEventListener("change", fillScheduleHelp);
@@ -4288,9 +4310,44 @@
       .catch(function(){ if(btn) btn.disabled = false; toast(L("مش قادر أوصل للسيرفر", "Cannot reach the server"), false); });
   }
 
+  // أيام الأسبوع: الرقم هو weekday() بتاع بايثون (الاثنين = 0)، والاسم بيتكتب من L()
+  var WEEKDAYS = [
+    [0, "الاثنين", "Monday"],
+    [1, "الثلاثاء", "Tuesday"],
+    [2, "الأربعاء", "Wednesday"],
+    [3, "الخميس", "Thursday"],
+    [4, "الجمعة", "Friday"],
+    [5, "السبت", "Saturday"],
+    [6, "الأحد", "Sunday"]
+  ];
+
+  // كل يوم ولا كل أسبوع: بنخفي الصف اللي مش مستخدم عشان الشاشة تفضل واضحة
+  function syncBackupFreq(){
+    var daily = $("sAutoBackupFreq") && $("sAutoBackupFreq").value === "day";
+    if($("abWeekRow")) $("abWeekRow").classList.toggle("hidden", !!daily);
+    if($("abDayRow")) $("abDayRow").classList.toggle("hidden", !daily);
+  }
+
+  function fillWeekdays(){
+    var sel = $("sAutoBackupDow");
+    if(!sel) return;
+    var want = "";
+    var i;
+    for(i = 0; i < WEEKDAYS.length; i++){
+      want += '<option value="' + WEEKDAYS[i][0] + '">' + esc(L(WEEKDAYS[i][1], WEEKDAYS[i][2])) + '</option>';
+    }
+    if(sel.getAttribute("data-built") !== want){
+      var keep = sel.value;
+      sel.innerHTML = want;
+      sel.setAttribute("data-built", want);
+      if(keep) sel.value = keep;
+    }
+  }
+
   function hostPauseAction(id, minutes){
+    var manual = (minutes === "manual");
     var url = "/api/hosts/" + encodeURIComponent(id) + (minutes == null ? "/resume" : "/pause");
-    var body = (minutes == null) ? null : JSON.stringify({minutes: minutes});
+    var body = (minutes == null) ? null : JSON.stringify(manual ? {manual: true} : {minutes: minutes});
     fetch(url, {method:"POST", headers:{"Content-Type":"application/json"}, body: body})
       .then(function(r){ return r.json().then(function(d){ return {ok:r.ok, d:d}; }); })
       .then(function(res){
@@ -4298,7 +4355,8 @@
         closeHostModal();
         toast(minutes == null
           ? L("✓ رجع الفحص", "✓ Checking resumed")
-          : L("✓ اتوقف مؤقتًا لحد ", "✓ Paused until ") + hhmm(res.d.host.pause_until), true);
+          : (manual ? L("✓ موقوف يدويًا", "✓ Paused manually")
+                    : L("✓ اتوقف مؤقتًا لحد ", "✓ Paused until ") + hhmm(res.d.host.pause_until)), true);
         load();
       })
       .catch(function(){ toast(L("مش قادر أوصل للسيرفر", "Cannot reach the server"), false); });
@@ -4309,14 +4367,8 @@
     if(!btn || !editingId) return;
     var value = btn.getAttribute("data-pause");
     if(value === "0"){ hostPauseAction(editingId, null); return; }
-    var minutes = value;
-    if(value === "till"){
-      var t = new Date();
-      t.setDate(t.getDate() + 1);
-      t.setHours(8, 0, 0, 0);
-      minutes = Math.max(1, Math.round((t.getTime() - Date.now()) / 60000));
-    }
-    hostPauseAction(editingId, minutes);
+    if(value === "manual"){ hostPauseAction(editingId, "manual"); return; }
+    hostPauseAction(editingId, value);
   });
 
   $("bkExportBtn").addEventListener("click", openBkExport);
@@ -5533,7 +5585,43 @@
     "فاهم إن بيانات الأداة الحالية هتتغيّر، وعندي نسخة منها محفوظة في فولدر backups": "I understand the app's current data will change, and a copy of it is saved in the backups folder",
     "فحص الملف": "Check the file",
     "استيراد": "Import",
-    "الإصدار 1.6.5": "Version 1.6.5",
+    "الإصدار 1.6.6": "Version 1.6.6",
+    "إيقاف مؤقت (صيانة)": "Pause (maintenance)",
+    "٣٠ دقيقة": "30 minutes",
+    "ساعة": "1 hour",
+    "٤ ساعات": "4 hours",
+    "إيقاف يدوي": "Pause manually",
+    "تشغيل الآن": "Start now",
+    "🔁 التنبيه المتكرر والملخص اليومي": "🔁 Repeated alert and daily digest",
+    "نبّهني تاني كل شوية والجهاز لسه واقع": "Alert me again while the device stays down",
+    "رسالة تليجرام متكررة كل الفترة اللي تحت لحد ما الجهاز يرجع، ورسالة الرجوع فيها مدة الانقطاع.": "A repeated Telegram message every interval below until the device comes back, and the recovery message carries the outage length.",
+    "كل كام دقيقة": "Every how many minutes",
+    "أقل حاجة ٥ دقايق، والافتراضي ٣٠.": "Five minutes at least, 30 by default.",
+    "ملخص يومي على تليجرام": "A daily digest on Telegram",
+    "الأجهزة الواقعة، انقطاعات آخر ٢٤ ساعة، متوسط التأخير، وحالة الخطوط.": "Devices down, incidents in the last 24 hours, average latency and the line states.",
+    "وقت الملخص": "Digest time",
+    "🗓️ نسخة لوحدها (كل يوم أو كل أسبوع)": "🗓️ A backup on its own (daily or weekly)",
+    "خد نسخة لوحدها في الميعاد": "Take a backup on its own on schedule",
+    "بتتكتب في الفولدر اللي تختاره بنفس اسم ملف التصدير اليدوي، وبتشيل الأقدم منها بس — أي ملف تاني في الفولدر مش بيتلمس.": "It is written into the folder you pick with the manual export's file name, and it only removes the older ones it wrote; any other file in that folder is left alone.",
+    "الفولدر": "Folder",
+    "اختار…": "Pick…",
+    "كل قد إيه": "How often",
+    "كل أسبوع": "Every week",
+    "كل يوم": "Every day",
+    "اليوم": "Day",
+    "الساعة": "Time",
+    "الساعة (كل يوم)": "Time (daily)",
+    "عدد النسخ اللي تتحفظ": "How many backups to keep",
+    "لما العدد يزيد، بتتشال أقدم نسخة هي اللي كتبتها الأداة.": "When the count goes over, the oldest one the tool wrote is removed.",
+    "ضمّن توكن بوت تليجرام والـChat ID": "Include the Telegram bot token and the chat id",
+    "لو مقفول، النسخة بتطلع من غير التوكن والـChat ID، ومفيش واحد منهم بيرجع من الملف. مقفول افتراضيًا.": "When off, the backup carries no token and no chat id, and neither comes back from a file. Off by default.",
+    "العنوان والـcommunity والبورت وفاصل القراءة وإعدادات syslog. لو مقفول، الإعدادات دي ما بتطلعش في الملف، والجهاز اللي بيستورد بيسيب قيمه زي ما هي. مقفول افتراضيًا.": "The host, community, port, poll interval and the syslog settings. When off they stay out of the file, and the importing machine keeps its own values. Off by default.",
+    "اعمل نسخة دلوقتي": "Make a backup now",
+    "زمن الاستجابة": "Response time",
+    "الانقطاعات في نفس الفترة": "Incidents in the same period",
+    "يوم": "Day",
+    "أسبوع": "Week",
+    "شهر": "Month",
     "اقفل القائمة أو افتحها": "Collapse or expand the menu",
     "حجم الكروت": "Card size",
     "صغير": "Small",
@@ -5947,19 +6035,15 @@
     return I18N_KEYS;
   }
 
+  // v1.6.6: الترجمة بالنص الكامل بس. قبل كده كانت بتستبدل أي جزء مطابق، فكلمة
+  // زي «لا» جوه «الاحد» كانت بتطلع «اNoحد»، ونصوص كتير في الإعدادات كانت بتتلخبط.
+  // لو النص مش في القاموس بيفضل عربي زي ما هو، وده أوضح من إنه يطلع مشوّه.
   function trText(src){
     if(!src || !AR_RE.test(src)) return src;
     if(Object.prototype.hasOwnProperty.call(I18N, src)) return I18N[src];
     var key = src.trim();
-    if(key && Object.prototype.hasOwnProperty.call(I18N, key)) return src.replace(key, I18N[key]);
-    var out = src, keys = i18nKeys();
-    for(var i=0;i<keys.length;i++){
-      if(out.indexOf(keys[i]) >= 0){
-        out = out.split(keys[i]).join(I18N[keys[i]]);
-        if(!AR_RE.test(out)) break;
-      }
-    }
-    return out;
+    if(key && Object.prototype.hasOwnProperty.call(I18N, key)) return I18N[key];
+    return src;
   }
 
   // أسماء الأجهزة والخطوط داتا المستخدم — ممنوع تترجم. أي عنصر عليه data-nt بيتخطى.
@@ -6084,6 +6168,7 @@
     if(state && typeof render === "function"){
       try{ render(); }catch(e){}
     }
+    if(typeof reportLabels === "function") reportLabels();
     translateDom(document.body);
     if(persist) postSetting({lang: LANG});
   }

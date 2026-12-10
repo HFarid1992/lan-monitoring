@@ -39,6 +39,12 @@ jobs:
         run: python ci/test_alerts.py
       - name: 24-hour history, the card strip and the report series
         run: python ci/test_history.py
+      - name: The manual pause (no end time, survives a restart)
+        run: python ci/test_manual_pause.py
+      - name: Weekday names and the day the backup really fires
+        run: python ci/test_weekdays.py
+      - name: Daily/weekly backup schedule and the two secret switches
+        run: python ci/test_backup_schedule.py
       - name: Update control, end to end against a fake release
         run: python ci/test_update.py
       - name: Chat id picker, end to end against a fake bot API
