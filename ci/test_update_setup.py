@@ -168,7 +168,10 @@ def main():
     os.makedirs(data, exist_ok=True)
     # A space in the install path on purpose: that is what his machine looks like.
     install = os.path.join(work, "Lan Mon Setup", "Programs", "Lan Monitoring")
-    port = free_port()
+    # The setup always registers the service on the default port, so the test
+    # uses the default too: the point is that the dashboard comes back on the
+    # same port after the setup replaced the files.
+    port = 8080
     report_path = os.path.join(work, "report.json")
     try:
         shutil.copytree(app_dir, install)
@@ -177,7 +180,13 @@ def main():
         print("== 1. install the copy and register its service")
         rc = run(installed_exe, ["--install-service", "--port", str(port), "--data-dir", data])
         check(rc == 0, "the service is registered for the test (exit %s)" % rc)
-        check(service_state() == "RUNNING", "the service runs before the update (%s)" % service_state())
+        state = "unknown"
+        for _ in range(120):
+            state = service_state()
+            if state == "RUNNING":
+                break
+            time.sleep(1)
+        check(state == "RUNNING", "the service runs before the update (%s)" % state)
         check(port_open(port, 90), "the dashboard answers on %d before the update" % port)
         first_pid = service_pid()
 

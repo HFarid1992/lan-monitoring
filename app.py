@@ -8758,6 +8758,12 @@ def update_cli_run(apply=False, report_path=""):
                 "restarting": bool(res.get("restarting")),
                 "error": str(res.get("error") or ""),
                 "note": str(res.get("note") or ""),
+                # v1.7.0: الترايّ والاختبار محتاجين يعرفوا إن التسطيبة اتفتحت
+                "verified": bool(res.get("verified")),
+                "setup": str(res.get("setup") or ""),
+                "install": str(res.get("install") or ""),
+                "args": str(res.get("args") or ""),
+                "size": int(res.get("size") or 0),
             })
     except Exception as exc:
         payload["error"] = "%s: %s" % (type(exc).__name__, exc)
