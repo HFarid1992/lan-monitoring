@@ -1,6 +1,6 @@
 ﻿==========================================================
  Lan Monitoring - network and server monitoring
- Version 1.6.1
+ Version 1.6.2
 ==========================================================
 
 This file explains the tool from the moment you unzip it to the last
@@ -26,8 +26,24 @@ field is written with the exact name you see on screen.
 Everything below explains each piece in detail.
 
 ==========================================================
- 0.1) What is new in 1.6.1
+ 0.1) What is new in 1.6.2
 ==========================================================
+
+  1. Each group on the Home tab has its own refresh control in
+     its header bar: "Refresh now" and the time of the last
+     refresh, above the device list and above the line list. The
+     one at the top of the page is still there.
+  2. The lines group has six cards now, the same shape as the
+     device cards: lines up out of the total, down, total
+     download, total upload, total errors, and the newest read.
+  3. The header row and the values under it sit on the same line,
+     in Arabic and in English, dark theme or light. The IP and the
+     interface used to be a small line under the name, so their
+     header pointed at nothing and the value drifted away from it.
+     Each one now has its own column, centred under its header,
+     and the name keeps a column of its own.
+
+Everything from 1.6.1 is still here:
 
   1. The two tabs in the left column carry a small count now:
      - a red number: how many items under that tab are down.

@@ -919,7 +919,7 @@
 
   /* v1.5.8: تاب الرئيسية */
   #homeView .hsum{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px}
-  #homeView .hsum.lines{grid-template-columns:repeat(3,minmax(0,220px));justify-content:start}
+  #homeView .hsum.lines{grid-template-columns:repeat(6,minmax(0,1fr))}
   #homeView .hcard{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
   #homeView .hcard .hl{font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   #homeView .hcard .hv{font-size:17px;font-weight:700;margin-top:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -929,7 +929,12 @@
   #homeView .hgroup-wrap{display:flex;flex-direction:column;gap:10px}
   #homeView .hpanel{background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden}
   #homeView .hsec{padding:8px 12px;font-size:11px;font-weight:700;color:var(--muted);
-    background:var(--panel3);border-bottom:1px solid var(--line);display:flex;justify-content:space-between;gap:8px}
+    background:var(--panel3);border-bottom:1px solid var(--line);display:flex;justify-content:space-between;
+    align-items:center;gap:10px}
+  #homeView .hsec .hsec-t{display:inline-flex;align-items:center;gap:6px;min-width:0}
+  #homeView .hsec .hsec-n{font-family:"Cascadia Mono",Consolas,ui-monospace,monospace;color:var(--txt);
+    background:transparent;font-weight:700}
+  #homeView .hsec .hsec-act{display:inline-flex;align-items:center;gap:8px;font-weight:400;min-width:0}
   /* v1.6.1: صف عناوين فوق القايمة، فالقيم مبقتش محتاجة عنوان صغير تحت كل رقم.
      الشبكة واحدة في العناوين والصفوف، فالعمود بيفضل متراص في العربي والإنجليزي. */
   #homeView .hrow,#homeView .hcols{display:grid;gap:10px;align-items:center;
@@ -959,8 +964,11 @@
   #homeView .hrow .hcell.up b{color:var(--up-text)}
   #homeView .hrow .hcell.down b{color:#ff9b9b}
   #homeView .hrow .hname{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
-  #homeView .hrow .hsub{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
-    color:var(--muted);font-size:11.5px;font-family:"Cascadia Mono",Consolas,ui-monospace,monospace;direction:ltr;unicode-bidi:isolate}
+  /* v1.6.2: عنوان العمود وقيمته لازم يقفوا على نفس الخط. عمود IP والواجهة قيمته
+     لاتينية (أرقام/أسماء منافذ)، فمن غير ما نتوسّطه كان بيلزق في أول العمود في
+     العربي وتحت العنوان بمسافة كبيرة. دلوقتي الاتنين في نص العمود. */
+  #homeView .hrow .hmono{font-family:"Cascadia Mono",Consolas,ui-monospace,monospace;
+    direction:ltr;unicode-bidi:isolate;font-size:11.5px;color:var(--muted)}
   #tabs .tab .tdot{width:8px;height:8px;border-radius:50%;flex:0 0 auto;display:inline-block}
   #tabs .tab .tdot.red{background:#e5534b}
   #tabs .tab .tdot.amber{background:#e0a13a}
@@ -1060,7 +1068,7 @@
         <nav class="snav">
           <button class="tab" id="updBtn" type="button" title="التحديث">
             <span class="ticon">⬇</span>
-            <span class="tlabel" id="updLabel" data-nt="1">الإصدار 1.6.1</span>
+            <span class="tlabel" id="updLabel" data-nt="1">الإصدار 1.6.2</span>
             <b class="tcnt upd-new hidden" id="updBadge" data-nt="1">1.5.6</b>
           </button>
         </nav>
@@ -1246,7 +1254,7 @@
 
   <footer class="foot">
     الأداة بتفحص من الجهاز اللي شغالة عليه. لو الأجهزة في شبكة الشركة، شغّلها من جهاز جوّه نفس الشبكة.<br>
-    الإصدار 1.6.1<br>
+    الإصدار 1.6.2<br>
     البيانات محفوظة في <span class="mono">hosts.json</span> وسجل الانقطاعات في <span class="mono">incidents.json</span> وخطوط الإنترنت في <span class="mono">wan.json</span> — الصفحة بتحدّث نفسها كل 5 ثواني.
   </footer>
     </main>
@@ -2125,18 +2133,46 @@
   function homeCols(labels){
     var html = '<div class="hcols">';
     labels.forEach(function(c, i){
-      html += '<span class="' + (i < 2 ? "" : "hc") + '">' + esc(c) + '</span>';
+      html += '<span class="' + (i === 0 ? "" : "hc") + '">' + esc(c) + '</span>';
     });
     return html + '</div>';
   }
 
-  // كل تاب فيه بيانات حية بيوري وقت آخر تحديث، ونفس الزرار في كل مكان
+  // كل تاب فيه بيانات حية بيوري وقت آخر تحديث، ونفس الزرار في كل مكان.
+  // v1.6.2: في الرئيسية بقى لكل مجموعة زرارها ووقتها فوق جدولها هي.
+  var lastRefreshAt = null;
+  function refreshTimeText(){
+    return L("آخر تحديث ", "updated ") + clock(lastRefreshAt || Date.now()/1000);
+  }
   function setRefreshTimes(){
-    var txt = L("آخر تحديث ", "updated ") + clock(Date.now()/1000);
+    lastRefreshAt = Date.now()/1000;
+    var txt = refreshTimeText();
     ["homeMeta", "devMeta", "linesMeta", "logMeta"].forEach(function(id){
       var el = $(id);
       if(el) el.textContent = txt;
     });
+    fillGroupTimes();
+  }
+  // رؤوس المجموعات بتتولد من جديد مع كل رسم، فبنكتب فيها وقت آخر تحديث حقيقي
+  // (وقت آخر جلب للبيانات) مش وقت الرسم.
+  function fillGroupTimes(){
+    if(lastRefreshAt == null) return;
+    var txt = refreshTimeText();
+    ["homeHostMeta", "homeLineMeta"].forEach(function(id){
+      var el = $(id);
+      if(el) el.textContent = txt;
+    });
+  }
+
+  // رأس مجموعة في الرئيسية: الاسم والعدد، وجنبهم تحديث الآن ووقت آخر تحديث
+  function homeSec(title, count, btnId, metaId){
+    return '<div class="hsec">' +
+      '<span class="hsec-t">' + esc(title) + ' <b class="hsec-n">' + count + '</b></span>' +
+      '<span class="hsec-act">' +
+        '<button class="btn small" id="' + btnId + '" type="button"><span aria-hidden="true">↻</span> <span>' +
+          esc(L("تحديث الآن", "Refresh now")) + '</span></button>' +
+        '<span class="hmeta" id="' + metaId + '"></span>' +
+      '</span></div>';
   }
 
   function refreshEverything(withWanPoll){
@@ -2179,10 +2215,18 @@
       if(l.rx_mbps != null && !isNaN(l.rx_mbps)){ rxSum += Number(l.rx_mbps); rxN++; }
       if(l.tx_mbps != null && !isNaN(l.tx_mbps)){ txSum += Number(l.tx_mbps); txN++; }
     });
+    var errSum = 0, errN = 0, lastPoll = null;
+    lines.forEach(function(l){
+      if(l.err_pct != null && !isNaN(l.err_pct)){ errSum += Number(l.err_pct); errN++; }
+      if(l.last_poll && (!lastPoll || l.last_poll > lastPoll)) lastPoll = l.last_poll;
+    });
     var lineCards = [
       [L("خطوط شغالة", "lines up"), lUp + " / " + lines.length, lDown ? "down" : "", "ltr"],
+      [L("واقعة", "down"), lDown, lDown ? "down" : ""],
       [L("إجمالي التنزيل", "total download"), rxN ? (rxSum.toFixed(2) + " Mbps") : "—", ""],
-      [L("إجمالي الرفع", "total upload"), txN ? (txSum.toFixed(2) + " Mbps") : "—", ""]
+      [L("إجمالي الرفع", "total upload"), txN ? (txSum.toFixed(2) + " Mbps") : "—", ""],
+      [L("إجمالي الأخطاء", "total errors"), errN ? (errSum.toFixed(2) + "%") : "—", ""],
+      [L("آخر قراءة", "last read"), lastPoll ? ago(lastPoll) : L("مفيش", "none"), ""]
     ];
     function cardsHtml(cards, cls){
       return '<div class="hsum ' + (cls || "") + '">' + cards.map(function(c){
@@ -2196,7 +2240,7 @@
     out.push('<div class="hgroup-wrap">');
     out.push(cardsHtml(hostCards));
     out.push('<div class="hpanel">');
-    out.push('<div class="hsec"><span>' + esc(L("الأجهزة", "devices")) + '</span><span>' + hosts.length + '</span></div>');
+    out.push(homeSec(L("الأجهزة", "devices"), hosts.length, "homeHostPollBtn", "homeHostMeta"));
     if(!hosts.length){
       out.push('<div class="hnote">' + esc(L("لسه مفيش أجهزة مضافة.", "No devices added yet.")) + '</div>');
     } else {
@@ -2214,7 +2258,7 @@
         var ageTxt = h.last_check ? ago(h.last_check) : L("لسه", "pending");
         out.push('<div class="hrow" data-id="' + esc(h.id) + '" draggable="true" title="' + esc(L("اسحب الصف لتغيير الترتيب", "drag the row to reorder")) + '">' +
           '<span class="hname">' + esc(h.name) + '</span>' +
-          '<span class="hsub">' + esc(h.target || "") + '</span>' +
+          '<span class="hcell hmono" dir="ltr">' + esc(h.target || "") + '</span>' +
           '<span class="hcell"><b>' + esc(msTxt) + '</b></span>' +
           '<span class="hcell"><b>' + esc(upTxt) + '</b></span>' +
           '<span class="hcell"><b>' + esc(String(incToday)) + '</b></span>' +
@@ -2229,7 +2273,7 @@
     out.push('<div class="hgroup-wrap">');
     out.push(cardsHtml(lineCards, "lines"));
     out.push('<div class="hpanel">');
-    out.push('<div class="hsec"><span>' + esc(L("الخطوط", "lines")) + '</span><span>' + lines.length + '</span></div>');
+    out.push(homeSec(L("الخطوط", "lines"), lines.length, "homeLinePollBtn", "homeLineMeta"));
     if(!lines.length){
       out.push('<div class="hnote">' + esc(L("لسه مفيش خطوط مضافة.", "No lines added yet.")) + '</div>');
     } else {
@@ -2244,7 +2288,7 @@
         var ageTxt = l.last_poll ? ago(l.last_poll) : L("لسه", "pending");
         out.push('<div class="hrow" data-id="' + esc(l.id) + '" draggable="true" title="' + esc(L("اسحب الصف لتغيير الترتيب", "drag the row to reorder")) + '">' +
           '<span class="hname">' + esc(l.name || ("#" + l.ifindex)) + '</span>' +
-          '<span class="hsub">' + esc(l.ifname || l.descr || "") + '</span>' +
+          '<span class="hcell hmono" dir="ltr">' + esc(l.ifname || l.descr || "") + '</span>' +
           '<span class="hcell"><b>' + esc(rx) + '</b></span>' +
           '<span class="hcell"><b>' + esc(tx) + '</b></span>' +
           '<span class="hcell"><b>' + esc(errTxt) + '</b></span>' +
@@ -2257,6 +2301,16 @@
     out.push('</div>');   // نهاية لوحة الخطوط
     out.push('</div>');   // نهاية مجموعة الخطوط
     list.innerHTML = out.join("");
+
+    // زرار كل مجموعة بيتولد مع إعادة الرسم، فبيتربط هنا كل مرة
+    [["homeHostPollBtn", false], ["homeLinePollBtn", true]].forEach(function(pair){
+      var b = $(pair[0]);
+      if(b) b.addEventListener("click", function(){
+        refreshEverything(pair[1]);
+        renderHome();
+      });
+    });
+    fillGroupTimes();
 
     // نقاط حالة في العمود بدل الأرقام
     setSideBadge($("hostBadge"), down, slow);
@@ -4931,7 +4985,7 @@
     "فاهم إن بيانات الأداة الحالية هتتغيّر، وعندي نسخة منها محفوظة في فولدر backups": "I understand the app's current data will change, and a copy of it is saved in the backups folder",
     "فحص الملف": "Check the file",
     "استيراد": "Import",
-    "الإصدار 1.6.1": "Version 1.6.1",
+    "الإصدار 1.6.2": "Version 1.6.2",
     "اقفل القائمة أو افتحها": "Collapse or expand the menu",
     "حجم الكروت": "Card size",
     "صغير": "Small",
