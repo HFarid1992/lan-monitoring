@@ -55,8 +55,11 @@ function Svc {
     Get-CimInstance Win32_Service -Filter "Name='$ServiceName'" -ErrorAction SilentlyContinue
 }
 function Folder-Print {
+    # ملفات البيانات بس، من غير اللوجز: أمر شيل الخدمة نفسه بيكتب سطره في اللوج،
+    # فاللي بيتقاس هو إن البيانات ما اتغيرتش — واللوجز ليه check لوحده.
     if (-not (Test-Path $DataDir)) { return '' }
-    (Get-ChildItem -Recurse -File $DataDir | Sort-Object FullName |
+    (Get-ChildItem -Recurse -File $DataDir | Where-Object { $_.FullName -notlike '*\logs\*' } |
+        Sort-Object FullName |
         ForEach-Object { '{0}|{1}' -f $_.FullName.Substring($DataDir.Length), $_.Length }) -join "`n"
 }
 
@@ -197,7 +200,14 @@ foreach ($p in $svcProcs) { & taskkill.exe /T /F /PID $p.ProcessId 2>&1 | Out-Nu
 Start-Sleep -Seconds 2
 Check (-not (Port-Open)) 'the port is free after the removal'
 $after = Folder-Print
-Check ($after -eq $before) 'the data folder is exactly as it was (same files, same sizes)'
+if ($after -ne $before) {
+    Write-Host '--- before the removal ---'
+    Write-Host $before
+    Write-Host '--- after the removal ---'
+    Write-Host $after
+}
+Check ($after -eq $before) 'the data files are exactly as they were (same files, same sizes)'
+Check (@(Get-ChildItem -Recurse -File (Join-Path $DataDir 'logs') -ErrorAction SilentlyContinue).Count -gt 0) 'the log files the app wrote are still there'
 Check (Test-Path $DataDir) "the data folder still exists ($DataDir)"
 
 if ($fail -gt 0) { Write-Host "$fail check(s) failed"; exit 1 }
