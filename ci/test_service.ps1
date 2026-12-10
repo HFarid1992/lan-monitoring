@@ -171,7 +171,18 @@ Check ($svcProcs.Count -eq 1) "one service process only ($($svcProcs.Count))"
 Check (Port-Open) 'the port is still served by the service'
 
 Write-Host '--- 7. remove, and the data folder is left alone'
+# بنوقفها الأول قبل المقارنة: البرنامج بيكتب بيانات وهو شغال، فالمقارنة الصح
+# هي إن شيل الخدمة نفسه ما بيمسش الفولدر — مش إن الأرقام مالهاش علاقة بالتشغيل.
+& sc.exe stop $ServiceName 2>&1 | Out-Null
+for ($i = 0; $i -lt 90; $i++) {
+    $svc = Svc
+    if (-not $svc -or $svc.State -eq 'Stopped') { break }
+    Start-Sleep -Seconds 1
+}
+Check ((-not $svc) -or $svc.State -eq 'Stopped') "the service stops when asked (state $($svc.State))"
+Start-Sleep -Seconds 2
 $before = Folder-Print
+Check ($before.Length -gt 0) 'the data folder has files to compare before the removal'
 $r = Run-Exe @('--remove-service', '--data-dir', $DataDir, '--report', $report) $report
 Check ($r.code -eq 0 -and $r.json.ok -eq $true) "remove reported ok (exit $($r.code): $($r.json.message))"
 $gone = $false
