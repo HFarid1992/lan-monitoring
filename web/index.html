@@ -2979,12 +2979,25 @@
                   error:"", page_url:"https://github.com/HFarid1992/lan-monitoring/releases"};
   var __updStarted = false;
 
+  // مقارنة أرقام زي اللي في السيرفر: 1.7.0 أحدث من 1.6.9، وأي نص تاني مش إصدار
+  function verNewer(a, b){
+    function parts(v){
+      var m = String(v || "").replace(/^[vV]/, "").match(/^(\d+)(?:\.(\d+))?(?:\.(\d+))?$/);
+      return m ? [parseInt(m[1], 10), parseInt(m[2] || "0", 10), parseInt(m[3] || "0", 10)] : null;
+    }
+    var x = parts(a), y = parts(b);
+    if(!x || !y) return false;
+    for(var i = 0; i < 3; i++){ if(x[i] !== y[i]) return x[i] > y[i]; }
+    return false;
+  }
+
   function renderUpdate(){
     var btn = $("updBtn"), badge = $("updBadge"), label = $("updLabel");
     if(!btn) return;
     var cur = updState.current || "";
     if(label) label.textContent = L("الإصدار ", "v") + cur;
-    var has = !!updState.has_update && !!updState.latest && updState.latest !== cur;
+    // الإشعار بيرفض أي رقم مش أحدث من اللي شغال، حتى لو الفحص القديم لسه بيقوله
+    var has = !!updState.has_update && !!updState.latest && verNewer(updState.latest, cur);
     btn.classList.toggle("has-update", has);
     if(badge){
       badge.classList.toggle("hidden", !has);
@@ -3010,7 +3023,7 @@
     updState.error = String(d.error || "");
     if(d.page_url) updState.page_url = String(d.page_url);
     if(d.current) updState.current = String(d.current);
-    if(d.latest) updState.latest = String(d.latest);
+    updState.latest = String(d.latest || "");
     updState.has_update = !!d.has_update;
     renderUpdate();
   }
@@ -3039,7 +3052,8 @@
   function openUpdateModal(){
     var from = $("updFrom"), to = $("updTo"), err = $("updErr");
     if(from) from.textContent = updState.current || "";
-    if(to) to.textContent = updState.latest || "";
+    if(to) to.textContent = (updState.latest && verNewer(updState.latest, updState.current))
+      ? updState.latest : L("مفيش — انت على آخر إصدار", "none - you are on the latest version");
     if(err){
       if(updState.error){ err.textContent = L("آخر فحص فشل: ", "The last check failed: ") + updState.error; err.classList.remove("hidden"); }
       else { err.textContent = ""; err.classList.add("hidden"); }

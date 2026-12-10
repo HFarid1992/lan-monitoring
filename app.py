@@ -8056,14 +8056,19 @@ def _update_from_atom():
     """آخر حل: خلاصة الإصدارات (atom) من غير API خالص."""
     raw = _http_read_retry("%s/%s/releases.atom" % (UPDATE_WEB_BASE, UPDATE_REPO), limit=256 * 1024)
     text = raw.decode("utf-8", "replace")
-    match = re.search(r"/releases/tag/([^\"<>\s]+)", text)
-    if not match:
+    # أعلى رقم إصدار في الخلاصة، مش أول تاج فيها: الترتيب مش مضمون، والأول
+    # ممكن يكون أقدم إصدار.
+    latest, latest_tag = "", ""
+    for raw_tag in re.findall(r"/releases/tag/([^\"<>\s]+)", text):
+        tag = urllib.parse.unquote(raw_tag).strip()
+        candidate = tag[1:] if tag[:1] in ("v", "V") else tag
+        if not _ver_tuple(candidate):
+            continue
+        if not latest or version_is_newer(candidate, latest):
+            latest, latest_tag = candidate, tag
+    if not latest:
         raise ValueError("no release tag in the atom feed")
-    tag = urllib.parse.unquote(match.group(1)).strip()
-    latest = tag[1:] if tag[:1] in ("v", "V") else tag
-    if not _ver_tuple(latest):
-        raise ValueError("no version in the atom tag: %r" % tag)
-    return {"latest": latest, "page_url": "%s/%s/releases/tag/%s" % (UPDATE_WEB_BASE, UPDATE_REPO, tag),
+    return {"latest": latest, "page_url": "%s/%s/releases/tag/%s" % (UPDATE_WEB_BASE, UPDATE_REPO, latest_tag),
             "zip_url": "", "zip_name": "", "zip_size": 0, "sums_url": "", "source": "atom"}
 
 
@@ -8113,17 +8118,23 @@ def update_check(force=False):
         attempted = float(state.get("attempted_at") or 0)
     except (TypeError, ValueError):
         attempted = 0.0
+    # الإصدار اللي الفحص ده اتكتب على أساسه. لو النسخة اللي شغالة اتغيّرت بعده،
+    # الفحص القديم مالوش لازمة: بيبقى بيقول "فيه جديد" لنسخة انت أصلاً عديتها.
+    saved_for = str(state.get("current") or "")
+    cached_latest = str(state.get("latest") or "")
+    cached_is_newer = version_is_newer(cached_latest, APP_VERSION)
     cached = {
         "ok": bool(state.get("ok")),
         "current": APP_VERSION,
-        "latest": str(state.get("latest") or ""),
-        "has_update": bool(state.get("has_update")),
+        # رقم أقدم من اللي شغال مش "نسخة جديدة": مبيتعرضش خالص
+        "latest": cached_latest if cached_is_newer else "",
+        "has_update": cached_is_newer,
         "checked_at": float(state.get("checked_at") or 0),
         "page_url": str(state.get("page_url") or UPDATE_PAGE),
         "zip_size": int(state.get("zip_size") or 0),
         "error": str(state.get("error") or ""),
     }
-    if not force and attempted and (now - attempted) < UPDATE_DAY_S:
+    if not force and saved_for == APP_VERSION and attempted and (now - attempted) < UPDATE_DAY_S:
         return cached
     found, reasons = None, []
     for source in (_update_from_api, _update_from_redirect, _update_from_atom):
@@ -8155,6 +8166,7 @@ def update_check(force=False):
         }
         state.update({
             "attempted_at": now, "checked_at": now, "ok": True,
+            "current": APP_VERSION,
             "latest": latest, "has_update": result["has_update"],
             "page_url": result["page_url"], "zip_url": result["zip_url"],
             "zip_name": result["zip_name"], "zip_size": result["zip_size"],
