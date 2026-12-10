@@ -8811,7 +8811,8 @@ def update_apply():
         if _launch_setup(setup_path, cmdline, work):
             app_log("update", "release %s: the setup is open in session %d (%s)" % (latest, here, cmdline))
             return {"ok": True, "verified": True, "swapped": False, "handoff": True,
-                    "session": here, "setup": setup_path, "latest": latest, "size": size,
+                    "session": here, "from_session": here,
+                    "setup": setup_path, "latest": latest, "size": size,
                     "install": install, "args": cmdline,
                     "note": _lang_pick(
                         "تسطيبة الإصدار %s اتفتحت على شاشتك. كمّل الخطوات، والأداة هترجع تشتغل لوحدها في الآخر." % latest,
@@ -8830,7 +8831,8 @@ def update_apply():
                     % (latest, target, ok, detail))
             if ok:
                 return {"ok": True, "verified": True, "swapped": False, "handoff": True,
-                        "session": target, "setup": setup_path, "latest": latest, "size": size,
+                        "session": target, "from_session": here,
+                        "setup": setup_path, "latest": latest, "size": size,
                         "install": install, "args": cmdline, "detail": detail,
                         "note": _lang_pick(
                             "تسطيبة الإصدار %s اتفتحت على شاشة المستخدم اللي داخل على ويندوز. كمّل الخطوات من هناك." % latest,
@@ -8845,7 +8847,7 @@ def update_apply():
     return {"ok": True, "verified": True, "swapped": False, "handoff": False, "offer": True,
             "download_url": "/api/update/setup?token=" + token,
             "name": setup_name, "setup": setup_path, "latest": latest, "size": size,
-            "install": install, "args": quiet_args, "session": here,
+            "install": install, "args": quiet_args, "session": here, "from_session": here,
             "note": _lang_pick(
                 "الأداة شغالة كخدمة، ومفيش مستخدم داخل على ويندوز دلوقتي، فمفيش شاشة يتفتح عليها الويزارد. نزّل التسطيبة من اللينك اللي تحت وافتحها بالدبل كليك.",
                 "The tool runs as a service and nobody is signed in to Windows right now, so there is no screen for the wizard. Download the setup below and open it with a double-click.")}
@@ -8922,6 +8924,13 @@ def update_cli_run(apply=False, report_path=""):
                 "install": str(res.get("install") or ""),
                 "args": str(res.get("args") or ""),
                 "size": int(res.get("size") or 0),
+                # v1.7.1: وأين ذهبت التسطيبة بالظبط: اتسلّمت لجلسة، ولا اتعرضت كتنزيل،
+                # ولا اتفتحت على سطح المكتب اللي الطلب جاي منه.
+                "handoff": bool(res.get("handoff")),
+                "offer": bool(res.get("offer")),
+                "download_url": str(res.get("download_url") or ""),
+                "session": res.get("session"),
+                "from_session": res.get("from_session"),
             })
     except Exception as exc:
         payload["error"] = "%s: %s" % (type(exc).__name__, exc)
