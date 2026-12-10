@@ -131,7 +131,7 @@ INCIDENTS_FILE = os.path.join(DATA_DIR, "incidents.json")
 SESSIONS_FILE = os.path.join(DATA_DIR, "sessions.json")
 WEB_DIR = os.path.join(BASE_DIR, "web")
 
-APP_VERSION = "1.7.0"
+APP_VERSION = "1.7.1"
 
 # --------------------------------------------------------------------------
 # الترجمة — عربي (افتراضي) وإنجليزي
@@ -2601,6 +2601,68 @@ class Store:
             })
         return points
 
+    def wan_history(self, period="day"):
+        """انقطاعات الخطوط في الفترة: مدة الوقوع ونسبة التشغيل لكل خط.
+
+        الحساب من أحداث الخطوط نفسها (وقعت/رجعت)، مش من تخمين: كل وقعة بتقفلها
+        الرجعة اللي بعدها، ولو الخط لسه واقع لحد دلوقتي بيتحسب لحد دلوقتي.
+        """
+        period = period if period in HISTORY_PERIODS else "day"
+        span, _count = HISTORY_PERIODS[period]
+        now = now_ts()
+        start = now - span
+        with self.lock:
+            lines = [self._wan_public_line(line) for line in self.wan["lines"]]
+            events = [dict(ev) for ev in (self.wan.get("events") or [])]
+        rows = {}
+        for line in lines:
+            rows[str(line.get("id"))] = {
+                "id": line.get("id"),
+                "name": str(line.get("name") or ""),
+                "ifname": str(line.get("ifname") or line.get("descr") or ""),
+                "down_s": 0.0,
+                "incidents": 0,
+                "last_down_at": None,
+                "state": "down" if str(line.get("net_effective") or "") == "down" else "up",
+            }
+        open_at = {}
+        for ev in sorted(events, key=lambda item: float(item.get("at") or 0)):
+            key = str(ev.get("line_id"))
+            row = rows.get(key)
+            if row is None:
+                continue
+            at = float(ev.get("at") or 0)
+            kind = str(ev.get("kind") or "")
+            if kind == "down":
+                if at >= start:
+                    row["incidents"] = int(row["incidents"]) + 1
+                row["last_down_at"] = at
+                open_at[key] = at
+            elif kind == "up":
+                began = open_at.pop(key, None)
+                if began is None:
+                    began = at - float(ev.get("duration_s") or 0)
+                if at > start:
+                    row["down_s"] = float(row["down_s"]) + max(0.0, at - max(began, start))
+        for key, began in open_at.items():
+            row = rows.get(key)
+            if row is not None:
+                row["down_s"] = float(row["down_s"]) + max(0.0, now - max(began, start))
+        result = []
+        for row in rows.values():
+            down_s = int(round(float(row["down_s"])))
+            result.append({
+                "id": row["id"],
+                "name": row["name"],
+                "ifname": row["ifname"],
+                "down_s": down_s,
+                "incidents": int(row["incidents"]),
+                "last_down_at": row["last_down_at"],
+                "state": row["state"],
+                "availability": round(max(0.0, 100.0 - 100.0 * down_s / span), 1),
+            })
+        return {"period": period, "span_s": int(span), "server_time": now, "lines": result}
+
     def spark24(self, host_id, now=None):
         """شريط الـ24 ساعة اللي في الكارت: 30 عمود متوسط تأخير + التوفر خلال اليوم."""
         now = now_ts() if now is None else now
@@ -4855,6 +4917,8 @@ class Store:
         limit = max(30.0, interval * 3.0)
         return {
             "version": APP_VERSION,
+            # v1.7.1: مكان البيانات نفسه، عشان يبان في الإعدادات من غير ما يتخمّن.
+            "data_dir": DATA_DIR,
             "settings": self.public_settings(),
             "schedules": self.schedules_public(),
             "hosts": hosts,
@@ -6085,6 +6149,10 @@ class Handler(BaseHTTPRequestHandler):
             if not self._require_auth():
                 return
             self._json(200, STORE.snapshot())
+        elif path == "/api/update/setup":
+            if not self._require_auth():
+                return
+            self._handle_setup_download()
         elif path == "/api/update/check":
             if not self._require_auth():
                 return
@@ -6148,6 +6216,13 @@ class Handler(BaseHTTPRequestHandler):
                 limit = 50
             limit = max(1, min(600, limit))
             self._json(200, STORE.wan_syslog_view(limit))
+        elif path == "/api/wan/history":
+            # v1.7.1: انقطاعات الخطوط في صفحة التقارير، بنفس فترات الأجهزة
+            if not self._require_auth():
+                return
+            query = parse_qs(urlparse(self.path).query)
+            period = (query.get("period") or ["day"])[0]
+            self._json(200, STORE.wan_history(period))
         elif path == "/api/wan/selftest":
             if not self._require_auth():
                 return
@@ -6237,6 +6312,32 @@ class Handler(BaseHTTPRequestHandler):
             self._send(500, t("ملف الواجهة web/%s مش موجود") % filename, "text/plain; charset=utf-8")
             return
         self._send(200, body, ctype)
+
+    def _handle_setup_download(self):
+        """بيقدّم التسطيبة اللي اتأكدنا منها كتنزيل، عشان تروح للتحميلات مباشرة."""
+        query = parse_qs(urlparse(self.path).query)
+        token = (query.get("token") or [""])[0]
+        item = get_setup_offer(token)
+        if not item:
+            self._json(410, {"error": _lang_pick(
+                "لينك التنزيل ده انتهى أو اتستخدم. اضغط تحديث تاني.",
+                "This download link has expired. Press update again.")})
+            return
+        try:
+            with open(str(item.get("path") or ""), "rb") as fh:
+                blob = fh.read()
+        except OSError as exc:
+            app_log("update", "the offered setup is unreadable: %s: %s" % (type(exc).__name__, exc))
+            self._json(410, {"error": _lang_pick(
+                "ملف التسطيبة مش موجود. اضغط تحديث تاني.",
+                "The setup file is gone. Press update again.")})
+            return
+        name = str(item.get("name") or "LanMonitoring-setup.exe")
+        app_log("update", "the offered setup was downloaded (%s, %d bytes)" % (name, len(blob)))
+        self._send(200, blob, "application/octet-stream", headers=[
+            ("Content-Disposition", 'attachment; filename="%s"' % name),
+            ("Content-Length", str(len(blob))),
+        ])
 
     # ---- POST ----
     def do_POST(self):
@@ -7747,18 +7848,21 @@ def _frozen_launcher_command(argv):
             creationflags=flags, timeout=60, env=env)
 
     arg = argv[0].lower() if argv else ""
-    if arg == "--apply-update":
-        # النسخة المؤقتة من البرنامج هي اللي بتنفّذ التبديل، من غير PowerShell ولا batch.
-        plan_path = argv[1] if len(argv) > 1 else ""
-        try:
-            with open(plan_path, "r", encoding="utf-8") as fh:
-                plan = json.load(fh)
-        except Exception as exc:
-            _launcher_log("apply-update: cannot read the plan %r: %s" % (plan_path, exc))
-            return 2
-        ok = apply_update_plan(plan)
-        _launcher_log("apply-update: finished ok=%s" % ok)
-        return 0 if ok else 5
+    if arg == "--launch-setup":
+        # v1.7.1: نفس دالة التسليم اللي الخدمة بتستخدمها، من غير سيرفر ولا واجهة.
+        # الاختبار بينده عليها من تاسك SYSTEM في الجلسة صفر وبيقرا النتيجة JSON.
+        report_path = ""
+        if "--report" in argv:
+            _i = argv.index("--report")
+            if _i + 1 < len(argv):
+                report_path = argv[_i + 1]
+        target = ""
+        _i = argv.index(arg)
+        if _i + 1 < len(argv):
+            target = argv[_i + 1]
+        payload = launch_setup_cli(target, argv, report_path)
+        safe_print(json.dumps(payload, ensure_ascii=False))
+        return 0 if payload.get("ok") else 7
     if arg in ("--update-check", "--update-apply"):
         # أوامر التحديث للترايّ: مفيش سيرفر ولا واجهة، والنتيجة بتتكتب في ملف JSON
         # لأن الـexe بيتشغل من غير كونسول (CREATE_NO_WINDOW).
@@ -8190,6 +8294,11 @@ def update_check(force=False):
         return cached
 
 
+def _setup_updates_supported():
+    """التسطيب من التسطيبة محتاج نسخة الـexe على ويندوز. باقي الحالات بتتحقق بس."""
+    return bool(FROZEN and os.name == "nt")
+
+
 def update_install_dir():
     override = str(os.environ.get("LANMON_UPDATE_INSTALL_DIR") or "").strip()
     if override:
@@ -8244,8 +8353,295 @@ def _update_exit():
     os._exit(0)
 
 
-def _update_apply_zip(info, latest):
-    """مسار احتياطي لما البرنامج بيشتغل من الكود المصدري: بينزّل الـZIP ويتحقق منه بس."""
+# ---------- v1.7.1: التسطيبة لازم تظهر على شاشة المستخدم ----------
+# الخدمة بتشتغل في الجلسة صفر: مفيش سطح مكتب، فأي عملية تبدأها الخدمة مش هتظهر
+# لحد. بنسلّم التسطيبة لجلسة المستخدم اللي على الشاشة، ولو مفيش جلسة بنقدّمها
+# كتنزيل من اللوحة. مفيش حالة بنقول فيها "اتفتحت" وهي ما اتفتحتش.
+SETUP_OFFER_TTL = 1800.0
+SETUP_OFFERS = {}
+SETUP_OFFERS_LOCK = threading.Lock()
+
+
+def current_session_id():
+    """رقم جلسة ويندوز اللي العملية دي شغالة فيها (صفر = جلسة الخدمات)."""
+    if os.name != "nt":
+        return -1
+    try:
+        import ctypes
+        sid = ctypes.c_ulong()
+        if ctypes.windll.kernel32.ProcessIdToSessionId(os.getpid(), ctypes.byref(sid)):
+            return int(sid.value)
+    except Exception:
+        pass
+    return -1
+
+
+def active_console_session():
+    """جلسة المستخدم اللي على الشاشة دلوقتي، أو None لو مفيش حد داخل."""
+    if os.name != "nt":
+        return None
+    try:
+        import ctypes
+        sid = int(ctypes.windll.kernel32.WTSGetActiveConsoleSessionId())
+    except Exception:
+        return None
+    if sid <= 0 or sid == 0xFFFFFFFF:
+        return None
+    return sid
+
+
+def _running_as_system():
+    """هل العملية دي شغالة بحساب SYSTEM؟ (الخدمة والتاسك بيشتغلوا كده)."""
+    if os.name != "nt":
+        return False
+    try:
+        import ctypes
+        from ctypes import wintypes
+        advapi = ctypes.WinDLL("advapi32", use_last_error=True)
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        token = wintypes.HANDLE()
+        if not advapi.OpenProcessToken(kernel32.GetCurrentProcess(), 0x0008, ctypes.byref(token)):
+            return False
+        try:
+            size = wintypes.DWORD(0)
+            advapi.GetTokenInformation(token, 1, None, 0, ctypes.byref(size))
+            if not size.value:
+                return False
+            buf = ctypes.create_string_buffer(size.value)
+            if not advapi.GetTokenInformation(token, 1, buf, size.value, ctypes.byref(size)):
+                return False
+            sid = ctypes.cast(buf, ctypes.POINTER(ctypes.c_void_p))[0]
+            text = wintypes.LPWSTR()
+            if not advapi.ConvertSidToStringSidW(ctypes.c_void_p(sid), ctypes.byref(text)):
+                return False
+            try:
+                return str(text.value or "").strip() == "S-1-5-18"
+            finally:
+                kernel32.LocalFree(text)
+        finally:
+            kernel32.CloseHandle(token)
+    except Exception:
+        return False
+
+
+def _setup_args(install, include_current_user):
+    """أوامر التسطيبة: نفس الفولدر، ومن غير /CURRENTUSER لو اللي بيبعت العملية SYSTEM."""
+    args = []
+    if install:
+        args.append("/DIR=%s" % install)
+    if include_current_user and not _running_as_system():
+        args.append("/CURRENTUSER")
+    args.append("/NORESTART")
+    # للاختبار على الرَنر بس: تشغيل التسطيبة صامت بدل الويزارد
+    extra = str(os.environ.get("LANMON_UPDATE_SETUP_ARGS") or "").strip()
+    if extra:
+        args.extend(extra.split())
+    return args
+
+
+def _setup_cmdline(args):
+    return " ".join(('"%s"' % a) if (" " in a or not a) else a for a in args)
+
+
+def launch_setup_in_session(path, args, workdir, session_id):
+    """بتشغّل التسطيبة في جلسة المستخدم اللي على الشاشة. بترجع (ok, detail).
+
+    توكن المستخدم بيتاخد من الجلسة، بيتعمل منه توكن أساسي، والعملية بتبدأ بسطح
+    مكتب winsta0\default وببيئة المستخدم نفسه (TEMP بتاعه، مش TEMP بتاع SYSTEM).
+    """
+    if os.name != "nt":
+        return False, "windows only"
+    try:
+        import ctypes
+        from ctypes import wintypes
+    except Exception as exc:
+        return False, "ctypes unavailable: %s: %s" % (type(exc).__name__, exc)
+
+    class STARTUPINFOW(ctypes.Structure):
+        _fields_ = [
+            ("cb", wintypes.DWORD), ("lpReserved", wintypes.LPWSTR),
+            ("lpDesktop", wintypes.LPWSTR), ("lpTitle", wintypes.LPWSTR),
+            ("dwX", wintypes.DWORD), ("dwY", wintypes.DWORD),
+            ("dwXSize", wintypes.DWORD), ("dwYSize", wintypes.DWORD),
+            ("dwXCountChars", wintypes.DWORD), ("dwYCountChars", wintypes.DWORD),
+            ("dwFillAttribute", wintypes.DWORD), ("dwFlags", wintypes.DWORD),
+            ("wShowWindow", wintypes.WORD), ("cbReserved2", wintypes.WORD),
+            ("lpReserved2", ctypes.POINTER(ctypes.c_byte)),
+            ("hStdInput", wintypes.HANDLE), ("hStdOutput", wintypes.HANDLE),
+            ("hStdError", wintypes.HANDLE),
+        ]
+
+    class PROCESS_INFORMATION(ctypes.Structure):
+        _fields_ = [
+            ("hProcess", wintypes.HANDLE), ("hThread", wintypes.HANDLE),
+            ("dwProcessId", wintypes.DWORD), ("dwThreadId", wintypes.DWORD),
+        ]
+
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    advapi = ctypes.WinDLL("advapi32", use_last_error=True)
+    wtsapi = ctypes.WinDLL("wtsapi32", use_last_error=True)
+    userenv = ctypes.WinDLL("userenv", use_last_error=True)
+    try:
+        session_id = int(session_id)
+    except (TypeError, ValueError):
+        return False, "bad session id"
+
+    token = wintypes.HANDLE()
+    if not wtsapi.WTSQueryUserToken(wintypes.ULONG(session_id), ctypes.byref(token)):
+        return False, "WTSQueryUserToken(session %d) failed: %d" % (session_id, ctypes.get_last_error())
+    primary = wintypes.HANDLE()
+    env_block = ctypes.c_void_p()
+    try:
+        if not advapi.DuplicateTokenEx(token, 0x02000000, None, 2, 1, ctypes.byref(primary)):
+            return False, "DuplicateTokenEx failed: %d" % ctypes.get_last_error()
+        if not userenv.CreateEnvironmentBlock(ctypes.byref(env_block), primary, False):
+            env_block = ctypes.c_void_p()
+        si = STARTUPINFOW()
+        si.cb = ctypes.sizeof(si)
+        si.lpDesktop = "winsta0\\default"
+        pi = PROCESS_INFORMATION()
+        cmdline = _setup_cmdline([path] + list(args))
+        created = advapi.CreateProcessAsUserW(
+            primary, None, ctypes.c_wchar_p(cmdline), None, None, False,
+            0x00000400 if env_block else 0,
+            env_block,
+            ctypes.c_wchar_p(workdir) if workdir else None,
+            ctypes.byref(si), ctypes.byref(pi))
+        if not created:
+            return False, "CreateProcessAsUserW failed: %d" % ctypes.get_last_error()
+        kernel32.CloseHandle(pi.hThread)
+        kernel32.CloseHandle(pi.hProcess)
+        return True, "session %d, pid %d" % (session_id, int(pi.dwProcessId))
+    finally:
+        if env_block:
+            userenv.DestroyEnvironmentBlock(env_block)
+        if primary:
+            kernel32.CloseHandle(primary)
+        if token:
+            kernel32.CloseHandle(token)
+
+
+def _drop_offer_file(item):
+    if not isinstance(item, dict):
+        return
+    path = str(item.get("path") or "")
+    if not path:
+        return
+    try:
+        os.remove(path)
+    except OSError:
+        pass
+    folder = os.path.dirname(path)
+    if os.path.basename(folder).startswith("lanmon-update-"):
+        try:
+            os.rmdir(folder)
+        except OSError:
+            pass
+
+
+def register_setup_offer(path, name, version):
+    """بيسجّل التسطيبة اللي اتأكدنا منها للتنزيل من اللوحة، وبيرجّع التوكن."""
+    now = time.time()
+    token = uuid.uuid4().hex
+    with SETUP_OFFERS_LOCK:
+        stale = [k for k, v in SETUP_OFFERS.items()
+                 if now - float(v.get("at") or 0) > SETUP_OFFER_TTL]
+        for key in stale:
+            _drop_offer_file(SETUP_OFFERS.pop(key, None))
+        SETUP_OFFERS[token] = {"path": path, "name": name, "version": version,
+                               "at": now, "served": 0}
+    return token
+
+
+def get_setup_offer(token):
+    """التسطيبة اللي ورا التوكن ده، أو None لو انتهت أو الملف مش موجود."""
+    now = time.time()
+    with SETUP_OFFERS_LOCK:
+        key = str(token or "").strip()
+        item = SETUP_OFFERS.get(key)
+        if not item:
+            return None
+        if now - float(item.get("at") or 0) > SETUP_OFFER_TTL or not os.path.exists(str(item.get("path") or "")):
+            _drop_offer_file(SETUP_OFFERS.pop(key, None))
+            return None
+        item["served"] = int(item.get("served") or 0) + 1
+        return dict(item)
+
+
+def launch_setup_cli(target, argv, report_path=""):
+    """--launch-setup: نفس دالة التسليم من غير سيرفر، والنتيجة JSON للاختبار."""
+    payload = {"ok": False, "current": APP_VERSION, "session": current_session_id(),
+               "as_system": _running_as_system(), "handoff": False, "offer": False,
+               "download_url": "", "args": "", "detail": "", "error": ""}
+    path = str(target or "").strip()
+    install = ""
+    if "--dir" in argv:
+        index = argv.index("--dir")
+        if index + 1 < len(argv):
+            install = argv[index + 1]
+    # كل اللي بعد --args هو أمر التشغيل كما هو (بيتقرا لآخره، فالاختبار يقدر
+    # يبعت أمر كامل من غير لف ودوران مع علامات التنصيص)
+    extra = []
+    if "--args" in argv:
+        index = argv.index("--args")
+        extra = [part for part in argv[index + 1:] if part]
+    forced = None
+    if "--session" in argv:
+        index = argv.index("--session")
+        if index + 1 < len(argv):
+            try:
+                forced = int(argv[index + 1])
+            except (TypeError, ValueError):
+                forced = None
+    try:
+        if not path:
+            payload["error"] = "no setup path given"
+            return payload
+        if not os.path.exists(path):
+            payload["error"] = "missing setup: %s" % path
+            return payload
+        args = _setup_args(install, include_current_user=True) + list(extra)
+        payload["args"] = _setup_cmdline([path] + args)
+        here = current_session_id()
+        if here > 0 and forced is None:
+            # إحنا أصلًا على سطح مكتب مستخدم: نفتحها هنا مباشرة
+            ok = _launch_setup(path, _setup_cmdline(args), os.path.dirname(path))
+            payload["detail"] = "opened in this session" if ok else "ShellExecuteW refused"
+            payload["ok"] = bool(ok)
+            payload["handoff"] = bool(ok)
+            if not ok:
+                payload["error"] = "could not open the setup in this session"
+            return payload
+        target_session = forced if forced is not None else active_console_session()
+        if not target_session or target_session <= 0:
+            # مفيش جلسة نقدر نفتح فيها الويزارد: نفس قرار الخدمة، تنزيل مش "اتفتح"
+            payload["ok"] = True
+            payload["offer"] = True
+            payload["detail"] = "no interactive session - offered as a download"
+            return payload
+        ok, detail = launch_setup_in_session(path, args, os.path.dirname(path), target_session)
+        payload["detail"] = detail
+        payload["session"] = target_session
+        payload["handoff"] = bool(ok)
+        payload["ok"] = bool(ok)
+        if not ok:
+            payload["offer"] = True
+            payload["error"] = detail
+        return payload
+    finally:
+        app_log("update", "launch-setup: ok=%s offer=%s handoff=%s session=%s detail=%s"
+                % (payload.get("ok"), payload.get("offer"), payload.get("handoff"),
+                   payload.get("session"), payload.get("detail")))
+        if report_path:
+            try:
+                with open(report_path, "w", encoding="utf-8") as fh:
+                    json.dump(payload, fh, ensure_ascii=False)
+            except Exception as exc:
+                _launcher_log("launch-setup: cannot write the report %r: %s" % (report_path, exc))
+
+
+def _update_verify_zip(info, latest):
+    """لما البرنامج بيشتغل من الكود المصدري: بينزّل الـZIP ويتحقق منه بس، ومش بيبدّل أي ملف."""
     zip_url = str(info.get("zip_url") or "")
     sums_url = str(info.get("sums_url") or "")
     if not zip_url or not sums_url:
@@ -8335,13 +8731,20 @@ def _update_apply_zip(info, latest):
 
 
 def update_apply():
-    """بينزّل ملف تسطيبة الإصدار الجديد، بيتأكد منه، وبيشغّله — زي VLC.
+    """بينزّل تسطيبة الإصدار الجديد، بيتأكد منها، وبيوصّلها للمستخدم — زي VLC.
 
-    البرنامج مش بيبدّل ملفاته بنفسه ولا بيبعت هيلبر يبدّل ملف مشغول. هو بينزّل
-    LanMonitoring-<version>-setup.exe، بيتحقق من بصمته في checksums.txt، ويفتحه
-    للمستخدم، والعملية اللي فتحته بتقفل. التسطيبة هي اللي بتوقف الخدمة وتبدّل
-    الملفات في نفس الفولدر وترجع تشغّل الخدمة. لو المستخدم قفل الويزارد، مفيش
-    أي حاجة اتغيرت والإصدار القديم لسه شغال.
+    البرنامج مش بيبدّل ملفاته بنفسه. هو بينزّل LanMonitoring-<version>-setup.exe،
+    بيتحقق من بصمته في checksums.txt، وبعد كده:
+
+    * لو الطلب جاي من سطح مكتب المستخدم (الترايّ، أو نسخة بيد المستخدم): بيفتح
+      الويزارد هنا على طول.
+    * لو الطلب جاي من الخدمة (الجلسة صفر، مفيش سطح مكتب): بيسلّم التسطيبة لجلسة
+      المستخدم اللي على الشاشة، فبتظهر على شاشته هو.
+    * لو مفيش جلسة مستخدم أصلًا: مبيقولش "اتفتحت" — بيقدّم التسطيبة نفسها كتنزيل
+      من اللوحة، والمستخدم بيفتحها بالدبل كليك.
+
+    في كل الحالات، التسطيبة هي اللي بتوقف الخدمة وتبدّل الملفات في نفس الفولدر
+    وترجّع الخدمة. لو المستخدم قفل الويزارد، مفيش أي حاجة اتغيرت.
     """
     info = update_check(force=True)
     if not info.get("ok"):
@@ -8356,9 +8759,9 @@ def update_apply():
     setup_url = str(info.get("setup_url") or "")
     setup_name = str(info.get("setup_name") or ("LanMonitoring-%s-setup.exe" % latest))
     sums_url = str(info.get("sums_url") or "")
-    if not (FROZEN and os.name == "nt" and setup_url and sums_url):
+    if not (_setup_updates_supported() and setup_url and sums_url):
         # من غير نسخة الـexe مفيش تسطيب: بنتحقق من الملف بس
-        return _update_apply_zip(info, latest)
+        return _update_verify_zip(info, latest)
     if not setup_url or not sums_url:
         app_log("update", "release %s has no setup asset or no checksums.txt" % latest)
         return {"ok": False, "error": _lang_pick(
@@ -8399,28 +8802,53 @@ def update_apply():
 
     # التسطيبة بتتسطب على نفس الفولدر اللي البرنامج شغال منه، مش على مكان تاني
     install = update_install_dir()
-    args = []
-    if install:
-        args.append("/DIR=%s" % install)
-    args.extend(["/CURRENTUSER", "/NORESTART"])
-    # للاختبار على الرَنر بس: تشغيل التسطيبة صامت بدل الويزارد
-    extra = str(os.environ.get("LANMON_UPDATE_SETUP_ARGS") or "").strip()
-    if extra:
-        args.extend(extra.split())
-    cmdline = " ".join(('"%s"' % a) if (" " in a or not a) else a for a in args)
-    if not _launch_setup(setup_path, cmdline, work):
-        app_log("update", "could not start the setup %r with %r" % (setup_path, cmdline))
-        return {"ok": False, "error": _lang_pick(
-            "مش قادر أفتح ملف التسطيبة. مفيش أي حاجة اتغيرت.",
-            "Could not start the setup file. Nothing was changed.")}
-    app_log("update", "release %s: the setup is open (%s)" % (latest, cmdline))
-    return {"ok": True, "verified": True, "swapped": False, "setup": setup_path, "latest": latest,
-            "size": size, "install": install, "args": cmdline,
+    here = current_session_id()
+
+    # 1) إحنا على سطح مكتب المستخدم: الويزارد يفتح هنا
+    if here > 0:
+        args = _setup_args(install, include_current_user=True)
+        cmdline = _setup_cmdline(args)
+        if _launch_setup(setup_path, cmdline, work):
+            app_log("update", "release %s: the setup is open in session %d (%s)" % (latest, here, cmdline))
+            return {"ok": True, "verified": True, "swapped": False, "handoff": True,
+                    "session": here, "setup": setup_path, "latest": latest, "size": size,
+                    "install": install, "args": cmdline,
+                    "note": _lang_pick(
+                        "تسطيبة الإصدار %s اتفتحت على شاشتك. كمّل الخطوات، والأداة هترجع تشتغل لوحدها في الآخر." % latest,
+                        "The setup for version %s is open on your screen. Follow it through and the tool comes back by itself." % latest)}
+        app_log("update", "release %s: could not open the setup in this session" % latest)
+    else:
+        # 2) الطلب جاي من الخدمة: بنسلّم التسطيبة لجلسة المستخدم اللي على الشاشة.
+        #    من غير /CURRENTUSER: اللي بيبدأ العملية هنا SYSTEM، والمستخدم هو اللي
+        #    هيشغّل التسطيبة بنفسه، فبتتسطب على حسابه من غير ما حد يحددهاله.
+        target = active_console_session()
+        if target:
+            args = _setup_args(install, include_current_user=False)
+            cmdline = _setup_cmdline(args)
+            ok, detail = launch_setup_in_session(setup_path, cmdline, work, target)
+            app_log("update", "release %s: handoff to session %d -> %s (%s)"
+                    % (latest, target, ok, detail))
+            if ok:
+                return {"ok": True, "verified": True, "swapped": False, "handoff": True,
+                        "session": target, "setup": setup_path, "latest": latest, "size": size,
+                        "install": install, "args": cmdline, "detail": detail,
+                        "note": _lang_pick(
+                            "تسطيبة الإصدار %s اتفتحت على شاشة المستخدم اللي داخل على ويندوز. كمّل الخطوات من هناك." % latest,
+                            "The setup for version %s is open on the signed-in user's screen. Finish it there." % latest)}
+
+    # 3) مفيش شاشة نقدر نفتح عليها الويزارد: التسطيبة نفسها تتقدّم كتنزيل من اللوحة
+    token = register_setup_offer(setup_path, setup_name, latest)
+    app_log("update", "release %s: no interactive session - the verified setup is offered as a download" % latest)
+    # الأوامر اللي الخدمة كانت هتستخدمها لو كان فيه جلسة: من غير /CURRENTUSER، لأن
+    # اللي بيبعت العملية SYSTEM. المستخدم بيفتح التسطيبة بنفسه بعد التنزيل.
+    quiet_args = _setup_cmdline(_setup_args(install, include_current_user=False))
+    return {"ok": True, "verified": True, "swapped": False, "handoff": False, "offer": True,
+            "download_url": "/api/update/setup?token=" + token,
+            "name": setup_name, "setup": setup_path, "latest": latest, "size": size,
+            "install": install, "args": quiet_args, "session": here,
             "note": _lang_pick(
-                "تسطيبة الإصدار %s اتفتحت. كمّل الخطوات، والأداة هترجع تشتغل لوحدها في الآخر."
-                % latest,
-                "The setup for version %s is open. Follow it through and the tool comes back by itself."
-                % latest)}
+                "الأداة شغالة كخدمة، ومفيش مستخدم داخل على ويندوز دلوقتي، فمفيش شاشة يتفتح عليها الويزارد. نزّل التسطيبة من اللينك اللي تحت وافتحها بالدبل كليك.",
+                "The tool runs as a service and nobody is signed in to Windows right now, so there is no screen for the wizard. Download the setup below and open it with a double-click.")}
 
 
 def _launch_setup(path, args, workdir):
@@ -8435,288 +8863,6 @@ def _launch_setup(path, args, workdir):
     except Exception as exc:
         app_log("update", "ShellExecuteW failed: %s: %s" % (type(exc).__name__, exc))
         return False
-
-def _pid_alive(pid):
-    """هل العملية دي لسه شغالة؟ (من غير أي PowerShell)"""
-    try:
-        pid = int(pid)
-    except (TypeError, ValueError):
-        return False
-    if pid <= 0:
-        return False
-    if os.name != "nt":
-        try:
-            os.kill(pid, 0)
-            return True
-        except OSError:
-            return False
-    import ctypes
-    PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
-    STILL_ACTIVE = 259
-    kernel32 = ctypes.windll.kernel32
-    handle = kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
-    if not handle:
-        return False
-    try:
-        code = ctypes.c_ulong()
-        if not kernel32.GetExitCodeProcess(handle, ctypes.byref(code)):
-            return False
-        return code.value == STILL_ACTIVE
-    finally:
-        kernel32.CloseHandle(handle)
-
-
-def _copy_tree_over(source, target):
-    """ينسخ شجرة ملفات فوق التانية، ويستبدل أي ملف قديم."""
-    os.makedirs(target, exist_ok=True)
-    for base, dirs, files in os.walk(source):
-        rel = os.path.relpath(base, source)
-        dest_dir = target if rel == "." else os.path.join(target, rel)
-        os.makedirs(dest_dir, exist_ok=True)
-        for name in files:
-            src = os.path.join(base, name)
-            dst = os.path.join(dest_dir, name)
-            try:
-                shutil.copy2(src, dst)
-            except OSError:
-                time.sleep(0.2)
-                shutil.copy2(src, dst)
-
-
-def _restore_tree(backup, target):
-    """يرجّع فولدر التثبيت زي ما كان بالحرف: بينسخ النسخة الاحتياطية،
-    وبيشيل أي ملف النسخة الجديدة كانت ضافته."""
-    _copy_tree_over(backup, target)
-    keep = set()
-    for base, dirs, files in os.walk(backup):
-        rel = os.path.relpath(base, backup)
-        for name in files:
-            keep.add(os.path.normcase(name if rel == "." else os.path.join(rel, name)))
-    for base, dirs, files in os.walk(target, topdown=False):
-        rel = os.path.relpath(base, target)
-        for name in files:
-            key = os.path.normcase(name if rel == "." else os.path.join(rel, name))
-            if key not in keep:
-                try:
-                    os.remove(os.path.join(base, name))
-                except OSError:
-                    pass
-        if rel != ".":
-            try:
-                os.rmdir(base)
-            except OSError:
-                pass
-
-
-def apply_update_plan(plan):
-    """تنفيذ التبديل من نسخة من البرنامج بره فولدر التثبيت.
-
-    مفيش PowerShell ولا ملف batch في أي خطوة: البرنامج بينسخ نفسه لفولدر مؤقت
-    ويشغّل النسخة دي بـ--apply-update، فهي اللي بتستبدل الملفات وترجّع الأداة.
-    """
-    log_path = str(plan.get("log") or "")
-
-    def log(text):
-        if not log_path:
-            return
-        try:
-            os.makedirs(os.path.dirname(log_path), exist_ok=True)
-            with open(log_path, "a", encoding="utf-8") as fh:
-                fh.write("%s  applier: %s\n" % (datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"), text))
-        except Exception:
-            pass
-
-    install = str(plan.get("install") or "")
-    source = str(plan.get("source") or "")
-    backup = str(plan.get("backup") or "")
-    exe = str(plan.get("exe") or os.path.join(install, "LanMonitoring.exe"))
-    app_args = str(plan.get("app_args") or "--server --no-browser")
-    port = int(plan.get("port") or 8080)
-    log("started for pid %s (install=%s)" % (plan.get("pid"), install))
-
-    service_mode = bool(plan.get("service"))
-
-    deadline = time.time() + float(plan.get("wait") or 120)
-    while time.time() < deadline and _pid_alive(plan.get("pid")):
-        time.sleep(0.4)
-    time.sleep(0.9)
-    log("the old process is gone")
-
-    if service_mode:
-        # الخدمة ماسكة الـexe، ومحدش يقدر يبدّل ملف مشغول
-        try:
-            ok_stop, msg_stop, _detail = remove_service(stop_first=True)
-            log("service stopped for the update: ok=%s %s" % (ok_stop, msg_stop))
-        except Exception as exc:
-            log("could not stop the service: %s: %s" % (type(exc).__name__, exc))
-
-    if not (os.path.isdir(install) and os.path.isdir(source)):
-        log("missing folder: install=%s source=%s" % (os.path.isdir(install), os.path.isdir(source)))
-        return False
-
-    def start_app():
-        flags = 0
-        if os.name == "nt":
-            flags = 0x08000000 | 0x00000008 | 0x00000200
-        env = dict(os.environ)
-        env["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
-        for key in ("_PYI_APPLICATION_HOME_DIR", "_PYI_ARCHIVE_FILE", "_PYI_PARENT_PROCESS_LEVEL", "_MEIPASS2"):
-            env.pop(key, None)
-        args = [exe] + ([a for a in app_args.split(" ") if a] if app_args else [])
-        return subprocess.Popen(args, cwd=install, stdin=subprocess.DEVNULL,
-                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                                close_fds=True, creationflags=flags, env=env)
-
-    def wait_up(seconds):
-        end = time.time() + seconds
-        while time.time() < end:
-            try:
-                with socket.create_connection(("127.0.0.1", port), timeout=1.0):
-                    return True
-            except OSError:
-                time.sleep(0.5)
-        return False
-
-    def stop_app(proc_):
-        """النسخة الجديدة اللي مش بترد لازم تقف الأول، وإلا ملفاتها مقفولة والرجوع بيفشل."""
-        if proc_ is None:
-            return
-        try:
-            proc_.terminate()
-            proc_.wait(timeout=15)
-        except Exception:
-            try:
-                proc_.kill()
-                proc_.wait(timeout=5)
-            except Exception:
-                pass
-
-    def rollback(reason, proc_=None):
-        log(reason + " - rolling back")
-        stop_app(proc_)
-        try:
-            _restore_tree(backup, install)
-            log("the old files are back in place")
-        except Exception as exc:
-            log("rollback copy failed: %s: %s" % (type(exc).__name__, exc))
-        if service_mode:
-            try:
-                ok_ins, msg_ins, _detail = install_service(remove_task=False, port=port, start_now=True)
-                log("service started again after the rollback: ok=%s %s" % (ok_ins, msg_ins))
-            except Exception as exc:
-                log("could not start the service after the rollback: %s: %s" % (type(exc).__name__, exc))
-        else:
-            try:
-                start_app()
-                log("the old version was started again")
-            except Exception as exc:
-                log("could not start the old version: %s" % exc)
-        return False
-
-    try:
-        if os.path.isdir(backup):
-            shutil.rmtree(backup, ignore_errors=True)
-        shutil.copytree(install, backup)
-        log("backup copied to %s" % backup)
-    except Exception as exc:
-        log("backup failed: %s: %s - nothing was changed" % (type(exc).__name__, exc))
-        try:
-            start_app()
-        except Exception:
-            pass
-        return False
-
-    try:
-        _copy_tree_over(source, install)
-        log("new files copied")
-    except Exception as exc:
-        return rollback("copy failed: %s: %s" % (type(exc).__name__, exc))
-
-    proc = None
-    if service_mode:
-        try:
-            ok_ins, msg_ins, _detail = install_service(remove_task=False, port=port, start_now=True)
-            log("service started again with the new files: ok=%s %s" % (ok_ins, msg_ins))
-        except Exception as exc:
-            return rollback("could not start the service with the new files: %s" % exc, proc)
-    else:
-        try:
-            proc = start_app()
-            log("new version started, pid %s" % proc.pid)
-        except Exception as exc:
-            return rollback("could not start the new version: %s" % exc, proc)
-
-    if wait_up(float(plan.get("start_wait") or 25)):
-        log("new version answers - update finished")
-        shutil.rmtree(backup, ignore_errors=True)
-        return True
-
-    return rollback("the new version did not answer on port %d" % port, proc)
-
-
-def start_update_applier(source, install, backup, latest):
-    """بينسخ البرنامج نفسه لفولدر مؤقت ويشغّل النسخة دي لتنفيذ التبديل.
-
-    الفولدر جوه فولدر بيانات البرنامج مش في %TEMP%: المكان ده معروف إنه بيشتغل
-    على جهازه (الترايّ نفسه بيتفك هناك وبشتغل)، ومفيش أداة تنزيل ملفات مؤقتة
-    بتمسحه في نص التبديل.
-    """
-    try:
-        os.makedirs(DATA_DIR, exist_ok=True)
-    except OSError:
-        pass
-    plan_dir = tempfile.mkdtemp(prefix=APPLIER_PREFIX, dir=DATA_DIR)
-    applier_exe = os.path.join(plan_dir, "LanMonitoring.exe")
-    shutil.copy2(os.path.abspath(sys.executable), applier_exe)
-    internal_src = os.path.join(os.path.dirname(os.path.abspath(sys.executable)), "_internal")
-    if os.path.isdir(internal_src):
-        shutil.copytree(internal_src, os.path.join(plan_dir, "_internal"))
-    plan = {
-        "source": source,
-        "install": install,
-        "backup": backup,
-        "exe": os.path.join(install, "LanMonitoring.exe"),
-        "app_args": os.environ.get("LANMON_RESTART_ARGS") or "--server --no-browser",
-        "log": os.path.join(DATA_DIR, "logs", "update.log"),
-        "pid": os.getpid(),
-        "port": int(os.environ.get("LANMON_PORT") or 8080),
-        "start_wait": 25,
-        "wait": 120,
-        "version": latest,
-    }
-    # v1.7.0: لو الأداة شغالة كخدمة، الخدمة ماسكة الـexe، فلازم تتوقف والملفات
-    # تتبدل بصلاحية أدمن. الهيلبر بيتشغّل مرفوع (UAC مرة واحدة) في الحالة دي بس.
-    try:
-        plan["service"] = bool(service_status().get("installed"))
-    except Exception:
-        plan["service"] = False
-    plan_path = os.path.join(plan_dir, UPDATE_PLAN_NAME)
-    with open(plan_path, "w", encoding="utf-8") as fh:
-        json.dump(plan, fh)
-    if plan["service"] and os.name == "nt":
-        try:
-            import ctypes
-            rc = int(ctypes.windll.shell32.ShellExecuteW(
-                None, "runas", applier_exe, '--apply-update "%s"' % plan_path, install, 0))
-            if rc > 32:
-                app_log("update", "the service is installed: the applier runs elevated")
-                return None, plan_dir
-            app_log("update", "elevating the applier was refused (%s) - trying as the user" % rc)
-        except Exception as exc:
-            app_log("update", "could not elevate the applier: %s: %s" % (type(exc).__name__, exc))
-    flags = 0
-    if os.name == "nt":
-        flags = 0x08000000 | 0x00000008 | 0x00000200
-    env = dict(os.environ)
-    env["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
-    for key in ("_PYI_APPLICATION_HOME_DIR", "_PYI_ARCHIVE_FILE", "_PYI_PARENT_PROCESS_LEVEL", "_MEIPASS2"):
-        env.pop(key, None)
-    proc = subprocess.Popen([applier_exe, "--apply-update", plan_path],
-                            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                            stderr=subprocess.DEVNULL, close_fds=True,
-                            creationflags=flags, env=env)
-    return proc, plan_dir
-
 
 APPLIER_PREFIX = "applier-"
 OLD_APPLIER_PREFIX = "lanmon-applier-"
@@ -8926,6 +9072,7 @@ def main():
     parser.add_argument("--check-tls", action="store_true", help="fetch the GitHub API over TLS and report (build check)")
     parser.add_argument("--update-check", action="store_true", help="check for a newer release, print JSON, exit (tray)")
     parser.add_argument("--update-apply", action="store_true", help="download and install the newer release, then exit (tray)")
+    parser.add_argument("--launch-setup", default="", help="hand a setup file to the signed-in user's session and print the result (build check)")
     parser.add_argument("--report", default="", help="write the update result as JSON to this path (tray)")
     parser.add_argument("--install-task", action="store_true", help="register the boot task that runs as SYSTEM (administrator shell)")
     parser.add_argument("--remove-task", action="store_true", help="remove the boot task (administrator shell)")
@@ -8946,6 +9093,11 @@ def main():
         payload = update_cli_run(args.update_apply, args.report)
         safe_print(json.dumps(payload))
         return 0 if payload.get("ok") else 4
+
+    if args.launch_setup:
+        payload = launch_setup_cli(args.launch_setup, sys.argv[1:], args.report)
+        safe_print(json.dumps(payload, ensure_ascii=False))
+        return 0 if payload.get("ok") else 7
 
     if args.install_task or args.remove_task or args.task_status:
         if args.task_status:

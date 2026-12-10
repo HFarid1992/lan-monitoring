@@ -1,6 +1,6 @@
 ﻿==========================================================
  Lan Monitoring - network and server monitoring
- Version 1.7.0
+ Version 1.7.1
 ==========================================================
 
 This file explains the tool from the moment you unzip it to the last
@@ -13,7 +13,7 @@ field is written with the exact name you see on screen.
 ==========================================================
 
   1. Unzip the whole ZIP into a fixed folder, or run
-     LanMonitoring-1.7.0-setup.exe if you want it installed (section
+     LanMonitoring-1.7.1-setup.exe if you want it installed (section
      a2 below).
   2. Double-click  LanMonitoring.exe .
      No Python, nothing to install; the ZIP runs on its own.
@@ -28,7 +28,46 @@ field is written with the exact name you see on screen.
 Everything below explains each piece in detail.
 
 ==========================================================
- 0.1) What is new in 1.7.0
+ 0.1) What is new in 1.7.1
+==========================================================
+
+  1. The update now reaches you even when the tool runs as a
+     service. The service has no desktop of its own, so 1.7.0 could
+     open the setup where you could not see it and still say it was
+     open. Now the setup is handed to the session you are signed in
+     to, so the wizard appears on your own screen. If nobody is
+     signed in to Windows, the dashboard gives you the verified
+     setup as a download instead: it lands in your Downloads
+     folder, and you open it with a double-click. The tool never
+     says the wizard opened when it did not.
+
+  2. The version number is right everywhere. The badge next to the
+     version could show an older release as if it were newer, so a
+     tool already up to date looked out of date. The footer, the
+     navigation column and the update window now agree, and a check
+     that found nothing newer clears the old badge.
+
+  3. Settings has a "Data folder" row: it shows the folder the tool
+     is really using at that moment (the service can be pointed at
+     a different one). Press it to copy the path.
+
+  4. The number on the Log tab counts the incidents you have not
+     opened yet, and it goes to zero when you open the Log. How many
+     incidents are still open right now is shown inside the page.
+
+  5. Reports has a "Lines in the same period" table: for every
+     internet line, the uptime, the downtime and how many times it
+     went down, for the day, the week or the month you picked. It is
+     counted from the line's own down and back events.
+
+  6. The old file-swap helper is gone. Nothing copies the program
+     over itself any more; the setup file is the only thing that
+     replaces the files.
+
+  7. This file and the Arabic one are updated to 1.7.1.
+
+==========================================================
+ 0.2) What is new in 1.7.0
 ==========================================================
 
   1. The tool can now run as a real Windows service, named
@@ -1511,6 +1550,12 @@ Anything that goes wrong with the icon is written to
         registers and starts the service again. The tool does not
         swap its own files any more, and nothing is left running in
         the background.
+        When the request comes from the service and you are signed
+        in, the wizard opens on your own desktop. When nobody is
+        signed in to Windows there is no screen to open it on, so
+        the window gives you a "Download the setup" button instead:
+        the file is the one that was just verified, it goes to your
+        Downloads folder, and you open it with a double-click.
      5. If you close the setup wizard without finishing it,
         nothing is changed and the version you had keeps running.
         If you let it finish, the dashboard comes back on its own
