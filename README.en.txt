@@ -1,6 +1,6 @@
 ﻿==========================================================
  Lan Monitoring - network and server monitoring
- Version 1.6.4
+ Version 1.6.5
 ==========================================================
 
 This file explains the tool from the moment you unzip it to the last
@@ -27,7 +27,28 @@ Everything below explains each piece in detail.
 
 ==========================================================
 ==========================================================
- 0.1) What is new in 1.6.4
+ 0.1) What is new in 1.6.5
+==========================================================
+
+  1. A 24-hour strip on every device card. Thirty small bars under
+     the name and address, one per hour of the last 24 hours; the
+     height of a bar is the average response time in that hour.
+     Green is normal, amber is slower than your slow limit, red
+     means the device was down during that hour, and a faint grey
+     bar means there was no reading (the tool was closed). A time
+     axis sits under the strip, from 24 hours ago to "now". The
+     uptime next to the address is now the last 24 hours, not the
+     uptime since the device was added.
+
+  2. A new "Reports" tab in the sidebar, under "Log". Pick a device
+     and a period (day / week / month) and you get a response-time
+     chart, an uptime chart, and the incident list for the same
+     device and window. The numbers are stored in history.json next
+     to the other data files, kept for 32 days so the file does not
+     grow for no reason.
+
+==========================================================
+Everything that was in 1.6.4 is still there:
 ==========================================================
 
   1. The alert repeats while a device stays down. The first alert
