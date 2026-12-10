@@ -773,6 +773,12 @@
   .c-st.up{color:var(--up-text)} .c-st.up i{background:var(--up)}
   .c-st.down{color:var(--down-text)} .c-st.down i{background:var(--down)}
   .c-st.slow{color:var(--slow-text)} .c-st.slow i{background:var(--slow)}
+  /* v1.6.4: جهاز موقوف مؤقتًا (صيانة) — رمادي ومتقطع، مش أحمر ومش أخضر */
+  .c-st.paused{color:var(--muted,#9aa4b2)} .c-st.paused i{background:var(--muted,#9aa4b2)}
+  .c-ms.paused{color:var(--muted,#9aa4b2);gap:5px}
+  .c-ms.paused b{font-weight:700}
+  .card.paused{opacity:.86}
+  .card.paused::after{content:"";position:absolute;inset:0;border:1px dashed rgba(150,160,175,.45);border-radius:inherit;pointer-events:none}
   .c-ago{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .c-acts{position:absolute;inset-inline:1px;bottom:0;height:22px;display:none;align-items:center;
     justify-content:flex-end;gap:2px;padding:0 6px;background:var(--panel);border-top:1px solid var(--line)}
@@ -954,6 +960,7 @@
   #homeView .hrow .hs.up{color:var(--up-text);border-color:rgba(47,191,113,.45);background:var(--up-soft)}
   #homeView .hrow .hs.down{color:#ff9b9b;border-color:rgba(255,120,120,.45);background:rgba(255,80,80,.12)}
   #homeView .hrow .hs.slow{color:#f2c14e;border-color:rgba(242,193,78,.45);background:rgba(242,193,78,.12)}
+  #homeView .hrow .hs.paused{color:#9aa4b2;border-color:rgba(150,160,175,.45);background:rgba(150,160,175,.12)}
   #homeView .hnote{padding:12px;color:var(--muted);font-size:12px}
   #homeView .hhead{display:flex;align-items:center;gap:10px;margin-bottom:10px}
   #homeView .hhead .hmeta{color:var(--muted);font-size:11.5px}
@@ -1068,7 +1075,7 @@
         <nav class="snav">
           <button class="tab" id="updBtn" type="button" title="التحديث">
             <span class="ticon">⬇</span>
-            <span class="tlabel" id="updLabel" data-nt="1">الإصدار 1.6.3</span>
+            <span class="tlabel" id="updLabel" data-nt="1">الإصدار 1.6.4</span>
             <b class="tcnt upd-new hidden" id="updBadge" data-nt="1">1.5.6</b>
           </button>
         </nav>
@@ -1254,7 +1261,7 @@
 
   <footer class="foot">
     الأداة بتفحص من الجهاز اللي شغالة عليه. لو الأجهزة في شبكة الشركة، شغّلها من جهاز جوّه نفس الشبكة.<br>
-    الإصدار 1.6.3<br>
+    الإصدار 1.6.4<br>
     البيانات محفوظة في <span class="mono">hosts.json</span> وسجل الانقطاعات في <span class="mono">incidents.json</span> وخطوط الإنترنت في <span class="mono">wan.json</span> — الصفحة بتحدّث نفسها كل 5 ثواني.
   </footer>
     </main>
@@ -1291,6 +1298,22 @@
         </div>
       </div>
       <div class="help" id="kindHelp"></div>
+      <!-- v1.6.4: إيقاف مؤقت للجهاز (نافذة صيانة) — في مودال التعديل بس -->
+      <div class="field hidden" id="hostPauseBox">
+        <label>إيقاف مؤقت (صيانة)</label>
+        <div class="help" id="hostPauseHelp"></div>
+        <div class="row2" style="margin-top:6px">
+          <button class="btn" type="button" data-pause="30">٣٠ دقيقة</button>
+          <button class="btn" type="button" data-pause="60">ساعة</button>
+        </div>
+        <div class="row2" style="margin-top:6px">
+          <button class="btn" type="button" data-pause="240">٤ ساعات</button>
+          <button class="btn" type="button" data-pause="till">لبكرة الصبح</button>
+        </div>
+        <div class="row2" style="margin-top:6px">
+          <button class="btn hidden" type="button" data-pause="0" id="hostResumeBtn">رجّع الفحص الآن</button>
+        </div>
+      </div>
       <div class="modal-foot">
         <button class="btn primary" type="submit" id="saveBtn">حفظ</button>
         <button class="btn" type="button" id="cancelBtn">إلغاء</button>
@@ -1436,6 +1459,29 @@
         <div class="help">التجربة بتستخدم البيانات المحفوظة، يعني احفظ الإعدادات الأول وبعدين جرّب.</div>
       </div>
 
+      <!-- v1.6.4: التنبيه المتكرر والملخص اليومي -->
+      <div class="tg-box" data-sec="telegram">
+        <div class="tg-title">🔁 التنبيه المتكرر والملخص اليومي</div>
+        <div class="field">
+          <label class="switch"><input type="checkbox" id="sAlertRepeat"><span>نبّهني تاني كل شوية والجهاز لسه واقع</span></label>
+          <div class="help">رسالة تليجرام متكررة كل الفترة اللي تحت لحد ما الجهاز يرجع، ورسالة الرجوع فيها مدة الانقطاع.</div>
+        </div>
+        <div class="field">
+          <label for="sAlertRepeatMin">كل كام دقيقة</label>
+          <input id="sAlertRepeatMin" inputmode="numeric" dir="ltr" placeholder="30">
+          <div class="help">أقل حاجة ٥ دقايق، والافتراضي ٣٠.</div>
+        </div>
+        <div class="field">
+          <label class="switch"><input type="checkbox" id="sDigest"><span>ملخص يومي على تليجرام</span></label>
+          <div class="help">الأجهزة الواقعة، انقطاعات آخر ٢٤ ساعة، متوسط التأخير، وحالة الخطوط.</div>
+        </div>
+        <div class="field">
+          <label for="sDigestTime">وقت الملخص</label>
+          <input id="sDigestTime" type="time" dir="ltr" step="60">
+          <div class="help" id="digestNextHelp"></div>
+        </div>
+      </div>
+
       <div class="tg-box" data-sec="lines">
         <div class="tg-title">🛰️ خطوط الإنترنت — SNMP من الفايروول</div>
         <div class="field">
@@ -1548,6 +1594,54 @@
           <div class="field" style="margin:0">
             <button class="btn" type="button" id="bkImportBtn">استيراد نسخة</button>
           </div>
+        </div>
+      </div>
+
+      <!-- v1.6.4: نسخة أسبوعية لوحدها -->
+      <div class="tg-box" data-sec="backup">
+        <div class="tg-title">🗓️ نسخة أسبوعية لوحدها</div>
+        <div class="field">
+          <label class="switch"><input type="checkbox" id="sAutoBackup"><span>خد نسخة لوحدها كل أسبوع</span></label>
+          <div class="help">بتتكتب في الفولدر اللي تختاره بنفس اسم ملف التصدير اليدوي، وبتشيل الأقدم منها بس — أي ملف تاني في الفولدر مش بيتلمس.</div>
+        </div>
+        <div class="field">
+          <label for="sAutoBackupDir">الفولدر</label>
+          <div class="row-get">
+            <input id="sAutoBackupDir" dir="ltr" placeholder="D:\Backups\LanMonitoring">
+            <button class="btn" type="button" id="sAutoBackupPick">اختار…</button>
+          </div>
+          <div class="help" id="autoBackupHelp"></div>
+        </div>
+        <div class="row2">
+          <div class="field">
+            <label for="sAutoBackupDow">اليوم</label>
+            <select id="sAutoBackupDow">
+              <option value="6">الأحد</option>
+              <option value="0">الاتنين</option>
+              <option value="1">التلات</option>
+              <option value="2">الأربع</option>
+              <option value="3">الخميس</option>
+              <option value="4">الجمعة</option>
+              <option value="5">السبت</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="sAutoBackupTime">الساعة</label>
+            <input id="sAutoBackupTime" type="time" dir="ltr" step="60">
+          </div>
+        </div>
+        <div class="field">
+          <label for="sAutoBackupKeep">عدد النسخ اللي تتحفظ</label>
+          <input id="sAutoBackupKeep" inputmode="numeric" dir="ltr" placeholder="8">
+          <div class="help">لما العدد يزيد، بتتشال أقدم نسخة هي اللي كتبتها الأداة.</div>
+        </div>
+        <div class="field">
+          <label class="switch"><input type="checkbox" id="sAutoBackupSecrets"><span>ضمّن توكن تليجرام وإعدادات SNMP</span></label>
+          <div class="help">لو مقفول، النسخة بتشمل الأجهزة والإعدادات وسجل الانقطاعات من غير بيانات الدخول دي.</div>
+        </div>
+        <div class="field">
+          <button class="btn" type="button" id="sAutoBackupNow">اعمل نسخة دلوقتي</button>
+          <div class="help" id="autoBackupStatus"></div>
         </div>
       </div>
 
@@ -1839,6 +1933,7 @@
     up:      {cls:"st-up",      pill:"pill-up",      text:"شغال"},
     down:    {cls:"st-down",    pill:"pill-down",    text:"واقع"},
     slow:    {cls:"st-slow",    pill:"pill-slow",    text:"بطيء"},
+    paused:  {cls:"st-paused",  pill:"pill-paused",  text:"موقوف"},
     unknown: {cls:"",           pill:"pill-unknown", text:"لسه"}
   };
 
@@ -2052,9 +2147,13 @@
     var kind = (h.kind === "tcp") ? ("TCP" + (h.port || "")) : (h.kind === "http" ? "HTTP" : "ping");
     var addr = (h.target || "") + " · " + kind;
     var via = (h.via && h.via !== h.kind) ? (L("عن طريق ", "via ") + kindLabel(h.via)) : "";
+    var paused = !!h.paused;
+    var pauseTxt = L("لحد ", "till ") + hhmm(h.pause_until);
 
     var left1;
-    if(h.status === "down"){
+    if(paused){
+      left1 = '<span class="c-ms paused"><b>' + esc(L("موقوف", "paused")) + '</b>' + esc(pauseTxt) + '</span>';
+    } else if(h.status === "down"){
       var dur = h.last_incident ? (h.last_incident.open ? (Date.now()/1000 - h.last_incident.started_at)
                                                           : h.last_incident.duration_s) : null;
       left1 = '<span class="c-ms bad"><b>' + esc(L("واقع", "down")) + '</b>' + esc(dur == null ? "" : compactDur(dur)) + '</span>';
@@ -2068,13 +2167,15 @@
     var upt = (h.uptime == null) ? "—" : (Number(h.uptime).toFixed(1) + "%");
 
     var ago4;
-    if(h.status === "down" && h.last_incident){
+    if(paused){
+      ago4 = L("الفحص متوقف مؤقتًا لحد ", "checks paused till ") + hhmm(h.pause_until);
+    } else if(h.status === "down" && h.last_incident){
       ago4 = L("وقع ", "down since ") + clock(h.last_incident.started_at);
     } else {
       ago4 = L("فحص قبل ", "checked ") + agoShort(h.last_check);
     }
 
-    return '<article class="card ' + st.cls + '" data-id="' + esc(h.id) + '"' + (canReorder() ? ' draggable="true"' : '') + '>' +
+    return '<article class="card ' + st.cls + (paused ? ' paused' : '') + '" data-id="' + esc(h.id) + '"' + (canReorder() ? ' draggable="true"' : '') + '>' + +
       '<div class="c-r1">' +
         '<span class="c-name" data-nt="1" title="' + esc(h.name) + '">' + esc(h.name) + '</span>' + left1 +
       '</div>' +
@@ -2091,6 +2192,9 @@
       '<div class="c-acts">' +
         (canReorder() ? '<span class="drag-handle" title="' + esc(L("اسحبني للترتيب", "drag to reorder")) + '">⠿</span>' : '') +
         '<button class="icon" data-act="check" type="button" title="' + esc(L("فحص الآن", "check now")) + '">⟳</button>' +
+        (paused
+          ? '<button class="icon" data-act="resume" type="button" title="' + esc(L("رجّع الفحص الآن", "resume checking now")) + '">▶</button>'
+          : '<button class="icon" data-act="pause" type="button" title="' + esc(L("إيقاف مؤقت (صيانة)", "pause (maintenance)")) + '">⏸</button>') +
         '<button class="icon" data-act="edit" type="button" title="' + esc(L("تعديل", "edit")) + '">✎</button>' +
         '<button class="icon danger" data-act="del" type="button" title="' + esc(L("حذف", "delete")) + '">🗑</button>' +
       '</div>' +
@@ -2250,12 +2354,13 @@
         L("آخر فحص", "last check"), L("الحالة", "status")]));
       hosts.forEach(function(h){
         var st = STATUS[h.status] || STATUS.unknown;
-        var incToday = 0;
-        (h.incidents || []).forEach(function(i){ if((i.started_at || 0) >= todayTs) incToday++; });
+        var incToday = 0;        (h.incidents || []).forEach(function(i){ if((i.started_at || 0) >= todayTs) incToday++; });
         if(!h.incidents && h.last_incident && h.last_incident.started_at >= todayTs) incToday = 1;
-        var msTxt = (h.status === "down" || h.ms == null) ? "—" : String(Math.round(h.ms));
+        var msTxt = (h.status === "down" || h.status === "paused" || h.ms == null) ? "—" : String(Math.round(h.ms));
         var upTxt = (h.uptime == null) ? "—" : (Number(h.uptime).toFixed(1) + "%");
-        var ageTxt = h.last_check ? ago(h.last_check) : L("لسه", "pending");
+        var ageTxt = h.paused ? "—" : (h.last_check ? ago(h.last_check) : L("لسه", "pending"));
+        var statusTxt = h.paused ? (L("موقوف لحد ", "paused till ") + hhmm(h.pause_until)) : st.text;
+        var statusCls = h.paused ? "paused" : (h.status === "up" || h.status === "down" || h.status === "slow" ? h.status : "");
         out.push('<div class="hrow" data-id="' + esc(h.id) + '" draggable="true" title="' + esc(L("اسحب الصف لتغيير الترتيب", "drag the row to reorder")) + '">' +
           '<span class="hname">' + esc(h.name) + '</span>' +
           '<span class="hcell hmono" dir="ltr">' + esc(h.target || "") + '</span>' +
@@ -2263,7 +2368,7 @@
           '<span class="hcell"><b>' + esc(upTxt) + '</b></span>' +
           '<span class="hcell"><b>' + esc(String(incToday)) + '</b></span>' +
           '<span class="hcell"><b>' + esc(ageTxt) + '</b></span>' +
-          '<span class="hs ' + (h.status === "up" || h.status === "down" || h.status === "slow" ? h.status : "") + '">' + esc(st.text) + '</span>' +
+          '<span class="hs ' + statusCls + '">' + esc(statusTxt) + '</span>' +
         '</div>');
       });
       out.push('</div>');
@@ -2962,6 +3067,20 @@
     $("fPort").value = (host && host.port) ? host.port : "";
     $("hostErr").classList.add("hidden");
     updateKindHelp();
+    // v1.6.4: الإيقاف المؤقت بيتظهر في مودال التعديل بس (الجهاز لازم يكون محفوظ)
+    if($("hostPauseBox")){
+      if(host){
+        $("hostPauseBox").classList.remove("hidden");
+        $("hostPauseHelp").textContent = host.paused
+          ? L("الفحص متوقف لحد " + hhmm(host.pause_until) + " — مفيش تنبيهات ولا سطور انقطاع في الفترة دي.",
+              "Checks are paused until " + hhmm(host.pause_until) + " - no alerts and no incident rows while paused.")
+          : L("لو هتعمل صيانة، وقّفه مؤقتًا: مفيش تنبيهات ولا انقطاعات لحد ما الوقت يخلص، وبعدها الفحص بيرجع لوحده.",
+              "During maintenance, pause it: no alerts and no incidents until the time ends, then checking resumes by itself.");
+        $("hostResumeBtn").classList.toggle("hidden", !host.paused);
+      } else {
+        $("hostPauseBox").classList.add("hidden");
+      }
+    }
     $("hostModal").classList.remove("hidden");
     setTimeout(function(){ $("fName").focus(); }, 40);
   }
@@ -3378,13 +3497,12 @@
     setChip("branding", name, (s.brand_has_logo || name !== "EVAS") ? "on" : "");
     setChip("appearance", s.theme === "light" ? L("فاتح", "light") : L("غامق", "dark"), "");
     setChip("monitoring", L("كل " + (s.interval || 30) + " ث", "every " + (s.interval || 30) + "s"), "");
-    setChip("telegram", s.tg_enabled ? L("شغال", "on") : L("مقفول", "off"), s.tg_enabled ? "on" : "off");
-    setChip("lines", s.snmp_enabled ? L("شغال", "on") : L("مقفول", "off"), s.snmp_enabled ? "on" : "off");
+    setChip("telegram", s.tg_enabled ? L("شغال", "on") : L("مقفول", "off"), s.tg_enabled ? "on" : "off");    setChip("lines", s.snmp_enabled ? L("شغال", "on") : L("مقفول", "off"), s.snmp_enabled ? "on" : "off");
     setChip("syslog", s.syslog_enabled ? L("شغال", "on") : L("مقفول", "off"), s.syslog_enabled ? "on" : "off");
     setChip("net", s.net_check_enabled !== false ? L("شغال", "on") : L("مقفول", "off"), s.net_check_enabled !== false ? "on" : "off");
     if(startupSupported) setChip("startup", startupEnabled ? L("شغال", "on") : L("مقفول", "off"), startupEnabled ? "on" : "off");
     else setChip("startup", L("في الـexe بس", "exe only"), "");
-    setChip("backup", L("تصدير · استيراد", "export · import"), "");
+    setChip("backup", s.auto_backup ? L("كل أسبوع", "weekly") : L("تصدير · استيراد", "export · import"), s.auto_backup ? "on" : "");
   }
 
   function showSetList(){
@@ -3447,6 +3565,19 @@
     $("sNetPingEnabled").checked = state.settings.net_ping_enabled !== false;
     $("sNetPingTarget").value = state.settings.net_ping_target || "8.8.8.8";
     $("sNetPingInterval").value = state.settings.net_ping_interval || 15;
+
+    // v1.6.4: التنبيه المتكرر والملخص اليومي والنسخة الأسبوعية
+    $("sAlertRepeat").checked = state.settings.alert_repeat !== false;
+    $("sAlertRepeatMin").value = state.settings.alert_repeat_min || 30;
+    $("sDigest").checked = state.settings.digest_enabled !== false;
+    $("sDigestTime").value = state.settings.digest_time || "08:00";
+    $("sAutoBackup").checked = !!state.settings.auto_backup;
+    $("sAutoBackupDir").value = state.settings.auto_backup_dir || "";
+    $("sAutoBackupDow").value = String(state.settings.auto_backup_dow == null ? 6 : state.settings.auto_backup_dow);
+    $("sAutoBackupTime").value = state.settings.auto_backup_time || "09:00";
+    $("sAutoBackupKeep").value = state.settings.auto_backup_keep || 8;
+    $("sAutoBackupSecrets").checked = !!state.settings.auto_backup_secrets;
+    fillScheduleHelp();
 
     $("sTgEnabled").checked = !!state.settings.tg_enabled;
     $("sTgChat").value = state.settings.tg_chat || "";
@@ -3513,7 +3644,17 @@
       net_check_min_down: $("sNetMinDown").value,
       net_ping_enabled: $("sNetPingEnabled").checked,
       net_ping_target: $("sNetPingTarget").value,
-      net_ping_interval: $("sNetPingInterval").value
+      net_ping_interval: $("sNetPingInterval").value,
+      alert_repeat: $("sAlertRepeat").checked,
+      alert_repeat_min: $("sAlertRepeatMin").value,
+      digest_enabled: $("sDigest").checked,
+      digest_time: $("sDigestTime").value || "08:00",
+      auto_backup: $("sAutoBackup").checked,
+      auto_backup_dir: $("sAutoBackupDir").value.trim(),
+      auto_backup_dow: $("sAutoBackupDow").value,
+      auto_backup_time: $("sAutoBackupTime").value || "09:00",
+      auto_backup_keep: $("sAutoBackupKeep").value,
+      auto_backup_secrets: $("sAutoBackupSecrets").checked
     };
     var tokenValue = $("sTgToken").value.trim();
     if(tokenValue) payload.tg_token = tokenValue;
@@ -3790,6 +3931,110 @@
   $("cancelBtn").addEventListener("click", closeHostModal);
   $("setCancel").addEventListener("click", function(){ $("setModal").classList.add("hidden"); });
   $("sStartup").addEventListener("change", toggleStartup);
+  // v1.6.4: النسخة الأسبوعية — اختيار فولدر، وتشغيلها مرة دلوقتي
+  if($("sAutoBackupPick")) $("sAutoBackupPick").addEventListener("click", pickBackupFolder);
+  if($("sAutoBackupNow")) $("sAutoBackupNow").addEventListener("click", autoBackupNow);
+  if($("sAutoBackupDir")) $("sAutoBackupDir").addEventListener("change", fillScheduleHelp);
+  if($("sAutoBackup")) $("sAutoBackup").addEventListener("change", fillScheduleHelp);
+  if($("sDigest")) $("sDigest").addEventListener("change", fillScheduleHelp);
+  // ---------- v1.6.4: الإيقاف المؤقت والنسخة الأسبوعية ----------
+  function fmtNext(iso){
+    if(!iso) return "—";
+    return String(iso).replace("T", " ");
+  }
+
+  function fillScheduleHelp(){
+    var sc = (state && state.schedules) || {};
+    var dg = sc.digest || {};
+    var ab = sc.autobackup || {};
+    if($("digestNextHelp")){
+      var digestOn = $("sDigest") ? $("sDigest").checked : dg.enabled;
+      if(!digestOn){
+        $("digestNextHelp").textContent = L("الملخص مقفول.", "The digest is off.");
+      } else {
+        var txt = L("المرة الجاية: ", "Next: ") + fmtNext(dg.next_at);
+        if(dg.last_sent) txt += L(" · آخر مرة اتبعت: ", " · last sent: ") + dg.last_sent;
+        if(dg.last_error) txt += L(" · آخر مشكلة: ", " · last problem: ") + dg.last_error;
+        $("digestNextHelp").textContent = txt;
+      }
+    }
+    if($("autoBackupHelp")){
+      var parts = [];
+      var folder = $("sAutoBackupDir") ? $("sAutoBackupDir").value.trim() : ab.dir;
+      if(!folder) parts.push(L("اختار فولدر الأول.", "Pick a folder first."));
+      else if(!ab.dir_ok && folder === ab.dir) parts.push(L("الفولدر مش موجود دلوقتي.", "That folder is not there right now."));
+      if(ab.next_at) parts.push(L("المرة الجاية: ", "Next: ") + fmtNext(ab.next_at));
+      if(ab.last_run) parts.push(L("آخر مرة: ", "Last run: ") + ab.last_run);
+      $("autoBackupHelp").textContent = parts.join(" · ");
+    }
+    if($("autoBackupStatus")){
+      $("autoBackupStatus").textContent = ab.last_error
+        ? L("آخر محاولة فشلت: ", "Last attempt failed: ") + ab.last_error
+        : (ab.last_name ? L("آخر نسخة: ", "Last backup: ") + ab.last_name : "");
+    }
+  }
+
+  function pickBackupFolder(){
+    var btn = $("sAutoBackupPick");
+    if(btn) btn.disabled = true;
+    fetch("/api/pick-folder", {method:"POST", headers:{"Content-Type":"application/json"}, body:""})
+      .then(function(r){ return r.json(); })
+      .then(function(d){
+        if(btn) btn.disabled = false;
+        if(d && d.path){ $("sAutoBackupDir").value = d.path; fillScheduleHelp(); return; }
+        if(d && d.cancelled) return;
+        toast((d && d.error) || L("مقدرتش أفتح نافذة الفولدر — اكتب المسار بإيدك", "Could not open the folder picker - type the path instead"), false);
+      })
+      .catch(function(){ if(btn) btn.disabled = false; toast(L("مش قادر أوصل للسيرفر", "Cannot reach the server"), false); });
+  }
+
+  function autoBackupNow(){
+    var btn = $("sAutoBackupNow");
+    if(btn) btn.disabled = true;
+    var folder = $("sAutoBackupDir") ? $("sAutoBackupDir").value.trim() : "";
+    fetch("/api/autobackup/run", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({dir: folder})})
+      .then(function(r){ return r.json().then(function(d){ return {ok:r.ok, d:d}; }); })
+      .then(function(res){
+        if(btn) btn.disabled = false;
+        if(!res.ok){ toast(res.d.error || L("مقدرتش أعمل النسخة", "Could not make the backup"), false); return; }
+        toast(L("✓ اتكتبت: ", "✓ Written: ") + res.d.name, true);
+        if(state) state.schedules = res.d.schedules;
+        fillScheduleHelp();
+      })
+      .catch(function(){ if(btn) btn.disabled = false; toast(L("مش قادر أوصل للسيرفر", "Cannot reach the server"), false); });
+  }
+
+  function hostPauseAction(id, minutes){
+    var url = "/api/hosts/" + encodeURIComponent(id) + (minutes == null ? "/resume" : "/pause");
+    var body = (minutes == null) ? null : JSON.stringify({minutes: minutes});
+    fetch(url, {method:"POST", headers:{"Content-Type":"application/json"}, body: body})
+      .then(function(r){ return r.json().then(function(d){ return {ok:r.ok, d:d}; }); })
+      .then(function(res){
+        if(!res.ok){ toast(res.d.error || L("حصلت مشكلة", "Something went wrong"), false); return; }
+        closeHostModal();
+        toast(minutes == null
+          ? L("✓ رجع الفحص", "✓ Checking resumed")
+          : L("✓ اتوقف مؤقتًا لحد ", "✓ Paused until ") + hhmm(res.d.host.pause_until), true);
+        load();
+      })
+      .catch(function(){ toast(L("مش قادر أوصل للسيرفر", "Cannot reach the server"), false); });
+  }
+
+  if($("hostModal")) $("hostModal").addEventListener("click", function(e){
+    var btn = e.target.closest("[data-pause]");
+    if(!btn || !editingId) return;
+    var value = btn.getAttribute("data-pause");
+    if(value === "0"){ hostPauseAction(editingId, null); return; }
+    var minutes = value;
+    if(value === "till"){
+      var t = new Date();
+      t.setDate(t.getDate() + 1);
+      t.setHours(8, 0, 0, 0);
+      minutes = Math.max(1, Math.round((t.getTime() - Date.now()) / 60000));
+    }
+    hostPauseAction(editingId, minutes);
+  });
+
   $("bkExportBtn").addEventListener("click", openBkExport);
   $("bkImportBtn").addEventListener("click", openBkImport);
   $("bkExpCancel").addEventListener("click", function(){ $("bkExpModal").classList.add("hidden"); });
@@ -3840,6 +4085,11 @@
 
     if(act === "edit" && host){
       openHostModal(host);
+    } else if(act === "pause" && host){
+      // الإيقاف المؤقت: بنفتح مودال التعديل اللي فيه اختيار المدة — مش زرار بيختار لوحده
+      openHostModal(host);
+    } else if(act === "resume" && host){
+      hostPauseAction(id, null);
     } else if(act === "del" && host){
       if(confirm("متأكد إنك عايز تحذف «" + host.name + "»؟")){
         fetch("/api/hosts/" + encodeURIComponent(id), {method:"DELETE"})
@@ -4985,7 +5235,7 @@
     "فاهم إن بيانات الأداة الحالية هتتغيّر، وعندي نسخة منها محفوظة في فولدر backups": "I understand the app's current data will change, and a copy of it is saved in the backups folder",
     "فحص الملف": "Check the file",
     "استيراد": "Import",
-    "الإصدار 1.6.3": "Version 1.6.3",
+    "الإصدار 1.6.4": "Version 1.6.4",
     "اقفل القائمة أو افتحها": "Collapse or expand the menu",
     "حجم الكروت": "Card size",
     "صغير": "Small",

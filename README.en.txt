@@ -1,6 +1,6 @@
 ﻿==========================================================
  Lan Monitoring - network and server monitoring
- Version 1.6.3
+ Version 1.6.4
 ==========================================================
 
 This file explains the tool from the moment you unzip it to the last
@@ -26,7 +26,52 @@ field is written with the exact name you see on screen.
 Everything below explains each piece in detail.
 
 ==========================================================
- 0.1) What is new in 1.6.3
+==========================================================
+ 0.1) What is new in 1.6.4
+==========================================================
+
+  1. The alert repeats while a device stays down. The first alert
+     is still the moment it goes down; after that the same device
+     gets another message every 30 minutes until it comes back,
+     and the recovery message carries the outage length. The
+     interval is yours: Settings -> Telegram alerts -> "Alert me
+     again while a device stays down" and the minutes under it
+     (5 minutes at the least). The repeat count is saved with the
+     device, so restarting the tool does not fire an alert at
+     once.
+
+  2. A daily digest on Telegram at 08:00. It says how many devices
+     are up, slow and down, which ones are down right now and for
+     how long, how many incidents happened in the last 24 hours
+     and their total time, the average response time, and the
+     state of every internet line. Change the time or turn it off
+     in the same settings section. The time is read from the clock
+     each time, so a restart at 09:00 still knows today's digest
+     was sent and does not send a second one, and a machine that
+     was off at 08:00 sends it when it comes back the same day.
+
+  3. Pause a device for maintenance. In a device's edit dialog,
+     under "Pause (maintenance)": 30 minutes, one hour, four hours,
+     or until tomorrow morning at 08:00. While it is paused there
+     are no Telegram alerts and no incident rows for that device,
+     the card and the Home row say "paused till 14:30", and the
+     pause ends by itself with a normal check. "Resume checking
+     now" ends it early. The end time is saved with the device, so
+     a restart does not lose it. A device that was down when you
+     paused it has its incident closed with the reason "paused".
+
+  4. A weekly backup on its own. Settings -> Backup -> "Take a
+     backup by itself every week": pick the folder (the "..." button
+     opens the Windows folder picker), the day, the hour, and how
+     many copies to keep (8 by default). The file name is the same
+     as the manual export, and when the number is exceeded it
+     deletes only the copies it wrote itself, never a file it did
+     not create, and never anything in a folder you changed to.
+     "Take a backup now" does one immediately, to check the folder
+     works.
+
+Everything from 1.6.3 is still here:
+
 ==========================================================
 
   1. The backup file name now carries your company name from
@@ -749,6 +794,20 @@ next counter read.
      A failed send (no internet, wrong token) never stops the tool,
      and the last send status is shown in the settings.
 
+  e) The repeat and the daily digest (new in 1.6.4)
+
+     1. "Alert me again while a device stays down" and the minutes
+        under it: while a device stays down it gets the same alert
+        again every 30 minutes by default, until it comes back.
+        5 minutes is the shortest interval.
+     2. "Daily digest on Telegram" and "Digest time" (08:00 by
+        default): one message a day with the devices down right
+        now, the incidents of the last 24 hours, the average
+        response time and the state of every line.
+     3. Both are saved with the rest of the settings, and the time
+        is read from the clock, so a restart does not lose or
+        repeat the digest.
+
 To switch it off: turn the toggle off and save. The token stays
 stored and is not used until you enable it again.
 
@@ -1068,6 +1127,27 @@ Anything that goes wrong with the icon is written to
      No recovery: if you forget the backup password, the file
      cannot be opened by anyone. Write the password somewhere safe
      or export again with a password you will remember.
+
+  a2) A weekly backup on its own (new in 1.6.4)
+
+     Settings -> "Backup" -> "Take a backup by itself every week".
+     1. Tick the switch, then pick the folder: the "..." button
+        opens the Windows folder picker, or type the path
+        (D:\Backups\LanMonitoring). A folder that does not exist
+        yet is created when you save.
+     2. Pick the day, the hour, and how many copies to keep
+        (8 by default).
+     3. "Include the Telegram bot token and the SNMP settings" is
+        off by default, so the file holds the devices, the
+        settings and the incident log without those secrets.
+     4. The file name is the same as the manual export:
+        LanMonitoring-<company>-backup-<date>-v<version>-PLAIN.json
+     5. When the number of copies is exceeded, the oldest one it
+        wrote itself is deleted. It never deletes a file it did
+        not create, and if you change the folder it starts a fresh
+        list instead of touching what is already there.
+     6. "Take a backup now" writes one immediately, so you can see
+        the folder works before you rely on the weekly run.
 
   b) Import a backup from inside the tool
 
