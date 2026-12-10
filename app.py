@@ -115,13 +115,47 @@ INCIDENTS_FILE = os.path.join(DATA_DIR, "incidents.json")
 SESSIONS_FILE = os.path.join(DATA_DIR, "sessions.json")
 WEB_DIR = os.path.join(BASE_DIR, "web")
 
-APP_VERSION = "1.6.3"
+APP_VERSION = "1.6.4"
 
 # --------------------------------------------------------------------------
 # الترجمة — عربي (افتراضي) وإنجليزي
 # كل نص ظاهر للمستخدم بيتحول من العربي للإنجليزي بالقاموس ده.
 # --------------------------------------------------------------------------
 _I18N_EN = {
+    # ---- v1.6.4: التنبيه المتكرر، الملخص اليومي، النسخة الأسبوعية، الإيقاف المؤقت ----
+    '🔁 الجهاز لسه واقع\n\nالجهاز: %s\nالعنوان: %s (%s)\nواقع من: %s\nمدة الانقطاع: %s\nالتنبيه ده بيتكرر كل %d دقيقة لحد ما يرجع.':
+        '🔁 Still down\n\nDevice: %s\nAddress: %s (%s)\nDown since: %s\nOutage so far: %s\nThis alert repeats every %d minutes until it comes back.',
+    '🔁 %d أجهزة لسه واقعة\n': '🔁 %d devices still down\n',
+    '• %s — %s — واقعة من %s (%s)': '• %s — %s — down since %s (%s)',
+    '📋 ملخص Lan Monitoring اليومي': '📋 Lan Monitoring daily digest',
+    'الوقت: %s': 'Time: %s',
+    'الأجهزة: %d — شغال %d — بطيء %d — واقع %d': 'Devices: %d — up %d — slow %d — down %d',
+    'موقوف مؤقتًا: %s': 'Paused: %s',
+    'واقعة دلوقتي: %s': 'Down right now: %s',
+    'مفيش جهاز واقع دلوقتي ✅': 'No device is down right now ✅',
+    'انقطاعات آخر ٢٤ ساعة: %d — إجمالي الوقوع: %s': 'Incidents in the last 24 hours: %d — total downtime: %s',
+    'متوسط زمن الاستجابة: %s': 'Average response time: %s',
+    'الخطوط: %s': 'Lines: %s',
+    'مفيش قراءة': 'no reading',
+    'التنبيه المتكرر لازم يكون رقم بالدقايق': 'The repeat interval must be a number of minutes',
+    'التنبيه المتكرر لازم يكون بين 5 و1440 دقيقة': 'The repeat interval must be between 5 and 1440 minutes',
+    'وقت الملخص لازم يكون زي 08:00': 'The digest time must look like 08:00',
+    'وقت النسخة لازم يكون زي 09:00': 'The backup time must look like 09:00',
+    'عدد النسخ المحفوظة لازم يكون رقم': 'The number of copies to keep must be a number',
+    'عدد النسخ المحفوظة لازم يكون بين 1 و60': 'The number of copies to keep must be between 1 and 60',
+    'يوم النسخة لازم يكون من 0 لـ6': 'The backup day must be between 0 and 6',
+    'مش قادر أفتح الفولدر ده: %s': 'Cannot open this folder: %s',
+    'اختار فولدر النسخة قبل ما تشغّل النسخة الأسبوعية': 'Pick the backup folder before turning on the weekly backup',
+    'اختار فولدر النسخة الأول': 'Pick the backup folder first',
+    'مش قادر أفتح فولدر النسخة %s: %s': 'Cannot open the backup folder %s: %s',
+    'مش قادر أكتب النسخة في %s: %s': 'Cannot write the backup in %s: %s',
+    'مدة الإيقاف لازم تكون رقم بالدقايق': 'The pause length must be a number of minutes',
+    'مدة الإيقاف لازم تكون بين دقيقة و30 يوم': 'The pause length must be between one minute and 30 days',
+    'إيقاف مؤقت لـ«%s» لحد %s': 'Paused "%s" until %s',
+    'رجّع الفحص لـ«%s»': 'Resumed checking "%s"',
+    'الجهاز موقوف مؤقتًا لحد %s': 'The device is paused until %s',
+    'ملخص يومي': 'daily digest',
+    'نسخة أسبوعية': 'weekly backup',
     '%d ثانية': '%d sec',
     '%d دقيقة': '%d min',
     '%d دقيقة و%d ثانية': '%d min %d sec',
@@ -555,6 +589,18 @@ DEFAULT_SETTINGS = {
     "net_ping_enabled": True,
     "net_ping_target": "8.8.8.8",
     "net_ping_interval": 15,
+    # ---- v1.6.4: التنبيه المتكرر والملخص اليومي ----
+    "alert_repeat": True,
+    "alert_repeat_min": 30,
+    "digest_enabled": True,
+    "digest_time": "08:00",
+    # ---- v1.6.4: نسخة أسبوعية لوحدها في فولدر يختاره ----
+    "auto_backup": False,
+    "auto_backup_dir": "",
+    "auto_backup_keep": 8,
+    "auto_backup_dow": 6,
+    "auto_backup_time": "09:00",
+    "auto_backup_secrets": False,
 }
 HISTORY_LEN = 20
 INCIDENT_CAP = 500
@@ -626,6 +672,95 @@ def human_duration(sec):
     days, rest = divmod(sec, 86400)
     hours = rest // 3600
     return (t("%d يوم و%d ساعة") % (days, hours)) if hours else (t("%d يوم") % days)
+
+
+# --------------------------------------------------------------------------
+# v1.6.4: الملخص اليومي والنسخة الأسبوعية — الوقت بيتحسب من الساعة كل مرة،
+# مش من عداد، عشان يفضل مظبوط لو الأداة اتقفلت وفتحت تاني.
+# --------------------------------------------------------------------------
+def _clean_hhmm(value, fallback="08:00"):
+    """وقت على شكل HH:MM، وأي حاجة غلط بترجع الوقت الافتراضي."""
+    text = str(value or "").strip()
+    match = re.match(r"^(\d{1,2}):(\d{2})$", text)
+    if not match:
+        return fallback
+    hh, mm = int(match.group(1)), int(match.group(2))
+    if not (0 <= hh <= 23 and 0 <= mm <= 59):
+        return fallback
+    return "%02d:%02d" % (hh, mm)
+
+
+def _today_at(now_dt, hhmm):
+    """الساعة المطلوبة النهارده بالتوقيت المحلي للجهاز."""
+    hh, mm = [int(part) for part in _clean_hhmm(hhmm).split(":")]
+    return now_dt.replace(hour=hh, minute=mm, second=0, microsecond=0)
+
+
+def _next_daily_at(now_dt, hhmm):
+    """أقرب مرة جاية للساعة دي: النهارده لو لسه مجتش، وإلا بكرة."""
+    target = _today_at(now_dt, hhmm)
+    if target <= now_dt:
+        target += datetime.timedelta(days=1)
+    return target
+
+
+def auto_backup_next_at(settings, now_dt=None):
+    """أقرب مرة للنسخة الأسبوعية حسب اليوم والساعة اللي في الإعدادات."""
+    now_dt = now_dt or datetime.datetime.now()
+    try:
+        dow = int((settings or {}).get("auto_backup_dow", 6))
+    except (TypeError, ValueError):
+        dow = 6
+    if not (0 <= dow <= 6):
+        dow = 6
+    target = _today_at(now_dt, (settings or {}).get("auto_backup_time") or "09:00")
+    target += datetime.timedelta(days=(dow - now_dt.weekday()) % 7)
+    if target <= now_dt:
+        target += datetime.timedelta(days=7)
+    return target
+
+
+def auto_backup_due(settings, state, now_dt=None):
+    """النسخة مستحقة دلوقتي؟ اليوم صح، والساعة عدّت، ولسه معملهاش النهارده،
+    وبعد 3 محاولات فاشلة بنستنى الأسبوع اللي بعده بدل ما نفضل نحاول."""
+    now_dt = now_dt or datetime.datetime.now()
+    try:
+        dow = int((settings or {}).get("auto_backup_dow", 6))
+    except (TypeError, ValueError):
+        dow = 6
+    if now_dt.weekday() != dow:
+        return False
+    if now_dt < _today_at(now_dt, (settings or {}).get("auto_backup_time") or "09:00"):
+        return False
+    today = now_dt.date().isoformat()
+    state = state or {}
+    if state.get("last_run") == today:
+        return False
+    if state.get("attempt_date") == today:
+        if int(state.get("attempts") or 0) >= 3:
+            return False
+        if now_ts() - float(state.get("last_attempt_at") or 0) < 600:
+            return False
+    return True
+
+
+def digest_due(settings, state, now_dt=None):
+    """الملخص مستحق؟ الساعة عدّت النهارده، ولسه ما اتبعتش، ومحاولات النهارده أقل من 3."""
+    now_dt = now_dt or datetime.datetime.now()
+    if not (settings or {}).get("digest_enabled", True):
+        return False
+    if now_dt < _today_at(now_dt, (settings or {}).get("digest_time") or "08:00"):
+        return False
+    today = now_dt.date().isoformat()
+    state = state or {}
+    if state.get("last_sent") == today:
+        return False
+    if state.get("attempt_date") == today:
+        if int(state.get("attempts") or 0) >= 3:
+            return False
+        if now_ts() - float(state.get("last_attempt_at") or 0) < 300:
+            return False
+    return True
 
 
 # --------------------------------------------------------------------------
@@ -915,6 +1050,82 @@ def build_up_text(events):
     for ev in events:
         lines.append(t("• %s — %s — مدة الانقطاع: %s") % (ev["name"], host_address(ev), human_duration(ev.get("duration_s"))))
     return "\n".join(lines)
+
+
+def build_repeat_text(events):
+    """تنبيه متكرر: الجهاز لسه واقع بقاله قد إيه — بيتكرر كل فترة لحد ما يرجع."""
+    if len(events) == 1:
+        ev = events[0]
+        return (
+            t("🔁 الجهاز لسه واقع\n\nالجهاز: %s\nالعنوان: %s (%s)\nواقع من: %s\nمدة الانقطاع: %s\nالتنبيه ده بيتكرر كل %d دقيقة لحد ما يرجع.")
+            % (
+                ev["name"],
+                host_address(ev),
+                (ev.get("kind") or "").upper(),
+                local_str(ev.get("started_at") or ev["at"]),
+                human_duration(ev.get("duration_s")),
+                int(ev.get("gap_min") or 30),
+            )
+        )
+    lines = [t("🔁 %d أجهزة لسه واقعة\n") % len(events)]
+    for ev in events:
+        lines.append(
+            t("• %s — %s — واقعة من %s (%s)")
+            % (ev["name"], host_address(ev), local_str(ev.get("started_at") or ev["at"]),
+               human_duration(ev.get("duration_s")))
+        )
+    return "\n".join(lines)
+
+
+def build_digest_text(store, now=None):
+    """الملخص اليومي: الأجهزة الواقعة، انقطاعات آخر ٢٤ ساعة، متوسط التأخير، وحالة الخطوط."""
+    now = now_ts() if now is None else now
+    with store.lock:
+        hosts = [store._public(h) for h in store.hosts]
+        incidents = [dict(inc) for inc in store.incidents]
+        lines = [dict(line) for line in (store.wan.get("lines") or [])]
+    down = [h for h in hosts if h["status"] == "down"]
+    paused = [h for h in hosts if h.get("paused")]
+    slow = [h for h in hosts if h["status"] == "slow"]
+    up = [h for h in hosts if h["status"] == "up"]
+    lat = [float(h["ms"]) for h in hosts if h.get("ms") is not None and h["status"] in ("up", "slow")]
+    avg = (t("%d مللي") % round(sum(lat) / len(lat))) if lat else t("مفيش قراءة")
+    since = now - 86400
+    day = [inc for inc in incidents if (inc.get("ended_at") or now) >= since]
+    downtime = 0.0
+    for inc in day:
+        end = inc.get("ended_at")
+        end = now if end is None else end
+        span = min(end, now) - max(float(inc["started_at"]), since)
+        if span > 0:
+            downtime += span
+    out = [t("📋 ملخص Lan Monitoring اليومي"), t("الوقت: %s") % local_str(now), ""]
+    out.append(t("الأجهزة: %d — شغال %d — بطيء %d — واقع %d") % (len(hosts), len(up), len(slow), len(down)))
+    if paused:
+        out.append(t("موقوف مؤقتًا: %s") % "، ".join(h["name"] for h in paused))
+    if down:
+        names = []
+        for h in down:
+            inc = h.get("last_incident") or {}
+            if inc.get("open"):
+                names.append("%s (%s)" % (h["name"], human_duration(inc.get("duration_s"))))
+            else:
+                names.append(h["name"])
+        out.append(t("واقعة دلوقتي: %s") % "، ".join(names))
+    else:
+        out.append(t("مفيش جهاز واقع دلوقتي ✅"))
+    out.append(t("انقطاعات آخر ٢٤ ساعة: %d — إجمالي الوقوع: %s") % (len(day), human_duration(downtime)))
+    out.append(t("متوسط زمن الاستجابة: %s") % avg)
+    if lines:
+        states = []
+        for line in lines:
+            status = line.get("status")
+            label = t("شغال") if status == "up" else (t("واقع") if status == "down" else t("مفيش قراءة"))
+            states.append("%s: %s" % (line.get("name") or ("#" + str(line.get("ifindex"))), label))
+        out.append(t("الخطوط: %s") % " · ".join(states))
+    else:
+        out.append(t("مفيش خطوط مضافة."))
+    return "\n".join(out)
 
 
 def atomic_write_json(path, data):
@@ -2053,6 +2264,14 @@ class Store:
         self.incidents_path = os.path.join(data_dir, "incidents.json")
         self.sessions_path = os.path.join(data_dir, "sessions.json")
         self.wan_path = os.path.join(data_dir, "wan.json")
+        # v1.6.4: حالة الملخص اليومي والنسخة الأسبوعية على الديسك، عشان تفضل بعد إعادة التشغيل
+        self.digest_path = os.path.join(data_dir, "digest.json")
+        self.autobackup_path = os.path.join(data_dir, "autobackup.json")
+        self.digest = {"last_sent": None, "attempts": 0, "attempt_date": None,
+                       "last_attempt_at": None, "last_error": None}
+        self.autobackup = {"last_run": None, "attempts": 0, "attempt_date": None,
+                           "last_attempt_at": None, "last_error": None,
+                           "dir": "", "created": [], "last_name": None}
         self.settings = dict(DEFAULT_SETTINGS)
         self.hosts = []
         self.incidents = []
@@ -2123,6 +2342,93 @@ class Store:
         self._load_incidents()
         self._load_sessions()
         self._load_wan()
+        self._load_schedules()
+
+    # ---- v1.6.4: حالة الملخص اليومي والنسخة الأسبوعية ----
+    def _load_schedules(self):
+        for attr, path in (("digest", self.digest_path), ("autobackup", self.autobackup_path)):
+            data = dict(getattr(self, attr))
+            try:
+                if os.path.exists(path):
+                    with open(path, encoding="utf-8") as handle:
+                        raw = json.load(handle)
+                    if isinstance(raw, dict):
+                        data.update(raw)
+            except Exception as exc:
+                safe_print("[warn] %s has a problem, starting fresh: %s" % (os.path.basename(path), exc))
+            if not isinstance(data.get("created"), list):
+                data["created"] = []
+            setattr(self, attr, data)
+
+    def save_digest(self):
+        with self.lock:
+            atomic_write_json(self.digest_path, self.digest)
+
+    def save_autobackup(self):
+        with self.lock:
+            atomic_write_json(self.autobackup_path, self.autobackup)
+
+    def mark_digest(self, today, ok, detail=""):
+        """بيسجل نتيجة محاولة إرسال الملخص النهارده (نجحت ولا لأ، وكام محاولة)."""
+        with self.lock:
+            state = dict(self.digest or {})
+            if ok:
+                state["last_sent"] = today
+                state["attempts"] = 0
+                state["last_error"] = None
+            else:
+                if state.get("attempt_date") != today:
+                    state["attempts"] = 0
+                state["attempts"] = int(state.get("attempts") or 0) + 1
+                state["last_error"] = (detail or "")[:300]
+            state["attempt_date"] = today
+            state["last_attempt_at"] = now_ts()
+            self.digest = state
+            self.save_digest()
+
+    def mark_autobackup_error(self, detail):
+        with self.lock:
+            state = dict(self.autobackup or {})
+            today = datetime.date.today().isoformat()
+            if state.get("attempt_date") != today:
+                state["attempts"] = 0
+            state["attempt_date"] = today
+            state["attempts"] = int(state.get("attempts") or 0) + 1
+            state["last_attempt_at"] = now_ts()
+            state["last_error"] = (detail or "")[:300]
+            state["last_ok"] = False
+            self.autobackup = state
+            self.save_autobackup()
+
+    def schedules_public(self):
+        """حالة الملخص والنسخة الأسبوعية للواجهة: آخر مرة، والمرة الجاية."""
+        now_dt = datetime.datetime.now()
+        with self.lock:
+            settings = dict(self.settings)
+            digest = dict(self.digest or {})
+            auto = dict(self.autobackup or {})
+        folder = str(settings.get("auto_backup_dir") or "")
+        return {
+            "digest": {
+                "enabled": bool(settings.get("digest_enabled", True)),
+                "time": settings.get("digest_time") or "08:00",
+                "last_sent": digest.get("last_sent"),
+                "last_error": digest.get("last_error"),
+                "next_at": _next_daily_at(now_dt, settings.get("digest_time") or "08:00").isoformat(timespec="minutes"),
+            },
+            "autobackup": {
+                "enabled": bool(settings.get("auto_backup", False)),
+                "dir": folder,
+                "dir_ok": bool(folder) and os.path.isdir(folder),
+                "keep": settings.get("auto_backup_keep") or 8,
+                "count": len(auto.get("created") or []),
+                "last_run": auto.get("last_run"),
+                "last_name": auto.get("last_name"),
+                "last_error": auto.get("last_error"),
+                "next_at": (auto_backup_next_at(settings, now_dt).isoformat(timespec="minutes")
+                            if settings.get("auto_backup") else None),
+            },
+        }
 
     def _sanitize_settings(self):
         lang = str(self.settings.get("lang") or "ar").strip().lower()
@@ -2170,6 +2476,30 @@ class Store:
             self.settings["wan_err_pct"] = max(0.0, min(100.0, float(self.settings.get("wan_err_pct") or 0)))
         except (TypeError, ValueError):
             self.settings["wan_err_pct"] = 0.0
+        # ---- v1.6.4: التنبيه المتكرر والملخص اليومي ----
+        self.settings["alert_repeat"] = bool(self.settings.get("alert_repeat", True))
+        try:
+            repeat_min = int(self.settings.get("alert_repeat_min") or 30)
+        except (TypeError, ValueError):
+            repeat_min = 30
+        self.settings["alert_repeat_min"] = max(5, min(1440, repeat_min))
+        self.settings["digest_enabled"] = bool(self.settings.get("digest_enabled", True))
+        self.settings["digest_time"] = _clean_hhmm(self.settings.get("digest_time"), "08:00")
+        # ---- v1.6.4: النسخة الأسبوعية ----
+        self.settings["auto_backup"] = bool(self.settings.get("auto_backup", False))
+        self.settings["auto_backup_dir"] = str(self.settings.get("auto_backup_dir") or "").strip()
+        try:
+            keep = int(self.settings.get("auto_backup_keep") or 8)
+        except (TypeError, ValueError):
+            keep = 8
+        self.settings["auto_backup_keep"] = max(1, min(60, keep))
+        try:
+            dow = int(self.settings.get("auto_backup_dow", 6))
+        except (TypeError, ValueError):
+            dow = 6
+        self.settings["auto_backup_dow"] = dow if 0 <= dow <= 6 else 6
+        self.settings["auto_backup_time"] = _clean_hhmm(self.settings.get("auto_backup_time"), "09:00")
+        self.settings["auto_backup_secrets"] = bool(self.settings.get("auto_backup_secrets", False))
 
     def _normalize(self, raw):
         host = {
@@ -2215,6 +2545,16 @@ class Store:
                 "via": last.get("via") or host["kind"],
                 "error": last.get("error"),
             }
+        # v1.6.4: وقت نهاية الإيقاف المؤقت (وقت حقيقي، مش مؤقت في الذاكرة) ووقت آخر تنبيه متكرر
+        try:
+            pause_until = float(raw.get("pause_until") or 0)
+        except (TypeError, ValueError):
+            pause_until = 0.0
+        host["pause_until"] = pause_until if pause_until > 0 else None
+        try:
+            host["repeat_at"] = float(raw.get("repeat_at") or 0) or None
+        except (TypeError, ValueError):
+            host["repeat_at"] = None
         return host
 
     def _ensure_order(self):
@@ -4039,6 +4379,7 @@ class Store:
         uptime = round(((checks - fails) / checks) * 100.0, 1) if checks > 0 else None
 
         now = now_ts()
+        paused = self.is_paused(host, now)
         open_incident = self._open_incident(host["id"])
         last_inc = None
         for inc in self.incidents:
@@ -4061,7 +4402,10 @@ class Store:
             "target": host["target"],
             "port": host.get("port"),
             "kind": host.get("kind", "ping"),
-            "status": status,
+            "status": "paused" if paused else status,
+            "real_status": status,
+            "paused": paused,
+            "pause_until": float(host.get("pause_until") or 0) if paused else None,
             "ms": last.get("ms"),
             "via": last.get("via") or host.get("kind"),
             "error": last.get("error"),
@@ -4074,6 +4418,108 @@ class Store:
             "downtime_24h": round(self._downtime_since(host["id"], now - 86400, now), 1),
             "open_incident": bool(open_incident),
         }
+
+    # ---- v1.6.4: إيقاف جهاز مؤقتًا (نافذة صيانة) ----
+    def is_paused(self, host, now=None):
+        """الجهاز موقوف دلوقتي؟ بنقارن الوقت المحفوظ بالساعة، مفيش مؤقت في الذاكرة."""
+        try:
+            until = float((host or {}).get("pause_until") or 0)
+        except (TypeError, ValueError):
+            until = 0.0
+        return until > (now_ts() if now is None else now)
+
+    def clear_expired_pause(self, host, now=None):
+        """لو مدة الإيقاف خلصت بنشيلها من الملف، والفحص العادي بيكمل زي ما هو."""
+        now = now_ts() if now is None else now
+        try:
+            until = float((host or {}).get("pause_until") or 0)
+        except (TypeError, ValueError):
+            until = 0.0
+        if until and until <= now:
+            host["pause_until"] = None
+            host["repeat_at"] = None
+            self.save_hosts()
+            return True
+        return False
+
+    def pause_host(self, host_id, minutes):
+        """إيقاف جهاز لمدة: مفيش تنبيهات ومفيش سطور انقطاع لحد ما الوقت يخلص."""
+        try:
+            minutes = float(minutes)
+        except (TypeError, ValueError):
+            return None, t("مدة الإيقاف لازم تكون رقم بالدقايق")
+        if not (1 <= minutes <= 60 * 24 * 30):
+            return None, t("مدة الإيقاف لازم تكون بين دقيقة و30 يوم")
+        with self.lock:
+            host = self._find(host_id)
+            if not host:
+                return None, t("مش موجود")
+            now = now_ts()
+            host["pause_until"] = now + minutes * 60.0
+            host["repeat_at"] = None
+            # الحادثة المفتوحة بتتقفل بالسبب، عشان ما تفضلش مفتوحة طول مدة الإيقاف
+            incident = self._open_incident(host["id"])
+            if incident:
+                self._close_incident(incident, reason="paused")
+                self.save_incidents()
+            self.save_hosts()
+            app_log("monitor", t("إيقاف مؤقت لـ«%s» لحد %s") % (host.get("name"), local_str(host["pause_until"])))
+            return self._public(host), None
+
+    def resume_host(self, host_id):
+        """إلغاء الإيقاف بدري — الفحص بيرجع في الدورة اللي بعدها."""
+        with self.lock:
+            host = self._find(host_id)
+            if not host:
+                return None, t("مش موجود")
+            host["pause_until"] = None
+            host["repeat_at"] = None
+            self.save_hosts()
+            app_log("monitor", t("رجّع الفحص لـ«%s»") % host.get("name"))
+            return self._public(host), None
+
+    def repeat_alert_events(self, now=None):
+        """الأجهزة اللي لسه واقعة وبقالها فترة من غير تنبيه — تنبيه متكرر كل X دقيقة.
+
+        الحساب من وقت الوقوع أو آخر تنبيه متكرر، وبيتحفظ في hosts.json عشان
+        إعادة تشغيل الأداة ما تبعتش تنبيه فورًا.
+        """
+        now = now_ts() if now is None else now
+        if not self.settings.get("alert_repeat", True):
+            return []
+        try:
+            gap = float(self.settings.get("alert_repeat_min") or 30) * 60.0
+        except (TypeError, ValueError):
+            gap = 1800.0
+        if gap < 60:
+            gap = 60.0
+        events = []
+        with self.lock:
+            for host in self.hosts:
+                if self.is_paused(host, now):
+                    continue
+                incident = self._open_incident(host["id"])
+                if not incident:
+                    continue
+                last = host.get("repeat_at") or incident["started_at"]
+                if now - float(last) < gap:
+                    continue
+                host["repeat_at"] = now
+                events.append({
+                    "type": "down_repeat",
+                    "host_id": host["id"],
+                    "name": host["name"],
+                    "target": host["target"],
+                    "port": host.get("port"),
+                    "kind": host.get("kind"),
+                    "at": now,
+                    "started_at": incident["started_at"],
+                    "duration_s": round(now - incident["started_at"], 1),
+                    "gap_min": int(round(gap / 60.0)),
+                })
+            if events:
+                self.save_hosts()
+        return events
 
     def _sync_appearance(self):
         """لو settings.json اتغير من بره (قائمة الأيقونة)، نقرا الشكل واللغة منه."""
@@ -4126,6 +4572,7 @@ class Store:
         return {
             "version": APP_VERSION,
             "settings": self.public_settings(),
+            "schedules": self.schedules_public(),
             "hosts": hosts,
             "server_time": now,
             "monitor": {
@@ -4369,6 +4816,8 @@ class Store:
                 if not self._open_incident(host["id"]):
                     self._open_incident_for(host)
                     incident_changed = True
+                    # أول تنبيه متكرر بعد الفترة من وقت الوقوع
+                    host["repeat_at"] = host["last"]["t"]
                     event = {
                         "type": "down",
                         "host_id": host["id"],
@@ -4384,6 +4833,7 @@ class Store:
                 if open_inc:
                     self._close_incident(open_inc)
                     incident_changed = True
+                    host["repeat_at"] = None
                     event = {
                         "type": "up",
                         "host_id": host["id"],
@@ -4580,6 +5030,63 @@ class Store:
             if "net_ping_enabled" in payload:
                 self.settings["net_ping_enabled"] = bool(payload["net_ping_enabled"])
 
+            # ---- v1.6.4: التنبيه المتكرر والملخص اليومي ----
+            if "alert_repeat" in payload:
+                self.settings["alert_repeat"] = bool(payload["alert_repeat"])
+            if "alert_repeat_min" in payload:
+                try:
+                    repeat_min = int(payload["alert_repeat_min"])
+                except (TypeError, ValueError):
+                    return None, t("التنبيه المتكرر لازم يكون رقم بالدقايق")
+                if not (5 <= repeat_min <= 1440):
+                    return None, t("التنبيه المتكرر لازم يكون بين 5 و1440 دقيقة")
+                self.settings["alert_repeat_min"] = repeat_min
+            if "digest_enabled" in payload:
+                self.settings["digest_enabled"] = bool(payload["digest_enabled"])
+            if "digest_time" in payload:
+                text = str(payload.get("digest_time") or "").strip()
+                if not re.match(r"^([01]?\d|2[0-3]):[0-5]\d$", text):
+                    return None, t("وقت الملخص لازم يكون زي 08:00")
+                self.settings["digest_time"] = _clean_hhmm(text, "08:00")
+            # ---- v1.6.4: النسخة الأسبوعية ----
+            if "auto_backup" in payload:
+                self.settings["auto_backup"] = bool(payload["auto_backup"])
+            if "auto_backup_dir" in payload:
+                folder = str(payload.get("auto_backup_dir") or "").strip()
+                if folder:
+                    try:
+                        os.makedirs(folder, exist_ok=True)
+                    except Exception:
+                        return None, t("مش قادر أفتح الفولدر ده: %s") % folder
+                    if not os.path.isdir(folder):
+                        return None, t("مش قادر أفتح الفولدر ده: %s") % folder
+                self.settings["auto_backup_dir"] = folder
+            if "auto_backup_keep" in payload:
+                try:
+                    keep = int(payload["auto_backup_keep"])
+                except (TypeError, ValueError):
+                    return None, t("عدد النسخ المحفوظة لازم يكون رقم")
+                if not (1 <= keep <= 60):
+                    return None, t("عدد النسخ المحفوظة لازم يكون بين 1 و60")
+                self.settings["auto_backup_keep"] = keep
+            if "auto_backup_dow" in payload:
+                try:
+                    dow = int(payload["auto_backup_dow"])
+                except (TypeError, ValueError):
+                    return None, t("يوم النسخة لازم يكون من 0 لـ6")
+                if not (0 <= dow <= 6):
+                    return None, t("يوم النسخة لازم يكون من 0 لـ6")
+                self.settings["auto_backup_dow"] = dow
+            if "auto_backup_time" in payload:
+                text = str(payload.get("auto_backup_time") or "").strip()
+                if not re.match(r"^([01]?\d|2[0-3]):[0-5]\d$", text):
+                    return None, t("وقت النسخة لازم يكون زي 09:00")
+                self.settings["auto_backup_time"] = _clean_hhmm(text, "09:00")
+            if "auto_backup_secrets" in payload:
+                self.settings["auto_backup_secrets"] = bool(payload["auto_backup_secrets"])
+            if self.settings.get("auto_backup") and not str(self.settings.get("auto_backup_dir") or "").strip():
+                return None, t("اختار فولدر النسخة قبل ما تشغّل النسخة الأسبوعية")
+
             if self.settings.get("snmp_enabled") and not (self.settings.get("snmp_host") and self.settings.get("snmp_community")):
                 return None, t("اكتب عنوان جهاز الـSNMP والـ community الأول قبل ما تفعّل قراءة الخطوط")
 
@@ -4629,9 +5136,14 @@ class Monitor(threading.Thread):
             targets = [dict(h) for h in self.store.hosts]
         events = []
         failures = 0
+        now = now_ts()
         for host in targets:
             if self.stop_event.is_set():
                 break
+            # v1.6.4: جهاز موقوف مؤقتًا ما بيتفحصش خالص — مفيش تنبيه ولا سطر انقطاع
+            self.store.clear_expired_pause(host, now)
+            if self.store.is_paused(host, now):
+                continue
             try:
                 result = run_check(host)
             except Exception as exc:
@@ -4652,6 +5164,14 @@ class Monitor(threading.Thread):
                 NOTIFIER.notify(events)
             except Exception as exc:
                 app_log("monitor", t("تعذّر تجهيز تنبيه تليجرام: %s") % exc)
+        # v1.6.4: تنبيه متكرر للأجهزة اللي لسه واقعة (كل alert_repeat_min دقيقة)
+        if NOTIFIER is not None:
+            try:
+                repeats = self.store.repeat_alert_events(now)
+                if repeats:
+                    NOTIFIER.notify(repeats)
+            except Exception as exc:
+                app_log("monitor", t("تعذّر تجهيز تنبيه تليجرام: %s") % exc)
         return failures
 
     def check_now(self, host_id):
@@ -4660,6 +5180,9 @@ class Monitor(threading.Thread):
             host_copy = dict(host) if host else None
         if not host_copy:
             return None
+        if self.store.is_paused(host_copy):
+            # موقوف مؤقتًا: الفحص اليدوي مش بيعمل حاجة، والواجهة بتقول السبب
+            return self.store.get_public(host_id)
         result = run_check(host_copy)
         event = self.store.record(host_id, result)
         if event and NOTIFIER:
@@ -4707,10 +5230,13 @@ class Notifier(threading.Thread):
             texts.append(build_net_text(net_events))
         downs = [e for e in events if e["type"] == "down"]
         ups = [e for e in events if e["type"] == "up"]
+        repeats = [e for e in events if e["type"] == "down_repeat"]
         if downs:
             texts.append(build_down_text(downs))
         if ups:
             texts.append(build_up_text(ups))
+        if repeats:
+            texts.append(build_repeat_text(repeats))
 
         for text in texts:
             ok, detail = send_telegram(token, chat, text)
@@ -4749,6 +5275,88 @@ class WanMonitor(threading.Thread):
             with self.store.lock:
                 interval = float(self.store.settings.get("snmp_interval") or 30)
             self.stop_event.wait(max(2.0, interval - (time.time() - started)))
+
+
+class DigestScheduler(threading.Thread):
+    """الملخص اليومي على تليجرام في الساعة اللي في الإعدادات.
+
+    الوقت بيتحسب من الساعة كل مرة، مش من عداد، فلو الأداة اتقفلت وفتحت تاني
+    بيفضل مظبوط، وما بيتبعتش مرتين في نفس اليوم (الحالة محفوظة في digest.json).
+    """
+
+    def __init__(self, store):
+        super().__init__(daemon=True, name="lanmonitoring-digest")
+        self.store = store
+        self.stop_event = threading.Event()
+
+    def stop(self):
+        self.stop_event.set()
+
+    def run(self):
+        while not self.stop_event.is_set():
+            try:
+                self.tick()
+            except Exception as exc:
+                app_log("digest", "daily digest failed: %s\n%s" % (exc, traceback.format_exc()))
+            self.stop_event.wait(30.0)
+
+    def tick(self, now_dt=None):
+        now_dt = now_dt or datetime.datetime.now()
+        with self.store.lock:
+            settings = dict(self.store.settings)
+            state = dict(self.store.digest or {})
+        if not digest_due(settings, state, now_dt):
+            return False
+        today = now_dt.date().isoformat()
+        token = (settings.get("tg_token") or "").strip()
+        chat = (settings.get("tg_chat") or "").strip()
+        if not settings.get("tg_enabled") or not token or not chat:
+            # مفيش تليجرام مظبوط: بنسجل المحاولة عشان ما نفضلش نحاول كل 30 ثانية
+            self.store.mark_digest(today, ok=False,
+                                   detail=t("تنبيهات تليجرام مقفولة أو التوكن/الـchat ناقص"))
+            return False
+        text = build_digest_text(self.store)
+        ok, detail = send_telegram(token, chat, text)
+        self.store.record_alert_result(ok, detail)
+        self.store.set_tg_last(ok, detail)
+        self.store.mark_digest(today, ok=ok, detail=detail)
+        app_log("digest", "daily digest sent=%s %s" % (ok, detail))
+        return ok
+
+
+class AutoBackupScheduler(threading.Thread):
+    """نسخة أسبوعية لوحدها في الفولدر اللي اختاره، بنفس اسم ملف التصدير اليدوي."""
+
+    def __init__(self, store):
+        super().__init__(daemon=True, name="lanmonitoring-autobackup")
+        self.store = store
+        self.stop_event = threading.Event()
+
+    def stop(self):
+        self.stop_event.set()
+
+    def run(self):
+        while not self.stop_event.is_set():
+            try:
+                self.tick()
+            except Exception as exc:
+                app_log("backup", "weekly backup failed: %s\n%s" % (exc, traceback.format_exc()))
+            self.stop_event.wait(60.0)
+
+    def tick(self, now_dt=None):
+        now_dt = now_dt or datetime.datetime.now()
+        with self.store.lock:
+            settings = dict(self.store.settings)
+            state = dict(self.store.autobackup or {})
+        if not settings.get("auto_backup", False):
+            return False
+        if not auto_backup_due(settings, state, now_dt):
+            return False
+        ok, _name, detail = run_auto_backup(self.store, now_dt=now_dt)
+        if not ok:
+            self.store.mark_autobackup_error(detail)
+            app_log("backup", "weekly backup failed: %s" % detail)
+        return ok
 
 
 class LanMonitoringDog(threading.Thread):
@@ -5603,6 +6211,36 @@ class Handler(BaseHTTPRequestHandler):
                 return
             self._json(200, {"host": host})
 
+        # ---- v1.6.4: إيقاف مؤقت لجهاز (نافذة صيانة) ----
+        elif path.startswith("/api/hosts/") and path.endswith("/pause"):
+            host_id = path[len("/api/hosts/"):-len("/pause")].strip("/")
+            host, error = STORE.pause_host(host_id, (payload or {}).get("minutes"))
+            if error:
+                self._json(400, {"error": error})
+                return
+            self._json(200, {"host": host})
+
+        elif path.startswith("/api/hosts/") and path.endswith("/resume"):
+            host_id = path[len("/api/hosts/"):-len("/resume")].strip("/")
+            host, error = STORE.resume_host(host_id)
+            if error:
+                self._json(400, {"error": error})
+                return
+            self._json(200, {"host": host})
+
+        # ---- v1.6.4: النسخة الأسبوعية: حالة، تشغيل الآن، واختيار فولدر ----
+        elif path == "/api/autobackup/run":
+            wanted = str((payload or {}).get("dir") or "").strip() or None
+            ok, name, detail = run_auto_backup(STORE, folder=wanted)
+            if not ok:
+                self._json(400, {"error": detail, "schedules": STORE.schedules_public()})
+                return
+            self._json(200, {"ok": True, "name": name, "detail": detail,
+                             "schedules": STORE.schedules_public()})
+
+        elif path == "/api/pick-folder":
+            self._json(200, pick_folder())
+
         else:
             self._json(404, {"error": t("مش موجود")})
 
@@ -5776,6 +6414,32 @@ def _same_path(a, b):
     return os.path.normcase(os.path.abspath(a)) == os.path.normcase(os.path.abspath(b))
 
 
+def pick_folder():
+    """بيفتح نافذة اختيار فولدر على جهاز المستخدم (الأداة شغالة على نفس الجهاز).
+
+    لو النافذة مش متاحة (جلسة من غير سطح مكتب، أو PowerShell مقفول)، بنرجع
+    رسالة والواجهة بتقول يكتب المسار بإيده — الخانة شغالة عادي.
+    """
+    if os.name != "nt":
+        return {"error": _lang_pick("اختيار الفولدر شغال على ويندوز بس.", "Folder picking works on Windows only.")}
+    script = ("Add-Type -AssemblyName System.Windows.Forms; "
+              "$d=New-Object System.Windows.Forms.FolderBrowserDialog; "
+              "$d.Description='Lan Monitoring backup folder'; "
+              "if($d.ShowDialog() -eq 'OK'){Write-Output $d.SelectedPath}")
+    try:
+        proc = subprocess.run(
+            ["powershell.exe", "-NoProfile", "-STA", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden",
+             "-Command", script],
+            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+            timeout=180, env=_ps_env())
+    except Exception as exc:
+        return {"error": _lang_pick("مش قادر أفتح نافذة اختيار الفولدر: %s", "Cannot open the folder picker: %s") % exc}
+    path = (proc.stdout or b"").decode("utf-8", "replace").strip()
+    if not path:
+        return {"path": "", "cancelled": True}
+    return {"path": path}
+
+
 def startup_status():
     """الحالة الحقيقية: الاختصار موجود في فولدر Startup ويشاور على الـexe الحالي."""
     if not (FROZEN and os.name == "nt"):
@@ -5907,6 +6571,83 @@ def backup_export_name(encrypt, company=None):
     segment = (company + "-") if company else ""
     return "LanMonitoring-%sbackup-%s-v%s-%s.json" % (
         segment, datetime.date.today().isoformat(), APP_VERSION, "ENC" if encrypt else "PLAIN")
+
+
+def run_auto_backup(store=None, folder=None, keep=None, secrets=None, now_dt=None):
+    """نسخة أسبوعية في الفولدر اللي اختاره — نفس اسم ملف التصدير اليدوي.
+
+    بيمسح بس الملفات اللي هو نفسه كتبها في نفس الفولدر (الأسماء محفوظة في
+    autobackup.json)، فأي ملف تاني في الفولدر مش بيتلمس.
+    """
+    store = store if store is not None else STORE
+    if store is None:
+        return False, None, "no store"
+    with store.lock:
+        settings = dict(store.settings or {})
+    folder = str(folder if folder is not None else (settings.get("auto_backup_dir") or "")).strip()
+    try:
+        keep = int(keep if keep is not None else (settings.get("auto_backup_keep") or 8))
+    except (TypeError, ValueError):
+        keep = 8
+    keep = max(1, min(60, keep))
+    if secrets is None:
+        secrets = bool(settings.get("auto_backup_secrets", False))
+    if not folder:
+        return False, None, t("اختار فولدر النسخة الأول")
+    try:
+        os.makedirs(folder, exist_ok=True)
+    except Exception as exc:
+        return False, None, t("مش قادر أفتح فولدر النسخة %s: %s") % (folder, exc)
+    blob, name, _summary = backup_export(bool(secrets), bool(secrets), False, "", "")
+    path = os.path.join(folder, name)
+    tmp = path + ".part"
+    try:
+        with open(tmp, "wb") as handle:
+            handle.write(blob)
+        os.replace(tmp, path)
+    except Exception as exc:
+        try:
+            if os.path.exists(tmp):
+                os.remove(tmp)
+        except Exception:
+            pass
+        return False, None, t("مش قادر أكتب النسخة في %s: %s") % (folder, exc)
+
+    with store.lock:
+        state = dict(store.autobackup or {})
+        if str(state.get("dir") or "") != folder:
+            # فولدر جديد: بنبدأ قائمة جديدة، ومش بنمسح أي حاجة في الفولدر الجديد
+            state["created"] = []
+        created = [item for item in (state.get("created") or []) if isinstance(item, str)]
+        if name not in created:
+            created.append(name)
+        removed = []
+        while len(created) > keep:
+            old = created.pop(0)
+            try:
+                old_path = os.path.join(folder, old)
+                if os.path.isfile(old_path):
+                    os.remove(old_path)
+                    removed.append(old)
+            except Exception as exc:
+                app_log("backup", t("مش قادر أمسح نسخة قديمة %s: %s") % (old, exc))
+        state.update({
+            "dir": folder,
+            "created": created,
+            "keep": keep,
+            "last_run": (now_dt or datetime.datetime.now()).date().isoformat(),
+            "last_name": name,
+            "last_path": path,
+            "last_ok": True,
+            "last_error": None,
+            "attempts": 0,
+            "attempt_date": (now_dt or datetime.datetime.now()).date().isoformat(),
+            "last_attempt_at": now_ts(),
+        })
+        store.autobackup = state
+        store.save_autobackup()
+    app_log("backup", "weekly backup: %s (%d kept)" % (name, len(created)))
+    return True, name, {"path": path, "kept": len(created), "removed": removed, "bytes": len(blob)}
 
 
 def _is_num(v):
@@ -7084,7 +7825,9 @@ def main():
         STORE,
         {"monitor": lambda: Monitor(STORE),
          "wan": lambda: WanMonitor(STORE),
-         "watchdog": lambda: LanMonitoringDog(STORE)},
+         "watchdog": lambda: LanMonitoringDog(STORE),
+         "digest": lambda: DigestScheduler(STORE),
+         "autobackup": lambda: AutoBackupScheduler(STORE)},
         {"telegram": NOTIFIER, "syslog": SYSLOG},
     )
     SUPERVISOR.start_all()
