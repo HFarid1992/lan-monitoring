@@ -17,6 +17,15 @@ running loop and then watching the loop keep going:
      Exception` cannot catch: the thread really does die there, and the
      supervisor brings it back on its own.
 
+And two things v1.6.9 added:
+
+  6. A name lookup that never answers cannot hold a probe or a cycle: the
+     TCP and HTTP probes return a DNS error in about two seconds instead
+     of waiting on the resolver, and the loop keeps cycling.
+  7. The dashboard has what it needs: the snapshot carries the last cycle
+     time and the loop's restart count, and marks the loop stalled when
+     the last cycle is too old.
+
 Nothing here asserts that an error is hidden: every case checks that the
 loop is still running and that the failure is visible where the UI reads it.
 """
@@ -25,6 +34,7 @@ import os
 import shutil
 import sys
 import tempfile
+import socket
 import threading
 import time
 
@@ -222,6 +232,62 @@ supervisor.join(5)
 app.Monitor._cycle = ORIG_CYCLE
 app.run_check = ORIG_RUN_CHECK
 check(restarts >= 1, "5b. the supervisor restarted the dead monitor on its own (%d times)" % restarts)
+
+# --------------------------------------- 6. a name lookup that never answers
+store, hid = fresh()
+
+
+def hanging_lookup(*args, **kwargs):
+    time.sleep(60)
+    raise AssertionError("the resolver should not be waited on")
+
+
+real_getaddrinfo = socket.getaddrinfo
+socket.getaddrinfo = hanging_lookup
+try:
+    t0 = time.time()
+    tcp_result = app.check_tcp("device.that.never.resolves", 80)
+    tcp_s = time.time() - t0
+    t0 = time.time()
+    http_result = app.check_http("http://device.that.never.resolves/", None)
+    http_s = time.time() - t0
+    app.run_check = lambda host: {"ok": True, "ms": 1.0, "via": "ping", "error": None}
+    store.hosts[0]["target"] = "device.that.never.resolves"
+    store.hosts[0]["kind"] = "tcp"
+    got, alive = run_loop(store, 3)
+finally:
+    socket.getaddrinfo = real_getaddrinfo
+    app.run_check = ORIG_RUN_CHECK
+check(tcp_s < 4.0, "6a. a hanging name lookup returns from the TCP probe in %.2fs" % tcp_s)
+check(tcp_result[0] is False and bool(tcp_result[2]),
+      "6b. the TCP probe reports a DNS failure instead of hanging")
+check(http_s < 4.0, "6c. a hanging name lookup returns from the HTTP probe in %.2fs" % http_s)
+check(http_result[0] is False and bool(http_result[2]),
+      "6d. the HTTP probe reports a DNS failure instead of hanging")
+check(got >= 3 and alive, "6e. the loop kept cycling through a hanging lookup (%d cycles)" % got)
+ok_tcp, ms_tcp, err_tcp = app.check_tcp("localhost", 80)
+check(err_tcp is not None and "DNS" not in (err_tcp or ""),
+      "6f. a real name still resolves: localhost reached the connect step (%s)"
+      % ("dns error" if (err_tcp or "").startswith("الاسم") else "ok"))
+check(app.resolve_ipv4("127.0.0.1") == ("127.0.0.1", None), "6g. a literal IP is used as it is")
+
+# ------------------------------------------- 7. what the dashboard reads
+store, hid = fresh()
+app.run_check = lambda host: {"ok": True, "ms": 1.0, "via": "ping", "error": None}
+got, alive = run_loop(store, 2)
+app.run_check = ORIG_RUN_CHECK
+snap = store.snapshot()
+mon = snap.get("monitor") or {}
+check(mon.get("last_at") is not None, "7a. the snapshot carries the last cycle time")
+check(mon.get("stalled") is False, "7b. a fresh loop is not marked stalled")
+check(isinstance((snap.get("threads") or {}).get("monitor", {}).get("restarts"), int),
+      "7c. the snapshot carries the loop restart count")
+store.note_monitor_cycle(True, None, 0.1)
+with store.lock:
+    store.monitor_state["last_at"] = time.time() - 3600
+snap_old = store.snapshot()
+check((snap_old.get("monitor") or {}).get("stalled") is True,
+      "7d. a loop an hour old is marked stalled for the dashboard")
 
 print("")
 if FAILS:

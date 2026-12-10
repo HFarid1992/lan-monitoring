@@ -1,6 +1,6 @@
 ﻿==========================================================
  Lan Monitoring - network and server monitoring
- Version 1.6.8
+ Version 1.6.9
 ==========================================================
 
 This file explains the tool from the moment you unzip it to the last
@@ -13,7 +13,7 @@ field is written with the exact name you see on screen.
 ==========================================================
 
   1. Unzip the whole ZIP into a fixed folder, or run
-     LanMonitoring-1.6.8-setup.exe if you want it installed (section
+     LanMonitoring-1.6.9-setup.exe if you want it installed (section
      a2 below).
   2. Double-click  LanMonitoring.exe .
      No Python, nothing to install; the ZIP runs on its own.
@@ -29,7 +29,30 @@ Everything below explains each piece in detail.
 
 ==========================================================
 ==========================================================
- 0.1) What is new in 1.6.8
+ 0.1) What is new in 1.6.9
+==========================================================
+
+  1. A stalled name lookup can no longer stall a check. A device that is
+     entered as a name (not an IP) used to be looked up inside the socket
+     call, where the operating system's resolver has no time limit; if the
+     DNS server stopped answering, that one device could hold the whole
+     check cycle. The lookup now has a hard limit of two seconds, and on
+     plain http the check connects straight to the address it just found,
+     with the name sent as the Host header. If the lookup does not answer
+     in time, the device is recorded as down with that reason and the
+     cycle moves on. https still connects by name, so the certificate is
+     still checked against the name.
+
+  2. The dashboard now shows the check loop itself: whether it is running,
+     when it last finished a cycle, and how many times it had to be
+     restarted. If the loop stops, that line turns red, says how long it
+     has been stopped, and carries a "restart the check" button, so a
+     stall is visible on the first screen instead of being noticed later.
+
+  3. This file and the Arabic one are updated to 1.6.9.
+
+==========================================================
+ 0.2) What is new in 1.6.8
 ==========================================================
 
   1. English mode is clean on the diagnostics page. These lines still
@@ -50,7 +73,7 @@ Everything below explains each piece in detail.
  0.2) What is new in 1.6.7
 ==========================================================
 
-  1. A one-click install: LanMonitoring-1.6.8-setup.exe. It installs
+  1. A one-click install: LanMonitoring-1.6.9-setup.exe. It installs
      for the current user into %LOCALAPPDATA%\Programs\LanMonitoring
      with no administrator rights and no UAC prompt, adds a Start Menu
      shortcut, an optional desktop shortcut, an optional start-with-
@@ -1148,7 +1171,7 @@ Anything that goes wrong with the icon is written to
   c2) Installing it on the machine (optional)
 
      If you do not want to unzip a folder every time, run the
-     installer: LanMonitoring-1.6.8-setup.exe
+     installer: LanMonitoring-1.6.9-setup.exe
      1. Double-click and press Next until it finishes. No UAC and no
         administrator rights, because it installs for the current
         user into %LOCALAPPDATA%\Programs\LanMonitoring.

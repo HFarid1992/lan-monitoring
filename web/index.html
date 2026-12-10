@@ -107,6 +107,16 @@
     padding:8px 12px;margin-bottom:11px;color:var(--down-text);font-size:12.5px;
   }
   .alertbar b{color:var(--txt)}
+  .loopline{
+    display:flex;align-items:center;gap:9px;flex-wrap:wrap;
+    background:var(--panel2);border:1px solid var(--line);border-radius:var(--radius-sm);
+    padding:7px 12px;margin-bottom:11px;font-size:12.5px;color:var(--muted);
+  }
+  .loopline b{color:var(--txt)}
+  .loopline.bad{
+    background:var(--down-soft);border-color:rgba(225,29,42,.45);
+    border-inline-start:3px solid var(--down);color:var(--down-text);
+  }
   .hidden{display:none !important}
 
   /* ---------- إحصائيات: شريط واحد مقسّم ---------- */
@@ -1091,7 +1101,7 @@
         <nav class="snav">
           <button class="tab" id="updBtn" type="button" title="التحديث">
             <span class="ticon">⬇</span>
-            <span class="tlabel" id="updLabel" data-nt="1">الإصدار 1.6.8</span>
+            <span class="tlabel" id="updLabel" data-nt="1">الإصدار 1.6.9</span>
             <b class="tcnt upd-new hidden" id="updBadge" data-nt="1">1.5.6</b>
           </button>
         </nav>
@@ -1102,6 +1112,7 @@
   <div class="alertbar hidden" id="alertBar"></div>
 
   <div id="homeView">
+    <div class="loopline" id="loopLine"></div>
     <div class="hhead"><button class="btn small" id="homePollBtn" type="button"><span aria-hidden="true">↻</span> <span>تحديث الآن</span></button><span class="hmeta" id="homeMeta"></span></div>
     <section class="hlist" id="homeList"></section>
   </div>
@@ -1317,7 +1328,7 @@
 
   <footer class="foot">
     الأداة بتفحص من الجهاز اللي شغالة عليه. لو الأجهزة في شبكة الشركة، شغّلها من جهاز جوّه نفس الشبكة.<br>
-    الإصدار 1.6.8<br>
+    الإصدار 1.6.9<br>
     البيانات محفوظة في <span class="mono">hosts.json</span> وسجل الانقطاعات في <span class="mono">incidents.json</span> وخطوط الإنترنت في <span class="mono">wan.json</span> — الصفحة بتحدّث نفسها كل 5 ثواني.
   </footer>
     </main>
@@ -2216,6 +2227,34 @@
     bar.innerHTML = parts.join('<div style="margin-top:6px"></div>');
   }
 
+  function renderLoopLine(){
+    var box = $("loopLine");
+    if(!box) return;
+    var m = state.monitor || {};
+    var th = state.threads || {};
+    var restarts = ((th.monitor || {}).restarts) || 0;
+    var parts = [];
+    var bad = false;
+    if(m.stalled){
+      bad = true;
+      parts.push('⛔ <b>' + esc(L("حلقة الفحص واقفة من ", "The check loop has been stopped for ")) + esc(fmtDur(m.stall_s || 0)) + '</b>');
+      parts.push(esc(L("الأجهزة مش بتتفحص، والانقطاعات الجديدة مش بتتسجل.", "devices are not being checked, so new outages are not recorded.")));
+    } else {
+      parts.push(L("حلقة الفحص: ", "Check loop: ") + '<b>' + L("شغالة", "running") + '</b>');
+      parts.push(esc(L("آخر دورة: ", "last cycle: ") + (m.last_at ? L("من ", "") + fmtDur(m.stall_s || 0) : L("لسه مابدأتش", "not started yet"))));
+    }
+    parts.push(esc(L("إعادات تشغيل الحلقة: ", "loop restarts: ") + restarts));
+    box.classList.toggle("bad", bad);
+    var html = parts.join(" · ");
+    if(m.stalled){
+      html += ' <button class="btn danger small" id="loopRestartBtn" type="button">' + esc(L("إعادة تشغيل الفحص", "restart the check")) + '</button>';
+    }
+    if(box.getAttribute("data-html") !== html){
+      box.setAttribute("data-html", html);
+      box.innerHTML = html;
+    }
+  }
+
   function renderDiagHealth(){
     var box = $("diagHealth");
     if(!box) return;
@@ -2597,6 +2636,7 @@
     });
 
     guard("dashlog", "dashLogBody", function(){ renderDashLog(); });
+    guard("loopline", "loopLine", function(){ renderLoopLine(); });
     guard("diaghealth", null, function(){ renderDiagHealth(); });
 
     detectChanges(hosts);
@@ -5001,6 +5041,23 @@
     }, 180);
   });
 
+  function restartCheckLoop(btn){
+    btn.disabled = true;
+    fetch("/api/monitor/restart", {method:"POST", headers:{"Content-Type":"application/json"}, body:"{}"})
+      .then(function(r){ return r.json(); })
+      .then(function(d){
+        btn.disabled = false;
+        if(d && d.ok){ toast(L("اتعاد تشغيل حلقة الفحص", "The check loop restarted"), true); load(); }
+        else { toast((d && d.message) || L("مش قادر أعيد تشغيل الفحص", "Could not restart the check"), false); }
+      })
+      .catch(function(){ btn.disabled = false; toast(L("مش قادر أعيد تشغيل الفحص", "Could not restart the check"), false); });
+  }
+
+  $("loopLine").addEventListener("click", function(e){
+    if(!e.target || e.target.id !== "loopRestartBtn") return;
+    restartCheckLoop(e.target);
+  });
+
   $("alertBar").addEventListener("click", function(e){
     if(!e.target || e.target.id !== "monRestartBtn") return;
     var btn = e.target;
@@ -5586,7 +5643,7 @@
     "فاهم إن بيانات الأداة الحالية هتتغيّر، وعندي نسخة منها محفوظة في فولدر backups": "I understand the app's current data will change, and a copy of it is saved in the backups folder",
     "فحص الملف": "Check the file",
     "استيراد": "Import",
-    "الإصدار 1.6.8": "Version 1.6.8",
+    "الإصدار 1.6.9": "Version 1.6.9",
     "إيقاف مؤقت (صيانة)": "Pause (maintenance)",
     "٣٠ دقيقة": "30 minutes",
     "ساعة": "1 hour",
