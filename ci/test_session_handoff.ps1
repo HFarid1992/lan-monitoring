@@ -102,8 +102,11 @@ Write-Host ("--- handoff report: " + ($(if ($handoff) { $handoff | ConvertTo-Jso
 
 Check ($null -ne $handoff) 'the SYSTEM task wrote its handoff report'
 if ($handoff) {
-    Check ($handoff.as_system -eq $true) 'the request really came from a SYSTEM process'
+    Write-Host ("--- the process token says the user is SID " + $handoff.sid)
+    Check ($handoff.as_system -eq $true) "the request really came from a SYSTEM process (SID $($handoff.sid))"
     Check ($handoff.ok -eq $true) "the handoff reports success ($($handoff.error))"
+    # args is the setup command line this SYSTEM process would use; run_args is what
+    # the marker was actually started with.
     Check ([string]$handoff.args -notmatch '/CURRENTUSER') "a SYSTEM process never passes /CURRENTUSER ($($handoff.args))"
 }
 
