@@ -1,6 +1,6 @@
 ﻿# Lan Monitoring - tray icon (Windows PowerShell, no extra packages).
 # Starts the app hidden with pythonw.exe and gives you a right-click menu with
-# exactly four items: Open Web / Restart Service / Update / Exit. The menu is
+# exactly four items: Open Web / Restart App / Update / Exit. The menu is
 # English only on purpose - the theme and language toggles live in the
 # dashboard header.
 # Everything is logged to logs\tray.log so a silent failure is never silent.
@@ -279,7 +279,7 @@ function New-TrayMenu {
     $menu = New-Object System.Windows.Forms.ContextMenuStrip
     $miOpen = $menu.Items.Add('Open Web')
     $miOpen.add_Click({ Open-Dashboard })
-    $miRestart = $menu.Items.Add('Restart Service')
+    $miRestart = $menu.Items.Add('Restart App')
     $miRestart.add_Click({ Restart-Service })
     $miUpdate = $menu.Items.Add('Update')
     $miUpdate.add_Click({ Invoke-UpdateFlow })
@@ -293,7 +293,7 @@ if ($SelfTest) {
     # check the update decision rule. Runs on the Windows build runner.
     $problems = New-Object System.Collections.ArrayList
     $menu = New-TrayMenu
-    $want = @('Open Web', 'Restart Service', 'Update', 'Exit')
+    $want = @('Open Web', 'Restart App', 'Update', 'Exit')
     $labels = @($menu.Items | ForEach-Object { $_.Text })
     if ($labels.Count -ne $want.Count) {
         [void]$problems.Add('menu has ' + $labels.Count + ' items, expected ' + $want.Count)
@@ -346,7 +346,7 @@ if ($SelfTest) {
     }
     $menu.Dispose()
     if ($problems.Count -eq 0) {
-        Write-Output 'TRAY SELFTEST OK: menu = Open Web / Restart Service / Update / Exit, all English and enabled; update decision confirm/latest/error correct; Yes/Cancel prompt names the version; tray icon created.'
+        Write-Output 'TRAY SELFTEST OK: menu = Open Web / Restart App / Update / Exit, all English and enabled; update decision confirm/latest/error correct; Yes/Cancel prompt names the version; tray icon created.'
         exit 0
     }
     foreach ($problem in $problems) { Write-Output ('TRAY SELFTEST FAIL: ' + $problem) }

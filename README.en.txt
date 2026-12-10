@@ -1,6 +1,6 @@
 ﻿==========================================================
  Lan Monitoring - network and server monitoring
- Version 1.6.5
+ Version 1.6.6
 ==========================================================
 
 This file explains the tool from the moment you unzip it to the last
@@ -18,7 +18,7 @@ field is written with the exact name you see on screen.
   3. The page opens by itself in your default browser on
      http://127.0.0.1:8080 once the server answers.
   4. A Lan Monitoring icon sits next to the clock: Open Web,
-     Restart Service, Update, Exit.
+     Restart App, Update, Exit.
   5. Settings -> "Start with Windows" if you want it at boot, and
      Settings -> "Export backup" to carry your data to another
      machine.
@@ -27,7 +27,48 @@ Everything below explains each piece in detail.
 
 ==========================================================
 ==========================================================
- 0.1) What is new in 1.6.5
+ 0.1) What is new in 1.6.6
+==========================================================
+
+  1. The automatic backup is now daily or weekly, each with its own
+     time. Settings, backup: "How often" picks every day or every
+     week. Weekly keeps the day and hour pickers as before; daily has
+     its own hour. Both are stored, so switching between them does
+     not lose the other one. How many backups are kept is unchanged.
+
+  2. Full weekday names: Sunday, Monday, Tuesday, Wednesday,
+     Thursday, Friday, Saturday. The pick sets the day the backup
+     really runs on: pick Tuesday and it runs on Tuesday.
+
+  3. The Sophos settings are part of the backup now: the firewall
+     host, the community, the port, the poll interval, the syslog
+     settings and the error threshold. The interface mapping still
+     travels with the internet lines.
+
+  4. Two separate switches for the sensitive data, both off by
+     default: "include the Telegram bot token and the chat id" and
+     "include the Sophos / SNMP settings". They are in the manual
+     export and in the automatic backup, and each one applies on its
+     own. A file made without the Sophos settings never wipes the
+     Sophos settings on the machine that imports it.
+
+  5. A manual pause. The device editor now has four buttons: 30
+     minutes, 1 hour, 4 hours and "Pause manually". A manual pause has
+     no end time, the card and the home row say "Paused manually", it
+     survives a restart, and "Start now" is the only way back. No
+     pause opens incident rows or sends alerts.
+
+  6. The English UI in the settings page is fixed: weekday names, the
+     pause buttons, the whole backup section and every settings label
+     has an English string now. Translation matches whole labels only,
+     so no Arabic word comes out mangled inside an English sentence.
+
+  7. The tray item that said "Restart Service" now says "Restart App",
+     because all it does is close the app and start it again. There is
+     no Windows service.
+
+==========================================================
+Everything that was in 1.6.5 is still there:
 ==========================================================
 
   1. A 24-hour strip on every device card. Thirty small bars under
@@ -73,18 +114,21 @@ Everything that was in 1.6.4 is still there:
 
   3. Pause a device for maintenance. In a device's edit dialog,
      under "Pause (maintenance)": 30 minutes, one hour, four hours,
-     or until tomorrow morning at 08:00. While it is paused there
-     are no Telegram alerts and no incident rows for that device,
-     the card and the Home row say "paused till 14:30", and the
-     pause ends by itself with a normal check. "Resume checking
-     now" ends it early. The end time is saved with the device, so
-     a restart does not lose it. A device that was down when you
-     paused it has its incident closed with the reason "paused".
+     or "Pause manually", which has no end time. While it is paused
+     there are no Telegram alerts and no incident rows for that
+     device, the card and the Home row say "paused till 14:30" for a
+     timed pause and "Paused manually" for a manual one, and a timed
+     pause ends by itself with a normal check. "Start now" brings it
+     back either way. The end time (or the manual flag) is saved with
+     the device, so a restart does not lose it. A device that was
+     down when you paused it has its incident closed with the reason
+     "paused".
 
-  4. A weekly backup on its own. Settings -> Backup -> "Take a
-     backup by itself every week": pick the folder (the "..." button
-     opens the Windows folder picker), the day, the hour, and how
-     many copies to keep (8 by default). The file name is the same
+  4. A backup on its own. Settings -> Backup -> "Take a backup on
+     its own on schedule": pick the folder (the "..." button opens the
+     Windows folder picker), how often (every day or every week), the
+     day and hour for the weekly one or the hour for the daily one,
+     and how many copies to keep (8 by default). The file name is the same
      as the manual export, and when the number is exceeded it
      deletes only the copies it wrote itself, never a file it did
      not create, and never anything in a folder you changed to.
@@ -184,9 +228,9 @@ Everything from 1.6.1 is still here:
 
 Everything from 1.6.0 is still here:
 
-  1. The tray menu has four items now: Open Web, Restart Service,
+  1. The tray menu has four items now: Open Web, Restart App,
      Update, Exit. Still English only, still the same icon.
-     - Restart Service stops the tool and starts it again. Your
+     - Restart App stops the tool and starts it again. Your
        data is not touched.
      - Update checks GitHub for a newer release.
        - If there is one, a small window names the version and
@@ -987,7 +1031,7 @@ It appears when you start LanMonitoring.exe. It has exactly
 four items, in English:
 
   1. Open Web        -> opens the dashboard in the browser.
-  2. Restart Service -> stops and starts the tool again (use it
+  2. Restart App -> stops and starts the tool again (use it
                         if something looks stuck). Nothing is
                         deleted, and no setting changes.
   3. Update          -> checks GitHub for a newer release.

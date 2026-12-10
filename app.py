@@ -115,7 +115,7 @@ INCIDENTS_FILE = os.path.join(DATA_DIR, "incidents.json")
 SESSIONS_FILE = os.path.join(DATA_DIR, "sessions.json")
 WEB_DIR = os.path.join(BASE_DIR, "web")
 
-APP_VERSION = "1.6.5"
+APP_VERSION = "1.6.6"
 
 # --------------------------------------------------------------------------
 # الترجمة — عربي (افتراضي) وإنجليزي
@@ -601,6 +601,9 @@ DEFAULT_SETTINGS = {
     "auto_backup_dow": 6,
     "auto_backup_time": "09:00",
     "auto_backup_secrets": False,
+    "auto_backup_snmp": False,
+    "auto_backup_freq": "week",
+    "auto_backup_daily_time": "09:00",
 }
 HISTORY_LEN = 20
 INCIDENT_CAP = 500
@@ -708,9 +711,17 @@ def _next_daily_at(now_dt, hhmm):
     return target
 
 
+def auto_backup_freq(settings):
+    """كل يوم ولا كل أسبوع؟ أي حاجة غريبة بترجع أسبوع، زي السلوك القديم."""
+    freq = str((settings or {}).get("auto_backup_freq") or "week").strip().lower()
+    return "day" if freq == "day" else "week"
+
+
 def auto_backup_next_at(settings, now_dt=None):
-    """أقرب مرة للنسخة الأسبوعية حسب اليوم والساعة اللي في الإعدادات."""
+    """أقرب مرة للنسخة: كل أسبوع في اليوم والساعة، أو كل يوم في الساعة."""
     now_dt = now_dt or datetime.datetime.now()
+    if auto_backup_freq(settings) == "day":
+        return _next_daily_at(now_dt, (settings or {}).get("auto_backup_daily_time") or "09:00")
     try:
         dow = int((settings or {}).get("auto_backup_dow", 6))
     except (TypeError, ValueError):
@@ -728,6 +739,20 @@ def auto_backup_due(settings, state, now_dt=None):
     """النسخة مستحقة دلوقتي؟ اليوم صح، والساعة عدّت، ولسه معملهاش النهارده،
     وبعد 3 محاولات فاشلة بنستنى الأسبوع اللي بعده بدل ما نفضل نحاول."""
     now_dt = now_dt or datetime.datetime.now()
+    if auto_backup_freq(settings) == "day":
+        # كل يوم: الساعة عدّت النهارده، ولسه معملهاش، وبعد 3 محاولات فاشلة بنستنى بكرة
+        if now_dt < _today_at(now_dt, (settings or {}).get("auto_backup_daily_time") or "09:00"):
+            return False
+        today = now_dt.date().isoformat()
+        state = state or {}
+        if state.get("last_run") == today:
+            return False
+        if state.get("attempt_date") == today:
+            if int(state.get("attempts") or 0) >= 3:
+                return False
+            if now_ts() - float(state.get("last_attempt_at") or 0) < 600:
+                return False
+        return True
     try:
         dow = int((settings or {}).get("auto_backup_dow", 6))
     except (TypeError, ValueError):
@@ -2648,6 +2673,9 @@ class Store:
         self.settings["auto_backup_dow"] = dow if 0 <= dow <= 6 else 6
         self.settings["auto_backup_time"] = _clean_hhmm(self.settings.get("auto_backup_time"), "09:00")
         self.settings["auto_backup_secrets"] = bool(self.settings.get("auto_backup_secrets", False))
+        self.settings["auto_backup_snmp"] = bool(self.settings.get("auto_backup_snmp", False))
+        self.settings["auto_backup_freq"] = auto_backup_freq(self.settings)
+        self.settings["auto_backup_daily_time"] = _clean_hhmm(self.settings.get("auto_backup_daily_time"), "09:00")
 
     def _normalize(self, raw):
         host = {
@@ -2699,6 +2727,7 @@ class Store:
         except (TypeError, ValueError):
             pause_until = 0.0
         host["pause_until"] = pause_until if pause_until > 0 else None
+        host["pause_manual"] = bool(raw.get("pause_manual"))
         try:
             host["repeat_at"] = float(raw.get("repeat_at") or 0) or None
         except (TypeError, ValueError):
@@ -4557,7 +4586,8 @@ class Store:
             "status": "paused" if paused else status,
             "real_status": status,
             "paused": paused,
-            "pause_until": float(host.get("pause_until") or 0) if paused else None,
+            "pause_until": float(host.get("pause_until") or 0) if (paused and not host.get("pause_manual")) else None,
+            "pause_manual": bool(host.get("pause_manual")),
             "ms": last.get("ms"),
             "via": last.get("via") or host.get("kind"),
             "error": last.get("error"),
@@ -4576,16 +4606,23 @@ class Store:
 
     # ---- v1.6.4: إيقاف جهاز مؤقتًا (نافذة صيانة) ----
     def is_paused(self, host, now=None):
-        """الجهاز موقوف دلوقتي؟ بنقارن الوقت المحفوظ بالساعة، مفيش مؤقت في الذاكرة."""
+        """الجهاز موقوف دلوقتي؟ الإيقاف اليدوي مالوش وقت نهاية وبيقعد لحد ما يترجع،
+        والتلقائي بنقارن وقته المحفوظ بالساعة، مفيش مؤقت في الذاكرة."""
+        host = host or {}
+        if host.get("pause_manual"):
+            return True
         try:
-            until = float((host or {}).get("pause_until") or 0)
+            until = float(host.get("pause_until") or 0)
         except (TypeError, ValueError):
             until = 0.0
         return until > (now_ts() if now is None else now)
 
     def clear_expired_pause(self, host, now=None):
-        """لو مدة الإيقاف خلصت بنشيلها من الملف، والفحص العادي بيكمل زي ما هو."""
+        """لو مدة الإيقاف خلصت بنشيلها من الملف، والفحص العادي بيكمل زي ما هو.
+        الإيقاف اليدوي مالوش وقت نهاية، فالحتة دي ما بتلمسوش."""
         now = now_ts() if now is None else now
+        if (host or {}).get("pause_manual"):
+            return False
         try:
             until = float((host or {}).get("pause_until") or 0)
         except (TypeError, ValueError):
@@ -4597,20 +4634,26 @@ class Store:
             return True
         return False
 
-    def pause_host(self, host_id, minutes):
-        """إيقاف جهاز لمدة: مفيش تنبيهات ومفيش سطور انقطاع لحد ما الوقت يخلص."""
-        try:
-            minutes = float(minutes)
-        except (TypeError, ValueError):
-            return None, t("مدة الإيقاف لازم تكون رقم بالدقايق")
-        if not (1 <= minutes <= 60 * 24 * 30):
-            return None, t("مدة الإيقاف لازم تكون بين دقيقة و30 يوم")
+    def pause_host(self, host_id, minutes=None, manual=False):
+        """إيقاف جهاز: يدوي بلا وقت نهاية لحد ما يترجع، أو لمدة محددة.
+        في الحالتين مفيش تنبيهات ومفيش سطور انقطاع."""
+        until = None
+        if not manual:
+            try:
+                minutes = float(minutes)
+            except (TypeError, ValueError):
+                return None, t("مدة الإيقاف لازم تكون رقم بالدقايق")
+            if not (1 <= minutes <= 60 * 24 * 30):
+                return None, t("مدة الإيقاف لازم تكون بين دقيقة و30 يوم")
         with self.lock:
             host = self._find(host_id)
             if not host:
                 return None, t("مش موجود")
             now = now_ts()
-            host["pause_until"] = now + minutes * 60.0
+            if not manual:
+                until = now + minutes * 60.0
+            host["pause_until"] = until
+            host["pause_manual"] = bool(manual)
             host["repeat_at"] = None
             # الحادثة المفتوحة بتتقفل بالسبب، عشان ما تفضلش مفتوحة طول مدة الإيقاف
             incident = self._open_incident(host["id"])
@@ -4618,7 +4661,10 @@ class Store:
                 self._close_incident(incident, reason="paused")
                 self.save_incidents()
             self.save_hosts()
-            app_log("monitor", t("إيقاف مؤقت لـ«%s» لحد %s") % (host.get("name"), local_str(host["pause_until"])))
+            if manual:
+                app_log("monitor", t("إيقاف يدوي لـ«%s» لحد ما يترجع") % host.get("name"))
+            else:
+                app_log("monitor", t("إيقاف مؤقت لـ«%s» لحد %s") % (host.get("name"), local_str(host["pause_until"])))
             return self._public(host), None
 
     def resume_host(self, host_id):
@@ -4628,6 +4674,7 @@ class Store:
             if not host:
                 return None, t("مش موجود")
             host["pause_until"] = None
+            host["pause_manual"] = False
             host["repeat_at"] = None
             self.save_hosts()
             app_log("monitor", t("رجّع الفحص لـ«%s»") % host.get("name"))
@@ -4946,6 +4993,10 @@ class Store:
             host = self._find(host_id)
             if not host:
                 return
+            # v1.6.6: جهاز موقوف (يدوي أو مؤقت) ما بيسجلش فحص ولا بيفتح حادثة،
+            # حتى لو حد ضغط «فحص الآن» وهو موقوف
+            if self.is_paused(host):
+                return
             ok = bool(result.get("ok"))
             ms = result.get("ms")
             status = "down" if not ok else ("slow" if (ms is not None and ms >= self.settings["slow_ms"]) else "up")
@@ -5243,8 +5294,20 @@ class Store:
                 if not re.match(r"^([01]?\d|2[0-3]):[0-5]\d$", text):
                     return None, t("وقت النسخة لازم يكون زي 09:00")
                 self.settings["auto_backup_time"] = _clean_hhmm(text, "09:00")
+            if "auto_backup_freq" in payload:
+                freq = str(payload["auto_backup_freq"] or "").strip().lower()
+                if freq not in ("day", "week"):
+                    return None, t("النسخة بتكون كل يوم أو كل أسبوع")
+                self.settings["auto_backup_freq"] = freq
+            if "auto_backup_daily_time" in payload:
+                text = str(payload["auto_backup_daily_time"] or "").strip()
+                if not re.match(r"^([01]?\d|2[0-3]):[0-5]\d$", text):
+                    return None, t("وقت النسخة لازم يكون زي 09:00")
+                self.settings["auto_backup_daily_time"] = _clean_hhmm(text, "09:00")
             if "auto_backup_secrets" in payload:
                 self.settings["auto_backup_secrets"] = bool(payload["auto_backup_secrets"])
+            if "auto_backup_snmp" in payload:
+                self.settings["auto_backup_snmp"] = bool(payload["auto_backup_snmp"])
             if self.settings.get("auto_backup") and not str(self.settings.get("auto_backup_dir") or "").strip():
                 return None, t("اختار فولدر النسخة قبل ما تشغّل النسخة الأسبوعية")
 
@@ -6404,7 +6467,10 @@ class Handler(BaseHTTPRequestHandler):
         # ---- v1.6.4: إيقاف مؤقت لجهاز (نافذة صيانة) ----
         elif path.startswith("/api/hosts/") and path.endswith("/pause"):
             host_id = path[len("/api/hosts/"):-len("/pause")].strip("/")
-            host, error = STORE.pause_host(host_id, (payload or {}).get("minutes"))
+            if (payload or {}).get("manual"):
+                host, error = STORE.pause_host(host_id, None, manual=True)
+            else:
+                host, error = STORE.pause_host(host_id, (payload or {}).get("minutes"))
             if error:
                 self._json(400, {"error": error})
                 return
@@ -6668,6 +6734,9 @@ def set_startup(enabled):
 BACKUP_DATA_FORMAT = "lanmonitoring-backup-data"
 BACKUP_TG_KEYS = ("tg_enabled", "tg_token", "tg_chat")
 BACKUP_SNMP_KEYS = ("snmp_enabled", "snmp_host", "snmp_community", "snmp_port", "snmp_interval")
+# v1.6.6: رسائل syslog وحد الأخطاء بتابع نفس إعداد Sophos، بس مش شرط وجودها في
+# ملف قديم، عشان النسخ اللي اتعملت قبل 1.6.6 تفضل تتدخل عادي
+BACKUP_SNMP_EXTRA_KEYS = ("syslog_enabled", "syslog_port", "wan_err_pct")
 BACKUP_MAX_HOSTS = 5000
 _BACKUP_PENDING = {}
 IMPORT_PENDING = {"on": False}
@@ -6700,7 +6769,7 @@ def backup_build(include_telegram, include_snmp):
         for key in BACKUP_TG_KEYS:
             settings.pop(key, None)
     if not include_snmp:
-        for key in BACKUP_SNMP_KEYS:
+        for key in BACKUP_SNMP_KEYS + BACKUP_SNMP_EXTRA_KEYS:
             settings.pop(key, None)
     return {"format": BACKUP_DATA_FORMAT, "format_version": 1, "app": "Lan Monitoring",
             "app_version": APP_VERSION,
@@ -6763,7 +6832,7 @@ def backup_export_name(encrypt, company=None):
         segment, datetime.date.today().isoformat(), APP_VERSION, "ENC" if encrypt else "PLAIN")
 
 
-def run_auto_backup(store=None, folder=None, keep=None, secrets=None, now_dt=None):
+def run_auto_backup(store=None, folder=None, keep=None, secrets=None, snmp=None, now_dt=None):
     """نسخة أسبوعية في الفولدر اللي اختاره — نفس اسم ملف التصدير اليدوي.
 
     بيمسح بس الملفات اللي هو نفسه كتبها في نفس الفولدر (الأسماء محفوظة في
@@ -6782,13 +6851,15 @@ def run_auto_backup(store=None, folder=None, keep=None, secrets=None, now_dt=Non
     keep = max(1, min(60, keep))
     if secrets is None:
         secrets = bool(settings.get("auto_backup_secrets", False))
+    if snmp is None:
+        snmp = bool(settings.get("auto_backup_snmp", False))
     if not folder:
         return False, None, t("اختار فولدر النسخة الأول")
     try:
         os.makedirs(folder, exist_ok=True)
     except Exception as exc:
         return False, None, t("مش قادر أفتح فولدر النسخة %s: %s") % (folder, exc)
-    blob, name, _summary = backup_export(bool(secrets), bool(secrets), False, "", "")
+    blob, name, _summary = backup_export(bool(secrets), bool(snmp), False, "", "")
     path = os.path.join(folder, name)
     tmp = path + ".part"
     try:
@@ -6895,6 +6966,9 @@ def backup_check_payload(obj):
         if not inc[flag]:
             for k in present:
                 clean_settings.pop(k, None)
+            if flag == "snmp":
+                for k in BACKUP_SNMP_EXTRA_KEYS:
+                    clean_settings.pop(k, None)
     if not isinstance(wan, dict) or not isinstance(wan.get("lines"), list) or not isinstance(wan.get("events"), list) \
             or not all(isinstance(x, dict) and isinstance(x.get("id"), str) and x["id"] for x in wan["lines"]) \
             or not all(isinstance(x, dict) for x in wan["events"]):
