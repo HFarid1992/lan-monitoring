@@ -3371,8 +3371,8 @@
         $("hostPauseHelp").textContent = host.paused
           ? L("الفحص متوقف لحد " + hhmm(host.pause_until) + " — مفيش تنبيهات ولا سطور انقطاع في الفترة دي.",
               "Checks are paused until " + hhmm(host.pause_until) + " - no alerts and no incident rows while paused.")
-          : L("لو هتعمل صيانة، وقّفه مؤقتًا: مفيش تنبيهات ولا انقطاعات لحد ما الوقت يخلص، وبعدها الفحص بيرجع لوحده.",
-              "During maintenance, pause it: no alerts and no incidents until the time ends, then checking resumes by itself.");
+          : L("لو هتعمل صيانة، وقّفه مؤقتًا: مفيش تنبيهات ولا انقطاعات لحد ما الوقت يخلص، وبعدها الفحص بيرجع لوحده. الإيقاف اليدوي مالوش وقت نهاية، و«تشغيل الآن» بس اللي بيرجّعه.",
+              "During maintenance, pause it: no alerts and no incidents until the time ends, then checking resumes by itself. A manual pause has no end time, and only \"Start now\" brings it back.");
         $("hostResumeBtn").classList.toggle("hidden", !host.paused);
       } else {
         $("hostPauseBox").classList.add("hidden");
