@@ -27,8 +27,6 @@ jobs:
         run: |
           python make_version_info.py > ver.txt
           echo "version=$(cat ver.txt)" >> "$GITHUB_OUTPUT"
-      - name: Update applier (wait, back up, replace the files, roll back)
-        run: python ci/test_applier.py
       - name: Device and line order (saved with the data, survives a restart)
         run: python ci/test_order.py
       - name: Backup format unit tests
@@ -51,6 +49,8 @@ jobs:
         run: python ci/test_release_files.py
       - name: Update control, end to end against a fake release
         run: python ci/test_update.py
+      - name: How the update reaches the user (handoff, download offer) and the lines report
+        run: python ci/test_update_delivery.py
       - name: Chat id picker, end to end against a fake bot API
         run: python ci/test_telegram.py
       - name: Tray menu self-test (real menu objects, no desktop needed)
@@ -264,6 +264,15 @@ jobs:
           $dest = Join-Path $env:RUNNER_TEMP 'liveupdate'
           Expand-Archive "out/LanMonitoring-${{ needs.build.outputs.version }}-windows.zip" -DestinationPath $dest -Force
           python ci/test_update_setup.py "$dest/LanMonitoring/LanMonitoring.exe" "out/LanMonitoring-${{ needs.build.outputs.version }}-setup.exe" "${{ needs.build.outputs.version }}"
+      - name: The setup handoff from a SYSTEM task to the signed-in user's session
+        shell: pwsh
+        run: |
+          # v1.7.1: الطلب جاي من الخدمة (جلسة صفر، مفيش سطح مكتب). التسطيبة لازم
+          # توصل لجلسة المستخدم اللي داخل، ومفيش حالة نقول فيها "اتفتحت" وهي ما اتفتحتش.
+          $dest = Join-Path $env:RUNNER_TEMP 'handoffcopy'
+          Expand-Archive "out/LanMonitoring-${{ needs.build.outputs.version }}-windows.zip" -DestinationPath $dest -Force
+          ./ci/test_session_handoff.ps1 -Exe "$dest/LanMonitoring/LanMonitoring.exe" -WorkDir (Join-Path $env:RUNNER_TEMP 'handoff')
+          if ($LASTEXITCODE -ne 0) { throw 'the session handoff failed' }
       - name: Maintenance pause, weekly backup and the digest schedule on the packaged exe
         shell: pwsh
         run: |

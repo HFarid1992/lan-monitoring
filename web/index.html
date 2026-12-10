@@ -923,6 +923,14 @@
     max-width:86px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:0 0 auto}
   /* في العمود الضيق أسماء الإعدادات أهم من شريط الحالة، فالشريط بيتشال */
   #tabs .subnav .setrow[data-set] .sstate{display:none}
+  /* v1.7.1: مكان البيانات لازم يبان في الصف نفسه، مش بعد ما تدوس عليه */
+  #tabs .subnav .setrow[data-set="datadir"] .sstate{display:inline-block;max-width:46%;direction:ltr;
+    text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:inherit}
+  .linebar{display:block;height:3px;border-radius:2px;background:var(--line2);margin-top:5px;overflow:hidden}
+  .linebar i{display:block;height:100%;background:var(--up)}
+  .num-up{color:var(--up)}
+  .num-slow{color:var(--slow)}
+  .num-bad{color:var(--down)}
   #tabs .subnav .setrow[data-set] .sname{font-size:11.5px}
   #tabs .subnav .setrow .sstate.on{color:var(--up-text);border-color:rgba(47,191,113,.45);background:var(--up-soft)}
   #tabs .subnav .setrow .sstate.off{color:var(--muted2);background:var(--panel3)}
@@ -1101,7 +1109,7 @@
         <nav class="snav">
           <button class="tab" id="updBtn" type="button" title="التحديث">
             <span class="ticon">⬇</span>
-            <span class="tlabel" id="updLabel" data-nt="1">الإصدار 1.7.0</span>
+            <span class="tlabel" id="updLabel" data-nt="1">الإصدار 1.7.1</span>
             <b class="tcnt upd-new hidden" id="updBadge" data-nt="1">1.5.6</b>
           </button>
         </nav>
@@ -1179,6 +1187,19 @@
         <div class="dlog-ttl"><h3 id="repUpTitle">نسبة التشغيل</h3><span class="dlog-meta" id="repUpMeta"></span></div>
       </div>
       <div id="repUpChart" class="repchart"></div>
+    </section>
+
+    <section class="dlog">
+      <div class="dlog-hd">
+        <div class="dlog-ttl"><h3 id="repLinesTitle">الخطوط في نفس الفترة</h3><span class="dlog-meta" id="repLinesMeta"></span></div>
+      </div>
+      <table class="tbl">
+        <colgroup><col style="width:34%"><col style="width:24%"><col style="width:22%"><col style="width:20%"></colgroup>
+        <thead>
+          <tr><th id="repThLine">الخط</th><th id="repThLineUp">نسبة التشغيل</th><th id="repThLineDown">وقت الوقوع</th><th id="repThLineCount">مرات الوقوع</th></tr>
+        </thead>
+        <tbody id="repLineBody"></tbody>
+      </table>
     </section>
 
     <section class="dlog">
@@ -1328,7 +1349,7 @@
 
   <footer class="foot">
     الأداة بتفحص من الجهاز اللي شغالة عليه. لو الأجهزة في شبكة الشركة، شغّلها من جهاز جوّه نفس الشبكة.<br>
-    الإصدار 1.7.0<br>
+    الإصدار 1.7.1<br>
     البيانات محفوظة في <span class="mono">hosts.json</span> وسجل الانقطاعات في <span class="mono">incidents.json</span> وخطوط الإنترنت في <span class="mono">wan.json</span> — الصفحة بتحدّث نفسها كل 5 ثواني.
   </footer>
     </main>
@@ -1429,6 +1450,10 @@
       <button class="setrow" type="button" data-set="startup">
         <span class="sicon">🪟</span><span class="sname">البدء مع ويندوز</span>
         <b class="sstate" data-for="startup" data-nt="1"></b><span class="sarrow">›</span>
+      </button>
+      <button class="setrow" type="button" data-set="datadir" id="setDataDirRow" title="انسخ مسار فولدر البيانات">
+        <span class="sicon">📁</span><span class="sname">مكان البيانات</span>
+        <b class="sstate" data-for="datadir" data-nt="1"></b><span class="sarrow">⧉</span>
       </button>
       <button class="setrow" type="button" data-set="backup">
         <span class="sicon">🗄️</span><span class="sname">نسخة احتياطية</span>
@@ -1738,6 +1763,11 @@
     <div class="upd-box">
       <div class="upd-row"><span>النسخة اللي عندك</span><b id="updFrom">1.5.6</b></div>
       <div class="upd-row"><span>النسخة الجديدة</span><b id="updTo">-</b></div>
+      <div class="hidden" id="updOfferBox" style="margin-top:10px">
+        <a class="btn primary small" id="updOfferLink" href="#" download>نزّل التسطيبة</a>
+        <div class="help" style="margin-top:6px">بتنزل في فولدر التحميلات. افتحها بالدبل كليك، وهي اللي بتوقف الخدمة وتبدّل الملفات في نفس الفولدر.</div>
+      </div>
+      <div class="upd-note hidden" id="updOfferNote" style="margin-top:8px"></div>
       <div class="upd-note">بياناتك في %APPDATA%\LanMonitoring مش بتتلمس. النسخة القديمة بتفضل محفوظة على الديسك لحد ما الجديدة تشتغل، والبرنامج بيعيد تشغيل نفسه بعد التبديل.</div>
     </div>
     <div class="formerr hidden" id="updErr"></div>
@@ -2603,9 +2633,12 @@
       setSideBadge(hb, countStatus(hosts, "down"), countStatus(hosts, "slow"));
       setSideBadge(wb, countStatus(wanLines, "down"), countStatus(wanLines, "slow"));
       if(lb){
-        var open = incidents.open_count || 0;
-        lb.textContent = open;
-        lb.classList.toggle("zero", !open);
+        // v1.7.1: الرقم على تبويب السجل = الحوادث اللي لسه ما اتفتحتش، وبيتصفّر لما تفتح السجل.
+        // عدد المفتوح دلوقتي بيبان جوّه الصفحة نفسها.
+        var unread = incidents.unread_count || 0;
+        lb.textContent = unread;
+        lb.classList.toggle("zero", !unread);
+        lb.classList.toggle("red", unread > 0);
       }
       var sub = $("hSub");
       if(sub){
@@ -2695,14 +2728,32 @@
       '</b> · مفتوح دلوقتي: <b class="bad">' + (incidents.open_count || 0) + '</b>';
 
     var badge = $("logBadge");
-    var totalCount = incidents.total || 0;
+    var unreadCount = incidents.unread_count || 0;
     if(badge){
-      badge.textContent = totalCount;
-      badge.classList.toggle("zero", totalCount === 0);
-      badge.classList.toggle("red", (incidents.unread_count || 0) > 0);
+      badge.textContent = unreadCount;
+      badge.classList.toggle("zero", unreadCount === 0);
+      badge.classList.toggle("red", unreadCount > 0);
     }
     var all = $("logAll");
     if(all) all.checked = false;
+  }
+
+  // v1.7.1: فتح السجل بيعلّم الحوادث كمقروءة وبيفضي الرقم من على التبويب.
+  function markLogRead(){
+    var unread = (incidents && incidents.unread_count) || 0;
+    if(!unread) return;
+    fetch("/api/incidents/read", {method:"POST", headers:{"Content-Type":"application/json"},
+                                 body: JSON.stringify({all: true})})
+      .then(function(r){ return r.json(); })
+      .then(function(d){
+        if(!d || !d.ok) return;
+        incidents.unread_count = 0;
+        (incidents.incidents || []).forEach(function(it){ it.read = true; });
+        var lb = $("logBadge");
+        if(lb){ lb.textContent = 0; lb.classList.add("zero"); lb.classList.remove("red"); }
+        renderLog();
+      })
+      .catch(function(){});
   }
 
   // ---------- تبويب الخطوط ----------
@@ -3063,6 +3114,9 @@
 
   function runUpdate(){
     $("updModal").classList.add("hidden");
+    var offerBox = $("updOfferBox"), offerNote = $("updOfferNote");
+    if(offerBox) offerBox.classList.add("hidden");
+    if(offerNote){ offerNote.classList.add("hidden"); offerNote.textContent = ""; }
     updState.busy = true;
     renderUpdate();
     toast(L("بنزّل التحديث ونتحقق من البصمة…", "Downloading the update and checking its checksum…"), true, "info");
@@ -3081,6 +3135,19 @@
                 if(x && x.current && x.current !== updState.current){ clearInterval(timer); location.reload(); }
               }).catch(function(){});
             }, 3000);
+          } else if(d.offer && d.download_url){
+            // v1.7.1: مفيش جلسة مستخدم يتفتح عليها الويزارد: التسطيبة بتتقدّم كتنزيل
+            updState.busy = false;
+            renderUpdate();
+            var link = $("updOfferLink");
+            if(link){
+              link.href = d.download_url;
+              if(d.name) link.setAttribute("download", d.name);
+            }
+            if(offerNote){ offerNote.textContent = d.note || ""; offerNote.classList.remove("hidden"); }
+            if(offerBox) offerBox.classList.remove("hidden");
+            $("updModal").classList.remove("hidden");
+            toast(d.note || L("نزّل التسطيبة وافتحها بالدبل كليك.", "Download the setup and open it with a double-click."), true, "info");
           } else {
             updState.busy = false;
             toast(d.note || L("التحديث اتأكد منه.", "The update was verified."), true);
@@ -3112,7 +3179,7 @@
     $("logView").classList.toggle("hidden", tab !== "log");
     $("reportsView").classList.toggle("hidden", tab !== "reports");
     $("linesView").classList.toggle("hidden", tab !== "lines");
-    if(tab === "log") renderLog();
+    if(tab === "log"){ renderLog(); markLogRead(); }
     if(tab === "reports") loadReports();
     if(tab === "lines") renderWan();
     renderAlert(state.hosts || []);
@@ -3138,7 +3205,12 @@
       repThStart: L("وقت الوقوع", "Down time"),
       repThEnd: L("وقت الرجوع", "Back time"),
       repThDur: L("المدة", "Duration"),
-      repThState: L("الحالة", "Status")
+      repThState: L("الحالة", "Status"),
+      repLinesTitle: L("الخطوط في نفس الفترة", "Lines in the same period"),
+      repThLine: L("الخط", "Line"),
+      repThLineUp: L("نسبة التشغيل", "Uptime"),
+      repThLineDown: L("وقت الوقوع", "Downtime"),
+      repThLineCount: L("مرات الوقوع", "Outages")
     };
     Object.keys(map).forEach(function(id){
       var el = $(id);
@@ -3176,6 +3248,7 @@
       return;
     }
     repState.host = hostId;
+    loadRepLines();
     var meta = $("repMeta");
     if(meta) meta.textContent = L("بيتحمّل…", "loading…");
     fetch("/api/history?host=" + encodeURIComponent(hostId) + "&period=" + encodeURIComponent(repState.period), {cache: "no-store"})
@@ -3189,6 +3262,47 @@
         if(meta) meta.textContent = "";
         $("repLatChart").innerHTML = '<div class="rep-empty">' + esc(L("مش قادر أجيب البيانات دلوقتي", "could not load the data now")) + '</div>';
       });
+  }
+
+  // v1.7.1: انقطاعات الخطوط في نفس فترة التقرير
+  function loadRepLines(){
+    var meta = $("repLinesMeta");
+    if(meta) meta.textContent = L("بيتحمّل…", "loading…");
+    fetch("/api/wan/history?period=" + encodeURIComponent(repState.period), {cache: "no-store"})
+      .then(function(r){ return r.json(); })
+      .then(function(d){ repLinesData = d || {}; renderRepLines(); })
+      .catch(function(){
+        if(meta) meta.textContent = "";
+        if($("repLineBody")) $("repLineBody").innerHTML = '<tr><td colspan="4" class="muted">' +
+          esc(L("مش قادر أجيب بيانات الخطوط دلوقتي", "could not load the line data now")) + '</td></tr>';
+      });
+  }
+
+  var repLinesData = null;
+
+  function renderRepLines(){
+    var data = repLinesData || {};
+    var lines = data.lines || [];
+    var body = "";
+    lines.forEach(function(line){
+      var up = (line.availability == null) ? null : Number(line.availability);
+      var cls = (up == null) ? "" : (up >= 99.5 ? "num-up" : (up >= 90 ? "num-slow" : "num-bad"));
+      var width = (up == null) ? 0 : Math.max(0, Math.min(100, up));
+      body += '<tr>' +
+        '<td><span class="h-name" data-nt="1">' + esc(line.name || "—") + '</span>' +
+          (line.ifname ? '<span class="h-addr mono">' + esc(line.ifname) + '</span>' : '') + '</td>' +
+        '<td class="mono ' + cls + '">' + (up == null ? "—" : esc(up.toFixed(1) + "%")) +
+          '<span class="linebar"><i style="width:' + width.toFixed(1) + '%"></i></span></td>' +
+        '<td class="dur">' + esc(fmtDur(line.down_s || 0)) + '</td>' +
+        '<td class="mono">' + String(line.incidents || 0) + '</td>' +
+      '</tr>';
+    });
+    if(!lines.length){
+      body = '<tr><td colspan="4" class="muted">' +
+        esc(L("مفيش خطوط مضافة", "no lines added yet")) + '</td></tr>';
+    }
+    if($("repLineBody")) $("repLineBody").innerHTML = body;
+    if($("repLinesMeta")) $("repLinesMeta").textContent = String(lines.length);
   }
 
   function repTimeLabel(ms, period){
@@ -3835,6 +3949,22 @@
       .catch(function(){ brandMsg(L("مش قادر أرجّع اللوجو الافتراضي.", "Could not restore the default logo."), false); });
   }
 
+  function copyDataDir(){
+    var path = (state && state.data_dir) || "";
+    if(!path){ toast(L("مش عارف مكان البيانات دلوقتي.", "I do not know the data folder right now."), false); return; }
+    function done(ok){
+      toast(ok ? L("اتنسخ: " + path, "copied: " + path)
+               : L("مكان البيانات: " + path, "data folder: " + path), ok);
+    }
+    try{
+      if(navigator.clipboard && navigator.clipboard.writeText){
+        navigator.clipboard.writeText(path).then(function(){ done(true); }, function(){ done(false); });
+        return;
+      }
+    }catch(err){}
+    done(false);
+  }
+
   function setChip(key, text, cls){
     var el = document.querySelector('.sstate[data-for="' + key + '"]');
     if(!el) return;
@@ -3854,6 +3984,8 @@
     if(startupSupported) setChip("startup", startupEnabled ? L("شغال", "on") : L("مقفول", "off"), startupEnabled ? "on" : "off");
     else setChip("startup", L("في الـexe بس", "exe only"), "");
     setChip("backup", s.auto_backup ? L("كل أسبوع", "weekly") : L("تصدير · استيراد", "export · import"), s.auto_backup ? "on" : "");
+    // v1.7.1: مكان البيانات اللي البرنامج شغال عليه دلوقتي (الخدمة ممكن تبقى مشاورة لفولدر تاني)
+    setChip("datadir", (state && state.data_dir) || "", "");
   }
 
   function showSetList(){
@@ -4265,6 +4397,8 @@
   if($("setList")) $("setList").addEventListener("click", function(e){
     var row = e.target.closest(".setrow");
     if(row){
+      // v1.7.1: صف مكان البيانات مش قسم إعدادات: بينسخ المسار
+      if(row.getAttribute("data-set") === "datadir"){ copyDataDir(); return; }
       if(LIST_IN_SIDE) openSettings();
       showSetSection(row.getAttribute("data-set"));
     }
@@ -5657,7 +5791,7 @@
     "فاهم إن بيانات الأداة الحالية هتتغيّر، وعندي نسخة منها محفوظة في فولدر backups": "I understand the app's current data will change, and a copy of it is saved in the backups folder",
     "فحص الملف": "Check the file",
     "استيراد": "Import",
-    "الإصدار 1.7.0": "Version 1.7.0",
+    "الإصدار 1.7.1": "Version 1.7.1",
     "إيقاف مؤقت (صيانة)": "Pause (maintenance)",
     "٣٠ دقيقة": "30 minutes",
     "ساعة": "1 hour",

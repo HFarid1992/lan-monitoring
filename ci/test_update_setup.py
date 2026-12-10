@@ -1,4 +1,4 @@
-"""v1.7.0: the in-app update works like VLC's, proved on the packaged exe.
+"""v1.7.1: the in-app update works like VLC's, proved on the packaged exe.
 
 usage: python ci/test_update_setup.py EXE SETUP VERSION [INSTALLED_DIR]   (Windows, after the build)
 
@@ -10,8 +10,11 @@ built exe:
 
   * a fake release serves LanMonitoring-9.9.9-setup.exe (the real setup from this
     build under a made-up version) and a checksums.txt line for it,
-  * the installed copy runs --update-apply against that release,
-  * it reports the setup as downloaded and verified, and it opens it,
+  * the installed copy runs --update-apply against that release (from session 0,
+    which is where the service lives),
+  * it reports the setup as downloaded and verified, it never passes /CURRENTUSER
+    from a SYSTEM context, and it either hands the setup to a signed-in session or
+    offers it as a download - it never claims a window opened when none did,
   * the setup then installs over the same folder (a README the test deleted is
     back), stops and re-registers the service, and the dashboard answers again.
 
@@ -286,8 +289,32 @@ def main():
               "the setup it downloaded is on disk (%s)" % report.get("setup"))
         check("/VERYSILENT" in str(report.get("args") or ""), "the setup was started with the arguments it reports")
         check("/DIR=" in str(report.get("args") or ""), "the setup was told to use the same install folder")
+        # v1.7.1: this request comes from a process in session 0, the same place the
+        # service lives, and a SYSTEM-style request must never choose the user itself.
+        check("/CURRENTUSER" not in str(report.get("args") or ""),
+              "a request from session 0 never passes /CURRENTUSER (%s)" % report.get("args"))
+        check(report.get("handoff") is True or report.get("offer") is True,
+              "the report says where the setup went: handed off or offered as a download")
+        check(not (report.get("handoff") is True and not report.get("session")),
+              "a handoff always names the session it went to")
 
         print("== 4. the setup installed over the same folder and brought the service back")
+        # The setup is the thing that stops the service and replaces the files, so it
+        # has to run. If the app handed it to a signed-in session it is already
+        # running there; if it offered the verified file instead, the test starts it
+        # with the very arguments the report names - the same start, minus the handoff.
+        if report.get("handoff") is not True:
+            print("   (nothing was started for the user: starting the verified setup here)")
+            setup_args = str(report.get("args") or "")
+            cmd = [report.get("setup") or setup]
+            if setup_args:
+                cmd += [a.strip('"') for a in re.findall(r'"[^"]*"|\S+', setup_args)]
+            if not any(a.startswith("/VERYSILENT") for a in cmd):
+                cmd += ["/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"]
+            print("   setup command:", " ".join(cmd))
+            started_setup = subprocess.Popen(cmd, stdin=subprocess.DEVNULL,
+                                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            print("   setup pid", started_setup.pid)
         back = False
         for _ in range(360):
             if (os.path.exists(os.path.join(install, "README.en.txt"))

@@ -1,4 +1,4 @@
-"""v1.7.0: the release files that carry the scheduled task, the service and the installer.
+"""v1.7.1: the release files that carry the scheduled task, the service and the installer.
 
 Run in the build job: python ci/test_release_files.py
 
@@ -51,7 +51,9 @@ check("ci/test_task.ps1" in workflow, "build.yml proves the boot task on the run
 check("ci/test_installer.ps1" in workflow, "build.yml proves the installer on the runner")
 check("ISCC" in workflow and "lanmonitoring.iss" in workflow, "build.yml builds the installer with Inno Setup")
 check("ci/test_update_setup.py" in workflow, "build.yml proves the VLC-style update on the runner")
-check("ci/test_applier.py" in workflow, "build.yml still proves the swap helper on the packaged exe")
+check("ci/test_applier.py" not in workflow, "build.yml no longer proves the swap helper: it is gone")
+check("ci/test_session_handoff.ps1" in workflow,
+      "build.yml proves the setup handoff from a SYSTEM task to the user's session")
 
 bundle = read("ci", "check-bundle.ps1")
 check("task.ps1" in bundle, "check-bundle.ps1 requires task.ps1 in both artifacts")
@@ -99,7 +101,30 @@ check("def acquire_single_instance" in app, "app.py has the single-instance guar
 check('"--install-task"' in app and '"--remove-task"' in app and '"--task-status"' in app,
       "the exe has commands to install, remove and inspect the task")
 check("if not acquire_single_instance():" in app, "the server refuses to become a second instance")
-check('APP_VERSION = "1.7.0"' in app, "app.py carries version 1.7.0")
+check('APP_VERSION = "1.7.1"' in app, "app.py carries version 1.7.1")
+# v1.7.1: the file swap helper is gone. Nothing copies the app over itself, and no
+# copy of the app is started with --apply-update.
+check("def apply_update_plan" not in app and "def start_update_applier" not in app,
+      "the swap helper is gone from app.py")
+check("--apply-update" not in app, "nothing starts a copy of the app with --apply-update")
+check("def _update_verify_zip" in app and "_update_apply_zip" not in app,
+      "a source run still verifies the ZIP, and never swaps files")
+# v1.7.1: the service hands the setup to the signed-in user instead of pretending it
+# opened a window in session 0, and it never passes /CURRENTUSER from SYSTEM.
+check("WTSGetActiveConsoleSessionId" in app and "WTSQueryUserToken" in app,
+      "the service asks for the session the signed-in user is on")
+check("CreateProcessAsUserW" in app and "DuplicateTokenEx" in app,
+      "the setup is started with the user's own token")
+check("winsta0" in app, "the setup is started on the user's desktop")
+check("def _running_as_system" in app and "def _setup_args" in app,
+      "the args builder knows when it is running as SYSTEM")
+check('"/api/update/setup"' in app and "def get_setup_offer" in app,
+      "when there is no session the verified setup is offered as a download")
+check("def launch_setup_cli" in app and '"--launch-setup"' in app,
+      "the exe can run the same handoff from the command line, for the runner")
+check('"data_dir": DATA_DIR' in app, "the state carries the live data folder for the settings page")
+check('"/api/wan/history"' in app and "def wan_history" in app,
+      "the lines report series is served")
 check('setup_url' in app and "_launch_setup" in app,
       "the in-app update downloads the setup file and runs it, and swaps nothing itself")
 check('"--install-service"' in app and '"--remove-service"' in app and '"--service-status"' in app,
@@ -118,4 +143,4 @@ if FAILS:
     for f in FAILS:
         print("  - " + f)
     sys.exit(1)
-print("\nv1.7.0 release file checks passed")
+print("\nv1.7.1 release file checks passed")
