@@ -115,7 +115,7 @@ INCIDENTS_FILE = os.path.join(DATA_DIR, "incidents.json")
 SESSIONS_FILE = os.path.join(DATA_DIR, "sessions.json")
 WEB_DIR = os.path.join(BASE_DIR, "web")
 
-APP_VERSION = "1.6.8"
+APP_VERSION = "1.6.9"
 
 # --------------------------------------------------------------------------
 # الترجمة — عربي (افتراضي) وإنجليزي
@@ -1373,6 +1373,46 @@ def parse_ping_ms(output):
         return None
 
 
+DNS_PROBE_TIMEOUT = 2.0   # ثانية: أقصى وقت للاسم عشان يتحوّل لـIP قبل ما الفحص يبدأ
+
+
+def resolve_ipv4(host, timeout_s=DNS_PROBE_TIMEOUT):
+    """يحوّل اسم الجهاز لـIP بحد زمني صارم. بيرجع (ip, error).
+
+    تحويل الاسم (getaddrinfo) مش بيحترم timeout الـsocket، فلو الـDNS معلّق
+    الفحص كله كان ممكن يعلّق معاه. هنا التحويل في خيط لوحده وبنسيبه بعد
+    المهلة، والدورة تكمل بخطأ مفهوم بدل ما تقف.
+    """
+    host = (host or "").strip()
+    if not host:
+        return None, t("العنوان فاضي")
+    try:
+        ipaddress.ip_address(host)
+        return host, None
+    except ValueError:
+        pass
+    box = {}
+
+    def work():
+        try:
+            info = socket.getaddrinfo(host, None, socket.AF_INET, socket.SOCK_STREAM)
+            if info:
+                box["ip"] = info[0][4][0]
+            else:
+                box["error"] = t("الاسم مش بيتحوّل لـIP (DNS)")
+        except Exception:
+            box["error"] = t("الاسم مش بيتحوّل لـIP (DNS)")
+
+    thread = threading.Thread(target=work, daemon=True)
+    thread.start()
+    thread.join(timeout_s)
+    if thread.is_alive():
+        return None, t("تحويل الاسم لـIP علّق أكتر من %s ثانية (DNS)") % int(timeout_s)
+    if box.get("ip"):
+        return box["ip"], None
+    return None, box.get("error") or t("الاسم مش بيتحوّل لـIP (DNS)")
+
+
 def check_ping(target, timeout_s=1.5):
     """بعت ping واحد. بيرجع (ok, ms, error)."""
     if IS_WINDOWS:
@@ -1411,8 +1451,12 @@ def check_ping(target, timeout_s=1.5):
 def check_tcp(target, port, timeout_s=2.0):
     """بيحاول يفتح اتصال TCP على البورت. بيرجع (ok, ms, error)."""
     started = time.perf_counter()
+    # v1.6.9: التحويل بحد زمني، والاتصال بالـIP نفسه — مفيش DNS جوّه الـsocket
+    ip, dns_error = resolve_ipv4(target)
+    if ip is None:
+        return False, None, dns_error
     try:
-        with socket.create_connection((target, int(port)), timeout=timeout_s):
+        with socket.create_connection((ip, int(port)), timeout=timeout_s):
             return True, round((time.perf_counter() - started) * 1000.0, 1), None
     except socket.timeout:
         return False, None, t("انتهت المهلة (البورت مش بيرد)")
@@ -1503,7 +1547,20 @@ def check_http(target, port, timeout_s=4.0):
             host_part = "%s:%d" % (target, int(port))
         url = "http://%s/" % host_part
 
-    req = urllib.request.Request(url, method="GET", headers={"User-Agent": "Lan Monitoring/1.0"})
+    # v1.6.9: الاسم بيتحوّل لـIP بحد زمني قبل الطلب. على http بنروح للـIP مباشرة
+    # والاسم في Host، وعلى https بنسيب الاسم (شهادة الـTLS بتتقارن بالاسم) والتحويل
+    # بقى في الكاش بعد التحويل اللي لسه حاصل.
+    parts = urllib.parse.urlsplit(url)
+    host_name = parts.hostname or ""
+    ip, dns_error = resolve_ipv4(host_name)
+    if ip is None:
+        return False, None, dns_error
+    extra_headers = {"User-Agent": "Lan Monitoring/1.0"}
+    if parts.scheme == "http" and ip != host_name:
+        netloc = ip if parts.port is None else "%s:%d" % (ip, parts.port)
+        url = urllib.parse.urlunsplit((parts.scheme, netloc, parts.path or "/", parts.query, ""))
+        extra_headers["Host"] = host_name
+    req = urllib.request.Request(url, method="GET", headers=extra_headers)
     started = time.perf_counter()
     try:
         with urllib.request.urlopen(req, timeout=timeout_s) as resp:
@@ -4768,6 +4825,9 @@ class Store:
                     item["alive"] = bool(thread.is_alive())
                 except Exception:
                     pass
+                # v1.6.9: عدد الإعادات بيظهر في الرئيسية، فلازم يبقى رقم دايمًا
+                if not isinstance(item.get("restarts"), int):
+                    item["restarts"] = 0
                 threads[name] = item
             try:
                 interval = float(self.settings.get("interval") or 30)
