@@ -139,3 +139,4 @@ if (-not $dataExisted) { Remove-Item -Recurse -Force $dataDir -ErrorAction Silen
 Remove-Item -Recurse -Force $root -ErrorAction SilentlyContinue
 if ($fail -gt 0) { Write-Host "$fail check(s) failed"; exit 1 }
 Write-Host 'v1.7.0 installer checks passed'
+exit 0

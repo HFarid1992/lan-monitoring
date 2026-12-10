@@ -108,3 +108,4 @@ Check (-not (Port-Open)) 'the port is free after the cleanup'
 
 if ($fail -gt 0) { Write-Host "$fail check(s) failed"; exit 1 }
 Write-Host 'v1.6.7 boot task checks passed'
+exit 0

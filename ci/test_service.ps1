@@ -212,3 +212,4 @@ Check (Test-Path $DataDir) "the data folder still exists ($DataDir)"
 
 if ($fail -gt 0) { Write-Host "$fail check(s) failed"; exit 1 }
 Write-Host 'v1.7.0 Windows service checks passed'
+exit 0
