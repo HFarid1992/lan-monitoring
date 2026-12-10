@@ -45,6 +45,8 @@ jobs:
         run: python ci/test_weekdays.py
       - name: Daily/weekly backup schedule and the two secret switches
         run: python ci/test_backup_schedule.py
+      - name: Release files (the boot task and the installer)
+        run: python ci/test_release_files.py
       - name: Update control, end to end against a fake release
         run: python ci/test_update.py
       - name: Chat id picker, end to end against a fake bot API
@@ -62,7 +64,7 @@ jobs:
         shell: pwsh
         run: |
           $common = @('--noconfirm','--clean','--noconsole','--name','LanMonitoring','--icon','lanmonitoring.ico','--version-file','version_info.txt',
-            '--add-data','web;web','--add-data','logo.png;.','--add-data','lanmonitoring.ico;.','--add-data','tray.ps1;.','--add-data','seed.json;.',
+            '--add-data','web;web','--add-data','logo.png;.','--add-data','lanmonitoring.ico;.','--add-data','tray.ps1;.','--add-data','task.ps1;.','--add-data','seed.json;.',
             '--hidden-import','certifi','--collect-data','certifi')
           python -m PyInstaller @common --onedir --distpath dist-dir --workpath build-dir app.py
           python -m PyInstaller @common --onefile --distpath dist-one --workpath build-one app.py
@@ -142,6 +144,29 @@ jobs:
           }
           $lines | Set-Content -Path out/checksums.txt -Encoding ascii
           Get-Content out/checksums.txt | Write-Host
+      - name: Per-user installer (Inno Setup)
+        shell: pwsh
+        run: |
+          # مثبّت للمستخدم الواحد في %LOCALAPPDATA%\Programs\LanMonitoring، من غير UAC،
+          # وبيتعمل من نفس مجلد البناء اللي بيتعمله ZIP منه.
+          $v = "${{ steps.ver.outputs.version }}"
+          $iscc = @(
+            (Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'),
+            (Join-Path $env:ProgramFiles 'Inno Setup 6\ISCC.exe')
+          ) | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
+          if (-not $iscc) {
+            Write-Host 'Inno Setup not on the runner - installing it'
+            choco install innosetup --no-progress -y | Out-Null
+            $iscc = @(
+              (Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'),
+              (Join-Path $env:ProgramFiles 'Inno Setup 6\ISCC.exe')
+            ) | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
+          }
+          if (-not $iscc) { throw 'ISCC.exe not found' }
+          & $iscc "/DAppVersion=$v" "/DSourceDir=$PWD\dist-dir\LanMonitoring" installer\lanmonitoring.iss
+          if ($LASTEXITCODE -ne 0) { throw "ISCC failed (exit $LASTEXITCODE)" }
+          if (-not (Test-Path "out/LanMonitoring-$v-setup.exe")) { throw 'the installer was not produced' }
+          Get-Item "out/LanMonitoring-$v-setup.exe" | ForEach-Object { Write-Host ("setup: {0} bytes" -f $_.Length) }
       - name: Checksums describe the files the updater uses
         shell: pwsh
         run: |
@@ -164,9 +189,22 @@ jobs:
             if ($md5 -ne $sums[$Name].hash) { throw "$Name md5 in checksums.txt is $($sums[$Name].hash) but the file is $md5" }
             if ($f.Length -ne $sums[$Name].size) { throw "$Name size in checksums.txt is $($sums[$Name].size) but the file is $($f.Length)" }
           }
+          # سطر المثبّت بيتضاف هنا بعد ما اتبنى، عشان يبقى في نفس الملف اللي
+          # المستخدم بينزّله، وبرنامج التحديث بيتجاهل أي سطر مالوش لازمة عنده.
+          $setup = Get-Item "out/LanMonitoring-$v-setup.exe"
+          $line = '{0}  {1}  md5={2}' -f $setup.Name, $setup.Length, (Get-FileHash $setup.FullName -Algorithm MD5).Hash.ToLower()
+          $lines = @(Get-Content out/checksums.txt) + $line
+          $lines | Set-Content -Path out/checksums.txt -Encoding ascii
+          $sums = @{}
+          foreach ($l in $lines) {
+            if ($l -match '^(?<name>\S+)\s+(?<size>\d+)\s+md5=(?<hash>[0-9a-f]{32})$') {
+              $sums[$Matches['name']] = @{ size = [int64]$Matches['size']; hash = $Matches['hash'] }
+            } else { throw "checksums.txt has a line that is not 'name  size  md5=hash': $l" }
+          }
           Test-Entry "LanMonitoring-$v-windows.zip" "out/LanMonitoring-$v-windows.zip"
           Test-Entry 'LanMonitoring.exe' 'dist-dir/LanMonitoring/LanMonitoring.exe'
           Test-Entry "LanMonitoring-onefile-$v.exe" "out/LanMonitoring-onefile-$v.exe"
+          Test-Entry "LanMonitoring-$v-setup.exe" "out/LanMonitoring-$v-setup.exe"
           Add-Type -AssemblyName System.IO.Compression.FileSystem
           $zip = [IO.Compression.ZipFile]::OpenRead((Resolve-Path "out/LanMonitoring-$v-windows.zip"))
           try {
@@ -247,6 +285,33 @@ jobs:
           $dest = Join-Path $env:RUNNER_TEMP 'v165'
           Expand-Archive "out/LanMonitoring-${{ needs.build.outputs.version }}-windows.zip" -DestinationPath $dest -Force
           python ci/e2e_v165.py "$dest/LanMonitoring/LanMonitoring.exe" (Join-Path $env:RUNNER_TEMP 'v165work') "${{ needs.build.outputs.version }}"
+
+      - name: Per-user installer on a real machine (install, run, uninstall, data kept)
+        shell: pwsh
+        run: |
+          # v1.6.7: المثبّت بيتثبت من غير UAC في %LOCALAPPDATA%، بيعمل اختصار في
+          # Start Menu، البرنامج بيفتح منه، وإلغاء التثبيت بيسيب فولدر البيانات.
+          ./ci/test_installer.ps1 -Setup "out/LanMonitoring-${{ needs.build.outputs.version }}-setup.exe" -Version "${{ needs.build.outputs.version }}"
+      - name: Auto-update of the installed copy, in the real install folder
+        shell: pwsh
+        run: |
+          # نفس مسار التحديث اللي فشل قبل كده، بس المرة دي على نسخة متثبتة في
+          # %LOCALAPPDATA%\Programs\LanMonitoring زي ما هتكون على جهازه.
+          $inst = Join-Path $env:RUNNER_TEMP 'installed'
+          $setup = "out/LanMonitoring-${{ needs.build.outputs.version }}-setup.exe"
+          Start-Process -FilePath $setup -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/CURRENTUSER',"/DIR=$inst") -Wait
+          if (-not (Test-Path (Join-Path $inst 'LanMonitoring.exe'))) { throw 'the installer did not put the exe in the install folder' }
+          python ci/test_update_live.py (Join-Path $inst 'LanMonitoring.exe')
+          if ($LASTEXITCODE -ne 0) { throw 'the update failed on the installed copy' }
+          Start-Process -FilePath (Join-Path $inst 'unins000.exe') -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART') -Wait
+      - name: Boot task (SYSTEM, headless, same data folder, single instance)
+        shell: pwsh
+        run: |
+          # v1.6.7: التاسك اللي بيقوم مع الويندوز من غير ما حد يعمل دخول. الرَنر
+          # أدمن، فالتسجيل بيتم هنا فعلًا، والتطبيق بيتشغّل بصلاحية SYSTEM.
+          $dest = Join-Path $env:RUNNER_TEMP 'v167'
+          Expand-Archive "out/LanMonitoring-${{ needs.build.outputs.version }}-windows.zip" -DestinationPath $dest -Force
+          ./ci/test_task.ps1 -Exe "$dest/LanMonitoring/LanMonitoring.exe" -DataDir (Join-Path $env:RUNNER_TEMP 'v167data')
 
   test-clean-windows:
     # Windows Server Core container: no Visual C++ redistributable, no developer tools.

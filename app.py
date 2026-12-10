@@ -115,7 +115,7 @@ INCIDENTS_FILE = os.path.join(DATA_DIR, "incidents.json")
 SESSIONS_FILE = os.path.join(DATA_DIR, "sessions.json")
 WEB_DIR = os.path.join(BASE_DIR, "web")
 
-APP_VERSION = "1.6.6"
+APP_VERSION = "1.6.7"
 
 # --------------------------------------------------------------------------
 # الترجمة — عربي (افتراضي) وإنجليزي
@@ -6735,6 +6735,125 @@ def set_startup(enabled):
 
 
 # --------------------------------------------------------------------------
+# v1.6.7: نسخة واحدة بس — البرنامج ممكن يبدأ من الترايّ، ومن اختصار Startup،
+# ومن التاسك بتاع SYSTEM. من غير الحارس ده الاتنين بيقروا ويكتبوا نفس الملفات.
+# --------------------------------------------------------------------------
+SINGLE_INSTANCE_NAMES = ("Global\\LanMonitoringServer", "Local\\LanMonitoringServer")
+SINGLE_INSTANCE = {"handle": None, "name": None}
+
+
+def acquire_single_instance():
+    """بياخد مقفول النظام مرة واحدة. True = إحنا النسخة الشغالة، False = فيه نسخة تانية.
+
+    Global\\ عشان التاسك بتاع SYSTEM في جلسة تانية. لو الويندوز رفض الاسم العام
+    (صلاحية Create global objects)، بنجرّب الاسم المحلي؛ ولو الاتنين فشلوا بنكمّل
+    عادي — حماية البورت لسه موجودة كخط تاني.
+    """
+    if os.name != "nt":
+        return True
+    try:
+        import ctypes
+        kernel32 = ctypes.windll.kernel32
+        ERROR_ALREADY_EXISTS = 183
+        for name in SINGLE_INSTANCE_NAMES:
+            handle = kernel32.CreateMutexW(None, False, name)
+            if not handle:
+                continue
+            if kernel32.GetLastError() == ERROR_ALREADY_EXISTS:
+                kernel32.CloseHandle(handle)
+                SINGLE_INSTANCE["name"] = name
+                return False
+            SINGLE_INSTANCE["handle"] = handle
+            SINGLE_INSTANCE["name"] = name
+            return True
+    except Exception as exc:
+        app_log("startup", "single instance guard unavailable: %s" % exc)
+    return True
+
+
+# --------------------------------------------------------------------------
+# v1.6.7: تاسك عند بدء الويندوز بصلاحية SYSTEM (من غير ما حد يعمل دخول).
+# التسجيل نفسه إجراء أدمن — البرنامج بينده عليه بأمر صريح، مش لوحده.
+# الشغل كله في task.ps1، والبرنامج بيقري سطر واحد بس من نتيجته.
+# --------------------------------------------------------------------------
+TASK_NAME = "LanMonitoring"
+
+
+def _task_script():
+    return os.path.join(BASE_DIR, "task.ps1")
+
+
+def _run_task_script(action, extra=None):
+    """بيشغّل task.ps1 وبيرجّع (كود الخروج، النص اللي طلع)."""
+    script = _task_script()
+    if not os.path.isfile(script):
+        return 127, "task.ps1 is missing next to the app (%s)" % script
+    cmd = ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden",
+           "-File", script, "-Action", action, "-TaskName", TASK_NAME] + list(extra or [])
+    try:
+        proc = subprocess.run(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                              creationflags=CREATE_NO_WINDOW, timeout=180, env=_ps_env())
+    except Exception as exc:
+        return 1, "%s: %s" % (type(exc).__name__, exc)
+    out = ((proc.stdout or b"") + (proc.stderr or b"")).decode("utf-8", "replace").strip()
+    return proc.returncode, out
+
+
+def scheduled_task_status():
+    """هل التاسك مسجل، وشغال دلوقتي، وبأي أوامر (قراءة بس، مش محتاجة أدمن)."""
+    if os.name != "nt":
+        return {"supported": False, "installed": False}
+    rc, out = _run_task_script("status")
+    line = ""
+    for candidate in out.splitlines():
+        if candidate.startswith("state|"):
+            line = candidate.strip()
+    if not line:
+        return {"supported": True, "installed": False, "error": True, "detail": out[-300:]}
+    bits = line.split("|")
+    if len(bits) > 1 and bits[1] == "absent":
+        return {"supported": True, "installed": False}
+    return {
+        "supported": True,
+        "installed": True,
+        "state": bits[2] if len(bits) > 2 else "",
+        "last_result": bits[3] if len(bits) > 3 else "",
+        "arguments": bits[4] if len(bits) > 4 else "",
+    }
+
+
+def install_scheduled_task():
+    """بيسجل التاسك (محتاج شل أدمن). بيرجّع (نجح، رسالة)."""
+    if os.name != "nt":
+        return False, _lang_pick("التاسك شغال على ويندوز بس.", "The scheduled task works on Windows only.")
+    if not FROZEN:
+        return False, _lang_pick("سجّل التاسك من نسخة الـexe مش من بايثون.",
+                                 "Register the task from the exe, not from Python.")
+    exe = os.path.abspath(sys.executable)
+    rc, out = _run_task_script("install", ["-ExePath", exe, "-DataDir", DATA_DIR])
+    if rc == 0 and "ok|install" in out:
+        app_log("task", "scheduled task installed: %s -> %s (data %s)" % (TASK_NAME, exe, DATA_DIR))
+        return True, _lang_pick("التاسك اتسجل. هيشتغل مع بدء الويندوز بصلاحية SYSTEM.",
+                                "The task is registered. It runs at boot as SYSTEM.")
+    app_log("task", "scheduled task install failed rc=%s: %s" % (rc, out))
+    hint = _lang_pick("محتاج تشغّل الأمر من شل أدمن (Run as administrator).",
+                      "Run the command from an administrator shell.")
+    return False, _lang_pick("التاسك ما اتسجلش: %s", "The task was not registered: %s") % (out[-400:] or "exit %s" % rc) + "\n" + hint
+
+
+def remove_scheduled_task():
+    """بيشيل التاسك (محتاج شل أدمن)."""
+    if os.name != "nt":
+        return False, _lang_pick("التاسك شغال على ويندوز بس.", "The scheduled task works on Windows only.")
+    rc, out = _run_task_script("remove")
+    if rc == 0 and "ok|remove" in out:
+        app_log("task", "scheduled task removed: %s" % TASK_NAME)
+        return True, _lang_pick("التاسك اتشال.", "The task is removed.")
+    app_log("task", "scheduled task remove failed rc=%s: %s" % (rc, out))
+    return False, _lang_pick("التاسك ما اتشالش (محتاج شل أدمن).", "The task was not removed (needs an administrator shell).")
+
+
+# --------------------------------------------------------------------------
 # نسخة احتياطية (تصدير / استيراد)
 # --------------------------------------------------------------------------
 BACKUP_DATA_FORMAT = "lanmonitoring-backup-data"
@@ -7129,6 +7248,30 @@ def _frozen_launcher_command(argv):
         payload = update_cli_run(arg == "--update-apply", report_path)
         safe_print(json.dumps(payload))
         return 0 if payload.get("ok") else 4
+    if arg in ("--install-task", "--remove-task", "--task-status"):
+        # v1.6.7: تاسك SYSTEM. الـexe بلا كونسول، فالنتيجة بتتكتب في ملف JSON
+        # (زي أوامر التحديث) وبتتطبع كمان لو فيه كونسول.
+        report_path = ""
+        if "--report" in argv:
+            _i = argv.index("--report")
+            if _i + 1 < len(argv):
+                report_path = argv[_i + 1]
+        if arg == "--task-status":
+            payload = dict(scheduled_task_status())
+            payload["ok"] = True
+        else:
+            ok, message = install_scheduled_task() if arg == "--install-task" else remove_scheduled_task()
+            payload = {"ok": bool(ok), "action": arg, "message": message,
+                       "task": TASK_NAME, "data_dir": DATA_DIR}
+        payload["current"] = APP_VERSION
+        safe_print(json.dumps(payload, ensure_ascii=False))
+        if report_path:
+            try:
+                with open(report_path, "w", encoding="utf-8") as fh:
+                    json.dump(payload, fh, ensure_ascii=False)
+            except Exception as exc:
+                _launcher_log("task: cannot write the report %r: %s" % (report_path, exc))
+        return 0 if payload.get("ok") else 6
     if arg in ("--enable-startup", "--disable-startup"):
         set_startup(arg == "--enable-startup")
         return 0
@@ -8043,6 +8186,9 @@ def main():
     parser.add_argument("--update-check", action="store_true", help="check for a newer release, print JSON, exit (tray)")
     parser.add_argument("--update-apply", action="store_true", help="download and install the newer release, then exit (tray)")
     parser.add_argument("--report", default="", help="write the update result as JSON to this path (tray)")
+    parser.add_argument("--install-task", action="store_true", help="register the boot task that runs as SYSTEM (administrator shell)")
+    parser.add_argument("--remove-task", action="store_true", help="remove the boot task (administrator shell)")
+    parser.add_argument("--task-status", action="store_true", help="print the boot task state as JSON and exit")
     args = parser.parse_args()
     # البورت اللي البرنامج شغال عليه فعلًا: الهيلبر بيرجّع النسخة الجديدة عليه
     # وبينتظر عليه، فمينفعش يبقى رقم مفترض من بره.
@@ -8052,6 +8198,23 @@ def main():
         payload = update_cli_run(args.update_apply, args.report)
         safe_print(json.dumps(payload))
         return 0 if payload.get("ok") else 4
+
+    if args.install_task or args.remove_task or args.task_status:
+        if args.task_status:
+            payload = dict(scheduled_task_status())
+            payload["ok"] = True
+        else:
+            ok, message = install_scheduled_task() if args.install_task else remove_scheduled_task()
+            payload = {"ok": bool(ok), "message": message, "task": TASK_NAME, "data_dir": DATA_DIR}
+        payload["current"] = APP_VERSION
+        safe_print(json.dumps(payload, ensure_ascii=False))
+        if args.report:
+            try:
+                with open(args.report, "w", encoding="utf-8") as fh:
+                    json.dump(payload, fh, ensure_ascii=False)
+            except Exception:
+                pass
+        return 0 if payload.get("ok") else 6
 
     if args.check_tls:
         result = tls_selftest()
@@ -8070,6 +8233,14 @@ def main():
                 pass
         safe_print(line)
         return 0 if result.get("ok") else 3
+
+    # v1.6.7: نسخة واحدة بس. الترايّ والاختصار والتاسك ممكن يبدأوا نفس البرنامج
+    # في نفس اللحظة، والاتنين بيكتبوا نفس الملفات — التاني بيقفل من هنا بهدوء.
+    if not acquire_single_instance():
+        msg = t("[Lan Monitoring] فيه نسخة شغالة بالفعل (%s) — النسخة دي هتقفل.") % (SINGLE_INSTANCE.get("name") or "")
+        app_log("startup", msg)
+        safe_print(msg)
+        return 0
 
     global STORE, MONITOR, NOTIFIER, WANMON, SYSLOG, NETDOG, SUPERVISOR
     STORE = Store(BASE_DIR, DATA_DIR)

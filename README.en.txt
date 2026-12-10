@@ -1,6 +1,6 @@
 ﻿==========================================================
  Lan Monitoring - network and server monitoring
- Version 1.6.6
+ Version 1.6.7
 ==========================================================
 
 This file explains the tool from the moment you unzip it to the last
@@ -12,9 +12,11 @@ field is written with the exact name you see on screen.
  0) The short version (exe first)
 ==========================================================
 
-  1. Unzip the whole ZIP into a fixed folder.
+  1. Unzip the whole ZIP into a fixed folder, or run
+     LanMonitoring-1.6.7-setup.exe if you want it installed (section
+     a2 below).
   2. Double-click  LanMonitoring.exe .
-     No Python, no installation, nothing else to install.
+     No Python, nothing to install; the ZIP runs on its own.
   3. The page opens by itself in your default browser on
      http://127.0.0.1:8080 once the server answers.
   4. A Lan Monitoring icon sits next to the clock: Open Web,
@@ -27,7 +29,36 @@ Everything below explains each piece in detail.
 
 ==========================================================
 ==========================================================
- 0.1) What is new in 1.6.6
+ 0.1) What is new in 1.6.7
+==========================================================
+
+  1. A one-click install: LanMonitoring-1.6.7-setup.exe. It installs
+     for the current user into %LOCALAPPDATA%\Programs\LanMonitoring
+     with no administrator rights and no UAC prompt, adds a Start Menu
+     shortcut, an optional desktop shortcut, an optional start-with-
+     Windows shortcut, and a normal uninstaller. Uninstalling removes
+     the program only; the data folder %APPDATA%\LanMonitoring stays
+     exactly as it is.
+
+  2. A scheduled task at boot that runs as SYSTEM, so the tool is
+     monitoring before anyone logs in, with no page and no tray icon.
+     It uses the same data folder, so devices, settings, incidents and
+     history are the same ones. Registering it is a one-time
+     administrator action; the commands are in section t below.
+
+  3. One copy only. The program now holds a single Windows-level lock,
+     so if the tray, the startup shortcut and the task all try to read
+     the same files at once, the second copy closes quietly and writes
+     one line to the log instead of running alongside the first.
+
+  4. The in-app update was proved on an installed copy, in the same
+     folder the installer uses, not only on a copy in a temp folder.
+
+  5. This file and the Arabic one are updated to 1.6.7, with the
+     install, the task and the uninstall written out.
+
+==========================================================
+Everything that was in 1.6.6 is still there:
 ==========================================================
 
   1. The automatic backup is now daily or weekly, each with its own
@@ -1096,10 +1127,70 @@ Anything that goes wrong with the icon is written to
      Note: auto-start runs under the user account that switched it
      on. On a shared machine, do it on the account you want.
 
+  c2) Installing it on the machine (optional)
+
+     If you do not want to unzip a folder every time, run the
+     installer: LanMonitoring-1.6.7-setup.exe
+     1. Double-click and press Next until it finishes. No UAC and no
+        administrator rights, because it installs for the current
+        user into %LOCALAPPDATA%\Programs\LanMonitoring.
+     2. The last screen has two choices: a desktop shortcut (not
+        ticked) and "Start Lan Monitoring when Windows starts" (not
+        ticked). Pick what you want; both can be changed later from
+        Settings.
+     3. "Lan Monitoring" appears in the Start Menu, with "Uninstall
+        Lan Monitoring" next to it.
+     4. The exe is not code-signed, so SmartScreen may say "Windows
+        protected your PC" the first time. Press More info and then
+        Run anyway. That is normal for an internal, unsigned tool.
+     5. The in-app update works on the installed copy as usual.
+     6. To uninstall: Start Menu -> Uninstall Lan Monitoring. The
+        program is removed and %APPDATA%\LanMonitoring stays exactly
+        as it is, so a later reinstall finds your data.
+     7. If you registered the SYSTEM task (c3), remove it before you
+        uninstall: it needs an administrator shell and the uninstaller
+        cannot remove it.
+
+  c3) A scheduled task at boot, running as SYSTEM
+
+     This is what keeps the tool monitoring while the machine is
+     locked and nobody is logged in. It opens the same data folder,
+     so there is never a second copy of the data.
+
+     1. Open an administrator shell: Start, type cmd, right-click,
+        Run as administrator.
+     2. Run this once (change the path if you installed elsewhere):
+
+        "C:\Users\<you>\AppData\Local\Programs\LanMonitoring\LanMonitoring.exe" --install-task
+
+     3. The answer is {"ok": true, ...}, which means the task is
+        registered. Its name is LanMonitoring; it starts at boot, runs
+        as SYSTEM, and starts the app with --server --no-browser, so
+        no page and no tray icon.
+     4. Its state at any time, no administrator needed:
+
+        LanMonitoring.exe --task-status
+
+     5. To start it now instead of rebooting, from the same
+        administrator shell:  schtasks /Run /TN LanMonitoring
+     6. To remove it, from an administrator shell:
+
+        LanMonitoring.exe --remove-task
+
+     7. Worth knowing:
+        - The data is written in your own %APPDATA%\LanMonitoring and
+          the task is pointed at that same path.
+        - The app listens on port 8080 on the local network, as before.
+        - If the task is running and the app is also running from the
+          tray, only one of them stays up (one copy only).
+
   d) The same thing from the command line
 
      LanMonitoring.exe --enable-startup    same as the switch on
      LanMonitoring.exe --disable-startup   same as the switch off
+     LanMonitoring.exe --install-task      the SYSTEM boot task (admin)
+     LanMonitoring.exe --remove-task       remove the task (admin)
+     LanMonitoring.exe --task-status       the task state as JSON
 
      The switch and these two commands use the same mechanism, so
      whichever way you change it, the other one shows the truth.
