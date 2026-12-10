@@ -41,6 +41,8 @@ jobs:
         run: python ci/test_history.py
       - name: The manual pause (no end time, survives a restart)
         run: python ci/test_manual_pause.py
+      - name: The check loop survives a failing probe, record, alert or status write
+        run: python ci/test_monitor_resilience.py
       - name: Weekday names and the day the backup really fires
         run: python ci/test_weekdays.py
       - name: Daily/weekly backup schedule and the two secret switches
