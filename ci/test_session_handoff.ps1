@@ -164,3 +164,6 @@ if ($fail -gt 0) {
 }
 Write-Host ''
 Write-Host 'v1.7.1 session handoff checks passed'
+# An explicit exit code: a script that ends without one leaves $LASTEXITCODE at
+# whatever the last native command in it returned, and the job reads that.
+exit 0
