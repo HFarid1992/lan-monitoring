@@ -290,19 +290,17 @@ jobs:
       - name: Auto-update of the installed copy, in the real install folder
         shell: pwsh
         run: |
-          # نفس مسار التحديث اللي فشل قبل كده، بس المرة دي على نسخة متثبتة في
-          # %LOCALAPPDATA%\Programs\LanMonitoring زي ما هتكون على جهازه.
+          # v1.7.0: النسخة المتثبتة بتتحدث زي VLC: البرنامج بينزّل التسطيبة،
+          # والتسطيبة بتوقف الخدمة وتبدّل الملفات في نفس الفولدر
+          # (%LOCALAPPDATA%\Programs\LanMonitoring) وترجّع الخدمة.
           $inst = Join-Path $env:RUNNER_TEMP 'installed'
           $setup = "out/LanMonitoring-${{ needs.build.outputs.version }}-setup.exe"
           Start-Process -FilePath $setup -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/CURRENTUSER',"/DIR=$inst") -Wait
           if (-not (Test-Path (Join-Path $inst 'LanMonitoring.exe'))) { throw 'the installer did not put the exe in the install folder' }
-          # v1.7.0: التسطيبة بقت بتسجل الخدمة دايمًا، والخدمة ماسكة الـexe والپورت.
-          # الخطوة دي بتثبت تحديث النسخة المتسطبة نفسها، فبنشيل الخدمة الأول.
-          & (Join-Path $inst 'LanMonitoring.exe') --remove-service | Out-Null
-          Start-Sleep -Seconds 3
-          python ci/test_update_live.py (Join-Path $inst 'LanMonitoring.exe')
+          python ci/test_update_setup.py (Join-Path $inst 'LanMonitoring.exe') $setup "${{ needs.build.outputs.version }}" $inst
           if ($LASTEXITCODE -ne 0) { throw 'the update failed on the installed copy' }
           Start-Process -FilePath (Join-Path $inst 'unins000.exe') -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART') -Wait
+          Remove-Item -Recurse -Force (Join-Path $env:APPDATA 'LanMonitoring') -ErrorAction SilentlyContinue
       - name: Boot task (SYSTEM, headless, same data folder, single instance)
         shell: pwsh
         run: |
