@@ -8390,38 +8390,60 @@ def active_console_session():
     return sid
 
 
-def _running_as_system():
-    """هل العملية دي شغالة بحساب SYSTEM؟ (الخدمة والتاسك بيشتغلوا كده)."""
+def _token_user_sid():
+    """SID المستخدم اللي العملية دي شغالة بيه كنص ("S-1-5-18" = SYSTEM)، أو "" لو معرفناهوش."""
     if os.name != "nt":
-        return False
+        return ""
     try:
         import ctypes
         from ctypes import wintypes
         advapi = ctypes.WinDLL("advapi32", use_last_error=True)
         kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel32.GetCurrentProcess.restype = wintypes.HANDLE
+        advapi.OpenProcessToken.argtypes = [wintypes.HANDLE, wintypes.DWORD,
+                                            ctypes.POINTER(wintypes.HANDLE)]
+        advapi.OpenProcessToken.restype = wintypes.BOOL
+        advapi.GetTokenInformation.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p,
+                                               wintypes.DWORD, ctypes.POINTER(wintypes.DWORD)]
+        advapi.GetTokenInformation.restype = wintypes.BOOL
+        advapi.ConvertSidToStringSidW.argtypes = [ctypes.c_void_p, ctypes.POINTER(wintypes.LPWSTR)]
+        advapi.ConvertSidToStringSidW.restype = wintypes.BOOL
+        kernel32.LocalFree.argtypes = [ctypes.c_void_p]
         token = wintypes.HANDLE()
         if not advapi.OpenProcessToken(kernel32.GetCurrentProcess(), 0x0008, ctypes.byref(token)):
-            return False
+            return ""
         try:
             size = wintypes.DWORD(0)
             advapi.GetTokenInformation(token, 1, None, 0, ctypes.byref(size))
             if not size.value:
-                return False
+                return ""
             buf = ctypes.create_string_buffer(size.value)
             if not advapi.GetTokenInformation(token, 1, buf, size.value, ctypes.byref(size)):
-                return False
+                return ""
             sid = ctypes.cast(buf, ctypes.POINTER(ctypes.c_void_p))[0]
             text = wintypes.LPWSTR()
             if not advapi.ConvertSidToStringSidW(ctypes.c_void_p(sid), ctypes.byref(text)):
-                return False
+                return ""
             try:
-                return str(text.value or "").strip() == "S-1-5-18"
+                return str(text.value or "").strip()
             finally:
-                kernel32.LocalFree(text)
+                kernel32.LocalFree(ctypes.cast(text, ctypes.c_void_p))
         finally:
             kernel32.CloseHandle(token)
     except Exception:
-        return False
+        return ""
+
+
+def _running_as_system():
+    """هل العملية دي شغالة بحساب SYSTEM؟ (الخدمة والتاسك بيشتغلوا كده).
+
+    لو معرفناش نقرا الـSID، الجلسة صفر لوحدها كفاية: مفيش مستخدم ولا سطح مكتب،
+    فمينفعش العملية دي تختار مستخدم بنفسها.
+    """
+    sid = _token_user_sid()
+    if sid:
+        return sid == "S-1-5-18"
+    return current_session_id() == 0
 
 
 def _setup_args(install, include_current_user):
@@ -8571,8 +8593,9 @@ def get_setup_offer(token):
 def launch_setup_cli(target, argv, report_path=""):
     """--launch-setup: نفس دالة التسليم من غير سيرفر، والنتيجة JSON للاختبار."""
     payload = {"ok": False, "current": APP_VERSION, "session": current_session_id(),
-               "as_system": _running_as_system(), "handoff": False, "offer": False,
-               "download_url": "", "args": "", "detail": "", "error": ""}
+               "as_system": _running_as_system(), "sid": _token_user_sid(),
+               "handoff": False, "offer": False,
+               "download_url": "", "args": "", "run_args": "", "detail": "", "error": ""}
     path = str(target or "").strip()
     install = ""
     if "--dir" in argv:
@@ -8600,12 +8623,17 @@ def launch_setup_cli(target, argv, report_path=""):
         if not os.path.exists(path):
             payload["error"] = "missing setup: %s" % path
             return payload
-        args = _setup_args(install, include_current_user=True) + list(extra)
-        payload["args"] = _setup_cmdline([path] + args)
+        # args = أمر التسطيبة اللي العملية دي كانت هتستخدمه (وده اللي بيتحقق منه
+        # قاعدة /CURRENTUSER)، و run_args = اللي بيتشغّل فعلًا (الاختبار بيبعت أمره بنفسه)
+        args = _setup_args(install, include_current_user=True)
+        payload["args"] = _setup_cmdline(args)
+        payload["sid"] = _token_user_sid()
+        run_args = list(extra) if extra else list(args)
+        payload["run_args"] = _setup_cmdline([path] + run_args)
         here = current_session_id()
         if here > 0 and forced is None:
             # إحنا أصلًا على سطح مكتب مستخدم: نفتحها هنا مباشرة
-            ok = _launch_setup(path, _setup_cmdline(args), os.path.dirname(path))
+            ok = _launch_setup(path, _setup_cmdline(run_args), os.path.dirname(path))
             payload["detail"] = "opened in this session" if ok else "ShellExecuteW refused"
             payload["ok"] = bool(ok)
             payload["handoff"] = bool(ok)
@@ -8619,7 +8647,7 @@ def launch_setup_cli(target, argv, report_path=""):
             payload["offer"] = True
             payload["detail"] = "no interactive session - offered as a download"
             return payload
-        ok, detail = launch_setup_in_session(path, args, os.path.dirname(path), target_session)
+        ok, detail = launch_setup_in_session(path, run_args, os.path.dirname(path), target_session)
         payload["detail"] = detail
         payload["session"] = target_session
         payload["handoff"] = bool(ok)
