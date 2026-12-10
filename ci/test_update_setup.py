@@ -1,6 +1,6 @@
 """v1.7.0: the in-app update works like VLC's, proved on the packaged exe.
 
-usage: python ci/test_update_setup.py EXE SETUP VERSION      (Windows, after the build)
+usage: python ci/test_update_setup.py EXE SETUP VERSION [INSTALLED_DIR]   (Windows, after the build)
 
 The Update button no longer swaps files itself. It downloads the release's setup
 exe, checks it against checksums.txt, opens it, and the running copy gets out of
@@ -19,9 +19,14 @@ The setup is started silently here through LANMON_UPDATE_SETUP_ARGS, because a
 runner cannot click a wizard. Everything before and after the wizard is the same
 code the user gets.
 
+With INSTALLED_DIR the test updates a copy the real setup already installed in
+that folder (its service is already registered and running), instead of making
+its own copy in a temp folder. That is the case the CI job for the real install
+folder uses.
+
 Run this on a machine you can throw away: it registers and removes the real
 LanMonitoring service, and the setup it runs puts the service on the profile's
-own data folder (%APPDATA%\LanMonitoring).
+own data folder (%APPDATA%/LanMonitoring).
 """
 import hashlib
 import http.cookiejar
@@ -190,6 +195,9 @@ def main():
     exe = os.path.abspath(sys.argv[1])
     setup = os.path.abspath(sys.argv[2])
     version = sys.argv[3]
+    # A fourth argument means the real setup already installed this copy there,
+    # in the folder the user gets, with its service registered: update that copy.
+    given_install = os.path.abspath(sys.argv[4]) if len(sys.argv) > 4 else ""
     app_dir = os.path.dirname(exe)
     if not os.path.exists(setup):
         print("missing setup: %s" % setup)
@@ -206,19 +214,24 @@ def main():
     data = os.path.join(work, "data")
     os.makedirs(data, exist_ok=True)
     # A space in the install path on purpose: that is what his machine looks like.
-    install = os.path.join(work, "Lan Mon Setup", "Programs", "Lan Monitoring")
+    install = given_install or os.path.join(work, "Lan Mon Setup", "Programs", "Lan Monitoring")
     # The setup always registers the service on the default port, so the test
     # uses the default too: the point is that the dashboard comes back on the
     # same port after the setup replaced the files.
     port = 8080
     report_path = os.path.join(work, "report.json")
     try:
-        shutil.copytree(app_dir, install)
         installed_exe = os.path.join(install, "LanMonitoring.exe")
-
-        print("== 1. install the copy and register its service")
-        rc = run(installed_exe, ["--install-service", "--port", str(port), "--data-dir", data])
-        check(rc == 0, "the service is registered for the test (exit %s)" % rc)
+        if given_install:
+            print("== 1. the setup installed this copy in %s, so its service is already there" % install)
+            if not os.path.exists(installed_exe):
+                print("missing exe in the installed folder: %s" % installed_exe)
+                return 2
+        else:
+            print("== 1. install the copy and register its service")
+            shutil.copytree(app_dir, install)
+            rc = run(installed_exe, ["--install-service", "--port", str(port), "--data-dir", data])
+            check(rc == 0, "the service is registered for the test (exit %s)" % rc)
         state = "unknown"
         for _ in range(120):
             state = service_state()
@@ -306,12 +319,15 @@ def main():
                 check(False, "the dashboard that came back answers with the built version (%s)" % exc)
 
         print("== 5. clean up")
-        run(installed_exe, ["--remove-service", "--data-dir", data])
-        for _ in range(60):
-            if service_state() == "absent":
-                break
-            time.sleep(1)
-        check(service_state() == "absent", "the service is removed again (%s)" % service_state())
+        if given_install:
+            print("(the copy the setup made is left alone here: the job uninstalls it)")
+        else:
+            run(installed_exe, ["--remove-service", "--data-dir", data])
+            for _ in range(60):
+                if service_state() == "absent":
+                    break
+                time.sleep(1)
+            check(service_state() == "absent", "the service is removed again (%s)" % service_state())
         server.shutdown()
     finally:
         try:
