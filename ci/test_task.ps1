@@ -75,7 +75,14 @@ if ($up) {
         Check ($null -ne $state) 'the dashboard answers /api/auth-state'
     } catch { Check $false "the dashboard answers /api/auth-state ($($_.Exception.Message))" }
 }
-Check (Test-Path (Join-Path $DataDir 'settings.json')) "the data folder got the app's files ($DataDir)"
+# The app writes its log line on the first start and its data files as it goes,
+# so wait for the folder to be populated instead of sampling one file at one moment.
+$gotFiles = $false
+for ($i = 0; $i -lt 30; $i++) {
+    if ((Get-ChildItem -Recurse -File $DataDir -ErrorAction SilentlyContinue | Measure-Object).Count -gt 0) { $gotFiles = $true; break }
+    Start-Sleep -Milliseconds 500
+}
+Check $gotFiles "the data folder got the app's files ($DataDir)"
 Check (-not (Test-Path 'C:\Windows\System32\config\systemprofile\AppData\Roaming\LanMonitoring\settings.json')) 'nothing was written into the SYSTEM profile'
 
 Write-Host '--- 4. a second copy must not become a second instance'

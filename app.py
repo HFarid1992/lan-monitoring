@@ -6753,18 +6753,38 @@ def acquire_single_instance():
         return True
     try:
         import ctypes
+        from ctypes import wintypes
+
+        class SECURITY_ATTRIBUTES(ctypes.Structure):
+            _fields_ = [("nLength", wintypes.DWORD),
+                        ("lpSecurityDescriptor", ctypes.c_void_p),
+                        ("bInheritHandle", wintypes.BOOL)]
+
         kernel32 = ctypes.windll.kernel32
+        advapi32 = ctypes.windll.advapi32
         ERROR_ALREADY_EXISTS = 183
+        ERROR_ACCESS_DENIED = 5
+        # المقفول بيتعمل من SYSTEM (التاسك) وبيتفتح من المستخدم العادي، فمحتاج
+        # DACL مفتوح (NULL) وإلا CreateMutex بيرجع Access denied للمستخدم،
+        # والحارس بيعدّي، وبتبقى نسختين — اللي حصل فعلًا على الرَنر.
+        sd = ctypes.create_string_buffer(64)
+        advapi32.InitializeSecurityDescriptor(sd, 1)
+        advapi32.SetSecurityDescriptorDacl(sd, True, None, False)
+        sa = SECURITY_ATTRIBUTES(ctypes.sizeof(SECURITY_ATTRIBUTES), ctypes.cast(sd, ctypes.c_void_p), False)
         for name in SINGLE_INSTANCE_NAMES:
-            handle = kernel32.CreateMutexW(None, False, name)
+            kernel32.SetLastError(0)
+            handle = kernel32.CreateMutexW(ctypes.byref(sa), False, name)
+            err = kernel32.GetLastError()
             if not handle:
+                app_log("startup", "single instance: cannot create %s (error %s)" % (name, err))
                 continue
-            if kernel32.GetLastError() == ERROR_ALREADY_EXISTS:
+            if err == ERROR_ALREADY_EXISTS:
                 kernel32.CloseHandle(handle)
                 SINGLE_INSTANCE["name"] = name
                 return False
             SINGLE_INSTANCE["handle"] = handle
             SINGLE_INSTANCE["name"] = name
+            app_log("startup", "single instance: holding %s" % name)
             return True
     except Exception as exc:
         app_log("startup", "single instance guard unavailable: %s" % exc)
@@ -8242,6 +8262,24 @@ def main():
         safe_print(msg)
         return 0
 
+    # v1.6.7: البورت بيتحجز قبل ما أي خيط يبدأ. لو محجوز، مفيش داعي نشغّل
+    # المراقبة على نفس الملفات، ومفيش داعي لصندوق رسالة في جلسة من غير سطح مكتب
+    # (كان بيقف مستني للأبد لما نسخة تانية بتحاول تقوم مع SYSTEM).
+    try:
+        httpd = ThreadingHTTPServer((args.host, args.port), Handler)
+    except OSError as exc:
+        app_log("startup", t("مش قادر أفتح البورت %d: %s") % (args.port, exc))
+        safe_print(t("[خطأ] مش قادر أفتح البورت %d: %s") % (args.port, exc))
+        safe_print(t("جرّب بورت تاني:  python monitor.py --port 8081"))
+        try:
+            interactive = bool(getattr(sys.stdout, "isatty", None) and sys.stdout.isatty())
+        except Exception:
+            interactive = False
+        if interactive:
+            show_fatal(t("Lan Monitoring مش قادر يفتح البورت %d.\nممكن تكون نسخة تانية شغالة بالفعل.\nالتفاصيل في logs/lanmonitoring.log") % args.port)
+        return 1
+    httpd.daemon_threads = True
+
     global STORE, MONITOR, NOTIFIER, WANMON, SYSLOG, NETDOG, SUPERVISOR
     STORE = Store(BASE_DIR, DATA_DIR)
     if MIGRATED_FROM:
@@ -8275,15 +8313,6 @@ def main():
     SUPERVISOR.start()
     update_start_background_check()
 
-    try:
-        httpd = ThreadingHTTPServer((args.host, args.port), Handler)
-    except OSError as exc:
-        app_log("startup", t("مش قادر أفتح البورت %d: %s") % (args.port, exc))
-        safe_print(t("[خطأ] مش قادر أفتح البورت %d: %s") % (args.port, exc))
-        safe_print(t("جرّب بورت تاني:  python monitor.py --port 8081"))
-        show_fatal(t("Lan Monitoring مش قادر يفتح البورت %d.\nممكن تكون نسخة تانية شغالة بالفعل.\nالتفاصيل في logs/lanmonitoring.log") % args.port)
-        return 1
-    httpd.daemon_threads = True
 
     ip = local_ip()
     safe_print("")
