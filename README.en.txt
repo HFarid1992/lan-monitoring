@@ -1,6 +1,6 @@
 ﻿==========================================================
  Lan Monitoring - network and server monitoring
- Version 1.6.9
+ Version 1.7.0
 ==========================================================
 
 This file explains the tool from the moment you unzip it to the last
@@ -13,7 +13,7 @@ field is written with the exact name you see on screen.
 ==========================================================
 
   1. Unzip the whole ZIP into a fixed folder, or run
-     LanMonitoring-1.6.9-setup.exe if you want it installed (section
+     LanMonitoring-1.7.0-setup.exe if you want it installed (section
      a2 below).
   2. Double-click  LanMonitoring.exe .
      No Python, nothing to install; the ZIP runs on its own.
@@ -28,8 +28,28 @@ field is written with the exact name you see on screen.
 Everything below explains each piece in detail.
 
 ==========================================================
+ 0.1) What is new in 1.7.0
 ==========================================================
- 0.1) What is new in 1.6.9
+
+  1. The tool can now run as a real Windows service, named
+     LanMonitoring. It appears in services.msc, Windows starts it at
+     boot with nobody logged in, it serves the same dashboard on the
+     same port from the same data folder, and Windows restarts it by
+     itself if the process dies. One command from an administrator
+     shell installs it (section c4), and that command removes the old
+     scheduled task first if it is registered, so the two never run
+     side by side.
+
+  2. Removing the service never touches %APPDATA%\LanMonitoring.
+
+  3. The scheduled task, the ZIP and the installer all still work as
+     before: the service is the recommended way to keep the tool
+     running, not a replacement that breaks the others.
+
+  4. This file and the Arabic one are updated to 1.7.0.
+
+==========================================================
+ 0.2) What is new in 1.6.9
 ==========================================================
 
   1. A stalled name lookup can no longer stall a check. A device that is
@@ -52,7 +72,7 @@ Everything below explains each piece in detail.
   3. This file and the Arabic one are updated to 1.6.9.
 
 ==========================================================
- 0.2) What is new in 1.6.8
+ 0.3) What is new in 1.6.8
 ==========================================================
 
   1. English mode is clean on the diagnostics page. These lines still
@@ -70,10 +90,10 @@ Everything below explains each piece in detail.
   3. This file and the Arabic one are updated to 1.6.8.
 
 ==========================================================
- 0.2) What is new in 1.6.7
+ 0.4) What is new in 1.6.7
 ==========================================================
 
-  1. A one-click install: LanMonitoring-1.6.9-setup.exe. It installs
+  1. A one-click install: LanMonitoring-1.7.0-setup.exe. It installs
      for the current user into %LOCALAPPDATA%\Programs\LanMonitoring
      with no administrator rights and no UAC prompt, adds a Start Menu
      shortcut, an optional desktop shortcut, an optional start-with-
@@ -1171,7 +1191,7 @@ Anything that goes wrong with the icon is written to
   c2) Installing it on the machine (optional)
 
      If you do not want to unzip a folder every time, run the
-     installer: LanMonitoring-1.6.9-setup.exe
+     installer: LanMonitoring-1.7.0-setup.exe
      1. Double-click and press Next until it finishes. No UAC and no
         administrator rights, because it installs for the current
         user into %LOCALAPPDATA%\Programs\LanMonitoring.
@@ -1188,9 +1208,9 @@ Anything that goes wrong with the icon is written to
      6. To uninstall: Start Menu -> Uninstall Lan Monitoring. The
         program is removed and %APPDATA%\LanMonitoring stays exactly
         as it is, so a later reinstall finds your data.
-     7. If you registered the SYSTEM task (c3), remove it before you
-        uninstall: it needs an administrator shell and the uninstaller
-        cannot remove it.
+     7. If you registered the SYSTEM task (c3) or installed the
+        service (c4), remove it before you uninstall: both need an
+        administrator shell and the uninstaller cannot remove them.
 
   c3) A scheduled task at boot, running as SYSTEM
 
@@ -1225,6 +1245,59 @@ Anything that goes wrong with the icon is written to
         - If the task is running and the app is also running from the
           tray, only one of them stays up (one copy only).
 
+  c4) The Windows service (the recommended way to keep it running)
+
+     A service is the same job as the boot task, but Windows owns it:
+     it is listed in services.msc, it can be started, stopped and
+     restarted from there, and Windows starts it again if it falls
+     over. It runs in the background as LocalSystem with nobody
+     logged in, opens the same %APPDATA%\LanMonitoring folder, and
+     serves the same dashboard on port 8080.
+
+     1. Open an administrator shell: Start, type cmd, right-click,
+        Run as administrator.
+     2. Run this once (change the path if you installed elsewhere):
+
+        "C:\Users\<you>\AppData\Local\Programs\LanMonitoring\LanMonitoring.exe" --install-service
+
+     3. The answer is {"ok": true, ...}: the service is registered,
+        started now, and set to start at every boot. If the scheduled
+        task from c3 was registered, it is removed in the same step.
+        Add --keep-task only if you really want to keep the task
+        (only one of the two can run anyway).
+     4. In services.msc it is "Lan Monitoring" (service name
+        LanMonitoring), Startup type Automatic.
+     5. Its state at any time, no administrator needed:
+
+        LanMonitoring.exe --service-status
+
+     6. Stop it, start it or restart it from services.msc, or from an
+        administrator shell:
+
+        sc stop LanMonitoring
+        sc start LanMonitoring
+
+        If the process dies on its own, Windows starts it again about
+        five seconds later, up to three attempts in a row.
+     7. To remove it, from an administrator shell:
+
+        LanMonitoring.exe --remove-service
+
+        The service is stopped and removed from the list. Your data
+        folder stays exactly as it is.
+     8. Worth knowing:
+        - One copy only: the service, the tray copy and the scheduled
+          task share one lock, so a second one exits quietly. With the
+          service running you do not need the tray icon or the
+          start-with-Windows switch. If the tray copy is already
+          running when the service starts, the service stops again
+          instead of fighting it: close the tray copy, or turn the
+          start-with-Windows switch off, then start the service.
+        - The service points at the exe you installed it from, so
+          install it from the folder you are going to keep.
+        - The data is still written in your own %APPDATA%\LanMonitoring,
+          and the service is pointed at that same path.
+
   d) The same thing from the command line
 
      LanMonitoring.exe --enable-startup    same as the switch on
@@ -1232,6 +1305,9 @@ Anything that goes wrong with the icon is written to
      LanMonitoring.exe --install-task      the SYSTEM boot task (admin)
      LanMonitoring.exe --remove-task       remove the task (admin)
      LanMonitoring.exe --task-status       the task state as JSON
+     LanMonitoring.exe --install-service    the Windows service (admin)
+     LanMonitoring.exe --remove-service     stop and remove it (admin)
+     LanMonitoring.exe --service-status     the service state as JSON
 
      The switch and these two commands use the same mechanism, so
      whichever way you change it, the other one shows the truth.

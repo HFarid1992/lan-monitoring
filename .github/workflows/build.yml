@@ -314,6 +314,15 @@ jobs:
           $dest = Join-Path $env:RUNNER_TEMP 'v167'
           Expand-Archive "out/LanMonitoring-${{ needs.build.outputs.version }}-windows.zip" -DestinationPath $dest -Force
           ./ci/test_task.ps1 -Exe "$dest/LanMonitoring/LanMonitoring.exe" -DataDir (Join-Path $env:RUNNER_TEMP 'v167data')
+      - name: Windows service (real service, SYSTEM, no desktop, restarts itself, data kept)
+        shell: pwsh
+        run: |
+          # v1.7.0: خدمة ويندوز حقيقية. الرَنر أدمن، فالتسجيل بيتم هنا فعلًا: الخدمة
+          # بتشتغل بصلاحية SYSTEM في الجلسة صفر، والـSCM بيعيد تشغيلها لما العملية
+          # تموت، والشيل بيسيب فولدر البيانات زي ما هو.
+          $dest = Join-Path $env:RUNNER_TEMP 'v170'
+          Expand-Archive "out/LanMonitoring-${{ needs.build.outputs.version }}-windows.zip" -DestinationPath $dest -Force
+          ./ci/test_service.ps1 -Exe "$dest/LanMonitoring/LanMonitoring.exe" -DataDir (Join-Path $env:RUNNER_TEMP 'v170data')
 
   test-clean-windows:
     # Windows Server Core container: no Visual C++ redistributable, no developer tools.

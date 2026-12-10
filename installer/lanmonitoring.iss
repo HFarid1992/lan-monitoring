@@ -1,4 +1,4 @@
-; Lan Monitoring - per-user installer (Inno Setup 6).
+﻿; Lan Monitoring - per-user installer (Inno Setup 6).
 ;
 ; Installs into %LOCALAPPDATA%\Programs\LanMonitoring with no administrator
 ; prompt, adds a Start Menu shortcut, an optional desktop shortcut and an
@@ -12,7 +12,7 @@
 ; first run; that is expected and documented in the READMEs.
 ;
 ; Build (the CI does exactly this):
-;   ISCC.exe /DAppVersion=1.6.9 /DSourceDir=..\dist-dir\LanMonitoring installer\lanmonitoring.iss
+;   ISCC.exe /DAppVersion=1.7.0 /DSourceDir=..\dist-dir\LanMonitoring installer\lanmonitoring.iss
 
 #ifndef AppVersion
   #define AppVersion "0.0.0"
