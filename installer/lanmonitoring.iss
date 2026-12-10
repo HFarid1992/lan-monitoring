@@ -1,8 +1,17 @@
 ﻿; Lan Monitoring - per-user installer (Inno Setup 6).
 ;
-; Installs into %LOCALAPPDATA%\Programs\LanMonitoring with no administrator
-; prompt, adds a Start Menu shortcut, an optional desktop shortcut and an
-; optional start-with-Windows shortcut, and registers a normal uninstaller.
+; Installs into %LOCALAPPDATA%\Programs\LanMonitoring without an administrator
+; prompt for the files themselves, adds a Start Menu shortcut, an optional
+; desktop shortcut and an optional start-with-Windows shortcut, and registers a
+; normal uninstaller.
+;
+; v1.7.0: the setup ALWAYS registers the Windows service LanMonitoring
+; (LocalSystem, Automatic, starts at boot with nobody logged in) and starts it,
+; with no choice offered, silent installs included. Registering a service needs
+; administrator, so that one step raises a single UAC prompt at the end; the
+; files themselves are still installed per-user. The service is removed again on
+; uninstall, and any scheduled task left from an older version is removed by the
+; app itself when the service is registered.
 ;
 ; It never touches %APPDATA%\LanMonitoring: that is the user's data (devices,
 ; settings, incidents, history) and it must survive an uninstall and a
@@ -83,15 +92,83 @@ Filename: "{app}\{#AppExe}"; Parameters: "--disable-startup"; Flags: runhidden w
 Type: filesandordirs; Name: "{app}\_internal\__pycache__"
 
 [Code]
-function InitializeSetup(): Boolean;
+const
+  ServiceKey = 'SYSTEM\CurrentControlSet\Services\LanMonitoring';
+
+function ServiceRegistered(): Boolean;
 begin
-  Result := True;
+  Result := RegKeyExists(HKEY_LOCAL_MACHINE, ServiceKey);
+end;
+
+// The app does the work: it registers or removes its own service, so the setup
+// and the command line run exactly the same code. Only the elevation is the
+// installer's job, and it is asked for here.
+function RunElevated(Params: String; var ResultCode: Integer): Boolean;
+begin
+  Result := ShellExec('runas', ExpandConstant('{app}\{#AppExe}'), Params, '',
+                      SW_HIDE, ewWaitUntilTerminated, ResultCode);
+end;
+
+procedure RegisterService();
+var
+  ResultCode: Integer;
+  Params: String;
+begin
+  // {userappdata} is the folder of the person running the setup, not of
+  // whoever answered the UAC prompt, so the service always opens the user's
+  // own data folder.
+  Params := '--install-service --data-dir "' + ExpandConstant('{userappdata}\LanMonitoring') + '"';
+  if (not RunElevated(Params, ResultCode)) or (ResultCode <> 0) then
+    SuppressibleMsgBox('Windows did not let the setup register the service (administrator approval is needed).'
+      + #13#10 + #13#10 + 'The program is installed and works as before, but it will not start with Windows'
+      + #13#10 + 'until the service is registered. Do it once from an administrator command line:'
+      + #13#10 + #13#10 + ExpandConstant('{app}\{#AppExe}') + ' --install-service',
+      mbInformation, MB_OK, IDOK);
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  ResultCode: Integer;
+begin
+  // Runs before the file copy, so a service left running by an older install is
+  // stopped and removed before Windows looks for files in use.
+  Result := '';
+  if ServiceRegistered() then
+    if not RunElevated('--remove-service', ResultCode) then
+      Result := 'Lan Monitoring runs as a Windows service and could not be stopped.'
+        + #13#10 + 'Stop it from services.msc (or run this setup as an administrator) and try again.';
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+var
+  ResultCode: Integer;
+begin
+  if CurStep = ssInstall then
+  begin
+    // An older install may already run as the service, and a running exe cannot
+    // be replaced. Stop and remove it here; it is registered again below.
+    if ServiceRegistered() then
+      if not RunElevated('--remove-service', ResultCode) then
+        SuppressibleMsgBox('The running Lan Monitoring service could not be stopped, so the files may not be'
+          + #13#10 + 'replaceable. Close it from services.msc and run the setup again.',
+          mbInformation, MB_OK, IDOK);
+  end
+  else if CurStep = ssPostInstall then
+  begin
+    RegisterService();
+  end;
 end;
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+var
+  ResultCode: Integer;
 begin
   if CurUninstallStep = usUninstall then
   begin
+    // The service must go before its exe does, or Windows keeps a service that
+    // points at a missing file.
+    if ServiceRegistered() then
+      RunElevated('--remove-service', ResultCode);
     // Nothing is deleted from {userappdata}\LanMonitoring on purpose: the data
     // folder is the user's, and an uninstall or a reinstall must not lose it.
   end;

@@ -7197,6 +7197,16 @@ def install_service(remove_task=True, port=None, start_now=True):
                                          SERVICE_WIN32_OWN_PROCESS, SERVICE_AUTO_START,
                                          SERVICE_ERROR_NORMAL, binary, None, None, None,
                                          "LocalSystem", None)
+        # خدمة اتشالت للتو لسه الـSCM ماسك اسمها (marked for delete): بنستنى شوية
+        # ونعيد المحاولة، وده اللي بيحصل في التحديث لما بنوقف الخدمة ونرجع نسجلها.
+        tries = 0
+        while not handle and ctypes.get_last_error() == ERROR_SERVICE_MARKED_FOR_DELETE and tries < 20:
+            time.sleep(0.5)
+            tries += 1
+            handle = advapi32.CreateServiceW(scm, SERVICE_NAME, SERVICE_DISPLAY, SERVICE_ALL_ACCESS,
+                                             SERVICE_WIN32_OWN_PROCESS, SERVICE_AUTO_START,
+                                             SERVICE_ERROR_NORMAL, binary, None, None, None,
+                                             "LocalSystem", None)
         created = bool(handle)
         if not handle:
             code = ctypes.get_last_error()
@@ -8452,11 +8462,21 @@ def apply_update_plan(plan):
     port = int(plan.get("port") or 8080)
     log("started for pid %s (install=%s)" % (plan.get("pid"), install))
 
+    service_mode = bool(plan.get("service"))
+
     deadline = time.time() + float(plan.get("wait") or 120)
     while time.time() < deadline and _pid_alive(plan.get("pid")):
         time.sleep(0.4)
     time.sleep(0.9)
     log("the old process is gone")
+
+    if service_mode:
+        # الخدمة ماسكة الـexe، ومحدش يقدر يبدّل ملف مشغول
+        try:
+            ok_stop, msg_stop, _detail = remove_service(stop_first=True)
+            log("service stopped for the update: ok=%s %s" % (ok_stop, msg_stop))
+        except Exception as exc:
+            log("could not stop the service: %s: %s" % (type(exc).__name__, exc))
 
     if not (os.path.isdir(install) and os.path.isdir(source)):
         log("missing folder: install=%s source=%s" % (os.path.isdir(install), os.path.isdir(source)))
@@ -8507,11 +8527,18 @@ def apply_update_plan(plan):
             log("the old files are back in place")
         except Exception as exc:
             log("rollback copy failed: %s: %s" % (type(exc).__name__, exc))
-        try:
-            start_app()
-            log("the old version was started again")
-        except Exception as exc:
-            log("could not start the old version: %s" % exc)
+        if service_mode:
+            try:
+                ok_ins, msg_ins, _detail = install_service(remove_task=False, port=port, start_now=True)
+                log("service started again after the rollback: ok=%s %s" % (ok_ins, msg_ins))
+            except Exception as exc:
+                log("could not start the service after the rollback: %s: %s" % (type(exc).__name__, exc))
+        else:
+            try:
+                start_app()
+                log("the old version was started again")
+            except Exception as exc:
+                log("could not start the old version: %s" % exc)
         return False
 
     try:
@@ -8534,11 +8561,18 @@ def apply_update_plan(plan):
         return rollback("copy failed: %s: %s" % (type(exc).__name__, exc))
 
     proc = None
-    try:
-        proc = start_app()
-        log("new version started, pid %s" % proc.pid)
-    except Exception as exc:
-        return rollback("could not start the new version: %s" % exc, proc)
+    if service_mode:
+        try:
+            ok_ins, msg_ins, _detail = install_service(remove_task=False, port=port, start_now=True)
+            log("service started again with the new files: ok=%s %s" % (ok_ins, msg_ins))
+        except Exception as exc:
+            return rollback("could not start the service with the new files: %s" % exc, proc)
+    else:
+        try:
+            proc = start_app()
+            log("new version started, pid %s" % proc.pid)
+        except Exception as exc:
+            return rollback("could not start the new version: %s" % exc, proc)
 
     if wait_up(float(plan.get("start_wait") or 25)):
         log("new version answers - update finished")
@@ -8578,9 +8612,26 @@ def start_update_applier(source, install, backup, latest):
         "wait": 120,
         "version": latest,
     }
+    # v1.7.0: لو الأداة شغالة كخدمة، الخدمة ماسكة الـexe، فلازم تتوقف والملفات
+    # تتبدل بصلاحية أدمن. الهيلبر بيتشغّل مرفوع (UAC مرة واحدة) في الحالة دي بس.
+    try:
+        plan["service"] = bool(service_status().get("installed"))
+    except Exception:
+        plan["service"] = False
     plan_path = os.path.join(plan_dir, UPDATE_PLAN_NAME)
     with open(plan_path, "w", encoding="utf-8") as fh:
         json.dump(plan, fh)
+    if plan["service"] and os.name == "nt":
+        try:
+            import ctypes
+            rc = int(ctypes.windll.shell32.ShellExecuteW(
+                None, "runas", applier_exe, '--apply-update "%s"' % plan_path, install, 0))
+            if rc > 32:
+                app_log("update", "the service is installed: the applier runs elevated")
+                return None, plan_dir
+            app_log("update", "elevating the applier was refused (%s) - trying as the user" % rc)
+        except Exception as exc:
+            app_log("update", "could not elevate the applier: %s: %s" % (type(exc).__name__, exc))
     flags = 0
     if os.name == "nt":
         flags = 0x08000000 | 0x00000008 | 0x00000200
