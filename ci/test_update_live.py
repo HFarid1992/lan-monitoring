@@ -211,15 +211,40 @@ def main():
         check(report.get("swapped") is True, "the app handed the swap to the applier copy")
         check(report.get("latest") == VERSION, "the app found the newer release (%s)" % report.get("latest"))
 
+        # البرنامج بيسلّم التبديل وبيقفل، والنسخة اللي بتعمل التبديل بتكمّل بعده. فمش
+        # صح نقيس الملفات في اللحظة اللي البرنامج قفل فيها: لازم نستنى السجل يقول إن
+        # التبديل خلص (أو رجع)، وإلا الاختبار بيفشل على تبديل لسه بيمشي.
+        log_path = os.path.join(data, "logs", "update.log")
+        done = False
+        for _ in range(240):
+            log = read_text(log_path)
+            if ("new version answers" in log or "rolling back" in log
+                    or "backup failed" in log or "missing folder" in log):
+                done = True
+                break
+            time.sleep(0.5)
+        check(done, "the applier finished the swap by itself (update.log says how it ended)")
+
         marker = os.path.join(install, MARKER)
         check(os.path.exists(marker), "the new files landed in the install folder")
         check(read_text(marker).strip() == VERSION, "the marker file in the install folder is the new one")
         check(port_open(8080, 90), "the new version was started by the applier and answers on port 8080")
-        log = read_text(os.path.join(data, "logs", "update.log"))
+        log = read_text(log_path)
         for line in ("backup copied", "new files copied", "new version answers"):
             check(line in log, "update.log records %r" % line)
         applier_dirs = [n for n in os.listdir(data) if n.startswith("applier-")]
         check(bool(applier_dirs), "the applier ran from a folder inside the app data folder")
+        if FAILS:
+            print("--- update.log ---")
+            print(read_text(log_path))
+            print("--- lanmonitoring.log ---")
+            print(read_text(os.path.join(data, "logs", "lanmonitoring.log")))
+            print("--- install folder ---")
+            for base, dirs, files in os.walk(install):
+                for name in files:
+                    print("   ", os.path.join(base, name))
+            print("--- app data folder ---")
+            print("   ", sorted(os.listdir(data)))
         server.shutdown()
     finally:
         kill_app()
