@@ -265,10 +265,12 @@ check(http_s < 4.0, "6c. a hanging name lookup returns from the HTTP probe in %.
 check(http_result[0] is False and bool(http_result[2]),
       "6d. the HTTP probe reports a DNS failure instead of hanging")
 check(got >= 3 and alive, "6e. the loop kept cycling through a hanging lookup (%d cycles)" % got)
-ok_tcp, ms_tcp, err_tcp = app.check_tcp("localhost", 80)
-check(err_tcp is not None and "DNS" not in (err_tcp or ""),
-      "6f. a real name still resolves: localhost reached the connect step (%s)"
-      % ("dns error" if (err_tcp or "").startswith("الاسم") else "ok"))
+# a real name still resolves (checked without depending on what listens on a port)
+local_ip, local_err = app.resolve_ipv4("localhost")
+check(local_ip is not None and local_err is None,
+      "6f. a real name still resolves: localhost -> %s" % (local_ip or "no address"))
+check("DNS" not in (app.check_tcp("localhost", 80)[2] or ""),
+      "6f2. checking localhost does not stop at the name lookup")
 check(app.resolve_ipv4("127.0.0.1") == ("127.0.0.1", None), "6g. a literal IP is used as it is")
 
 # ------------------------------------------- 7. what the dashboard reads
