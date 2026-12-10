@@ -1,6 +1,6 @@
 ﻿==========================================================
  Lan Monitoring - network and server monitoring
- Version 1.6.2
+ Version 1.6.3
 ==========================================================
 
 This file explains the tool from the moment you unzip it to the last
@@ -26,8 +26,19 @@ field is written with the exact name you see on screen.
 Everything below explains each piece in detail.
 
 ==========================================================
- 0.1) What is new in 1.6.2
+ 0.1) What is new in 1.6.3
 ==========================================================
+
+  1. The backup file name now carries your company name from
+     Settings, like
+     LanMonitoring-EVAS-backup-2026-12-10-v1.6.3-PLAIN.json .
+     The encrypted backup ends with -ENC now instead of having no
+     ending at all. Characters Windows does not allow in a file
+     name are removed, and when the company name is empty the name
+     comes out as LanMonitoring-backup-<date>-v<version>-PLAIN.json
+     with no double dash.
+
+Everything from 1.6.2 is still here:
 
   1. Each group on the Home tab has its own refresh control in
      its header bar: "Refresh now" and the time of the last

@@ -115,7 +115,7 @@ INCIDENTS_FILE = os.path.join(DATA_DIR, "incidents.json")
 SESSIONS_FILE = os.path.join(DATA_DIR, "sessions.json")
 WEB_DIR = os.path.join(BASE_DIR, "web")
 
-APP_VERSION = "1.6.2"
+APP_VERSION = "1.6.3"
 
 # --------------------------------------------------------------------------
 # الترجمة — عربي (افتراضي) وإنجليزي
@@ -5872,10 +5872,41 @@ def backup_export(include_telegram, include_snmp, protect, password, password2):
         blob = mod.seal(payload, password, APP_VERSION)
     else:
         blob = json.dumps(payload, ensure_ascii=False, indent=2).encode("utf-8")
-    name = "LanMonitoring-backup-%s-v%s%s.json" % (datetime.date.today().isoformat(), APP_VERSION, "" if encrypt else "-PLAIN")
+    name = backup_export_name(encrypt)
     return blob, name, {"encrypted": bool(encrypt), "telegram": bool(include_telegram), "snmp": bool(include_snmp),
                         "hosts": len(payload["data"]["hosts"]), "lines": len(payload["data"]["wan"]["lines"]),
                         "incidents": len(payload["data"]["incidents"])}
+
+
+BACKUP_NAME_BAD_CHARS = '\\/:*?"<>|'
+
+
+def backup_name_company():
+    """اسم الشركة من الإعدادات، جاهز لاسم ملف على ويندوز.
+
+    بنشيل الحروف اللي ويندوز ما بيقبلهاش في اسم ملف والمحارف التحكم، وبنلخّص
+    المسافات، وبنشيل النقط والمسافات من آخر الاسم. لو الإعداد فاضي بيرجع ""
+    عشان الاسم ما يطلعش بشرطتين ورا بعض.
+    """
+    try:
+        raw = (STORE.settings or {}).get("brand_name") if STORE else ""
+    except Exception:
+        raw = ""
+    text = _clean_brand_name(raw)
+    cleaned = "".join(ch for ch in text if ch not in BACKUP_NAME_BAD_CHARS and ord(ch) >= 32)
+    return " ".join(cleaned.split()).strip(" .")[:60].strip(" .")
+
+
+def backup_export_name(encrypt, company=None):
+    """LanMonitoring-<الشركة>-backup-<التاريخ>-v<الإصدار>-<PLAIN|ENC>.json
+
+    اسم الشركة بيتشال بالكامل لو الإعداد فاضي، مش بيتساب شرطة زيادة.
+    """
+    if company is None:
+        company = backup_name_company()
+    segment = (company + "-") if company else ""
+    return "LanMonitoring-%sbackup-%s-v%s-%s.json" % (
+        segment, datetime.date.today().isoformat(), APP_VERSION, "ENC" if encrypt else "PLAIN")
 
 
 def _is_num(v):
