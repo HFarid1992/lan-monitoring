@@ -254,23 +254,16 @@ jobs:
       - name: Onefile exe, launcher mode
         shell: pwsh
         run: ./ci/smoke.ps1 -Exe "$PWD/out/LanMonitoring-onefile-${{ needs.build.outputs.version }}.exe" -Mode launcher -DataDir (Join-Path $env:RUNNER_TEMP 'data3') -ExpectVersion "${{ needs.build.outputs.version }}"
-      - name: Update applier on the packaged exe, in an install folder with a space in its path
+      - name: The whole update on the packaged exe (download the setup, verify it, run it, service back)
         shell: pwsh
         run: |
-          # نفس الخطوة اللي فشلت على جهازه: الأداة بتستبدل ملفات نفسها. الفولدر هنا فيه مسافة
-          # في اسمه زي "Program Files" الحقيقي، والاختبار بيمشي الحالتين: نجاح، ورجوع لما النسخة
-          # الجديدة متقدرش تقوم.
-          $dest = Join-Path $env:RUNNER_TEMP 'applier'
-          Expand-Archive "out/LanMonitoring-${{ needs.build.outputs.version }}-windows.zip" -DestinationPath $dest -Force
-          python ci/test_applier.py --live-exe "$dest/LanMonitoring/LanMonitoring.exe"
-      - name: The whole update on the packaged exe (check, download, checksums, applier, restart)
-        shell: pwsh
-        run: |
-          # المسار اللي فشل مرتين على جهازه: البرنامج نفسه بينزّل التحديث، بيتحقق من البصمة،
-          # بينسخ نفسه ويسلّم التبديل للنسخة، والنسخة دي بتحط الملفات وتقوم النسخة الجديدة.
+          # v1.7.0: التحديث زي VLC. البرنامج بينزّل ملف التسطيبة، بيتحقق من بصمته في
+          # checksums.txt، بيفتحه، وبيسيب التسطيبة هي اللي توقف الخدمة وتبدّل الملفات
+          # في نفس الفولدر وترجّع الخدمة. الويزارد بيتشغّل صامت هنا بس، لأن الرَنر
+          # مش هيعرف يدوس Next.
           $dest = Join-Path $env:RUNNER_TEMP 'liveupdate'
           Expand-Archive "out/LanMonitoring-${{ needs.build.outputs.version }}-windows.zip" -DestinationPath $dest -Force
-          python ci/test_update_live.py "$dest/LanMonitoring/LanMonitoring.exe"
+          python ci/test_update_setup.py "$dest/LanMonitoring/LanMonitoring.exe" "out/LanMonitoring-${{ needs.build.outputs.version }}-setup.exe" "${{ needs.build.outputs.version }}"
       - name: Maintenance pause, weekly backup and the digest schedule on the packaged exe
         shell: pwsh
         run: |
