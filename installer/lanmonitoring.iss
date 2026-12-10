@@ -12,7 +12,7 @@
 ; first run; that is expected and documented in the READMEs.
 ;
 ; Build (the CI does exactly this):
-;   ISCC.exe /DAppVersion=1.6.7 /DSourceDir=..\dist-dir\LanMonitoring installer\lanmonitoring.iss
+;   ISCC.exe /DAppVersion=1.6.8 /DSourceDir=..\dist-dir\LanMonitoring installer\lanmonitoring.iss
 
 #ifndef AppVersion
   #define AppVersion "0.0.0"

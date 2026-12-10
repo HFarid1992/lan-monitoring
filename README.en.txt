@@ -1,6 +1,6 @@
 ﻿==========================================================
  Lan Monitoring - network and server monitoring
- Version 1.6.7
+ Version 1.6.8
 ==========================================================
 
 This file explains the tool from the moment you unzip it to the last
@@ -13,7 +13,7 @@ field is written with the exact name you see on screen.
 ==========================================================
 
   1. Unzip the whole ZIP into a fixed folder, or run
-     LanMonitoring-1.6.7-setup.exe if you want it installed (section
+     LanMonitoring-1.6.8-setup.exe if you want it installed (section
      a2 below).
   2. Double-click  LanMonitoring.exe .
      No Python, nothing to install; the ZIP runs on its own.
@@ -29,10 +29,28 @@ Everything below explains each piece in detail.
 
 ==========================================================
 ==========================================================
- 0.1) What is new in 1.6.7
+ 0.1) What is new in 1.6.8
 ==========================================================
 
-  1. A one-click install: LanMonitoring-1.6.7-setup.exe. It installs
+  1. English mode is clean on the diagnostics page. These lines still
+     came out in Arabic when the interface was English, and are now
+     translated: the last read and the device name, the detection
+     limits, the last failover event, the last alert attempt, the
+     received message count with the failover/link events, and the
+     "showing N of M received messages" line.
+
+  2. The rest of that page is translated too, so nothing on it is
+     Arabic in English mode: the interface table, the warning for a
+     line whose interface is missing, the shift-health table, the
+     checks table, the self-test, and the raw syslog table.
+
+  3. This file and the Arabic one are updated to 1.6.8.
+
+==========================================================
+ 0.2) What is new in 1.6.7
+==========================================================
+
+  1. A one-click install: LanMonitoring-1.6.8-setup.exe. It installs
      for the current user into %LOCALAPPDATA%\Programs\LanMonitoring
      with no administrator rights and no UAC prompt, adds a Start Menu
      shortcut, an optional desktop shortcut, an optional start-with-
@@ -1130,7 +1148,7 @@ Anything that goes wrong with the icon is written to
   c2) Installing it on the machine (optional)
 
      If you do not want to unzip a folder every time, run the
-     installer: LanMonitoring-1.6.7-setup.exe
+     installer: LanMonitoring-1.6.8-setup.exe
      1. Double-click and press Next until it finishes. No UAC and no
         administrator rights, because it installs for the current
         user into %LOCALAPPDATA%\Programs\LanMonitoring.
