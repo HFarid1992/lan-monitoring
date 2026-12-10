@@ -1,0 +1,95 @@
+"""v1.6.7: the release files that carry the scheduled task and the installer.
+
+Run in the build job: python ci/test_release_files.py
+
+What it proves (كلها فحوصات على الملفات اللي بتتبني، مش على الكود وقت التشغيل):
+  * task.ps1 موجود، وفيه التسجيل والإزالة والحالة، وبيشغّل الـexe بـ--server
+    --no-browser، وبياخد فولدر البيانات من بره (SYSTEM عنده فولدر تاني).
+  * build.yml بيحط task.ps1 جوه الـexe، ومابيخليش التاسك يتسجل لوحده.
+  * ملف المثبّت بيركّب للمستخدم الواحد في %LOCALAPPDATA%\\Programs\\LanMonitoring،
+    من غير UAC، وبيسيب فولدر البيانات (%APPDATA%) في حاله عند إلغاء التثبيت،
+    وفيه اختصار Start Menu، والاختصار على الديسكتوب اختياري ومش متعَلَّم.
+"""
+import os
+import re
+import sys
+
+try:
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+except Exception:
+    pass
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+FAILS = []
+
+
+def check(ok, what):
+    print(("PASS  " if ok else "FAIL  ") + what)
+    if not ok:
+        FAILS.append(what)
+
+
+def read(*parts):
+    with open(os.path.join(ROOT, *parts), encoding="utf-8-sig") as fh:
+        return fh.read()
+
+
+task = read("task.ps1")
+check("ValidateSet('install', 'remove', 'status')" in task, "task.ps1 offers install, remove and status")
+check("New-ScheduledTaskTrigger -AtStartup" in task, "the task triggers at boot")
+check("New-ScheduledTaskPrincipal -UserId 'SYSTEM'" in task, "the task principal is SYSTEM")
+check("IgnoreNew" in task, "a second start of the task is ignored")
+check("--server --no-browser" in task.replace('"', "'").replace("''", "'") or "--server --no-browser" in task,
+      "the task starts the app headless")
+check("LANMONITORING_DATA_DIR" in task, "the task passes the data folder explicitly")
+check("[TimeSpan]::Zero" in task, "the task has no execution time limit")
+check("RestartCount" in task, "the task restarts the app if it falls over")
+
+workflow = read(".github", "workflows", "build.yml")
+check("task.ps1" in workflow, "build.yml bundles task.ps1 into the exe")
+check("ci/test_task.ps1" in workflow, "build.yml proves the boot task on the runner")
+check("ci/test_installer.ps1" in workflow, "build.yml proves the installer on the runner")
+check("ISCC" in workflow and "lanmonitoring.iss" in workflow, "build.yml builds the installer with Inno Setup")
+check("test_update_live.py" in workflow, "build.yml still proves the auto-update on the runner")
+
+bundle = read("ci", "check-bundle.ps1")
+check("task.ps1" in bundle, "check-bundle.ps1 requires task.ps1 in both artifacts")
+
+iss = read("installer", "lanmonitoring.iss")
+check("DefaultDirName={localappdata}\\Programs\\LanMonitoring" in iss,
+      "the installer targets %LOCALAPPDATA%\\Programs\\LanMonitoring")
+check("PrivilegesRequired=lowest" in iss, "the installer needs no administrator rights")
+check(re.search(r'Name:\s*"startup"', iss) is not None, "the installer offers start-with-Windows")
+check(re.search(r'Name:\s*"desktopicon".*Flags:\s*unchecked', iss) is not None,
+      "the desktop shortcut is optional and off by default")
+check("{group}\\{#AppName}" in iss, "the installer makes a Start Menu shortcut")
+check("{autodesktop}" in iss, "the installer can make the desktop shortcut when asked")
+# The data folder must never be deleted: no entry under {userappdata}/{appdata} in the delete sections.
+def section(name):
+    if name not in iss:
+        return ""
+    body = iss.split(name, 1)[1]
+    return re.split(r"\n\[", body, 1)[0]
+
+touches = " ".join(section(n) for n in
+                   ("[Files]", "[InstallDelete]", "[UninstallDelete]", "[UninstallRun]", "[Dirs]"))
+check("{userappdata}" not in touches and "{appdata}" not in touches,
+      "no install or uninstall step points at the user's data folder")
+check("{userappdata}" not in section("[UninstallDelete]"),
+      "the uninstaller deletes nothing from the data folder")
+check("--enable-startup" in iss and "--disable-startup" in iss,
+      "the start-with-Windows choice uses the app's own switch, and is undone on uninstall")
+
+app = read("app.py")
+check("def acquire_single_instance" in app, "app.py has the single-instance guard")
+check('"--install-task"' in app and '"--remove-task"' in app and '"--task-status"' in app,
+      "the exe has commands to install, remove and inspect the task")
+check("if not acquire_single_instance():" in app, "the server refuses to become a second instance")
+check("APP_VERSION = \"1.6.7\"" in app, "app.py carries version 1.6.7")
+
+if FAILS:
+    print("\n%d check(s) failed:" % len(FAILS))
+    for f in FAILS:
+        print("  - " + f)
+    sys.exit(1)
+print("\nv1.6.7 release file checks passed")
