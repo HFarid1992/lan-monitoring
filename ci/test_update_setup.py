@@ -18,11 +18,17 @@ built exe:
 The setup is started silently here through LANMON_UPDATE_SETUP_ARGS, because a
 runner cannot click a wizard. Everything before and after the wizard is the same
 code the user gets.
+
+Run this on a machine you can throw away: it registers and removes the real
+LanMonitoring service, and the setup it runs puts the service on the profile's
+own data folder (%APPDATA%\LanMonitoring).
 """
 import hashlib
+import http.cookiejar
 import http.server
 import json
 import os
+import re
 import shutil
 import socket
 import subprocess
@@ -30,6 +36,8 @@ import sys
 import tempfile
 import threading
 import time
+import urllib.error
+import urllib.request
 
 try:
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -141,6 +149,30 @@ class FakeRelease(http.server.BaseHTTPRequestHandler):
         self.wfile.write(data)
 
 
+def dashboard_version(port, password):
+    """Sign in to the dashboard that came back and read the version it serves.
+
+    The served "/" is the setup page until a password exists, so the footer can
+    only be read after signing in. This is the same gate smoke.ps1 goes through.
+    Returns (version from /api/state, the version labels found in the footer).
+    """
+    base = "http://127.0.0.1:%d" % port
+    opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+    for path, body in (("/api/setup", {"password": password, "password2": password}),
+                       ("/api/login", {"password": password})):
+        try:
+            opener.open(urllib.request.Request(base + path, data=json.dumps(body).encode("utf-8"),
+                                              headers={"Content-Type": "application/json"}),
+                        timeout=20).read()
+            break
+        except urllib.error.HTTPError:
+            continue
+    state = json.loads(opener.open(base + "/api/state", timeout=20).read().decode("utf-8", "replace"))
+    page = opener.open(base + "/", timeout=20).read().decode("utf-8", "replace")
+    labels = set(re.findall(r"(?:الإصدار|Version)\s+(\d+\.\d+\.\d+)", page))
+    return str(state.get("version") or ""), labels
+
+
 def run(exe, args, env=None, timeout=180):
     proc = subprocess.Popen([exe] + args, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                             stderr=subprocess.DEVNULL, env=env)
@@ -162,6 +194,13 @@ def main():
     if not os.path.exists(setup):
         print("missing setup: %s" % setup)
         return 2
+
+    # The setup registers the service against {userappdata}\LanMonitoring, so the
+    # copy that comes back runs on the profile's own folder, not the temp one.
+    # Remember whether that folder was already there: the test removes only what
+    # it created, never a real install's data.
+    profile_data = os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~"), "LanMonitoring")
+    profile_existed = os.path.exists(profile_data)
 
     work = tempfile.mkdtemp(prefix="update-setup-")
     data = os.path.join(work, "data")
@@ -257,13 +296,14 @@ def main():
         check(second_pid > 0, "the service has a process again (pid %s)" % second_pid)
         check(second_pid != first_pid, "the setup stopped the old process and started a new one (%s -> %s)"
               % (first_pid, second_pid))
+        print("the service the setup started runs on %s" % profile_data)
         if up:
             try:
-                import urllib.request
-                page = urllib.request.urlopen("http://127.0.0.1:%d/" % port, timeout=20).read().decode("utf-8", "replace")
-                check(version in page, "the dashboard that came back is the built version (%s)" % version)
+                served, labels = dashboard_version(port, "CiTest-Passw0rd-123")
+                check(served == version, "the dashboard that came back serves the built version (%s)" % served)
+                check(labels == {version}, "its footer says the built version (%s)" % ",".join(sorted(labels)))
             except Exception as exc:
-                check(False, "the dashboard answers with the built version (%s)" % exc)
+                check(False, "the dashboard that came back answers with the built version (%s)" % exc)
 
         print("== 5. clean up")
         run(installed_exe, ["--remove-service", "--data-dir", data])
@@ -280,6 +320,8 @@ def main():
         except Exception:
             pass
         shutil.rmtree(work, ignore_errors=True)
+        if not profile_existed:
+            shutil.rmtree(profile_data, ignore_errors=True)
 
     if FAILS:
         print("\n%d check(s) failed:" % len(FAILS))
