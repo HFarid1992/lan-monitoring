@@ -8013,7 +8013,7 @@ def _update_from_api():
     latest = tag[1:] if tag[:1] in ("v", "V") else tag
     if not _ver_tuple(latest):
         raise ValueError("no version in tag: %r" % tag)
-    zip_asset, sums_asset = None, None
+    zip_asset, sums_asset, setup_asset = None, None, None
     for asset in (data.get("assets") or []):
         name = str((asset or {}).get("name") or "")
         low = name.lower()
@@ -8021,12 +8021,18 @@ def _update_from_api():
             sums_asset = asset
         elif low.endswith("-windows.zip"):
             zip_asset = asset
+        elif low.endswith("-setup.exe"):
+            setup_asset = asset
     return {
         "latest": latest,
         "page_url": str(data.get("html_url") or ""),
         "zip_url": str((zip_asset or {}).get("browser_download_url") or ""),
         "zip_name": str((zip_asset or {}).get("name") or ""),
         "zip_size": int((zip_asset or {}).get("size") or 0),
+        # v1.7.0: التحديث بقى زي VLC — بينزّل ملف التسطيبة وبيشغّله
+        "setup_url": str((setup_asset or {}).get("browser_download_url") or ""),
+        "setup_name": str((setup_asset or {}).get("name") or ""),
+        "setup_size": int((setup_asset or {}).get("size") or 0),
         "sums_url": str((sums_asset or {}).get("browser_download_url") or ""),
         "source": "api",
     }
@@ -8141,6 +8147,9 @@ def update_check(force=False):
             "zip_url": found.get("zip_url") or "",
             "zip_name": found.get("zip_name") or "",
             "zip_size": int(found.get("zip_size") or 0),
+            "setup_url": found.get("setup_url") or "",
+            "setup_name": found.get("setup_name") or "",
+            "setup_size": int(found.get("setup_size") or 0),
             "sums_url": found.get("sums_url") or "",
             "source": found.get("source") or "",
         }
@@ -8149,7 +8158,8 @@ def update_check(force=False):
             "latest": latest, "has_update": result["has_update"],
             "page_url": result["page_url"], "zip_url": result["zip_url"],
             "zip_name": result["zip_name"], "zip_size": result["zip_size"],
-            "sums_url": result["sums_url"],
+            "setup_url": result["setup_url"], "setup_name": result["setup_name"],
+            "setup_size": result["setup_size"], "sums_url": result["sums_url"],
         })
         _update_save_state(state)
         app_log("update", "check: current %s / latest %s / has_update=%s / source=%s"
@@ -8222,21 +8232,8 @@ def _update_exit():
     os._exit(0)
 
 
-def update_apply():
-    """بينزّل النسخة الجديدة، بيتحقق من البصمة، وبيسلّم التبديل لهيلبر.
-
-    مفيش أي ملف بيتغيّر في فولدر التثبيت قبل ما التنزيل والبصمة يعدّوا.
-    """
-    info = update_check(force=True)
-    if not info.get("ok"):
-        return {"ok": False, "error": _lang_pick(
-            "مش قادر أوصل لسيرفر التحديث. اتأكد من الإنترنت وجرّب تاني.",
-            "Cannot reach the update server. Check the internet connection and try again.")}
-    latest = str(info.get("latest") or "")
-    if not info.get("has_update"):
-        return {"ok": False, "error": _lang_pick(
-            "انت على آخر إصدار (%s)." % APP_VERSION,
-            "You are already on the latest version (%s)." % APP_VERSION)}
+def _update_apply_zip(info, latest):
+    """مسار احتياطي لما البرنامج بيشتغل من الكود المصدري: بينزّل الـZIP ويتحقق منه بس."""
     zip_url = str(info.get("zip_url") or "")
     sums_url = str(info.get("sums_url") or "")
     if not zip_url or not sums_url:
@@ -8314,55 +8311,118 @@ def update_apply():
         else:
             app_log("update", "checksums.txt has no LanMonitoring.exe line; the ZIP checksum is what was verified")
 
-        disabled = str(os.environ.get("LANMON_UPDATE_NO_SWAP") or "").strip().lower() in ("1", "true", "yes", "on")
-        install = update_install_dir()
-        can_swap = bool(install) and FROZEN and os.name == "nt" and os.path.isdir(install) and not disabled
-        if not can_swap:
-            app_log("update", "release %s verified; file swap needs the packaged exe (frozen=%s, install=%r)"
-                    % (latest, FROZEN, install))
-            return {"ok": True, "verified": True, "swapped": False, "latest": latest, "size": size,
-                    "note": _lang_pick(
-                        "التحديث اتنزّل واتأكد منه. تبديل الملفات بيشتغل في نسخة الـexe بس.",
-                        "The update downloaded and verified. Swapping files works in the exe build only.")}
-        try:
-            probe = os.path.join(install, ".lanmon-write-test")
-            with open(probe, "w", encoding="utf-8") as fh:
-                fh.write("ok")
-            os.remove(probe)
-        except OSError:
-            return {"ok": False, "error": _lang_pick(
-                "مش قادر أكتب في فولدر البرنامج (%s). شغّل الأداة كمسؤول وجرّب تاني." % install,
-                "Cannot write to the program folder (%s). Run the app as administrator and try again." % install)}
-
-        backup = os.path.join(DATA_DIR, "update-backup", APP_VERSION)
-        page = str(info.get("page_url") or UPDATE_PAGE)
-        # اللينك المباشر لملف التحديث نفسه: لو التبديل مشي، هو ينزّله وينصّبه بإيده
-        direct = str(info.get("zip_url") or page)
-        try:
-            proc, applier_dir = start_update_applier(source, install, backup, latest)
-        except Exception as exc:
-            app_log("update", "could not start the update applier: %s: %s" % (type(exc).__name__, exc))
-            return {"ok": False, "error": _lang_pick(
-                "مش قادر أبدأ عملية التبديل. مفيش أي حاجة اتغيرت. تقدر تنزّل النسخة %s بنفسك من: %s" % (latest, direct),
-                "Could not start the update. Nothing was changed. You can download %s yourself from: %s" % (latest, direct))}
-        time.sleep(1.5)
-        if proc.poll() is not None:
-            app_log("update", "the update applier exited at once with code %s" % proc.returncode)
-            return {"ok": False, "error": _lang_pick(
-                "عملية التبديل وقفت قبل ما تبدأ. مفيش أي حاجة اتغيرت. تقدر تنزّل النسخة %s بنفسك من: %s" % (latest, direct),
-                "The update stopped before it started. Nothing was changed. You can download %s yourself from: %s" % (latest, direct))}
-        keep_work = True
-        app_log("update", "handed the swap over to the helper for %s" % latest)
-        threading.Timer(1.5, _update_exit).start()
-        return {"ok": True, "verified": True, "swapped": True, "restarting": True,
-                "latest": latest, "size": size}
+        app_log("update", "release %s verified from the source run; installing needs the setup file"
+                % latest)
+        return {"ok": True, "verified": True, "swapped": False, "latest": latest, "size": size,
+                "note": _lang_pick(
+                    "التحديث اتنزّل واتأكد منه. التسطيب بيتم من ملف التسطيبة في نسخة الـexe.",
+                    "The update downloaded and verified. Installing happens through the setup file in the exe build.")}
     finally:
         if not keep_work:
             shutil.rmtree(work, ignore_errors=True)
 
 
-UPDATE_PLAN_NAME = "update-plan.json"
+def update_apply():
+    """بينزّل ملف تسطيبة الإصدار الجديد، بيتأكد منه، وبيشغّله — زي VLC.
 
+    البرنامج مش بيبدّل ملفاته بنفسه ولا بيبعت هيلبر يبدّل ملف مشغول. هو بينزّل
+    LanMonitoring-<version>-setup.exe، بيتحقق من بصمته في checksums.txt، ويفتحه
+    للمستخدم، والعملية اللي فتحته بتقفل. التسطيبة هي اللي بتوقف الخدمة وتبدّل
+    الملفات في نفس الفولدر وترجع تشغّل الخدمة. لو المستخدم قفل الويزارد، مفيش
+    أي حاجة اتغيرت والإصدار القديم لسه شغال.
+    """
+    info = update_check(force=True)
+    if not info.get("ok"):
+        return {"ok": False, "error": _lang_pick(
+            "مش قادر أوصل لسيرفر التحديث. اتأكد من الإنترنت وجرّب تاني.",
+            "Cannot reach the update server. Check the internet connection and try again.")}
+    latest = str(info.get("latest") or "")
+    if not info.get("has_update"):
+        return {"ok": False, "error": _lang_pick(
+            "انت على آخر إصدار (%s)." % APP_VERSION,
+            "You are already on the latest version (%s)." % APP_VERSION)}
+    setup_url = str(info.get("setup_url") or "")
+    setup_name = str(info.get("setup_name") or ("LanMonitoring-%s-setup.exe" % latest))
+    sums_url = str(info.get("sums_url") or "")
+    if not (FROZEN and os.name == "nt" and setup_url and sums_url):
+        # من غير نسخة الـexe مفيش تسطيب: بنتحقق من الملف بس
+        return _update_apply_zip(info, latest)
+    if not setup_url or not sums_url:
+        app_log("update", "release %s has no setup asset or no checksums.txt" % latest)
+        return {"ok": False, "error": _lang_pick(
+            "الإصدار %s مش فيه ملف التسطيبة أو checksums.txt." % latest,
+            "Release %s does not have the setup file or checksums.txt." % latest)}
+
+    work = tempfile.mkdtemp(prefix="lanmon-update-")
+    setup_path = os.path.join(work, setup_name)
+    try:
+        size = _http_download(setup_url, setup_path)
+    except Exception as exc:
+        app_log("update", "download failed: %s: %s" % (type(exc).__name__, exc))
+        return {"ok": False, "error": _lang_pick(
+            "تنزيل التحديث فشل. مفيش أي حاجة اتغيرت.",
+            "The update download failed. Nothing was changed.")}
+    try:
+        sums_text = _http_read(sums_url, timeout=30).decode("utf-8", "replace")
+    except Exception as exc:
+        app_log("update", "checksums download failed: %s: %s" % (type(exc).__name__, exc))
+        return {"ok": False, "error": _lang_pick(
+            "مش قادر أجيب checksums.txt بتاع التحديث. مفيش أي حاجة اتغيرت.",
+            "Could not fetch the update checksums.txt. Nothing was changed.")}
+    sums = parse_checksums(sums_text)
+    entry = sums.get(setup_name)
+    if not entry:
+        app_log("update", "checksums.txt has no line for %r" % setup_name)
+        return {"ok": False, "error": _lang_pick(
+            "checksums.txt مش فيه سطر لملف التسطيبة. مفيش أي حاجة اتغيرت.",
+            "checksums.txt has no line for the setup file. Nothing was changed.")}
+    digest = file_digest(setup_path, entry[0])
+    if digest != entry[1]:
+        app_log("update", "checksum mismatch for %s: %s=%s expected %s"
+                % (setup_name, entry[0], digest, entry[1]))
+        return {"ok": False, "error": _lang_pick(
+            "بصمة ملف التسطيبة مش مطابقة. التحديث اتوقف ومفيش أي حاجة اتغيرت.",
+            "The setup file checksum does not match. The update stopped and nothing was changed.")}
+    app_log("update", "downloaded %s (%d bytes), %s=%s ok" % (setup_name, size, entry[0], digest))
+
+    # التسطيبة بتتسطب على نفس الفولدر اللي البرنامج شغال منه، مش على مكان تاني
+    install = update_install_dir()
+    args = []
+    if install:
+        args.append("/DIR=%s" % install)
+    args.extend(["/CURRENTUSER", "/NORESTART"])
+    # للاختبار على الرَنر بس: تشغيل التسطيبة صامت بدل الويزارد
+    extra = str(os.environ.get("LANMON_UPDATE_SETUP_ARGS") or "").strip()
+    if extra:
+        args.extend(extra.split())
+    cmdline = " ".join(('"%s"' % a) if (" " in a or not a) else a for a in args)
+    if not _launch_setup(setup_path, cmdline, work):
+        app_log("update", "could not start the setup %r with %r" % (setup_path, cmdline))
+        return {"ok": False, "error": _lang_pick(
+            "مش قادر أفتح ملف التسطيبة. مفيش أي حاجة اتغيرت.",
+            "Could not start the setup file. Nothing was changed.")}
+    app_log("update", "release %s: the setup is open (%s)" % (latest, cmdline))
+    return {"ok": True, "verified": True, "swapped": False, "setup": setup_path, "latest": latest,
+            "size": size, "install": install, "args": cmdline,
+            "note": _lang_pick(
+                "تسطيبة الإصدار %s اتفتحت. كمّل الخطوات، والأداة هترجع تشتغل لوحدها في الآخر."
+                % latest,
+                "The setup for version %s is open. Follow it through and the tool comes back by itself."
+                % latest)}
+
+
+def _launch_setup(path, args, workdir):
+    """بيفتح ملف التسطيبة ظاهر للمستخدم. True = اتفتح."""
+    if os.name != "nt":
+        return False
+    try:
+        import ctypes
+        result = int(ctypes.windll.shell32.ShellExecuteW(None, "open", path, args or None,
+                                                         workdir or None, 1))
+        return result > 32
+    except Exception as exc:
+        app_log("update", "ShellExecuteW failed: %s: %s" % (type(exc).__name__, exc))
+        return False
 
 def _pid_alive(pid):
     """هل العملية دي لسه شغالة؟ (من غير أي PowerShell)"""

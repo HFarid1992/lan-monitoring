@@ -50,7 +50,8 @@ check("task.ps1" in workflow, "build.yml bundles task.ps1 into the exe")
 check("ci/test_task.ps1" in workflow, "build.yml proves the boot task on the runner")
 check("ci/test_installer.ps1" in workflow, "build.yml proves the installer on the runner")
 check("ISCC" in workflow and "lanmonitoring.iss" in workflow, "build.yml builds the installer with Inno Setup")
-check("test_update_live.py" in workflow, "build.yml still proves the auto-update on the runner")
+check("ci/test_update_setup.py" in workflow, "build.yml proves the VLC-style update on the runner")
+check("ci/test_applier.py" in workflow, "build.yml still proves the swap helper on the packaged exe")
 
 bundle = read("ci", "check-bundle.ps1")
 check("task.ps1" in bundle, "check-bundle.ps1 requires task.ps1 in both artifacts")
@@ -99,6 +100,8 @@ check('"--install-task"' in app and '"--remove-task"' in app and '"--task-status
       "the exe has commands to install, remove and inspect the task")
 check("if not acquire_single_instance():" in app, "the server refuses to become a second instance")
 check('APP_VERSION = "1.7.0"' in app, "app.py carries version 1.7.0")
+check('setup_url' in app and "_launch_setup" in app,
+      "the in-app update downloads the setup file and runs it, and swaps nothing itself")
 check('"--install-service"' in app and '"--remove-service"' in app and '"--service-status"' in app,
       "the exe has commands to install, remove and inspect the Windows service")
 check('SERVICE_NAME = "LanMonitoring"' in app, "the Windows service is named LanMonitoring")

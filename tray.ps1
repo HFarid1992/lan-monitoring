@@ -232,19 +232,20 @@ function Invoke-UpdateFlow {
         return
     }
 
-    # The new files cannot be copied while the old exe is running.
-    Stop-App
-    Start-Sleep -Milliseconds 600
+    # v1.7.0: the update works like VLC's. The app downloads the setup for the new
+    # version, checks it against checksums.txt and opens it; the setup is what stops
+    # the service, replaces the files and starts the service again. The app is not
+    # stopped first: if the user closes the wizard, nothing changes and the old
+    # version keeps running.
     $result = Invoke-AppCli '--update-apply' $report
-    if ($result -and $result.ok -and $result.swapped) {
-        Write-TrayLog ('version ' + $latest + ' installed, the swap helper restarts the app')
-        Show-TrayMessage 'Lan Monitoring' ('Version ' + $latest + ' is installed. The app is restarting.') 'Info'
-        for ($i = 0; $i -lt 60; $i++) {
-            if (Test-AppUp) { Write-TrayLog 'app is back up after the update'; return }
-            Start-Sleep -Milliseconds 500
+    if ($result -and $result.ok -and $result.setup) {
+        Write-TrayLog ('version ' + $latest + ': the setup is open, waiting for the dashboard')
+        if ($result.note) { Show-TrayMessage 'Lan Monitoring' ([string]$result.note) 'Info' }
+        for ($i = 0; $i -lt 600; $i++) {
+            if (Test-AppUp) { Write-TrayLog 'the dashboard is back after the setup'; return }
+            Start-Sleep -Milliseconds 1000
         }
-        Write-TrayLog 'app did not answer within 30s after the update - restarting it'
-        Start-App
+        Write-TrayLog 'the dashboard did not come back after the setup - the user can start it from the menu'
         return
     }
     if ($result -and $result.ok) {

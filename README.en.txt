@@ -46,7 +46,14 @@ Everything below explains each piece in detail.
      before: the service is the recommended way to keep the tool
      running, not a replacement that breaks the others.
 
-  4. This file and the Arabic one are updated to 1.7.0.
+  4. Update now works the way VLC's does: it downloads the new
+     version's setup file, checks it against checksums.txt and opens
+     it. The setup does the work (stops the service, replaces the
+     files in the same folder, starts the service again), so the
+     tool no longer swaps its own files and has nothing running in
+     the background. Close the wizard and nothing changes.
+
+  5. This file and the Arabic one are updated to 1.7.0.
 
 ==========================================================
  0.2) What is new in 1.6.9
@@ -1130,8 +1137,9 @@ four items, in English:
      - A newer version: a small window says "Version X is
        available" and names the version you are on now, with two
        buttons: Yes and Cancel.
-       Yes downloads the update, checks its fingerprint, installs
-       it and the tool restarts by itself.
+       Yes downloads the new version's setup file, checks its
+       fingerprint and opens it. Follow the setup through and the
+       tool comes back by itself; close it and nothing changes.
        Cancel closes the window and nothing is downloaded.
      - Already the newest: a notification says "You are on the
        latest version X".
@@ -1492,32 +1500,30 @@ Anything that goes wrong with the icon is written to
      2. Click the item to check right now. Up to date: one short
         message says so. A newer version: a window shows your
         version and the new one and waits for your answer.
-     3. On "Update and restart" it downloads the release ZIP,
-        verifies it against checksums.txt from the same release,
-        replaces the program files and starts itself again. Your
-        data in %APPDATA%\LanMonitoring is not touched.
-     4. The swap is done by the tool itself, with no PowerShell and
-        no batch file: it copies itself to a temporary folder and
-        runs that copy with --apply-update. The copy waits for the
-        tool to close, backs the program folder up, puts the new
-        files in place, starts the new version, and waits up to 25
-        seconds for it to answer on the port.
-     5. If the new version does not answer, the old files go back
-        exactly as they were (including removing any file the new
-        version added) and the old version is started again. A
-        wrong checksum, a failed download or a missing file stops
-        the update before anything is touched.
-     5a. If the swap cannot run at all, the message says what went
-        wrong and carries the direct link to the update file, so
-        you can install it by hand.
-     6. The check needs no GitHub account and no token: the repo is
+     3. On "Update and restart" it downloads that release's setup
+        file (LanMonitoring-<version>-setup.exe) and checks it
+        against checksums.txt from the same release. A wrong
+        checksum, a failed download or a missing file stops the
+        update before anything is opened or touched.
+     4. It then opens the setup, exactly like VLC's update does.
+        The setup is what does the work: it stops the Windows
+        service, replaces the program files in the same folder,
+        registers and starts the service again. The tool does not
+        swap its own files any more, and nothing is left running in
+        the background.
+     5. If you close the setup wizard without finishing it,
+        nothing is changed and the version you had keeps running.
+        If you let it finish, the dashboard comes back on its own
+        a few seconds later.
+     6. Your data in %APPDATA%\LanMonitoring is not touched at
+        any point, by the check, the download or the setup.
+     7. The check needs no GitHub account and no token: the repo is
         public and the tool only reads the latest release.
-     7. If Windows refuses to write in the program folder, the
-        window says so and asks you to run the tool as
-        administrator.
-     8. What it writes: every step of the swap goes to
-        %APPDATA%\LanMonitoring\logs\update.log, and the last
-        check result is kept in update.json in the data folder.
+     8. What it writes: what the update did goes to
+        %APPDATA%\LanMonitoring\logs\update.log, the downloaded
+        setup is in the temporary folder while it runs, and the
+        last check result is kept in update.json in the data
+        folder.
 
   g) Starting over
 
