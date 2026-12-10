@@ -85,11 +85,11 @@ check("def acquire_single_instance" in app, "app.py has the single-instance guar
 check('"--install-task"' in app and '"--remove-task"' in app and '"--task-status"' in app,
       "the exe has commands to install, remove and inspect the task")
 check("if not acquire_single_instance():" in app, "the server refuses to become a second instance")
-check("APP_VERSION = \"1.6.7\"" in app, "app.py carries version 1.6.7")
+check("APP_VERSION = \"1.6.8\"" in app, "app.py carries version 1.6.8")
 
 if FAILS:
     print("\n%d check(s) failed:" % len(FAILS))
     for f in FAILS:
         print("  - " + f)
     sys.exit(1)
-print("\nv1.6.7 release file checks passed")
+print("\nv1.6.8 release file checks passed")

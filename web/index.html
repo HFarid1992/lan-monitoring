@@ -1091,7 +1091,7 @@
         <nav class="snav">
           <button class="tab" id="updBtn" type="button" title="التحديث">
             <span class="ticon">⬇</span>
-            <span class="tlabel" id="updLabel" data-nt="1">الإصدار 1.6.7</span>
+            <span class="tlabel" id="updLabel" data-nt="1">الإصدار 1.6.8</span>
             <b class="tcnt upd-new hidden" id="updBadge" data-nt="1">1.5.6</b>
           </button>
         </nav>
@@ -1317,7 +1317,7 @@
 
   <footer class="foot">
     الأداة بتفحص من الجهاز اللي شغالة عليه. لو الأجهزة في شبكة الشركة، شغّلها من جهاز جوّه نفس الشبكة.<br>
-    الإصدار 1.6.7<br>
+    الإصدار 1.6.8<br>
     البيانات محفوظة في <span class="mono">hosts.json</span> وسجل الانقطاعات في <span class="mono">incidents.json</span> وخطوط الإنترنت في <span class="mono">wan.json</span> — الصفحة بتحدّث نفسها كل 5 ثواني.
   </footer>
     </main>
@@ -4620,8 +4620,8 @@
     var selected = $("diagLine").value;
     var html = "";
     rows.forEach(function(r){
-      var oper = r.oper === "up" ? '<span class="chip on">شغالة</span>'
-               : (r.oper === "down" ? '<span class="chip off">واقعة</span>' : '<span class="chip">غير معروف</span>');
+      var oper = r.oper === "up" ? '<span class="chip on">' + L("شغالة", "up") + '</span>'
+               : (r.oper === "down" ? '<span class="chip off">' + L("واقعة", "down") + '</span>' : '<span class="chip">' + L("غير معروف", "unknown") + '</span>');
       var label = esc(r.descr || r.name || "—");
       var extra = (r.alias ? '<div class="diag-sub" style="margin:0">' + esc(r.alias) + '</div>' : '');
       var mapped = r.mapped_line ? esc(r.mapped_line.name) : '<span class="muted">—</span>';
@@ -4633,7 +4633,7 @@
         '<td class="mono">' + diagOctets(r.in_octets) + '</td>' +
         '<td class="mono">' + diagOctets(r.out_octets) + '</td>' +
         '<td>' + mapped + '</td>' +
-        '<td><button class="btn ghost small" data-bind="' + r.ifindex + '" type="button">اربط الخط هنا</button></td>' +
+        '<td><button class="btn ghost small" data-bind="' + r.ifindex + '" type="button">' + L("اربط الخط هنا", "link the line here") + '</button></td>' +
       '</tr>';
     });
     body.innerHTML = html;
@@ -4642,38 +4642,38 @@
     var mhtml = "";
     miss.forEach(function(m){
       var guess = (m.guesses || []).map(function(ix){ return ix; }).join(", ");
-      mhtml += '<div class="warn-line">الخط «' + esc(m.name) + '» مربوط بـ ifIndex ' + m.ifindex +
-               ' وهو مش موجود على الجهاز دلوقتي.' +
-               (guess ? ' أقرب واجهات بنفس الاسم: ifIndex ' + esc(guess) + ' — اربطه من الجدول تحت.' : '') +
+      mhtml += '<div class="warn-line">' + L("الخط «", "The line \"") + esc(m.name) + L("» مربوط بـ ifIndex ", "\" is linked to ifIndex ") + m.ifindex +
+               L(" وهو مش موجود على الجهاز دلوقتي.", " and it is not on the device right now.") +
+               (guess ? L(" أقرب واجهات بنفس الاسم: ifIndex ", " Closest interfaces with the same name: ifIndex ") + esc(guess) + L(" — اربطه من الجدول تحت.", " — link it from the table below.") : '') +
                '</div>';
     });
     $("diagMissing").innerHTML = mhtml;
-    $("diagNote").textContent = "آخر قراءة: " + (diagData.at ? clock(diagData.at) : "—") +
-      " · الجهاز: " + (diagData.host || "—");
+    $("diagNote").textContent = L("آخر قراءة: ", "Last read: ") + (diagData.at ? clock(diagData.at) : "—") +
+      L(" · الجهاز: ", " · device: ") + (diagData.host || "—");
 
     var stats = (wan.syslog && wan.syslog.stats) || {};
     var recent = (wan.syslog && wan.syslog.recent) || [];
-    $("diagSysStats").textContent = "استقبلنا " + (stats.total || 0) + " رسالة" +
-      (stats.last_at ? " · آخر رسالة " + clock(stats.last_at) : "") +
-      " · أحداث تحويل/لينك: " + (stats.events || 0) +
-      ((stats.events || 0) ? (" (اتربطت بخط: " + (stats.matched || 0) + ")") : "") +
-      " · الباقي لوجات عادية مش بتتحسب" +
-      (stats.reset_at ? " · الإحصاء من " + clock(stats.reset_at) : "");
+    $("diagSysStats").textContent = L("استقبلنا ", "Received ") + (stats.total || 0) + L(" رسالة", " message(s)") +
+      (stats.last_at ? L(" · آخر رسالة ", " · last message ") + clock(stats.last_at) : "") +
+      L(" · أحداث تحويل/لينك: ", " · failover/link events: ") + (stats.events || 0) +
+      ((stats.events || 0) ? (L(" (اتربطت بخط: ", " (linked to a line: ") + (stats.matched || 0) + ")") : "") +
+      L(" · الباقي لوجات عادية مش بتتحسب", " · the rest are ordinary log lines and are not counted") +
+      (stats.reset_at ? L(" · الإحصاء من ", " · counted since ") + clock(stats.reset_at) : "");
     var list = "";
     recent.slice(0, 12).forEach(function(item){
       var meta = [item.component, item.subtype, item.direction].filter(function(x){ return x; }).join(" · ");
-      list += '<li><b>' + clock(item.at) + '</b> · ' + esc(item.line || "ملقتش خط") +
+      list += '<li><b>' + clock(item.at) + '</b> · ' + esc(item.line || L("ملقتش خط", "no line matched")) +
         (meta ? ' · <span class="muted">' + esc(meta) + '</span>' : '') +
         '<div class="mono" style="direction:ltr;text-align:left">' + esc(item.text || "") + '</div></li>';
     });
-    $("diagSysList").innerHTML = list || '<li class="muted">لسه مفيش رسائل جيت واي/واجهات وصلت.</li>';
+    $("diagSysList").innerHTML = list || ('<li class="muted">' + L("لسه مفيش رسائل جيت واي/واجهات وصلت.", "No gateway or interface messages have arrived yet.") + '</li>');
 
     var rawRows = (wan.syslog && wan.syslog.raw) || [];
     renderSysRaw(rawRows, (wan.syslog && wan.syslog.stats) || {});
     var rhtml = "";
     if(rawRows.length){
-      rhtml = '<div class="table-wrap"><table><thead><tr><th>الوقت</th><th>الرسالة زي ما وصلت</th>' +
-              '<th>النوع</th><th>الحكم</th></tr></thead><tbody>';
+      rhtml = '<div class="table-wrap"><table><thead><tr><th>' + L("الوقت", "time") + '</th><th>' + L("الرسالة زي ما وصلت", "message as received") + '</th>' +
+                 '<th>' + L("النوع", "type") + '</th><th>' + L("الحكم", "verdict") + '</th></tr></thead><tbody>';
       rawRows.slice(0, 15).forEach(function(item){
         var meta = [item.component, item.subtype, item.direction].filter(function(x){ return x; }).join(" · ");
         rhtml += '<tr><td class="mono">' + clock(item.at) + '</td>' +
@@ -4684,7 +4684,7 @@
       });
       rhtml += '</tbody></table></div>';
     } else {
-      rhtml = '<div class="diag-sub">لسه مفيش رسالة واحدة وصلت على بورت syslog.</div>';
+      rhtml = '<div class="diag-sub">' + L("لسه مفيش رسالة واحدة وصلت على بورت syslog.", "No message has arrived on the syslog port yet.") + '</div>';
     }
     $("diagSysRaw").innerHTML = rhtml;
   }
@@ -4693,8 +4693,8 @@
     var rhtml = "";
     var count = (rawRows || []).length;
     if(count){
-      rhtml = '<div class="table-wrap"><table><thead><tr><th>الوقت</th><th>الرسالة زي ما وصلت</th>' +
-              '<th>النوع</th><th>الحكم</th></tr></thead><tbody>';
+      rhtml = '<div class="table-wrap"><table><thead><tr><th>' + L("الوقت", "time") + '</th><th>' + L("الرسالة زي ما وصلت", "message as received") + '</th>' +
+                 '<th>' + L("النوع", "type") + '</th><th>' + L("الحكم", "verdict") + '</th></tr></thead><tbody>';
       rawRows.forEach(function(item){
         var meta = [item.component, item.subtype, item.direction].filter(function(x){ return x; }).join(" · ");
         rhtml += '<tr><td class="mono">' + clock(item.at) + '</td>' +
@@ -4705,10 +4705,11 @@
       });
       rhtml += '</tbody></table></div>';
     } else {
-      rhtml = '<div class="diag-sub">لسه مفيش رسالة واحدة وصلت على بورت syslog.</div>';
+      rhtml = '<div class="diag-sub">' + L("لسه مفيش رسالة واحدة وصلت على بورت syslog.", "No message has arrived on the syslog port yet.") + '</div>';
     }
     $("diagSysRaw").innerHTML = rhtml;
-    $("sysRawCount").textContent = "معروض " + count + " من " + ((stats && stats.total) || count) + " رسالة وصلت";
+    $("sysRawCount").textContent = L("معروض ", "Showing ") + count + L(" من ", " of ") +
+      ((stats && stats.total) || count) + L(" رسالة وصلت", " received messages");
   }
 
   function loadSysRaw(){
@@ -4732,12 +4733,12 @@
 
   function checksTable(diag){
     var checks = (diag && diag.checks) || [];
-    if(!checks.length) return '<div class="diag-sub">لسه مفيش تقييم.</div>';
-    var html = '<div class="table-wrap"><table><thead><tr><th>الشرط</th><th>القيمة الفعلية</th><th>المطلوب</th><th>النتيجة</th></tr></thead><tbody>';
+    if(!checks.length) return '<div class="diag-sub">' + L("لسه مفيش تقييم.", "No evaluation yet.") + '</div>';
+    var html = '<div class="table-wrap"><table><thead><tr><th>' + L("الشرط", "condition") + '</th><th>' + L("القيمة الفعلية", "actual value") + '</th><th>' + L("المطلوب", "required") + '</th><th>' + L("النتيجة", "result") + '</th></tr></thead><tbody>';
     checks.forEach(function(c){
       html += '<tr><td>' + esc(c.name) + '</td><td class="mono">' + esc(String(c.actual)) + '</td>' +
               '<td class="mono">' + esc(String(c.required)) + '</td>' +
-              '<td>' + (c.ok ? '<span class="chip on">عدّى</span>' : '<span class="chip off">مانع</span>') + '</td></tr>';
+              '<td>' + (c.ok ? '<span class="chip on">' + L("عدّى", "passed") + '</span>' : '<span class="chip off">' + L("مانع", "blocking") + '</span>') + '</td></tr>';
     });
     html += '</tbody></table></div>';
     return html;
@@ -4748,27 +4749,27 @@
     var health = shift.alert_health || {};
     var debug = shift.debug || {};
     var bits = [];
-    bits.push("حدود الكشف: استقرار " + (shift.settle || 45) + " ثانية، تنبيه واحد كل " + (shift.gap || 300) + " ثانية");
-    if(health.last_event_at) bits.push("آخر حدث تحويل: " + clock(health.last_event_at));
+    bits.push(L("حدود الكشف: استقرار ", "Detection limits: stable ") + (shift.settle || 45) + L(" ثانية، تنبيه واحد كل ", "s, one alert every ") + (shift.gap || 300) + L(" ثانية", "s"));
+    if(health.last_event_at) bits.push(L("آخر حدث تحويل: ", "last failover event: ") + clock(health.last_event_at));
     if(health.last_attempt_at){
-      bits.push("آخر محاولة تنبيه: " + clock(health.last_attempt_at) +
-                (health.last_ok ? " (اتبعت)" : " (فشلت: " + (health.last_detail || "—") + ")"));
+      bits.push(L("آخر محاولة تنبيه: ", "last alert attempt: ") + clock(health.last_attempt_at) +
+                (health.last_ok ? L(" (اتبعت)", " (sent)") : L(" (فشلت: ", " (failed: ") + (health.last_detail || "—") + ")"));
     } else {
-      bits.push("لسه مفيش محاولة تنبيه");
+      bits.push(L("لسه مفيش محاولة تنبيه", "no alert attempt yet"));
     }
     $("shiftHealth").textContent = bits.join(" · ");
     var rows = (shift.live || []);
     var liveRows = "";
     if(rows.length){
-      liveRows = '<div class="table-wrap"><table><thead><tr><th>الخط</th><th>ifIndex</th><th>عمر القراءة (ث)</th>' +
-                 '<th>عدادات حديثة؟</th><th>السبب لو مش داخلة الحساب</th><th>نصيبه من الترافيك</th>' +
-                 '<th>ملاحظة على المعدل</th></tr></thead><tbody>';
+      liveRows = '<div class="table-wrap"><table><thead><tr><th>' + L("الخط", "line") + '</th><th>ifIndex</th><th>' + L("عمر القراءة (ث)", "reading age (s)") + '</th>' +
+                 '<th>' + L("عدادات حديثة؟", "fresh counters?") + '</th><th>' + L("السبب لو مش داخلة الحساب", "reason if not counted") + '</th><th>' + L("نصيبه من الترافيك", "share of traffic") + '</th>' +
+                 '<th>' + L("ملاحظة على المعدل", "rate note") + '</th></tr></thead><tbody>';
       rows.forEach(function(row){
         var share = (debug && debug.shares) ? debug.shares[row.id] : null;
         liveRows += '<tr><td>' + esc(row.name || "") + '</td><td class="mono">' +
           esc(String(row.ifindex == null ? "—" : row.ifindex)) + '</td><td class="mono">' +
           esc(row.age == null ? "—" : String(row.age)) + '</td><td>' +
-          (row.fresh ? '<span class="chip on">آه</span>' : '<span class="chip off">لأ</span>') + '</td><td>' +
+          (row.fresh ? '<span class="chip on">' + L("آه", "yes") + '</span>' : '<span class="chip off">' + L("لأ", "no") + '</span>') + '</td><td>' +
           esc(row.reason || "—") + '</td><td class="mono">' +
           esc(share == null ? "—" : (share + "%")) + '</td><td class="muted">' +
           esc(row.rate_note || "—") + '</td></tr>';
@@ -4778,8 +4779,8 @@
     $("shiftLiveRows").innerHTML = liveRows;
     var live = "";
     if(debug && debug.checks){
-      live = '<div class="diag-sub">آخر تقييم حقيقي: ' + (debug.at ? clock(debug.at) : "—") +
-             (debug.event ? ' · <b style="color:#86efac">طلع تنبيه</b>' : ' · مفيش تنبيه') + '</div>' +
+      live = '<div class="diag-sub">' + L("آخر تقييم حقيقي: ", "Last real evaluation: ") + (debug.at ? clock(debug.at) : "—") +
+             (debug.event ? ' · <b style="color:#86efac">' + L("طلع تنبيه", "an alert fired") + '</b>' : L(" · مفيش تنبيه", " · no alert")) + '</div>' +
              checksTable(debug);
     }
     $("shiftLive").innerHTML = live;
@@ -4789,24 +4790,24 @@
     if(!data){ $("selfTestOut").innerHTML = ""; return; }
     var html = '<div class="diag-sub" style="margin-top:8px"><b>' + esc(data.verdict || "") + '</b></div>';
     if((data.live || []).length){
-      html += '<h3 style="margin-top:12px;font-size:13px">حالة خطوطك الحقيقية دلوقتي</h3>' +
-              '<div class="table-wrap"><table><thead><tr><th>الخط</th><th>ifIndex</th><th>عمر القراءة (ث)</th>' +
-              '<th>عدادات حديثة؟</th><th>السبب لو مش داخلة الحساب</th></tr></thead><tbody>';
+      html += '<h3 style="margin-top:12px;font-size:13px">' + L("حالة خطوطك الحقيقية دلوقتي", "Your real lines right now") + '</h3>' +
+              '<div class="table-wrap"><table><thead><tr><th>' + L("الخط", "line") + '</th><th>ifIndex</th><th>' + L("عمر القراءة (ث)", "reading age (s)") + '</th>' +
+              '<th>' + L("عدادات حديثة؟", "fresh counters?") + '</th><th>' + L("السبب لو مش داخلة الحساب", "reason if not counted") + '</th></tr></thead><tbody>';
       data.live.forEach(function(row){
         html += '<tr><td>' + esc(row.name || "") + '</td><td class="mono">' + esc(String(row.ifindex == null ? "—" : row.ifindex)) + '</td>' +
                 '<td class="mono">' + esc(row.age == null ? "—" : String(row.age)) + '</td>' +
-                '<td>' + (row.fresh ? '<span class="chip on">آه</span>' : '<span class="chip off">لأ</span>') + '</td>' +
+                '<td>' + (row.fresh ? '<span class="chip on">' + L("آه", "yes") + '</span>' : '<span class="chip off">' + L("لأ", "no") + '</span>') + '</td>' +
                 '<td>' + esc(row.reason || "—") + '</td></tr>';
       });
       html += '</tbody></table></div>';
     }
     (data.scenarios || []).forEach(function(sc){
       html += '<h3 style="margin-top:12px;font-size:13px">' + esc(sc.title) + ' - ' +
-              (sc.event ? '<span class="chip off">طلع تنبيه</span>' : '<span class="chip on">مفيش تنبيه</span>') + '</h3>' +
+              (sc.event ? '<span class="chip off">' + L("طلع تنبيه", "alert fired") + '</span>' : '<span class="chip on">' + L("مفيش تنبيه", "no alert") + '</span>') + '</h3>' +
               checksTable(sc.diag);
     });
     if(data.preview){
-      html += '<div class="diag-sub" style="margin-top:10px">نص التنبيه اللي هيتبعت:</div>' +
+      html += '<div class="diag-sub" style="margin-top:10px">' + L("نص التنبيه اللي هيتبعت:", "The alert text that would be sent:") + '</div>' +
               '<pre style="white-space:pre-wrap;font-size:12px;color:#b9c6d4;background:rgba(148,163,184,.06);padding:10px;border-radius:10px;direction:rtl">' +
               esc(data.preview) + '</pre>';
     }
@@ -4814,7 +4815,7 @@
   }
 
   function loadDiag(){
-    $("diagNote").textContent = "بيقرا الواجهات…";
+    $("diagNote").textContent = L("بيقرا الواجهات…", "Reading the interfaces…");
     return fetch("/api/wan/interfaces")
       .then(function(r){ return r.json(); })
       .then(function(d){
@@ -4824,7 +4825,7 @@
         renderDiag();
         renderShiftHealth();
       })
-      .catch(function(){ $("diagNote").textContent = "مش قادر أقرا الواجهات دلوقتي"; });
+      .catch(function(){ $("diagNote").textContent = L("مش قادر أقرا الواجهات دلوقتي", "Cannot read the interfaces right now"); });
   }
 
   $("diagBtn").addEventListener("click", function(){
@@ -4870,20 +4871,20 @@
   $("selfTestBtn").addEventListener("click", function(){
     var btn = this;
     btn.disabled = true;
-    btn.textContent = "بيشغّل…";
+    btn.textContent = L("بيشغّل…", "running…");
     $("selfTestNote").textContent = "";
     fetch("/api/wan/selftest")
       .then(function(r){ return r.json(); })
       .then(function(d){
         btn.disabled = false;
-        btn.textContent = "شغّل الفحص الذاتي";
+    btn.textContent = L("شغّل الفحص الذاتي", "run the self-test");
         if(d && d.error){ $("selfTestNote").textContent = d.error; return; }
         renderSelfTest(d);
       })
       .catch(function(){
         btn.disabled = false;
-        btn.textContent = "شغّل الفحص الذاتي";
-        $("selfTestNote").textContent = "الفحص الذاتي فشل";
+    btn.textContent = L("شغّل الفحص الذاتي", "run the self-test");
+    $("selfTestNote").textContent = L("الفحص الذاتي فشل", "the self-test failed");
       });
   });
 
@@ -4894,7 +4895,7 @@
     var lineId = $("diagLine").value;
     if(!lineId){ toast(L("اختار الخط الأول من القائمة فوق", "Pick the line from the list above first"), false); return; }
     btn.disabled = true;
-    btn.textContent = "بيربط…";
+    btn.textContent = L("بيربط…", "linking…");
     fetch("/api/wan/lines/" + lineId + "/rebind", {
       method:"POST", headers:{"Content-Type":"application/json"},
       body: JSON.stringify({ifindex: Number(ifindex)})
@@ -4902,7 +4903,7 @@
       .then(function(r){ return r.json(); })
       .then(function(d){
         btn.disabled = false;
-        btn.textContent = "اربط الخط هنا";
+    btn.textContent = L("اربط الخط هنا", "link the line here");
         if(d && d.error){ toast(d.error, false); return; }
         toast(L("الخط اتربط بـ ifIndex " + ifindex + " — هيتقرا في الدورة الجاية", "Line linked to ifIndex " + ifindex + " — it will be read next cycle"), true);
         load();
@@ -4910,7 +4911,7 @@
       })
       .catch(function(){
         btn.disabled = false;
-        btn.textContent = "اربط الخط هنا";
+    btn.textContent = L("اربط الخط هنا", "link the line here");
         toast(L("مش قادر أربط دلوقتي", "Cannot link right now"), false);
       });
   });
@@ -4918,12 +4919,12 @@
   $("netCheckBtn").addEventListener("click", function(){
     var btn = this;
     btn.disabled = true;
-    btn.textContent = "بيفحص…";
+    btn.textContent = L("بيفحص…", "checking…");
     fetch("/api/net/check", {method:"POST", headers:{"Content-Type":"application/json"}, body:"{}"})
       .then(function(r){ return r.json(); })
       .then(function(d){
         btn.disabled = false;
-        btn.textContent = "افحص الإنترنت";
+    btn.textContent = L("افحص الإنترنت", "check the internet");
         if(d && d.verdict && d.verdict.text){
           toast(d.verdict.text, !!(d.verdict.state === "up"));
         } else if(d && d.ok){
@@ -4935,7 +4936,7 @@
       })
       .catch(function(){
         btn.disabled = false;
-        btn.textContent = "افحص الإنترنت";
+        btn.textContent = L("افحص الإنترنت", "check the internet");
         toast(L("مش قادر أفحص دلوقتي", "Cannot check right now"), false);
       });
   });
@@ -5585,7 +5586,7 @@
     "فاهم إن بيانات الأداة الحالية هتتغيّر، وعندي نسخة منها محفوظة في فولدر backups": "I understand the app's current data will change, and a copy of it is saved in the backups folder",
     "فحص الملف": "Check the file",
     "استيراد": "Import",
-    "الإصدار 1.6.7": "Version 1.6.7",
+    "الإصدار 1.6.8": "Version 1.6.8",
     "إيقاف مؤقت (صيانة)": "Pause (maintenance)",
     "٣٠ دقيقة": "30 minutes",
     "ساعة": "1 hour",
