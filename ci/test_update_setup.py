@@ -289,14 +289,24 @@ def main():
               "the setup it downloaded is on disk (%s)" % report.get("setup"))
         check("/VERYSILENT" in str(report.get("args") or ""), "the setup was started with the arguments it reports")
         check("/DIR=" in str(report.get("args") or ""), "the setup was told to use the same install folder")
-        # v1.7.1: this request comes from a process in session 0, the same place the
-        # service lives, and a SYSTEM-style request must never choose the user itself.
-        check("/CURRENTUSER" not in str(report.get("args") or ""),
-              "a request from session 0 never passes /CURRENTUSER (%s)" % report.get("args"))
+        # v1.7.1: the report says where the setup went, and the rule depends on where
+        # the request came from: a request served from session 0 (the service) must
+        # never choose the user itself, and must either hand the setup to a signed-in
+        # session or offer it as a download. A request from the user's own desktop
+        # installs for that user and opens the wizard right there.
+        from_session = report.get("from_session")
+        print("   the request was served from session %s" % from_session)
         check(report.get("handoff") is True or report.get("offer") is True,
               "the report says where the setup went: handed off or offered as a download")
         check(not (report.get("handoff") is True and not report.get("session")),
               "a handoff always names the session it went to")
+        if from_session == 0:
+            check("/CURRENTUSER" not in str(report.get("args") or ""),
+                  "a request from session 0 never passes /CURRENTUSER (%s)" % report.get("args"))
+        else:
+            check("/CURRENTUSER" in str(report.get("args") or ""),
+                  "a request from the user's own desktop installs for that user (%s)" % report.get("args"))
+            check(report.get("handoff") is True, "from a desktop the setup opens right there")
 
         print("== 4. the setup installed over the same folder and brought the service back")
         # The setup is the thing that stops the service and replaces the files, so it
