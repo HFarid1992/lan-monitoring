@@ -2472,7 +2472,7 @@ class Store:
             self.save_history()
         return dirty
 
-    def _window_stats(self, rows, start, end):
+    def _window_stats(self, rows, start, end, now=None):
         """إحصاء نافذة زمنية من سطور الساعات: (نجح، فشل، مجموع المللي، عدد، ثواني الوقوع).
 
         السطر بيتوزّع على النافذة بنسبة الجزء اللي جواها، عشان الحدود ما تتحسبش مرتين.
@@ -2481,15 +2481,21 @@ class Store:
         ms_sum = 0.0
         ms_n = 0.0
         down = 0.0
+        now = float(end if now is None else now)
+        cur_hour = int(now // 3600) * 3600
         first = int(start // 3600) * 3600
         hour = first
         while hour < end:
             row = rows.get(hour)
             if row:
+                # v1.6.6: سطر الساعة الحالية لسه ما كملش 60 دقيقة، فبيتقسم على
+                # الجزء اللي عدّ منها بس. من غير كده 2 فحص في أول ربع ساعة كانوا
+                # بيتحسبوا 0.43 وبيطلعوا صفر في التقارير.
+                row_len = max(1.0, now - float(hour)) if hour == cur_hour else 3600.0
                 h_start = max(float(hour), float(start))
                 h_end = min(hour + 3600.0, float(end))
                 if h_end > h_start:
-                    frac = (h_end - h_start) / 3600.0
+                    frac = (h_end - h_start) / row_len
                     ok += row[0] * frac
                     fail += row[1] * frac
                     ms_sum += row[2] * frac
@@ -2511,7 +2517,7 @@ class Store:
         for index in range(count):
             b_start = start + index * width
             b_end = b_start + width
-            ok, fail, ms_sum, ms_n, down = self._window_stats(rows, b_start, b_end)
+            ok, fail, ms_sum, ms_n, down = self._window_stats(rows, b_start, b_end, now)
             total = ok + fail
             points.append({
                 "t": int(round(b_start)),
@@ -2533,10 +2539,10 @@ class Store:
         downs = []
         for index in range(HISTORY_CARD_BUCKETS):
             b_start = start + index * width
-            ok, fail, ms_sum, ms_n, down = self._window_stats(rows, b_start, b_start + width)
+            ok, fail, ms_sum, ms_n, down = self._window_stats(rows, b_start, b_start + width, now)
             bars.append(round(ms_sum / ms_n, 1) if ms_n > 0 else None)
             downs.append(int(round(down)))
-        ok, fail, _ms, _n, _d = self._window_stats(rows, start, now)
+        ok, fail, _ms, _n, _d = self._window_stats(rows, start, now, now)
         total = ok + fail
         uptime = round(100.0 * ok / total, 1) if total > 0 else None
         return bars, downs, uptime
