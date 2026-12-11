@@ -318,6 +318,15 @@ jobs:
           $dest = Join-Path $env:RUNNER_TEMP 'v167'
           Expand-Archive "out/LanMonitoring-${{ needs.build.outputs.version }}-windows.zip" -DestinationPath $dest -Force
           ./ci/test_task.ps1 -Exe "$dest/LanMonitoring/LanMonitoring.exe" -DataDir (Join-Path $env:RUNNER_TEMP 'v167data')
+      - name: Defaults are English and light on a fresh folder, and an existing choice is kept
+        shell: pwsh
+        run: |
+          # v1.7.2: التثبيت الجديد بيبدأ إنجليزي وثيم فاتح، والملف المحفوظ عند
+          # المستخدم بيتقرا زي ما هو فمفيش حد بيتغيّر اختياره بالترقية.
+          $dest = Join-Path $env:RUNNER_TEMP 'defaults'
+          Expand-Archive "out/LanMonitoring-${{ needs.build.outputs.version }}-windows.zip" -DestinationPath $dest -Force
+          python ci/test_defaults.py "$dest/LanMonitoring/LanMonitoring.exe" (Join-Path $env:RUNNER_TEMP 'defaultswork')
+          if ($LASTEXITCODE -ne 0) { throw 'the default language and theme checks failed' }
       - name: Restore factory default (each subset wipes only what it names, RESTORE enforced)
         shell: pwsh
         run: |

@@ -13,6 +13,8 @@ Download `LanMonitoring-<version>-setup.exe` from the [latest release](../../rel
 
 The `LanMonitoring-<version>-windows.zip` and the single-file exe are still attached to every release for a copy you can run from any folder without installing anything. They are the fallback, not the way in.
 
+A fresh install starts in English with the light theme. Change both in Settings -> "Appearance and language"; an existing choice is never overwritten by an upgrade.
+
 ## Using it
 
 - Dashboard on `http://127.0.0.1:8080`, reachable from the LAN on the machine's address.

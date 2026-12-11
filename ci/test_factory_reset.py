@@ -222,6 +222,8 @@ def main():
         st, state = c.j("/api/state")
         check((state.get("settings") or {}).get("interval") == 30, "the settings are back to their defaults")
         check((state.get("settings") or {}).get("tg_enabled") is False, "the Telegram settings are back to their defaults")
+        check((state.get("settings") or {}).get("lang") == "en", "the language default is English after the wipe")
+        check((state.get("settings") or {}).get("theme") == "light", "the theme default is light after the wipe")
         check(not (state.get("hosts") or []), "the devices are gone after the full wipe")
         files = backups()
         check(len(files) == before + 1, "the full wipe wrote its own backup")
