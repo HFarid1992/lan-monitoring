@@ -108,7 +108,7 @@ check(C.j("/api/setup", {"password": PW, "password2": PW})[0] == 200, "dashboard
 st, page = C.call("/")
 text = page.decode("utf-8", "replace")
 for marker in ('data-tab="reports"', 'id="repPeriod"', 'id="repLatChart"', 'id="repUpChart"',
-               'id="repIncBody"', 'id="repHost"'):
+               'id="repKpi"', 'id="repHost"', 'id="repCsv"'):
     check(marker in text, "the served page carries %s" % marker)
 check(VERSION in text, "the served page carries version %s" % VERSION)
 
