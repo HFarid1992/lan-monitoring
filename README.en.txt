@@ -1,6 +1,6 @@
 ﻿==========================================================
  Lan Monitoring - network and server monitoring
- Version 1.7.1
+ Version 1.7.2
 ==========================================================
 
 This file explains the tool from the moment you unzip it to the last
@@ -12,23 +12,70 @@ field is written with the exact name you see on screen.
  0) The short version (exe first)
 ==========================================================
 
-  1. Unzip the whole ZIP into a fixed folder, or run
-     LanMonitoring-1.7.1-setup.exe if you want it installed (section
-     a2 below).
-  2. Double-click  LanMonitoring.exe .
-     No Python, nothing to install; the ZIP runs on its own.
+  1. Run LanMonitoring-1.7.2-setup.exe and press Next until it
+     finishes (section c2 below). That is the normal way in: it
+     installs the app and registers the Windows service, so
+     monitoring starts at boot with nobody logged in.
+     The ZIP is only for a copy you want to run from any folder
+     without installing anything (section a2).
+  2. Open http://127.0.0.1:8080 , or the Lan Monitoring icon by the
+     clock if you are running the desktop copy.
   3. The page opens by itself in your default browser on
      http://127.0.0.1:8080 once the server answers.
   4. A Lan Monitoring icon sits next to the clock: Open Web,
      Restart App, Update, Exit.
-  5. Settings -> "Start with Windows" if you want it at boot, and
-     Settings -> "Export backup" to carry your data to another
-     machine.
+  5. Settings -> "Backup & Restore" to carry your data to another
+     machine, and for the factory default action.
 
 Everything below explains each piece in detail.
 
 ==========================================================
- 0.1) What is new in 1.7.1
+ 0.1) What is new in 1.7.2
+==========================================================
+
+  1. "Start with Windows" no longer fails when the app runs as the
+     service. It used to write a shortcut into the SYSTEM profile,
+     where there is no Startup folder, so the switch answered
+     "Could not change Start with Windows". Now, when the service
+     is what is running, that switch is replaced by one line saying
+     the service already starts with Windows and where to manage it
+     (services.msc). A desktop copy keeps the switch exactly as it
+     was. The installer no longer offers its own start-with-Windows
+     tick either: the service is the thing that starts at boot.
+
+  2. Settings has a new entry name: "Backup & Restore". Inside it
+     there are two sections. Backup holds the export that was
+     always there, unchanged. Restore holds restore-from-file, and
+     below a divider the factory default action, in red, away from
+     anything you use every day.
+
+  3. Restore factory default is a list you tick: devices, internet
+     lines, logs (incidents and readings), settings (language,
+     theme, Telegram, SNMP), and "Delete all data" which ticks all
+     four. Any combination is allowed, so you can wipe the devices
+     and the logs and keep your settings. Deleting all data asks
+     you to type RESTORE first; a partial wipe only needs the
+     normal confirmation. Before anything is deleted it offers a
+     full backup (yes preselected, in the backups folder inside
+     your data folder). If you skip the backup the wipe still runs,
+     with a warning that the data cannot be recovered. The
+     dashboard password is never deleted, so the dashboard stays
+     protected.
+
+  4. The data-location row that 1.7.1 added to Settings is gone. It
+     was added without an English translation, and it is not
+     needed.
+
+  5. Every screen added in 1.7.x now goes through the translation
+     layer in both languages. The build renders the settings,
+     Backup & Restore, factory default and update screens in a real
+     browser in Arabic and English and fails if a string stays in
+     the wrong language.
+
+  6. This file and the Arabic one are updated to 1.7.2.
+
+==========================================================
+ 0.2) What is new in 1.7.1
 ==========================================================
 
   1. The update now reaches you even when the tool runs as a
@@ -67,7 +114,7 @@ Everything below explains each piece in detail.
   7. This file and the Arabic one are updated to 1.7.1.
 
 ==========================================================
- 0.2) What is new in 1.7.0
+ 0.3) What is new in 1.7.0
 ==========================================================
 
   1. The tool can now run as a real Windows service, named
@@ -95,7 +142,7 @@ Everything below explains each piece in detail.
   5. This file and the Arabic one are updated to 1.7.0.
 
 ==========================================================
- 0.2) What is new in 1.6.9
+ 0.4) What is new in 1.6.9
 ==========================================================
 
   1. A stalled name lookup can no longer stall a check. A device that is
@@ -118,7 +165,7 @@ Everything below explains each piece in detail.
   3. This file and the Arabic one are updated to 1.6.9.
 
 ==========================================================
- 0.3) What is new in 1.6.8
+ 0.5) What is new in 1.6.8
 ==========================================================
 
   1. English mode is clean on the diagnostics page. These lines still
@@ -136,10 +183,10 @@ Everything below explains each piece in detail.
   3. This file and the Arabic one are updated to 1.6.8.
 
 ==========================================================
- 0.4) What is new in 1.6.7
+ 0.6) What is new in 1.6.7
 ==========================================================
 
-  1. A one-click install: LanMonitoring-1.7.0-setup.exe. It installs
+  1. A one-click install: LanMonitoring-1.7.2-setup.exe. It installs
      for the current user into %LOCALAPPDATA%\Programs\LanMonitoring
      with no administrator rights and no UAC prompt, adds a Start Menu
      shortcut, an optional desktop shortcut, an optional start-with-
@@ -1219,7 +1266,7 @@ Anything that goes wrong with the icon is written to
      - Tray icon: right-click -> Exit
      - Or from a command window:  LanMonitoring.exe --stop
 
-  c) Start with Windows: the switch in Settings
+  c) Start with Windows: the switch in Settings (desktop copy)
 
      Dashboard -> Settings -> "Start with Windows"
      1. Switch it on: the tool registers itself for Windows
@@ -1235,10 +1282,17 @@ Anything that goes wrong with the icon is written to
      Note: auto-start runs under the user account that switched it
      on. On a shared machine, do it on the account you want.
 
+     v1.7.2: when the app is running as the Windows service (the
+     normal install), this switch is not shown. The service already
+     starts with Windows before anyone logs in, so a Startup
+     shortcut would only start a second copy that the single
+     instance guard closes. Settings shows one line saying so, and
+     the place to stop it starting is services.msc.
+
   c2) Installing it on the machine (optional)
 
      If you do not want to unzip a folder every time, run the
-     installer: LanMonitoring-1.7.0-setup.exe
+     installer: LanMonitoring-1.7.2-setup.exe
      1. Double-click and press Next until it finishes. The files go
         into %LOCALAPPDATA%\Programs\LanMonitoring for the current
         user. At the very end Windows asks once for administrator

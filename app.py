@@ -131,7 +131,7 @@ INCIDENTS_FILE = os.path.join(DATA_DIR, "incidents.json")
 SESSIONS_FILE = os.path.join(DATA_DIR, "sessions.json")
 WEB_DIR = os.path.join(BASE_DIR, "web")
 
-APP_VERSION = "1.7.1"
+APP_VERSION = "1.7.2"
 
 # --------------------------------------------------------------------------
 # الترجمة — عربي (افتراضي) وإنجليزي
@@ -4367,6 +4367,47 @@ class Store:
         with self.lock:
             return bool(self.settings.get("auth"))
 
+    def wipe(self, scopes):
+        """v1.7.2: بيمسح اللي المستخدم اختاره بالظبط، ومش بيمس أي حاجة تانية.
+
+        الباسورد مش جزء من «الإعدادات»: مسحه كان بيسيب لوحة التحكم مفتوحة على
+        الشبكة من غير باسورد، وده أسوأ من أي مسح. عشان كده بيتحفظ زي ما هو.
+        """
+        scopes = set(scopes or [])
+        with self.lock:
+            if "devices" in scopes:
+                self.hosts = []
+            if "lines" in scopes:
+                self.wan = {"lines": [], "events": [], "poll": {"at": None, "ok": None, "error": None},
+                            "net": {}, "syslog_seen": [], "syslog_raw": [], "syslog_stats": {},
+                            "active_share": {}, "shift_alert_at": None}
+            if "logs" in scopes:
+                self.incidents = []
+                self.history = {}
+            if "settings" in scopes:
+                auth = self.settings.get("auth")
+                self.settings = dict(DEFAULT_SETTINGS)
+                if auth:
+                    self.settings["auth"] = auth
+                self.digest = {"last_sent": None, "attempts": 0, "attempt_date": None,
+                               "last_attempt_at": None, "last_error": None}
+                self.autobackup = {"last_run": None, "attempts": 0, "attempt_date": None,
+                                   "last_attempt_at": None, "last_error": None,
+                                   "dir": "", "created": [], "last_name": None}
+                self.tg_last = None
+            if "devices" in scopes:
+                self.save_hosts()
+            if "lines" in scopes:
+                self.save_wan()
+            if "logs" in scopes:
+                self.save_incidents()
+                self.save_history()
+            if "settings" in scopes:
+                self.save_settings()
+                self.save_digest()
+                self.save_autobackup()
+        return sorted(scopes)
+
     def set_password(self, password):
         with self.lock:
             self.settings["auth"] = hash_password(password)
@@ -6410,6 +6451,16 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/startup":
             want = bool((payload or {}).get("enabled"))
             status = set_startup(want)
+            if status.get("managed_by_service"):
+                # v1.7.2: الواجهة بتخفي المفتاح في الحالة دي، ولو حد لسه فاتح
+                # صفحة قديمة وضغطه، بياخد سبب واضح بدل 500.
+                self._json(409, {"error": _lang_pick(
+                    "البرنامج شغال كخدمة ويندوز، والخدمة بتبدأ مع ويندوز لوحدها قبل أي تسجيل دخول. "
+                    "مفيش حاجة تتغير هنا؛ التحكم في الخدمة من services.msc.",
+                    "The app runs as the Windows service, and the service already starts with Windows "
+                    "before anyone logs in. Nothing to change here; manage the service in services.msc."),
+                    **status})
+                return
             if not status.get("supported"):
                 self._json(400, {"error": _lang_pick("الخاصية دي شغالة في نسخة الـexe بس.", "This works in the exe version only."), **status})
                 return
@@ -6417,6 +6468,14 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(500, {"error": _lang_pick("معرفتش أغيّر البدء مع ويندوز.", "Could not change Start with Windows."), **status})
                 return
             self._json(200, status)
+            return
+        if path == "/api/reset/factory":
+            # v1.7.2: مسح كامل ورجوع لأول تشغيل. الكلمة المكتوبة بالإيد هي التأكيد،
+            # والنسخة الاحتياطية اختيارية (لو المستخدم شال العلامة، المسح بيكمل).
+            result = factory_reset((payload or {}).get("scopes"),
+                                   (payload or {}).get("confirm"),
+                                   bool((payload or {}).get("backup", True)))
+            self._json(200 if result.get("ok") else 400, result)
             return
         if path == "/api/backup/export":
             try:
@@ -6832,6 +6891,11 @@ class Supervisor(threading.Thread):
 # بدء مع ويندوز (نفس الآلية للمفتاح في الإعدادات وللأمر --enable-startup)
 # --------------------------------------------------------------------------
 STARTUP_LNK = "LanMonitoring.lnk"
+# v1.7.2: العملية دي هي الخدمة نفسها؟ الخدمة مسجلة Auto وبتقوم مع ويندوز قبل أي
+# تسجيل دخول، فالبدء مع ويندوز مضمون من غير أي اختصار. والاختصار اللي كان بيتكتب
+# من هنا كان بيتكتب في بروفايل SYSTEM، اللي [Environment]::GetFolderPath('Startup')
+# بيرجّع فيه مسار فاضي — فالطلب كله كان بيفشل ويرجع خطأ في الإعدادات.
+SERVICE_RUNTIME = {"running": False}
 
 
 def _ps_env():
@@ -6843,10 +6907,13 @@ def _ps_env():
 
 
 def _run_ps(cmd, capture=False):
+    # v1.7.2: لما بنمسك الخرج بنمسك الخطأ كمان، عشان سبب الفشل يتكتب في اللوج
+    # بدل ما يضيع (ده اللي كان مخلي عطل «البدء مع ويندوز» مش باين في أي مكان).
     return subprocess.run(
         ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-Command", cmd],
         stdin=subprocess.DEVNULL, stdout=subprocess.PIPE if capture else subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL, creationflags=CREATE_NO_WINDOW, timeout=60, env=_ps_env())
+        stderr=subprocess.PIPE if capture else subprocess.DEVNULL,
+        creationflags=CREATE_NO_WINDOW, timeout=60, env=_ps_env())
 
 
 def _same_path(a, b):
@@ -6881,6 +6948,11 @@ def pick_folder():
 
 def startup_status():
     """الحالة الحقيقية: الاختصار موجود في فولدر Startup ويشاور على الـexe الحالي."""
+    if SERVICE_RUNTIME["running"]:
+        # v1.7.2: الطلب جاي من الخدمة نفسها. الخدمة مسجلة Auto، فالويندوز بيقومها
+        # قبل أي تسجيل دخول — يعني «البدء مع ويندوز» شغال فعلًا من غير اختصار.
+        return {"supported": True, "enabled": True, "stale": False,
+                "managed_by_service": True, "service": SERVICE_NAME}
     if not (FROZEN and os.name == "nt"):
         return {"supported": False, "enabled": False, "stale": False}
     try:
@@ -6898,16 +6970,25 @@ def startup_status():
 
 def set_startup(enabled):
     """بيشغّل/بيطفّي البدء مع ويندوز. بيرجّع الحالة بعد التنفيذ."""
+    if SERVICE_RUNTIME["running"]:
+        # v1.7.2: الخدمة هي المسؤولة، ومفيش فولدر Startup نكتب فيه من SYSTEM.
+        # بنرجّع الحالة زي ما هي بدل ما نلمس بروفايل تاني ونقول إننا غيرنا حاجة.
+        return startup_status()
     if not (FROZEN and os.name == "nt"):
         return startup_status()
     exe = os.path.abspath(sys.executable)
     lnk = "$([Environment]::GetFolderPath('Startup'))\\%s" % STARTUP_LNK
     if enabled:
-        _run_ps("$s=(New-Object -ComObject WScript.Shell).CreateShortcut(\"%s\"); $s.TargetPath='%s'; "
-                "$s.WorkingDirectory='%s'; $s.WindowStyle=7; $s.Description='Lan Monitoring'; $s.Save()"
-                % (lnk, exe.replace("'", "''"), os.path.dirname(exe).replace("'", "''")))
+        proc = _run_ps("$s=(New-Object -ComObject WScript.Shell).CreateShortcut(\"%s\"); $s.TargetPath='%s'; "
+                       "$s.WorkingDirectory='%s'; $s.WindowStyle=7; $s.Description='Lan Monitoring'; $s.Save()"
+                       % (lnk, exe.replace("'", "''"), os.path.dirname(exe).replace("'", "''")),
+                       capture=True)
     else:
-        _run_ps("Remove-Item -LiteralPath \"%s\" -ErrorAction SilentlyContinue" % lnk)
+        proc = _run_ps("Remove-Item -LiteralPath \"%s\" -ErrorAction SilentlyContinue" % lnk, capture=True)
+    if getattr(proc, "returncode", 0):
+        err = (getattr(proc, "stderr", b"") or b"").decode("utf-8", "replace").strip()
+        app_log("startup", "could not %s the Startup shortcut (exit %s): %s"
+                % ("write" if enabled else "remove", proc.returncode, err[:400] or "no message"))
     return startup_status()
 
 
@@ -7796,6 +7877,67 @@ def backup_import(token):
     _BACKUP_PENDING.clear()
     return {"ok": True, "restart_required": True, "backup_dir": backup_dir, "summary": item["summary"]}
 
+
+
+# --------------------------------------------------------------------------
+# v1.7.2: استرجاع إعدادات المصنع (مسح كامل) — النسخة الاحتياطية اختيارية
+# --------------------------------------------------------------------------
+FACTORY_WORD = "RESTORE"
+
+
+def factory_backup_write():
+    """نسخة احتياطية كاملة (بتوكن تليجرام وإعدادات SNMP) قبل المسح، في فولدر backups."""
+    blob, _name, info = backup_export(True, True, False, "", "")
+    folder = os.path.join(DATA_DIR, "backups")
+    os.makedirs(folder, exist_ok=True)
+    stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
+    path = os.path.join(folder, "LanMonitoring-before-factory-reset-%s.json" % stamp)
+    # نسختين في نفس الثانية لازم يكونوا ملفين، مش نسخة واحدة فوق التانية
+    spare = 2
+    while os.path.exists(path):
+        path = os.path.join(folder, "LanMonitoring-before-factory-reset-%s-%d.json" % (stamp, spare))
+        spare += 1
+    with open(path, "wb") as handle:
+        handle.write(blob)
+    app_log("reset", "pre-reset backup written: %s (%d hosts, %d lines)" % (
+        path, info.get("hosts", 0), info.get("lines", 0)))
+    return path
+
+
+FACTORY_SCOPES = ("devices", "lines", "logs", "settings")
+
+
+def factory_reset(scopes, confirm="", take_backup=True):
+    """v1.7.2: بيمسح الاختيارات اللي المستخدم علّمها بس.
+
+    الكلمة المكتوبة بالإيد (RESTORE) مطلوبة لما تكون كل الاختيارات متعلّمة —
+    يعني «مسح كل الداتا». المسح الجزئي بيتأكد عادي من غير كتابة.
+    النسخة الاحتياطية بتتعرض مش بتتفرض: لو رفضها المستخدم العملية بتكمل، ولو
+    طلبها وفشلت مفيش حاجة بتتمسح.
+    """
+    wanted = [name for name in FACTORY_SCOPES if name in set(scopes or [])]
+    if not wanted:
+        return {"ok": False, "error": _lang_pick(
+            "مفيش حاجة مختارة. علّم على الأقل بند واحد.",
+            "Nothing is selected. Tick at least one item.")}
+    everything = len(wanted) == len(FACTORY_SCOPES)
+    if everything and str(confirm or "").strip().upper() != FACTORY_WORD:
+        return {"ok": False, "needs_typed_confirm": True, "error": _lang_pick(
+            "مسح كل الداتا محتاج تأكيد مكتوب بالإيد: اكتب %s." % FACTORY_WORD,
+            "Wiping all the data needs the typed confirmation: type %s." % FACTORY_WORD)}
+    backup_path = ""
+    if take_backup:
+        try:
+            backup_path = factory_backup_write()
+        except Exception as exc:
+            app_log("reset", "the pre-reset backup failed, nothing was deleted: %s" % exc)
+            return {"ok": False, "error": _lang_pick(
+                "مقدرتش آخد النسخة الاحتياطية قبل المسح، فمفيش حاجة اتمسحت. جرّب تاني، أو شيل علامة النسخة الاحتياطية لو مش عايزها.",
+                "Could not take the backup before the wipe, so nothing was deleted. Try again, or untick the backup if you do not want one.")}
+    done = STORE.wipe(wanted)
+    app_log("reset", "wiped %s (backup: %s)" % (", ".join(done) or "nothing", backup_path or "skipped by the user"))
+    return {"ok": True, "wiped": done, "all": everything, "backup": backup_path,
+            "took_backup": bool(backup_path), "data_dir": DATA_DIR}
 
 
 def show_fatal(message):
@@ -9196,6 +9338,9 @@ def main():
 
     # v1.7.0: الخدمة نفسها. الـSCM هو اللي بيبدأ العملية دي بالأمر --service.
     if args.service:
+        # v1.7.2: من هنا ورايح البرنامج عارف إنه هو الخدمة، فالبدء مع ويندوز
+        # بيتقال عنه «مدار بالخدمة» بدل ما نحاول نكتب اختصار في بروفايل SYSTEM.
+        SERVICE_RUNTIME["running"] = True
         return run_as_service(lambda: serve(args), host=args.host, port=args.port)
 
     return serve(args)
