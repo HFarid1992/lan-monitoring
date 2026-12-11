@@ -318,6 +318,30 @@ jobs:
           $dest = Join-Path $env:RUNNER_TEMP 'v167'
           Expand-Archive "out/LanMonitoring-${{ needs.build.outputs.version }}-windows.zip" -DestinationPath $dest -Force
           ./ci/test_task.ps1 -Exe "$dest/LanMonitoring/LanMonitoring.exe" -DataDir (Join-Path $env:RUNNER_TEMP 'v167data')
+      - name: Restore factory default (each subset wipes only what it names, RESTORE enforced)
+        shell: pwsh
+        run: |
+          # v1.7.2: الأجهزة/الخطوط/السجلات/الإعدادات — كل اختيار بيمس اللي اسمه بس،
+          # و«مسح كل الداتا» بيفرض كتابة RESTORE، والنسخة اللي بيعرضها بترجع فعلًا.
+          $dest = Join-Path $env:RUNNER_TEMP 'factory'
+          Expand-Archive "out/LanMonitoring-${{ needs.build.outputs.version }}-windows.zip" -DestinationPath $dest -Force
+          python ci/test_factory_reset.py "$dest/LanMonitoring/LanMonitoring.exe" (Join-Path $env:RUNNER_TEMP 'factorywork') "${{ needs.build.outputs.version }}"
+          if ($LASTEXITCODE -ne 0) { throw 'the factory reset checks failed' }
+      - name: Settings, Backup & Restore, factory default and update screens in both languages
+        shell: pwsh
+        run: |
+          # v1.7.2: الصفحة الحقيقية في متصفح حقيقي. النسخة الإنجليزية بتفشل لو أي
+          # نص فضل عربي، والاتنين بيسيبوا صورة لكل شاشة.
+          python -m pip install websocket-client
+          $dest = Join-Path $env:RUNNER_TEMP 'uizip'
+          Expand-Archive "out/LanMonitoring-${{ needs.build.outputs.version }}-windows.zip" -DestinationPath $dest -Force
+          ./ci/ui_screens.ps1 -Exe "$dest/LanMonitoring/LanMonitoring.exe" -Version "${{ needs.build.outputs.version }}"
+          if ($LASTEXITCODE -ne 0) { throw 'the UI screens failed' }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ui-screenshots
+          path: ${{ runner.temp }}/ui-out/**
       - name: Windows service (real service, SYSTEM, no desktop, restarts itself, data kept)
         shell: pwsh
         run: |

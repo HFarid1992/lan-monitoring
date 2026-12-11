@@ -1,0 +1,363 @@
+"""English UI audit: every visible string in the settings list, the startup
+section and the update window, plus a screenshot of each one.
+
+The dashboard translates Arabic source text through the I18N table when the UI
+language is English. A string that was added without a table entry stays Arabic
+in an English UI, which is exactly what happened to the data-folder row in
+1.7.1. This script renders the real page in a real browser, opens those three
+places, lists every text node (and every title/placeholder/aria-label) that is
+still Arabic, and saves a PNG of each screen so the result can be looked at.
+
+usage: python ci/ui_audit.py --base http://127.0.0.1:8080 --password PW --out DIR
+       [--browser <path to msedge.exe/chrome.exe>]
+"""
+import argparse
+import http.cookiejar
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.error
+import urllib.request
+
+sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+
+ARABIC = re.compile(r"[\u0600-\u06FF]")
+
+AUDIT_JS = r"""
+(function(){
+  // بعد ما الصفحة تترجم نفسها للإنجليزي، أي نص عربي لسه موجود في الـDOM معناه
+  // نص اتضاف من غير مدخل في جدول الترجمة — وده بالظبط اللي حصل في 1.7.1. بنمشي
+  // على كل الـDOM مش على الظاهر بس، عشان الأقسام المخفية تتحسب كمان.
+  // أسماء الأجهزة اللي المستخدم كاتبها بيانات مش نصوص واجهة
+  var ALLOW = __ALLOW__;
+  function isData(t){
+    for(var i = 0; i < ALLOW.length; i++){ if(ALLOW[i] && t.indexOf(ALLOW[i]) >= 0) return true; }
+    return false;
+  }
+  var res = {missing: [], skipped: []};
+  function where(node){
+    var el = node.parentElement, bits = [];
+    while(el && bits.length < 3){
+      if(el.id) bits.push("#" + el.id);
+      else if(el.className && typeof el.className === "string") bits.push("." + el.className.trim().split(/\s+/).join("."));
+      else bits.push(el.tagName.toLowerCase());
+      el = el.parentElement;
+    }
+    return bits.join(" < ");
+  }
+  var w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, null, false);
+  var n;
+  while((n = w.nextNode())){
+    var t = n.nodeValue || "";
+    if(!/[\u0600-\u06FF]/.test(t)) continue;
+    var p = n.parentElement;
+    if(!p) continue;
+    // [data-nt] بيتكتب من JS بـL()، ومفتاح اللغة وأسماء الأجهزة بيانات مش واجهة
+    if(p.closest("script, style")) continue;
+    if(p.closest("[data-nt], #hLang") || isData(t)){ res.skipped.push({text: t.trim(), where: where(n)}); continue; }
+    res.missing.push({kind: "text", text: t.trim(), where: where(n)});
+  }
+  var els = document.querySelectorAll("[title],[placeholder],[aria-label]");
+  for(var i = 0; i < els.length; i++){
+    for(var a = 0; a < 3; a++){
+      var attr = ["title", "placeholder", "aria-label"][a];
+      var v = els[i].getAttribute(attr);
+      if(!v || !/[\u0600-\u06FF]/.test(v)) continue;
+      if(els[i].closest("[data-nt], #hLang") || isData(v)){ res.skipped.push({kind: attr, text: v, where: where(els[i])}); continue; }
+      res.missing.push({kind: attr, text: v, where: where(els[i])});
+    }
+  }
+  return res;
+})()
+"""
+
+
+def find_browser(explicit):
+    if explicit:
+        return explicit
+    candidates = [
+        r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
+        r"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
+        r"C:\Program Files\Google\Chrome\Application\chrome.exe",
+        r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
+        "/usr/bin/google-chrome",
+        "/usr/bin/chromium",
+        "/usr/bin/chromium-browser",
+    ]
+    for c in candidates:
+        if os.path.exists(c):
+            return c
+    raise SystemExit("no browser found; pass --browser")
+
+
+class Cdp:
+    def __init__(self, ws_url, allow=None):
+        self.allow = allow or []
+        import websocket  # websocket-client
+        self.ws = websocket.create_connection(ws_url, timeout=120)
+        self.next_id = 0
+
+    def call(self, method, **params):
+        self.next_id += 1
+        self.ws.send(json.dumps({"id": self.next_id, "method": method, "params": params}))
+        while True:
+            msg = json.loads(self.ws.recv())
+            if msg.get("id") == self.next_id:
+                if "error" in msg:
+                    raise RuntimeError("%s: %s" % (method, msg["error"]))
+                return msg.get("result", {})
+
+    def audit(self):
+        return self.js(AUDIT_JS.replace("__ALLOW__", json.dumps(self.allow, ensure_ascii=False)))
+
+    def js(self, expression):
+        res = self.call("Runtime.evaluate", expression=expression, returnByValue=True, awaitPromise=True)
+        if res.get("exceptionDetails"):
+            detail = res["exceptionDetails"]
+            raise RuntimeError("JS error: %s" % (detail.get("exception", {}).get("description") or detail))
+        return res.get("result", {}).get("value")
+
+    def close(self):
+        try:
+            self.ws.close()
+        except Exception:
+            pass
+
+
+def login(base, password):
+    jar = http.cookiejar.CookieJar()
+    op = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
+
+    def post(path, body):
+        req = urllib.request.Request(base + path, data=json.dumps(body).encode(),
+                                     headers={"Content-Type": "application/json"}, method="POST")
+        try:
+            return op.open(req, timeout=30).status, op.open(urllib.request.Request(base + "/api/auth-state")).status
+        except urllib.error.HTTPError as e:
+            return e.code, None
+
+    state = json.loads(op.open(base + "/api/auth-state", timeout=30).read().decode())
+    if state.get("needs_setup"):
+        post("/api/setup", {"password": password, "password2": password})
+    post("/api/login", {"password": password})
+    for c in jar:
+        if c.name == "nw_session":
+            return c.value
+    raise SystemExit("login did not give a session cookie")
+
+
+def set_lang(base, token, lang):
+    body = json.dumps({"lang": lang}).encode()
+    req = urllib.request.Request(base + "/api/settings", data=body, method="POST",
+                                 headers={"Content-Type": "application/json",
+                                          "Cookie": "nw_session=" + token})
+    urllib.request.urlopen(req, timeout=30).read()
+
+
+def data_strings(base, token):
+    """The user's own device names, so they are not reported as untranslated copy."""
+    req = urllib.request.Request(base + "/api/state", headers={"Cookie": "nw_session=" + token})
+    try:
+        state = json.loads(urllib.request.urlopen(req, timeout=30).read().decode("utf-8"))
+    except Exception:
+        return []
+    names = []
+    for host in state.get("hosts") or []:
+        for key in ("name", "label", "host"):
+            value = (host or {}).get(key)
+            if isinstance(value, str) and value.strip() and value not in names:
+                names.append(value.strip())
+    return names
+
+
+def wait_for(cdp, expression, seconds=30):
+    end = time.time() + seconds
+    while time.time() < end:
+        try:
+            if cdp.js(expression):
+                return True
+        except Exception:
+            pass
+        time.sleep(0.25)
+    return False
+
+
+def shot(cdp, path, selector=None, pad=8):
+    clip = None
+    if selector:
+        box = cdp.js("""(function(){var e=document.querySelector(%s); if(!e) return null;
+            var r=e.getBoundingClientRect();
+            return {x:r.x,y:r.y,width:r.width,height:r.height};})()""" % json.dumps(selector))
+        if box and box.get("width"):
+            clip = {"x": max(box["x"] - pad, 0), "y": max(box["y"] - pad, 0),
+                    "width": box["width"] + pad * 2, "height": box["height"] + pad * 2, "scale": 1}
+    params = {"format": "png", "captureBeyondViewport": True}
+    if clip:
+        params["clip"] = clip
+    data = cdp.call("Page.captureScreenshot", **params)["data"]
+    import base64
+    with open(path, "wb") as fh:
+        fh.write(base64.b64decode(data))
+    return path
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--base", required=True)
+    ap.add_argument("--password", required=True)
+    ap.add_argument("--out", required=True)
+    ap.add_argument("--browser", default="")
+    ap.add_argument("--lang", choices=["en", "ar"], default="en")
+    ap.add_argument("--width", type=int, default=480)
+    ap.add_argument("--height", type=int, default=1000)
+    args = ap.parse_args()
+
+    os.makedirs(args.out, exist_ok=True)
+    token = login(args.base, args.password)
+    set_lang(args.base, token, args.lang)
+    allow = data_strings(args.base, token)
+    browser = find_browser(args.browser)
+    profile = tempfile.mkdtemp(prefix="uiaudit-")
+    proc = subprocess.Popen([browser, "--headless=new", "--remote-debugging-port=0",
+                             "--user-data-dir=" + profile, "--no-first-run", "--no-default-browser-check",
+                             "--disable-gpu", "--hide-scrollbars", "about:blank"],
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        port_file = os.path.join(profile, "DevToolsActivePort")
+        for _ in range(120):
+            if os.path.exists(port_file):
+                break
+            time.sleep(0.25)
+        with open(port_file, "r", encoding="utf-8") as fh:
+            port = int(fh.readline().strip())
+        targets = json.loads(urllib.request.urlopen("http://127.0.0.1:%d/json/list" % port, timeout=10).read().decode())
+        page = next(t for t in targets if t.get("type") == "page")
+        cdp = Cdp(page["webSocketDebuggerUrl"], allow)
+        cdp.call("Page.enable")
+        cdp.call("Network.enable")
+        cdp.call("Emulation.setDeviceMetricsOverride", width=args.width, height=args.height,
+                 deviceScaleFactor=1, mobile=False)
+        cdp.call("Network.setCookie", name="nw_session", value=token, url=args.base + "/")
+        cdp.call("Page.navigate", url=args.base + "/")
+        if not wait_for(cdp, "!!document.querySelector('#setBtn')", 45):
+            raise SystemExit("the dashboard did not load")
+        wait_for(cdp, "(function(){var s=document.querySelector('.sstate[data-for=\"startup\"]'); return s && s.textContent.trim().length>0;})()", 20)
+        time.sleep(1.5)
+
+        report = {}
+        # ---- the whole page, hidden sections included
+        report["whole_page"] = cdp.audit()
+
+        # ---- the settings list
+        cdp.js("document.querySelector('#setBtn').click()")
+        wait_for(cdp, "!document.querySelector('#setList').classList.contains('hidden')", 15)
+        time.sleep(0.6)
+        report["settings_list"] = cdp.audit()
+        shot(cdp, os.path.join(args.out, "settings-list.png"), "#setList")
+        report["settings_list_text"] = cdp.js("document.querySelector('#setList').innerText")
+
+        # ---- the startup section
+        cdp.js("document.querySelector('[data-set=\"startup\"]').click()")
+        time.sleep(0.8)
+        report["startup_section"] = cdp.audit()
+        report["startup_section_text"] = cdp.js("document.querySelector('[data-sec=\"startup\"]').innerText")
+        shot(cdp, os.path.join(args.out, "settings-startup.png"), "[data-sec=\"startup\"]")
+
+        # ---- Backup & Restore, and the factory default action inside it
+        cdp.js("document.querySelector('#setBack').click()")
+        time.sleep(0.6)
+        cdp.js("document.querySelector('[data-set=\"backup\"]').click()")
+        time.sleep(0.8)
+        report["backup_section"] = cdp.audit()
+        report["backup_section_text"] = cdp.js("document.querySelector('[data-sec=\"backup\"]').innerText")
+        shot(cdp, os.path.join(args.out, "settings-backup.png"))
+        shot(cdp, os.path.join(args.out, "settings-wipe-zone.png"), ".wipe-zone")
+
+        # ---- the factory default confirmation: nothing ticked, a partial pick, then all of it
+        cdp.js("document.querySelector('#facBtn').click()")
+        wait_for(cdp, "!document.querySelector('#facModal').classList.contains('hidden')", 15)
+        time.sleep(0.5)
+        report["factory_dialog"] = cdp.audit()
+        report["factory_dialog_text"] = cdp.js("document.querySelector('#facModal').innerText")
+        report["factory_nothing_ticked_disabled"] = cdp.js("document.querySelector('#facGo').disabled")
+        shot(cdp, os.path.join(args.out, "factory-default-empty.png"), "#facModal")
+
+        cdp.js("""(function(){
+            ['facDevices','facLogs'].forEach(function(id){
+                var el = document.getElementById(id);
+                el.checked = true;
+                el.dispatchEvent(new Event('change', {bubbles: true}));
+            });
+        })()""")
+        time.sleep(0.4)
+        report["factory_partial"] = {
+            "typed_box_hidden": cdp.js("document.querySelector('#facTypeBox').classList.contains('hidden')"),
+            "button_enabled": cdp.js("!document.querySelector('#facGo').disabled"),
+            "button_label": cdp.js("document.querySelector('#facGo').textContent.trim()"),
+        }
+        shot(cdp, os.path.join(args.out, "factory-default-partial.png"), "#facModal")
+
+        cdp.js("""(function(){
+            var all = document.querySelector('#facAll');
+            all.checked = true;
+            all.dispatchEvent(new Event('change', {bubbles: true}));
+        })()""")
+        time.sleep(0.4)
+        report["factory_all"] = {
+            "typed_box_shown": cdp.js("!document.querySelector('#facTypeBox').classList.contains('hidden')"),
+            "button_disabled_before_typing": cdp.js("document.querySelector('#facGo').disabled"),
+            "button_label": cdp.js("document.querySelector('#facGo').textContent.trim()"),
+        }
+        shot(cdp, os.path.join(args.out, "factory-default-all.png"), "#facModal")
+        cdp.js("""(function(){
+            var t = document.querySelector('#facType');
+            t.value = 'RESTORE';
+            t.dispatchEvent(new Event('input', {bubbles: true}));
+        })()""")
+        time.sleep(0.3)
+        report["factory_all"]["button_enabled_after_typing"] = cdp.js("!document.querySelector('#facGo').disabled")
+        shot(cdp, os.path.join(args.out, "factory-default-typed.png"), "#facModal")
+        cdp.js("document.querySelector('#facCancel').click()")
+        cdp.js("document.querySelector('#setModal').classList.add('hidden')")
+        time.sleep(0.4)
+
+        # ---- the update window, with the settings modal out of the way
+        cdp.js("document.querySelector('#setModal').classList.add('hidden')")
+        cdp.js("document.querySelector('#updBtn').click()")
+        wait_for(cdp, "!document.querySelector('#updModal').classList.contains('hidden')", 15)
+        time.sleep(1.0)
+        report["update_window"] = cdp.audit()
+        report["update_modal_text"] = cdp.js("document.querySelector('#updModal').innerText")
+        shot(cdp, os.path.join(args.out, "update-window.png"), "#updModal")
+
+        # ---- the download offer, the way 1.7.1 shows it (same strings, forced visible)
+        cdp.js("""(function(){
+            var box = document.querySelector('#updOfferBox');
+            if(box) box.classList.remove('hidden');
+        })()""")
+        time.sleep(0.4)
+        report["download_offer"] = cdp.audit()
+        report["download_offer_text"] = cdp.js("document.querySelector('#updOfferBox').innerText")
+        shot(cdp, os.path.join(args.out, "download-offer.png"), "#updModal")
+
+        print(json.dumps(report, ensure_ascii=False, indent=2))
+        bad = len(report["whole_page"]["missing"]) if args.lang == "en" else 0
+        print("\nLANGUAGE %s / ARABIC LEFT IN THE ENGLISH UI: %d (%d strings allowlisted as data)"
+              % (args.lang, bad, len(report["whole_page"]["skipped"])))
+        return 1 if bad else 0
+    finally:
+        try:
+            proc.terminate()
+            proc.wait(timeout=20)
+        except Exception:
+            proc.kill()
+        shutil.rmtree(profile, ignore_errors=True)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

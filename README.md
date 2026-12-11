@@ -2,23 +2,32 @@
 
 Network and server monitoring: ping/port checks, incident log, WAN lines over SNMP, syslog, Telegram alerts, device discovery. Web dashboard on port 8080.
 
-## Download (Windows)
+## Install (Windows)
 
-Download `LanMonitoring-<version>-windows.zip` from the [latest release](../../releases/latest), extract it anywhere, and run `LanMonitoring\LanMonitoring.exe`. No Python needed. A single-file `LanMonitoring.exe` is also attached, but the ZIP is the recommended download.
+Download `LanMonitoring-<version>-setup.exe` from the [latest release](../../releases/latest) and run it. Press Next until it finishes; at the end Windows asks once for administrator approval, because the setup registers the Windows service `LanMonitoring`.
 
-- Double-click: starts hidden with a tray icon (Open Web / Restart / Exit) and opens the dashboard once the server answers. A second double-click just opens the page of the running copy.
-- Settings -> "Start with Windows": the same registration as `--enable-startup` / `--disable-startup`, with the switch always showing the real state. At boot it opens the page like a manual start.
-- Settings -> "Export backup" / "Import backup": one file with devices, settings, internet lines and incidents. The Telegram token and the Sophos/SNMP settings are opt-in, password protection is on by default (PBKDF2-SHA256 600k + ChaCha20-Poly1305, standard library only), and an import validates first, shows what changes, keeps a copy of the current data and asks for a restart.
-- `LanMonitoring.exe --stop`: stop the tray and the app. `--autostart` is an advanced quiet start (no browser).
-- Your data lives in `%APPDATA%\LanMonitoring`. It is never part of this repository.
+- The files go into `%LOCALAPPDATA%\Programs\LanMonitoring` for the current user. The service is what runs the app: Automatic, as LocalSystem, so monitoring starts at boot with nobody logged in and keeps running after you close the browser.
+- If you refuse the administrator prompt, the app is still installed and works as a desktop app, but it will not start with Windows until the service is registered. Do it once from an administrator command line: `LanMonitoring.exe --install-service`.
+- Your data stays in `%APPDATA%\LanMonitoring`. The setup and the uninstaller never touch it.
+- The exe is not code-signed, so SmartScreen may say "Windows protected your PC" the first time. Press More info, then Run anyway.
+
+The `LanMonitoring-<version>-windows.zip` and the single-file exe are still attached to every release for a copy you can run from any folder without installing anything. They are the fallback, not the way in.
+
+## Using it
+
+- Dashboard on `http://127.0.0.1:8080`, reachable from the LAN on the machine's address.
+- Updates happen inside the app: the version chip opens the update window, which downloads the setup, checks it against `checksums.txt`, and hands it to your own desktop session. If nobody is signed in, it gives you the verified setup as a download instead. Nothing is replaced until the checksum matches.
+- Settings -> "Backup & Restore": export a backup (devices, settings, internet lines, incidents; the Telegram token and SNMP settings are opt-in, password protection on by default), restore one from a file, and below a divider the factory default action.
+- Factory default deletes whichever of devices, logs, internet lines and settings you tick, or all of them with "Delete all data". It offers a backup first (yes preselected, and if you skip it you get a warning that the data cannot be recovered), and deleting all data requires typing RESTORE. The dashboard password is never deleted.
+- Settings -> "Start with Windows" exists for a desktop copy. When the app runs as the service it is replaced by a line saying the service already starts with Windows, because a Startup shortcut would only start a second copy that the single-instance guard closes.
 
 ## Run from source
 
-`python app.py` (Python 3.12, standard library only). See `README.en.txt` and `README.ar.txt`.
+`python app.py` (Python 3.12, standard library only). See `README.en.txt` and `README.ar.txt` for the full guide in both languages.
 
 ## Build and tests
 
-GitHub Actions builds the exe on every `v*` tag and attaches it to a release (`.github/workflows/build.yml`). Every build runs `ci/check-bundle.ps1`, `ci/check-version.ps1` (version labels on the built artifacts, plus a self-test that a wrong footer fails), `ci/test_backup.py` (RFC 8439 vector, round trip, wrong password, tampering), then `ci/smoke.ps1` and `ci/e2e_backup.py` against the fresh ZIP.
+GitHub Actions builds the exe on every `v*` tag and attaches the files to a release (`.github/workflows/build.yml`). Every build runs the unit tests in `ci/`, then `ci/check-bundle.ps1`, `ci/check-version.ps1` (version labels on the built artifacts, plus a self-test that a wrong footer fails), `ci/smoke.ps1`, `ci/e2e_backup.py`, `ci/test_factory_reset.py` (each subset wipes only what it names, RESTORE is enforced for all-data, the offered backup restores), and `ci/ui_audit.py` (the settings, Backup & Restore, factory default and update screens rendered in a real browser, in both languages, with a screenshot of each).
 
 ## Troubleshooting
 

@@ -62,7 +62,9 @@ iss = read("installer", "lanmonitoring.iss")
 check("DefaultDirName={localappdata}\\Programs\\LanMonitoring" in iss,
       "the installer targets %LOCALAPPDATA%\\Programs\\LanMonitoring")
 check("PrivilegesRequired=lowest" in iss, "the installer needs no administrator rights")
-check(re.search(r'Name:\s*"startup"', iss) is not None, "the installer offers start-with-Windows")
+# v1.7.2: مفيش اختيار «البدء مع ويندوز» في المثبّت — الخدمة بتقوم مع الويندوز
+# لوحدها، والاختصار كان بيعمل نسخة تانية بتقفل نفسها على طول.
+check(re.search(r'Name:\s*"startup"', iss) is None, "the installer no longer offers start-with-Windows")
 check(re.search(r'Name:\s*"desktopicon".*Flags:\s*unchecked', iss) is not None,
       "the desktop shortcut is optional and off by default")
 check("{group}\\{#AppName}" in iss, "the installer makes a Start Menu shortcut")
@@ -80,7 +82,7 @@ check("{userappdata}" not in touches and "{appdata}" not in touches,
       "no install or uninstall step points at the user's data folder")
 check("{userappdata}" not in section("[UninstallDelete]"),
       "the uninstaller deletes nothing from the data folder")
-check("--enable-startup" in iss and "--disable-startup" in iss,
+check("--enable-startup" not in iss and "--disable-startup" in iss,
       "the start-with-Windows choice uses the app's own switch, and is undone on uninstall")
 # v1.7.0: the setup always registers the service, with no choice offered, and
 # removes it again on uninstall. The app does the work; the setup only elevates.
@@ -101,7 +103,7 @@ check("def acquire_single_instance" in app, "app.py has the single-instance guar
 check('"--install-task"' in app and '"--remove-task"' in app and '"--task-status"' in app,
       "the exe has commands to install, remove and inspect the task")
 check("if not acquire_single_instance():" in app, "the server refuses to become a second instance")
-check('APP_VERSION = "1.7.1"' in app, "app.py carries version 1.7.1")
+check('APP_VERSION = "1.7.2"' in app, "app.py carries version 1.7.2")
 # v1.7.1: the file swap helper is gone. Nothing copies the app over itself, and no
 # copy of the app is started with --apply-update.
 check("def apply_update_plan" not in app and "def start_update_applier" not in app,
@@ -143,4 +145,4 @@ if FAILS:
     for f in FAILS:
         print("  - " + f)
     sys.exit(1)
-print("\nv1.7.1 release file checks passed")
+print("\nv1.7.2 release file checks passed")
