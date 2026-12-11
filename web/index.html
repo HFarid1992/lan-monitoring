@@ -1128,7 +1128,7 @@
         <nav class="snav">
           <button class="tab" id="updBtn" type="button" title="التحديث">
             <span class="ticon">⬇</span>
-            <span class="tlabel" id="updLabel" data-nt="1">الإصدار 1.7.3</span>
+            <span class="tlabel" id="updLabel" data-nt="1">الإصدار 1.7.4</span>
             <b class="tcnt upd-new hidden" id="updBadge" data-nt="1">1.5.6</b>
           </button>
         </nav>
@@ -1368,7 +1368,7 @@
 
   <footer class="foot">
     الأداة بتفحص من الجهاز اللي شغالة عليه. لو الأجهزة في شبكة الشركة، شغّلها من جهاز جوّه نفس الشبكة.<br>
-    الإصدار 1.7.3<br>
+    الإصدار 1.7.4<br>
     البيانات محفوظة في <span class="mono">hosts.json</span> وسجل الانقطاعات في <span class="mono">incidents.json</span> وخطوط الإنترنت في <span class="mono">wan.json</span> — الصفحة بتحدّث نفسها كل 5 ثواني.
   </footer>
     </main>
@@ -2124,13 +2124,15 @@
     return two(d.getDate()) + "/" + two(d.getMonth()+1) + " " + two(d.getHours()) + ":" + two(d.getMinutes());
   }
 
+  // v1.7.4: النص بيتقرا وقت الرسم بـL()، مش مرة واحدة وقت التحميل
   var STATUS = {
-    up:      {cls:"st-up",      pill:"pill-up",      text:"شغال"},
-    down:    {cls:"st-down",    pill:"pill-down",    text:"واقع"},
-    slow:    {cls:"st-slow",    pill:"pill-slow",    text:"بطيء"},
-    paused:  {cls:"st-paused",  pill:"pill-paused",  text:"موقوف"},
-    unknown: {cls:"",           pill:"pill-unknown", text:"لسه"}
+    up:      {cls:"st-up",      pill:"pill-up",      ar:"شغال",  en:"up"},
+    down:    {cls:"st-down",    pill:"pill-down",    ar:"واقع",  en:"down"},
+    slow:    {cls:"st-slow",    pill:"pill-slow",    ar:"بطيء",  en:"slow"},
+    paused:  {cls:"st-paused",  pill:"pill-paused",  ar:"موقوف", en:"paused"},   // i18n-data
+    unknown: {cls:"",           pill:"pill-unknown", ar:"لسه",   en:"not yet"}
   };
+  function statusText(st){ return st ? L(st.ar, st.en) : ""; }
 
   function kindLabel(kind){
     if(kind === "tcp") return "TCP";
@@ -2326,15 +2328,18 @@
     var m = state.monitor || {};
     if(m.stalled){
       var age = m.stall_s || 0;
-      var line = "⛔ <b>الفحص واقف من " + fmtDur(age) + ":</b> الأجهزة مش بتتفحص دلوقتي، " +
-                 "والانقطاعات الجديدة مش هتتسجل.";
-      if(m.last_error) line += " آخر خطأ: <span class='mono'>" + esc(m.last_error) + "</span>";
-      line += ' <button class="btn danger small" id="monRestartBtn" type="button">إعادة تشغيل الفحص</button>';
+      var line = L("⛔ <b>الفحص واقف من " + fmtDur(age) + ":</b> الأجهزة مش بتتفحص دلوقتي، " +
+                   "والانقطاعات الجديدة مش هتتسجل.",
+                   "⛔ <b>The check has been stopped for " + fmtDur(age) + ":</b> devices are not being checked now, " +
+                   "and new incidents will not be recorded.");
+      if(m.last_error) line += L(" آخر خطأ: <span class='mono'>", " last error: <span class='mono'>") + esc(m.last_error) + "</span>";
+      line += L(' <button class="btn danger small" id="monRestartBtn" type="button">إعادة تشغيل الفحص</button>',
+                ' <button class="btn danger small" id="monRestartBtn" type="button">Restart the check</button>');
       parts.push(line);
     } else if(m.degraded){
-      parts.push("⚠️ <b>آخر دورة فحص فيها خطأ:</b> " +
+      parts.push(L("⚠️ <b>آخر دورة فحص فيها خطأ:</b> ", "⚠️ <b>The last check round had an error:</b> ") +
                  (m.last_error ? "<span class='mono'>" + esc(m.last_error) + "</span>" : "") +
-                 " — شوف lanmonitoring.log جنب الأداة.");
+                 L(" — شوف lanmonitoring.log جنب الأداة.", " — see lanmonitoring.log next to the tool."));
     }
     // الواقعين بقى مكانهم في استريب الإحصاءات (خلية «واقع» بأسماء الأجهزة)
     if(!parts.length){
@@ -2452,7 +2457,7 @@
       '<div class="c-r4">' +
         '<span class="c-ago">' + esc(ago4) + '</span>' +
         '<span class="c-st ' + (h.status === "up" ? "up" : (h.status === "down" ? "down" : (h.status === "slow" ? "slow" : ""))) + '">' +
-          '<i></i>' + esc(st.text) + '</span>' +
+          '<i></i>' + esc(statusText(st)) + '</span>' +
       '</div>' +
       '<div class="c-acts">' +
         (canReorder() ? '<span class="drag-handle" title="' + esc(L("اسحبني للترتيب", "drag to reorder")) + '">⠿</span>' : '') +
@@ -2626,7 +2631,7 @@
         var ageTxt = h.paused ? "—" : (h.last_check ? ago(h.last_check) : L("لسه", "pending"));
         var statusTxt = h.paused
           ? (h.pause_manual ? L("موقوف يدويًا", "Paused manually") : (L("موقوف لحد ", "paused till ") + hhmm(h.pause_until)))
-          : st.text;
+          : statusText(st);
         var statusCls = h.paused ? "paused" : (h.status === "up" || h.status === "down" || h.status === "slow" ? h.status : "");
         out.push('<div class="hrow" data-id="' + esc(h.id) + '" draggable="true" title="' + esc(L("اسحب الصف لتغيير الترتيب", "drag the row to reorder")) + '">' +
           '<span class="hname">' + esc(h.name) + '</span>' +
@@ -2665,7 +2670,7 @@
           '<span class="hcell"><b>' + esc(tx) + '</b></span>' +
           '<span class="hcell"><b>' + esc(errTxt) + '</b></span>' +
           '<span class="hcell"><b>' + esc(ageTxt) + '</b></span>' +
-          '<span class="hs ' + (l.status === "up" || l.status === "down" ? l.status : "") + '">' + esc(st.text) + '</span>' +
+          '<span class="hs ' + (l.status === "up" || l.status === "down" ? l.status : "") + '">' + esc(statusText(st)) + '</span>' +
         '</div>');
       });
       out.push('</div>');
@@ -2771,7 +2776,7 @@
   function renderLog(){
     var sel = $("logFilter");
     var current = sel.value;
-    var opts = '<option value="">كل الأجهزة</option>';
+    var opts = '<option value="">' + esc(L("كل الأجهزة", "all devices")) + '</option>';
     (state.hosts || []).forEach(function(h){
       opts += '<option value="' + esc(h.id) + '" data-nt="1">' + esc(h.name) + '</option>';
     });
@@ -2788,7 +2793,7 @@
     var body = "";
     rows.forEach(function(i){
       var endTxt = i.open
-        ? '<span class="open-tag">لسه واقف</span>'
+        ? '<span class="open-tag">' + esc(L("لسه واقف", "still down")) + '</span>'
         : '<span class="mono">' + stamp(i.ended_at) + '</span>';
       var cls = (i.open ? "is-open " : "") + (i.read ? "" : "unread");
       body += '<tr class="' + cls + '">' +
@@ -2917,38 +2922,39 @@
     var stale = (age == null) || (age > staleLimit);
     var staleNote = "";
     if(stale){
-      staleNote = '<div class="err"><b>الأرقام مش محدّثة:</b> ' +
-        (line.last_poll ? ('آخر قراءة ناجحة للخط ده ' + ago(line.last_poll) + ' (' + shortStamp(line.last_poll) + ')')
-                        : 'لسه مفيش قراءة ناجحة للخط ده') +
-        ' — شوف «تشخيص الواجهات».</div>';
+      staleNote = '<div class="err">' + L("<b>الأرقام مش محدّثة:</b> ", "<b>The numbers are not current:</b> ") +
+        (line.last_poll ? (L("آخر قراءة ناجحة للخط ده ", "the last successful read for this line was ") +
+                          ago(line.last_poll) + ' (' + shortStamp(line.last_poll) + ')')
+                        : L("لسه مفيش قراءة ناجحة للخط ده", "there has not been a successful read for this line yet")) +
+        L(" — شوف «تشخيص الواجهات».", " — see \"Interface diagnostics\".") + '</div>';
     }
     var pollErr = line.poll_error
       ? '<div class="err">' + esc(line.poll_error) + '</div>' : '';
 
     var NET = {
-      up:      {cls:"wk-up",   txt:"شغال"},
-      down:    {cls:"wk-down", txt:"واقع"},
-      unknown: {cls:"wk-note", txt:"غير معروف"}
+      up:      {cls:"wk-up",   ar:"شغال",      en:"up"},
+      down:    {cls:"wk-down", ar:"واقع",      en:"down"},
+      unknown: {cls:"wk-note", ar:"غير معروف", en:"unknown"}
     };
     var netKey = line.net_effective || line.net_status || "unknown";
     var net = NET[netKey] || NET.unknown;
     var netWhen = line.net_at ? (' <span class="muted">' + clock(line.net_at) + '</span>') : '';
     var netHint = "";
     if(netKey === "unknown"){
-      netHint = ' <span class="muted">(مفيش فحص لسه)</span>';
+      netHint = ' <span class="muted">' + esc(L("(مفيش فحص لسه)", "(no check yet)")) + '</span>';
     } else if(line.net_source === "ping"){
-      netHint = ' <span class="muted">من ping الجيت واي</span>';
+      netHint = ' <span class="muted">' + esc(L("من ping الجيت واي", "from the gateway ping")) + '</span>';
     } else if(line.net_source === "syslog"){
-      netHint = ' <span class="muted">من رسالة الجيت واي</span>';
+      netHint = ' <span class="muted">' + esc(L("من رسالة الجيت واي", "from the gateway message")) + '</span>';
     }
 
     var pingHtml = '<span class="muted">—</span>';
     if(line.ping_at){
       var pTarget = line.ping_used ? esc(line.ping_used) + " · " : "";
       if(line.ping_ok){
-        pingHtml = '<span class="wk-up">' + pTarget + (line.ping_ms == null ? "رد" : Math.round(line.ping_ms) + " ms") + '</span>';
+        pingHtml = '<span class="wk-up">' + pTarget + (line.ping_ms == null ? L("رد", "reply") : Math.round(line.ping_ms) + " ms") + '</span>';
       } else {
-        pingHtml = '<span class="wk-down">مفيش رد</span> <span class="muted">' + pTarget + '</span>';
+        pingHtml = '<span class="wk-down">' + esc(L("مفيش رد", "no reply")) + '</span> <span class="muted">' + pTarget + '</span>';
       }
     }
 
@@ -2956,23 +2962,23 @@
       '<div class="card-head"><div>' +
         '<h3 class="name">' + esc(line.name) + '</h3>' +
         '<div class="h-addr mono">' + esc(meta) + '</div>' +
-      '</div><span class="pill ' + st.pill + '">' + st.text + '</span></div>' +
+      '</div><span class="pill ' + st.pill + '">' + esc(statusText(st)) + '</span></div>' +
       '<div class="wan-metrics">' +
-        '<div class="wan-metric"><span class="lbl">تنزيل</span><span class="num">' + (stale ? "—" : mbps(line.rx_mbps)) + '</span><span class="unit">Mbps</span></div>' +
-        '<div class="wan-metric"><span class="lbl">رفع</span><span class="num">' + (stale ? "—" : mbps(line.tx_mbps)) + '</span><span class="unit">Mbps</span></div>' +
-        '<div class="wan-metric"><span class="lbl">أخطاء</span><span class="num">' + (stale ? "—" : esc(errTxt)) + '</span><span class="unit">' + (stale ? "—" : esc(pctTxt)) + '</span></div>' +
+        '<div class="wan-metric"><span class="lbl">' + esc(L("تنزيل", "download")) + '</span><span class="num">' + (stale ? "—" : mbps(line.rx_mbps)) + '</span><span class="unit">Mbps</span></div>' +
+        '<div class="wan-metric"><span class="lbl">' + esc(L("رفع", "upload")) + '</span><span class="num">' + (stale ? "—" : mbps(line.tx_mbps)) + '</span><span class="unit">Mbps</span></div>' +
+        '<div class="wan-metric"><span class="lbl">' + esc(L("أخطاء", "errors")) + '</span><span class="num">' + (stale ? "—" : esc(errTxt)) + '</span><span class="unit">' + (stale ? "—" : esc(pctTxt)) + '</span></div>' +
       '</div>' +
       '<div class="wan-rows">' +
-        '<div><span>الإنترنت</span><b class="' + net.cls + '">' + net.txt + netWhen + '</b>' + netHint + '</div>' +
-        '<div><span>الراوتر (ping)</span><b>' + pingHtml + '</b></div>' +
-        '<div><span>آخر قراءة (SNMP)</span><b>' + esc(lastRead) + '</b></div>' +
-        '<div><span>آخر تغيير للحالة</span><b>' + esc(changed) + '</b></div>' +
-        '<div><span>آخر حدث</span><b>' + lastEv + '</b></div>' +
+        '<div><span>' + esc(L("الإنترنت", "internet")) + '</span><b class="' + net.cls + '">' + esc(L(net.ar, net.en)) + netWhen + '</b>' + netHint + '</div>' +
+        '<div><span>' + esc(L("الراوتر (ping)", "router (ping)")) + '</span><b>' + pingHtml + '</b></div>' +
+        '<div><span>' + esc(L("آخر قراءة (SNMP)", "last read (SNMP)")) + '</span><b>' + esc(lastRead) + '</b></div>' +
+        '<div><span>' + esc(L("آخر تغيير للحالة", "last state change")) + '</span><b>' + esc(changed) + '</b></div>' +
+        '<div><span>' + esc(L("آخر حدث", "last event")) + '</span><b>' + lastEv + '</b></div>' +
       '</div>' +
       staleNote + pollErr +
       '<div class="card-foot">' +
-        '<button class="btn ghost small" data-act="wedit" type="button">تعديل</button>' +
-        '<button class="icon danger" data-act="wdel" title="حذف" type="button">🗑</button>' +
+        '<button class="btn ghost small" data-act="wedit" type="button">' + esc(L("تعديل", "edit")) + '</button>' +
+        '<button class="icon danger" data-act="wdel" title="' + esc(L("حذف", "delete")) + '" type="button">🗑</button>' +
       '</div>' +
     '</article>';
   }
@@ -4359,7 +4365,10 @@
 
   // ---------- اكتشاف الأجهزة ----------
   var disc = {rows: [], busy: false};
+  // v1.7.4: نوع الجهاز بلغتين، بيتقرا وقت الرسم
   var KIND_AR = {printer: "طابعة", router: "راوتر", server: "سيرفر", workstation: "كمبيوتر", unknown: "جهاز"};
+  var KIND_EN = {printer: "printer", router: "router", server: "server", workstation: "workstation", unknown: "device"};
+  function kindText(kind){ return L(KIND_AR[kind] || KIND_AR.unknown, KIND_EN[kind] || KIND_EN.unknown); }
 
   function discErr(msg){
     var box = $("dErr");
@@ -4384,13 +4393,17 @@
     var n = disc.rows.filter(function(r){ return r.checked && !r.monitored; }).length;
     var btn = $("dAddBtn");
     btn.disabled = (n === 0) || disc.busy;
-    btn.textContent = n ? "إضافة المحدد (" + n + ")" : "إضافة المحدد";
+    btn.textContent = n ? L("إضافة المحدد (" + n + ")", "Add selected (" + n + ")")
+                        : L("إضافة المحدد", "Add selected");
   }
 
   function renderDiscoverRows(){
     var body = $("dBody");
     if(!disc.rows.length){
-      body.innerHTML = '<tr><td colspan="7" class="disc-empty">مفيش أجهزة حية في الشبكة دي. جرّب شبكة تانية، أو تأكد إنك على نفس الشبكة.</td></tr>';
+      body.innerHTML = '<tr><td colspan="7" class="disc-empty">' +
+        esc(L("مفيش أجهزة حية في الشبكة دي. جرّب شبكة تانية، أو تأكد إنك على نفس الشبكة.",
+              "No live devices on this network. Try another network, or make sure you are on the same one.")) +
+        '</td></tr>';
       $("dWrap").classList.remove("hidden");
       updateAddBtn();
       return;
@@ -4418,7 +4431,7 @@
         '<td><span class="host" title="' + esc(row.hostname || "") + '">' + esc(row.hostname || "—") + "</span></td>" +
         '<td><span class="mac">' + esc(row.mac || "—") + "</span></td>" +
         "<td>" + ports + "</td>" +
-        '<td><span class="kind-tag">' + esc(KIND_AR[row.kind] || "جهاز") + "</span></td>" +
+        '<td><span class="kind-tag">' + esc(kindText(row.kind)) + "</span></td>" +
         '<td><div class="chk-type"><select class="dKind" data-i="' + i + '">' + opts + "</select>" + extra + "</div></td>" +
         "</tr>";
     }).join("");
@@ -4501,11 +4514,11 @@
     if(!rows.length) return;
     var bad = rows.filter(function(r){ return r.check.kind === "tcp" && !r.check.port; });
     if(bad.length){
-      discErr("فيه جهاز مفيهوش بورت لفحص TCP: " + bad[0].ip);
+      discErr(L("فيه جهاز مفيهوش بورت لفحص TCP: ", "One device has no port for a TCP check: ") + bad[0].ip);
       return;
     }
     var payload = {hosts: rows.map(function(row){
-      var name = row.hostname ? row.hostname : ("جهاز " + row.ip);
+      var name = row.hostname ? row.hostname : (L("جهاز ", "device ") + row.ip);
       if(name.length > 60) name = name.slice(0, 60);
       return {name: name, target: row.check.target, kind: row.check.kind, port: row.check.port};
     })};
@@ -4761,13 +4774,13 @@
 
   // أيام الأسبوع: الرقم هو weekday() بتاع بايثون (الاثنين = 0)، والاسم بيتكتب من L()
   var WEEKDAYS = [
-    [0, "الاثنين", "Monday"],
-    [1, "الثلاثاء", "Tuesday"],
-    [2, "الأربعاء", "Wednesday"],
-    [3, "الخميس", "Thursday"],
-    [4, "الجمعة", "Friday"],
-    [5, "السبت", "Saturday"],
-    [6, "الأحد", "Sunday"]
+    [0, "الاثنين", "Monday"],      // i18n-data
+    [1, "الثلاثاء", "Tuesday"],    // i18n-data
+    [2, "الأربعاء", "Wednesday"],  // i18n-data
+    [3, "الخميس", "Thursday"],     // i18n-data
+    [4, "الجمعة", "Friday"],       // i18n-data
+    [5, "السبت", "Saturday"],      // i18n-data
+    [6, "الأحد", "Sunday"]          // i18n-data
   ];
 
   // كل يوم ولا كل أسبوع: بنخفي الصف اللي مش مستخدم عشان الشاشة تفضل واضحة
@@ -4952,23 +4965,25 @@
         btn.disabled = false;
         if(!res.ok){
           msg.className = "wan-walk-msg bad";
-          msg.textContent = res.d.error || "مش قادر يقرا الواجهات";
+          msg.textContent = res.d.error || L("مش قادر يقرا الواجهات", "Could not read the interfaces");
           return;
         }
         var list = res.d.interfaces || [];
-        msg.textContent = list.length ? (list.length + " واجهة — دوس على الصف اللي عايزه") : "مفيش واجهات";
+        msg.textContent = list.length
+          ? L(list.length + " واجهة — دوس على الصف اللي عايزه", list.length + " interface(s) — click the row you want")
+          : L("مفيش واجهات", "No interfaces");
         var html = list.map(function(it){
-          var label = it.alias || it.descr || ("واجهة " + it.ifindex);
+          var label = it.alias || it.descr || (L("واجهة ", "Interface ") + it.ifindex);
           var keywords = [it.descr, it.name].filter(function(v, i, arr){
             return v && arr.indexOf(v) === i;
           }).join(",");
           return '<tr data-ifindex="' + it.ifindex + '" data-label="' + esc(label) + '" data-keywords="' + esc(keywords) + '"' +
                  (it.added ? ' class="muted"' : '') + '>' +
-            '<td class="chk">' + (it.added ? '<span class="muted">مضاف</span>' : '<input type="radio" name="wIf">') + '</td>' +
+            '<td class="chk">' + (it.added ? '<span class="muted">' + esc(L("مضاف", "added")) + '</span>' : '<input type="radio" name="wIf">') + '</td>' +
             '<td class="mono">' + it.ifindex + '</td>' +
             '<td class="mono">' + esc(it.descr || "") + '</td>' +
             '<td>' + esc(it.alias || "") + '</td>' +
-            '<td>' + (it.oper === "up" ? "شغال" : (it.oper === "down" ? "واقع" : esc(it.oper || "—"))) + '</td>' +
+            '<td>' + (it.oper === "up" ? esc(L("شغال", "up")) : (it.oper === "down" ? esc(L("واقع", "down")) : esc(it.oper || "—"))) + '</td>' +
             '<td class="mono">' + (it.speed_mbps ? it.speed_mbps + " Mbps" : "—") + '</td>' +
           '</tr>';
         }).join("");
@@ -6066,7 +6081,7 @@
     "فاهم إن بيانات الأداة الحالية هتتغيّر، وعندي نسخة منها محفوظة في فولدر backups": "I understand the app's current data will change, and a copy of it is saved in the backups folder",
     "فحص الملف": "Check the file",
     "استيراد": "Import",
-    "الإصدار 1.7.3": "Version 1.7.3",
+    "الإصدار 1.7.4": "Version 1.7.4",
     "نسخة احتياطية واستعادة": "Backup & Restore",
     "♻️ استعادة": "♻️ Restore",
     "من ملف نسخة احتياطية: الملف بيتفحص الأول، وبيبان لك إيه اللي هيتغيّر وإيه اللي هيفضل زي ما هو، ومفيش حاجة بتتكتب قبل ما تأكد.": "From a backup file: the file is checked first, then you see exactly what changes and what stays as it is. Nothing is written before you confirm.",
@@ -6614,7 +6629,7 @@
   // ---- حجم الكروت: صغير / متوسط / كبير ----
   var CARD_SIZE = "md";
   var CARD_SIZE_TXT = {
-    ar: {sm:"ص", md:"م", lg:"ك", t:{sm:"صغير", md:"متوسط", lg:"كبير"}, lbl:"حجم الكروت"},
+    ar: {sm:"ص", md:"م", lg:"ك", t:{sm:"صغير", md:"متوسط", lg:"كبير"}, lbl:"حجم الكروت"},   // i18n-data
     en: {sm:"S", md:"M", lg:"L", t:{sm:"Small", md:"Medium", lg:"Large"}, lbl:"Card size"}
   };
 

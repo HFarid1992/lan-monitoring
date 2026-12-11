@@ -1,6 +1,6 @@
 ﻿==========================================================
  Lan Monitoring - network and server monitoring
- Version 1.7.3
+ Version 1.7.4
 ==========================================================
 
 This file explains the tool from the moment you unzip it to the last
@@ -30,7 +30,43 @@ field is written with the exact name you see on screen.
 Everything below explains each piece in detail.
 
 ==========================================================
- 0.1) What is new in 1.7.3
+ 0.1) What is new in 1.7.4
+==========================================================
+
+  1. The interface list in "Add internet line" speaks the
+     dashboard's language. With the dashboard in English, the line
+     above the table now reads "3 interface(s) — click the row you
+     want" instead of Arabic, and the empty answer reads "No
+     interfaces". The name the tool suggests for an interface with
+     no name ("Interface 3") and the "added" tag follow the same
+     language.
+
+  2. Every other place that glued an Arabic word onto a number or
+     onto another word went the same way: the "still down" tag in
+     the log, the stale-reading note and the internet, router,
+     last-read, last-change and last-event rows on a line card, the
+     download, upload and errors labels, the edit and delete
+     buttons, the device status pills (up, down, slow, paused, not
+     yet), the internet state pill, the "check stopped" bar and its
+     restart button, the "last round had an error" bar, the
+     discovery empty message, its "Add selected (n)" button and the
+     device name it suggests, and the discovery kind tags.
+
+  3. The build now refuses this class of defect. ci/test_strings.py
+     reads the page script and fails on any Arabic string that has
+     no English form: it must go through the translation call, or
+     be a key of the translation table, or sit in a table that
+     carries both languages on purpose. ci/ui_audit.py now opens
+     every tab and every modal in both languages (add device with
+     each check kind, add internet line with the interface list and
+     with its empty and failed answers, discovery with results, the
+     log, the reports) and fails if Arabic is rendered in the
+     English dashboard.
+
+  4. This file and the Arabic one are updated to 1.7.4.
+
+==========================================================
+ 0.2) What is new in 1.7.3
 ==========================================================
 
   1. The automatic backup can be password protected. In Settings
@@ -59,7 +95,7 @@ Everything below explains each piece in detail.
   3. This file and the Arabic one are updated to 1.7.3.
 
 ==========================================================
- 0.2) What is new in 1.7.2
+ 0.3) What is new in 1.7.2
 ==========================================================
 
   1. "Start with Windows" no longer fails when the app runs as the
@@ -118,7 +154,7 @@ Everything below explains each piece in detail.
   9. This file and the Arabic one are updated to 1.7.2.
 
 ==========================================================
- 0.3) What is new in 1.7.1
+ 0.4) What is new in 1.7.1
 ==========================================================
 
   1. The update now reaches you even when the tool runs as a
@@ -157,7 +193,7 @@ Everything below explains each piece in detail.
   7. This file and the Arabic one are updated to 1.7.1.
 
 ==========================================================
- 0.4) What is new in 1.7.0
+ 0.5) What is new in 1.7.0
 ==========================================================
 
   1. The tool can now run as a real Windows service, named
@@ -185,7 +221,7 @@ Everything below explains each piece in detail.
   5. This file and the Arabic one are updated to 1.7.0.
 
 ==========================================================
- 0.5) What is new in 1.6.9
+ 0.6) What is new in 1.6.9
 ==========================================================
 
   1. A stalled name lookup can no longer stall a check. A device that is
@@ -208,7 +244,7 @@ Everything below explains each piece in detail.
   3. This file and the Arabic one are updated to 1.6.9.
 
 ==========================================================
- 0.6) What is new in 1.6.8
+ 0.7) What is new in 1.6.8
 ==========================================================
 
   1. English mode is clean on the diagnostics page. These lines still
@@ -226,7 +262,7 @@ Everything below explains each piece in detail.
   3. This file and the Arabic one are updated to 1.6.8.
 
 ==========================================================
- 0.7) What is new in 1.6.7
+ 0.8) What is new in 1.6.7
 ==========================================================
 
   1. A one-click install: LanMonitoring-1.7.2-setup.exe. It installs

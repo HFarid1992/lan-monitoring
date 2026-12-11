@@ -103,7 +103,7 @@ check("def acquire_single_instance" in app, "app.py has the single-instance guar
 check('"--install-task"' in app and '"--remove-task"' in app and '"--task-status"' in app,
       "the exe has commands to install, remove and inspect the task")
 check("if not acquire_single_instance():" in app, "the server refuses to become a second instance")
-check('APP_VERSION = "1.7.3"' in app, "app.py carries version 1.7.3")
+check('APP_VERSION = "1.7.4"' in app, "app.py carries version 1.7.4")
 # v1.7.1: the file swap helper is gone. Nothing copies the app over itself, and no
 # copy of the app is started with --apply-update.
 check("def apply_update_plan" not in app and "def start_update_applier" not in app,
