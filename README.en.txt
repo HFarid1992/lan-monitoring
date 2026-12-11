@@ -77,7 +77,16 @@ Everything below explains each piece in detail.
      choice is never overwritten by an upgrade, and a factory
      default reset goes back to English and light.
 
-  7. This file and the Arabic one are updated to 1.7.2.
+  7. "Pick..." in Settings now opens a folder browser inside the
+     dashboard: the drives, the folders, Up, and "Use this folder".
+     The Windows folder dialog it replaced could never appear when
+     the app runs as the service, because the service has no
+     desktop. The typed path field still works as before.
+
+  8. The number next to Log is hidden when nothing is unread,
+     instead of showing 0.
+
+  9. This file and the Arabic one are updated to 1.7.2.
 
 ==========================================================
  0.2) What is new in 1.7.1

@@ -2797,8 +2797,10 @@
     });
     $("logBody").innerHTML = body;
     $("logEmpty").classList.toggle("hidden", rows.length > 0);
-    $("logSummary").innerHTML = 'إجمالي الحوادث: <b>' + (incidents.total || 0) +
-      '</b> · مفتوح دلوقتي: <b class="bad">' + (incidents.open_count || 0) + '</b>';
+    $("logSummary").innerHTML = L("إجمالي الحوادث: <b>" + (incidents.total || 0) +
+      '</b> · مفتوح دلوقتي: <b class="bad">' + (incidents.open_count || 0) + "</b>",
+      "Total incidents: <b>" + (incidents.total || 0) +
+      '</b> · open right now: <b class="bad">' + (incidents.open_count || 0) + "</b>");
 
     var badge = $("logBadge");
     var unreadCount = incidents.unread_count || 0;
@@ -3657,7 +3659,7 @@
       })
       .catch(function(){
         $("saveBtn").disabled = false;
-        $("hostErr").textContent = "مش قادر أوصل للسيرفر";
+        $("hostErr").textContent = L("مش قادر أوصل للسيرفر", "Cannot reach the server");
         $("hostErr").classList.remove("hidden");
       });
   }
@@ -4147,7 +4149,7 @@
     if($("setList") && !LIST_IN_SIDE) $("setList").classList.remove("hidden");
     if($("setForm")) $("setForm").classList.add("hidden");
     if($("setBack")) $("setBack").classList.add("hidden");
-    if($("setTitle")) $("setTitle").textContent = "الإعدادات";
+    if($("setTitle")) $("setTitle").textContent = L("الإعدادات", "Settings");
     if($("setHint")) $("setHint").classList.remove("hidden");
     if($("setErr")) $("setErr").classList.add("hidden");
     refreshSettingsStates();
@@ -4324,7 +4326,7 @@
         load();
       })
       .catch(function(){
-        $("setErr").textContent = "مش قادر أوصل للسيرفر";
+        $("setErr").textContent = L("مش قادر أوصل للسيرفر", "Cannot reach the server");
         $("setErr").classList.remove("hidden");
       });
   }
@@ -4425,7 +4427,7 @@
     $("dWrap").classList.add("hidden");
     $("dScanBtn").disabled = true;
     $("dStatus").className = "disc-status busy";
-    $("dStatus").textContent = "بيدور على الأجهزة… ممكن ياخد ١٠ ثواني.";
+    $("dStatus").textContent = L("بيدور على الأجهزة… ممكن ياخد ١٠ ثواني.", "Scanning for devices… this can take 10 seconds.");
     updateAddBtn();
     fetch("/api/discover", {
       method: "POST",
@@ -4450,9 +4452,12 @@
           return row;
         });
         var already = disc.rows.filter(function(r){ return r.monitored; }).length;
-        $("dStatus").textContent = "لقى " + disc.rows.length + " جهاز في " + res.data.subnet +
+        $("dStatus").textContent = L("لقى " + disc.rows.length + " جهاز في " + res.data.subnet +
           " خلال " + res.data.elapsed_s + " ثانية" +
-          (already ? " — منهم " + already + " مضاف بالفعل" : "") + ".";
+          (already ? " — منهم " + already + " مضاف بالفعل" : "") + ".",
+          "Found " + disc.rows.length + " devices in " + res.data.subnet +
+          " in " + res.data.elapsed_s + " seconds" +
+          (already ? " — " + already + " of them are already added" : "") + ".");
         renderDiscoverRows();
       })
       .catch(function(){
@@ -4829,7 +4834,7 @@
     } else if(act === "resume" && host){
       hostPauseAction(id, null);
     } else if(act === "del" && host){
-      if(confirm("متأكد إنك عايز تحذف «" + host.name + "»؟")){
+      if(confirm(L("متأكد إنك عايز تحذف «" + host.name + "»؟", "Delete \"" + host.name + "\"?"))){
         fetch("/api/hosts/" + encodeURIComponent(id), {method:"DELETE"})
           .then(function(r){ return r.json(); })
           .then(function(){ toast(L("تم حذف الجهاز", "Device deleted"), true); load(); })
@@ -4886,7 +4891,7 @@
     var msg = $("wanWalkMsg");
     btn.disabled = true;
     msg.className = "wan-walk-msg";
-    msg.textContent = "بيقرا من الفايروول…";
+    msg.textContent = L("بيقرا من الفايروول…", "Reading from the firewall…");
     fetch("/api/wan/walk", {method:"POST", headers:{"Content-Type":"application/json"}, body:"{}"})
       .then(function(r){ return r.json().then(function(d){ return {ok:r.ok, d:d}; }); })
       .then(function(res){
@@ -4919,7 +4924,7 @@
       .catch(function(){
         btn.disabled = false;
         msg.className = "wan-walk-msg bad";
-        msg.textContent = "حصلت مشكلة في القراءة، جرّب تاني";
+        msg.textContent = L("حصلت مشكلة في القراءة، جرّب تاني", "The read failed, try again");
       });
   }
 
@@ -4977,12 +4982,12 @@
     }
     var btn = this;
     btn.disabled = true;
-    btn.textContent = "بيقرا…";
+    btn.textContent = L("بيقرا…", "Reading…");
     fetch("/api/wan/poll", {method:"POST", headers:{"Content-Type":"application/json"}, body:"{}"})
       .then(function(r){ return r.json(); })
       .then(function(d){
         btn.disabled = false;
-        btn.textContent = "قراءة الآن";
+        btn.textContent = L("قراءة الآن", "Read now");
         if(d.error){
           toast(L("القراءة فشلت: " + d.error, "The read failed: " + d.error), false);
         } else if(d.poll && (d.poll.missing || []).length){
@@ -4994,7 +4999,7 @@
       })
       .catch(function(){
         btn.disabled = false;
-        btn.textContent = "قراءة الآن";
+        btn.textContent = L("قراءة الآن", "Read now");
         toast(L("مش قادر أقرا دلوقتي", "Cannot read right now"), false);
       });
   });
@@ -5353,7 +5358,7 @@
     if(btn.getAttribute("data-act") === "wedit"){
       openWanModal(line);
     } else if(btn.getAttribute("data-act") === "wdel"){
-      if(confirm("متأكد إنك عايز تحذف «" + line.name + "»؟ الأحداث القديمة هتفضل في السجل.")){
+      if(confirm(L("متأكد إنك عايز تحذف «" + line.name + "»؟ الأحداث القديمة هتفضل في السجل.", "Delete \"" + line.name + "\"? The old events stay in the log."))){
         fetch("/api/wan/lines/" + encodeURIComponent(id), {method:"DELETE"})
           .then(function(r){ return r.json(); })
           .then(function(){ toast(L("تم حذف الخط", "Line deleted"), true); load(); })
@@ -5435,7 +5440,7 @@
   });
 
   $("orderReset").addEventListener("click", function(){
-    if(!confirm("ترجّع ترتيب الأجهزة زي ما اتضافت؟")) return;
+    if(!confirm(L("ترجّع ترتيب الأجهزة زي ما اتضافت؟", "Put the devices back in the order they were added?"))) return;
     fetch("/api/hosts/order/reset", {method:"POST", headers:{"Content-Type":"application/json"}, body:"{}"})
       .then(function(r){ return r.json(); })
       .then(function(){ toast(L("تم رجوع الترتيب الأصلي", "Original order restored"), true); load(); })
@@ -5505,8 +5510,10 @@
       toast(L("مفيش أحداث تتمسح", "No events to delete"), false, "info");
       return;
     }
-    if(!confirm("هيمسح " + count + " حدث من جدول «آخر أحداث الخطوط» نهائيًا.\n\n" +
-                "إعدادات الخطوط والعدادات ومتابعة التحويل مش هتتأثر.")) return;
+    if(!confirm(L("هيمسح " + count + " حدث من جدول «آخر أحداث الخطوط» نهائيًا.\n\n" +
+                  "إعدادات الخطوط والعدادات ومتابعة التحويل مش هتتأثر.",
+                  "This deletes " + count + " events from the Latest line events table for good.\n\n" +
+                  "The line settings, the counters and the transfer checks are not affected."))) return;
     var btn = this;
     btn.disabled = true;
     fetch("/api/wan/events/clear", {method:"POST", headers:{"Content-Type":"application/json"}, body:"{}"})
@@ -5831,7 +5838,7 @@
     var msg = $("tgTestMsg");
     btn.disabled = true;
     msg.className = "tg-msg";
-    msg.textContent = "بيبعت…";
+    msg.textContent = L("بيبعت…", "Sending…");
     fetch("/api/telegram/test", {method:"POST", headers:{"Content-Type":"application/json"}, body:"{}"})
       .then(function(r){ return r.json().then(function(d){ return {ok:r.ok, d:d}; }); })
       .then(function(res){
@@ -5841,7 +5848,7 @@
       })
       .catch(function(){
         btn.disabled = false;
-        msg.textContent = "مش قادر أوصل للسيرفر";
+        msg.textContent = L("مش قادر أوصل للسيرفر", "Cannot reach the server");
         msg.className = "tg-msg bad";
       });
   });
