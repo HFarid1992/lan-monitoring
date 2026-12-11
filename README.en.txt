@@ -3,8 +3,8 @@
  Version 1.7.4
 ==========================================================
 
-This file explains the tool from the moment you unzip it to the last
-feature it has. Every section is numbered steps, and every button and
+This file explains the tool from the first install (or the first
+unzip, for the portable copy) to the last feature it has. Every section is numbered steps, and every button and
 field is written with the exact name you see on screen.
 
 
@@ -12,19 +12,23 @@ field is written with the exact name you see on screen.
  0) The short version (exe first)
 ==========================================================
 
-  1. Run LanMonitoring-1.7.2-setup.exe and press Next until it
-     finishes (section c2 below). That is the normal way in: it
-     installs the app and registers the Windows service, so
-     monitoring starts at boot with nobody logged in.
-     The ZIP is only for a copy you want to run from any folder
-     without installing anything (section a2).
-  2. Open http://127.0.0.1:8080 , or the Lan Monitoring icon by the
+  1. Run LanMonitoring-<version>-setup.exe and press Next until it
+     finishes (section c2). That is the normal way in: it installs
+     the app and registers the Windows service, so monitoring
+     starts at boot with nobody logged in and keeps running after
+     you close the browser. There is nothing to switch on in
+     Settings.
+  2. Or run it from a folder with no install at all (section c2b):
+     unzip LanMonitoring-<version>-windows.zip and double-click
+     LanMonitoring.exe. That copy runs only while it is running,
+     and it does not start with Windows by itself.
+  3. Open http://127.0.0.1:8080 , or the Lan Monitoring icon by the
      clock if you are running the desktop copy.
-  3. The page opens by itself in your default browser on
+  4. The page opens by itself in your default browser on
      http://127.0.0.1:8080 once the server answers.
-  4. A Lan Monitoring icon sits next to the clock: Open Web,
+  5. A Lan Monitoring icon sits next to the clock: Open Web,
      Restart App, Update, Exit.
-  5. Settings -> "Backup & Restore" to carry your data to another
+  6. Settings -> "Backup & Restore" to carry your data to another
      machine, and for the factory default action.
 
 Everything below explains each piece in detail.
@@ -265,7 +269,7 @@ Everything below explains each piece in detail.
  0.8) What is new in 1.6.7
 ==========================================================
 
-  1. A one-click install: LanMonitoring-1.7.2-setup.exe. It installs
+  1. A one-click install: LanMonitoring-<version>-setup.exe. It installs
      for the current user into %LOCALAPPDATA%\Programs\LanMonitoring
      with no administrator rights and no UAC prompt, adds a Start Menu
      shortcut, an optional desktop shortcut, an optional start-with-
@@ -649,7 +653,13 @@ the page answers that for you and tells you when the answer changes.
 Two different things, keep them apart: the program folder and the
 data folder.
 
-  a) The program folder (where you unzipped):
+  a) The program folder:
+
+     Installed copy (the normal way): %LOCALAPPDATA%\Programs\LanMonitoring
+     Portable copy: the folder you unzipped into, for example
+     C:\Lan Monitoring. Never run it from inside the ZIP.
+
+  Either way the folder holds:
 
   LanMonitoring\
   |- LanMonitoring.exe     <- double-click this to start the tool
@@ -679,8 +689,9 @@ data folder.
 
   c) Why the data is not next to the program
 
-  1. So you can upgrade without losing anything: unzip the new
-     version into a new folder, run it, and your data is there.
+  1. So you can upgrade without losing anything: the in-app
+     update replaces the program in place, or you unzip the new
+     version into a new folder, and your data is there either way.
   2. So the ZIP that gets shared contains no company data.
   3. So the tool keeps working if Windows blocks writes inside
      Program Files.
@@ -695,12 +706,15 @@ data folder.
  4) First run, from zero
 ==========================================================
 
-  1. Unzip the whole ZIP into a fixed folder, for example:
-     C:\Lan Monitoring
-     Important: do not run it from inside the ZIP. Extract first,
-     and keep LanMonitoring.exe next to the _internal folder.
+  1. Install it the normal way: run LanMonitoring-<version>-setup.exe
+     and press Next until it finishes (c2). If you would rather not
+     install anything, unzip the whole ZIP into a fixed folder, for
+     example C:\Lan Monitoring, and work from there (c2b). Do not
+     run it from inside the ZIP: extract first, and keep
+     LanMonitoring.exe next to the _internal folder.
 
-  2. Double-click  LanMonitoring.exe
+  2. Start it: the Start Menu entry if you installed it, or
+     double-click  LanMonitoring.exe  in the program folder.
      - The tool starts with no window at all.
      - A Lan Monitoring icon appears next to the clock (top right,
        possibly hidden under the ^ arrow).
@@ -1323,12 +1337,21 @@ Anything that goes wrong with the icon is written to
 
 
 ==========================================================
- 14) Hidden start and starting with Windows
+ 14) Running it: the service, or a portable copy
 ==========================================================
 
-  a) The normal start
+  Two ways to run it. Everything in this section applies to both
+  unless it says otherwise:
+  - The normal one is the setup plus the Windows service (c2 and
+    c4): it starts with the machine, with nobody logged in.
+  - The portable one is a folder you unzip and double-click (c2b):
+    it runs while it is running, and it does not start with
+    Windows by itself.
 
-     Double-click  LanMonitoring.exe
+  a) Starting it by hand
+
+     Open it from the Start Menu (installed copy), or double-click
+     LanMonitoring.exe in the program folder (portable copy).
      - No window.
      - The tool runs in the background, the icon is next to the
        clock.
@@ -1345,46 +1368,35 @@ Anything that goes wrong with the icon is written to
      - Tray icon: right-click -> Exit
      - Or from a command window:  LanMonitoring.exe --stop
 
-  c) Start with Windows: the switch in Settings (desktop copy)
+  c) Starting with Windows
 
-     Dashboard -> Settings -> "Start with Windows"
-     1. Switch it on: the tool registers itself for Windows
-        startup, pointing at the exe you are running right now.
-     2. Switch it off: the registration is removed.
-     3. The switch shows the real state every time you open
-        Settings. If the shortcut was deleted from the Startup
-        folder by hand, the switch shows off, and if it points at
-        another copy of the tool the switch says so.
-     4. At boot with the switch on, the tool starts and opens the
-        page the same way a manual start does.
+     The Windows service is what starts the tool with the machine.
+     The setup registers it (c2) and it runs before anyone logs in,
+     so monitoring is up from boot with no desktop session.
+     1. Its state at any time, no administrator needed:
+        LanMonitoring.exe --service-status
+     2. Start, stop or restart it in services.msc (name
+        "Lan Monitoring", service name LanMonitoring, Startup type
+        Automatic), or from an administrator shell (c4).
+     3. A portable copy does not start with Windows by itself. If
+        you want that, install it with the setup: the service is the
+        supported way, and a Startup shortcut would only start a
+        second copy that the single instance guard closes.
 
-     Note: auto-start runs under the user account that switched it
-     on. On a shared machine, do it on the account you want.
+  c2) The normal install: the setup and the service
 
-     v1.7.2: when the app is running as the Windows service (the
-     normal install), this switch is not shown. The service already
-     starts with Windows before anyone logs in, so a Startup
-     shortcut would only start a second copy that the single
-     instance guard closes. Settings shows one line saying so, and
-     the place to stop it starting is services.msc.
-
-  c2) Installing it on the machine (optional)
-
-     If you do not want to unzip a folder every time, run the
-     installer: LanMonitoring-1.7.2-setup.exe
+     Run the installer: LanMonitoring-<version>-setup.exe
      1. Double-click and press Next until it finishes. The files go
         into %LOCALAPPDATA%\Programs\LanMonitoring for the current
         user. At the very end Windows asks once for administrator
         approval, because the setup registers the Windows service
         (c4) for you. If you refuse it, the program is installed and
         works as before, but it will not start with Windows.
-     2. The last screen has two choices: a desktop shortcut (not
-        ticked) and "Start Lan Monitoring when Windows starts" (not
-        ticked). Pick what you want; both can be changed later from
-        Settings. The service is not one of the choices: the setup
-        always registers it, so the tool is monitoring from boot with
-        nobody logged in, and the icon by the clock is only for
-        opening the dashboard.
+     2. The last screen offers one choice, a desktop shortcut (not
+        ticked). There is no start-with-Windows tick: the setup
+        always registers the service, so the tool is monitoring from
+        boot with nobody logged in, and the icon by the clock is only
+        for opening the dashboard.
      3. "Lan Monitoring" appears in the Start Menu, with "Uninstall
         Lan Monitoring" next to it.
      4. The exe is not code-signed, so SmartScreen may say "Windows
@@ -1399,7 +1411,26 @@ Anything that goes wrong with the icon is written to
         registered it by hand, has to be removed first: that one needs
         an administrator shell and the uninstaller cannot remove it.
 
-  c3) A scheduled task at boot, running as SYSTEM
+  c2b) The portable copy: no install
+
+     The same release carries LanMonitoring-<version>-windows.zip and
+     LanMonitoring-onefile-<version>.exe.
+     1. Unzip the whole archive into a fixed folder (C:\Lan
+        Monitoring) and double-click LanMonitoring.exe. Never run it
+        from inside the ZIP, and keep the exe next to the _internal
+        folder. The single-file exe is the same thing packed into one
+        file: it unpacks itself into a temporary folder when it
+        starts.
+     2. Nothing is installed and no service is registered. It runs
+        under the account that started it, it stops when you sign out
+        or close it, and it does not start with Windows.
+     3. It uses the same data folder, %APPDATA%\LanMonitoring, so a
+        portable copy and an installed copy on the same machine see
+        the same devices and settings.
+     4. To update it, download the new archive and unzip it into a
+        new folder (16e). The in-app update installs the setup.
+
+  c3) Alternative: a scheduled task at boot, running as SYSTEM
 
      This is what keeps the tool monitoring while the machine is
      locked and nobody is logged in. It opens the same data folder,
@@ -1669,8 +1700,9 @@ Anything that goes wrong with the icon is written to
      3. Start the new one with  LanMonitoring.exe .
      4. All your data appears as it was, because it lives in
         %APPDATA%, not in the program folder.
-     5. If the "Start with Windows" switch was on, open Settings
-        once: it points at the new exe from now on.
+     5. If you installed with the setup you never do this by hand:
+        the in-app update (16f) replaces the files in place and the
+        service keeps running.
      6. Delete the old folder once you are sure everything works.
 
   f) Updating from inside the tool (new in 1.5.5)
@@ -1923,8 +1955,9 @@ Anything that goes wrong with the icon is written to
      checks and no alerts.
 
   Q: Can it run on Windows Server?
-  A: Yes. Start it with LanMonitoring.exe, and turn on Settings ->
-     "Start with Windows" if it should start with the machine.
+  A: Yes. Run the setup there: it registers the Windows service, so
+     the tool starts with the machine and keeps monitoring with
+     nobody logged in.
 
   Q: Is it heavy?
   A: No. Checks are small pings and connections. With hundreds of
