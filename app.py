@@ -131,7 +131,7 @@ INCIDENTS_FILE = os.path.join(DATA_DIR, "incidents.json")
 SESSIONS_FILE = os.path.join(DATA_DIR, "sessions.json")
 WEB_DIR = os.path.join(BASE_DIR, "web")
 
-APP_VERSION = "1.7.3"
+APP_VERSION = "1.7.4"
 
 # --------------------------------------------------------------------------
 # الترجمة — عربي (افتراضي) وإنجليزي

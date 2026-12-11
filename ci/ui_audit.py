@@ -441,6 +441,126 @@ def main():
             return bad;
         })()""")
 
+        # ---- v1.7.4: كل تاب وكل مودال، واحد واحد، بصورة وفحص نصوص.
+        # الشكوى كانت نص عربي جنب زرار «اقرأ واجهات الفايروول (SNMP)» في مودال
+        # «إضافة خط إنترنت»، والنص ده كان بيتبني بالجمع (رقم + مفتاح جدول)، فمفيش
+        # ترجمة بتلاقيه. عشان كده بنفتح كل شاشة وبنمشي على نصوصها بالـDOM.
+        cdp.js("document.querySelectorAll('.overlay').forEach(function(o){o.classList.add('hidden');})")
+        time.sleep(0.5)
+        screens = {}
+        for tab in ("home", "devices", "lines", "log", "reports"):
+            cdp.js("""(function(){var b=document.querySelector('[data-tab="%s"]'); if(b) b.click();})()""" % tab)
+            time.sleep(1.6)
+            screens["tab_" + tab] = cdp.audit()
+            shot(cdp, os.path.join(args.out, "tab-%s.png" % tab))
+
+        # ---- مودال الجهاز: فاضي، وبعدين كل نوع فحص عشان شرحه يترسم
+        cdp.js("""(function(){var b=document.querySelector('[data-tab="devices"]'); if(b) b.click();})()""")
+        time.sleep(1.0)
+        cdp.js("""(function(){var b=document.querySelector('[data-act="addDeviceBtn"]'); if(b) b.click();})()""")
+        wait_for(cdp, "!document.querySelector('#hostModal').classList.contains('hidden')", 15)
+        time.sleep(0.8)
+        report["host_modal"] = cdp.audit()
+        shot(cdp, os.path.join(args.out, "modal-host.png"), "#hostModal")
+        for kind in ("tcp", "http"):
+            cdp.js("""(function(){var k=document.querySelector('#fKind');
+                if(k){k.value=%s; k.dispatchEvent(new Event('change'));}})()""" % json.dumps(kind))
+            time.sleep(0.6)
+            screens["host_kind_" + kind] = cdp.audit()
+            shot(cdp, os.path.join(args.out, "modal-host-%s.png" % kind), "#hostModal")
+        cdp.js("""(function(){var b=document.querySelector('#cancelBtn'); if(b) b.click();})()""")
+        time.sleep(0.4)
+
+        # ---- مودال خط الإنترنت، مع قراءة SNMP متجاوب عليها من الاختبار نفسه
+        cdp.js("""(function(){var b=document.querySelector('[data-act="wanAddBtn"]'); if(b) b.click();})()""")
+        wait_for(cdp, "!document.querySelector('#wanModal').classList.contains('hidden')", 15)
+        time.sleep(0.8)
+        report["wan_modal"] = cdp.audit()
+        shot(cdp, os.path.join(args.out, "modal-wan.png"), "#wanModal")
+        cdp.js(r"""(function(){
+            window.__realFetch = window.fetch;
+            window.fetch = function(url, opts){
+                if(String(url).indexOf('/api/wan/walk') >= 0){
+                    return Promise.resolve(new Response(JSON.stringify({interfaces: [
+                        {ifindex: 1, descr: "lo", alias: "", name: "lo", oper: "up", speed_mbps: 10},
+                        {ifindex: 6, descr: "Port1", alias: "WAN", name: "Port1", oper: "up", speed_mbps: 1000, added: true},
+                        {ifindex: 7, descr: "Port2", alias: "", name: "Port2", oper: "down", speed_mbps: null}
+                    ]}), {status: 200, headers: {"Content-Type": "application/json"}}));
+                }
+                return window.__realFetch.apply(this, arguments);
+            };
+        })()""")
+        cdp.js("document.querySelector('#wanWalkBtn').click()")
+        wait_for(cdp, "document.querySelectorAll('#wanWalkBody tr').length > 0", 20)
+        time.sleep(0.6)
+        report["wan_walk"] = cdp.audit()
+        report["wan_walk_msg"] = cdp.js("document.querySelector('#wanWalkMsg').textContent")
+        shot(cdp, os.path.join(args.out, "modal-wan-interfaces.png"), "#wanModal")
+        cdp.js(r"""(function(){
+            window.fetch = function(url, opts){
+                if(String(url).indexOf('/api/wan/walk') >= 0){
+                    return Promise.resolve(new Response(JSON.stringify({interfaces: []}),
+                        {status: 200, headers: {"Content-Type": "application/json"}}));
+                }
+                return window.__realFetch.apply(this, arguments);
+            };
+        })()""")
+        cdp.js("document.querySelector('#wanWalkBtn').click()")
+        time.sleep(1.4)
+        report["wan_walk_empty"] = cdp.audit()
+        report["wan_walk_empty_msg"] = cdp.js("document.querySelector('#wanWalkMsg').textContent")
+        cdp.js(r"""(function(){
+            window.fetch = function(url, opts){
+                if(String(url).indexOf('/api/wan/walk') >= 0){
+                    return Promise.resolve(new Response(JSON.stringify({error: "read failed"}),
+                        {status: 500, headers: {"Content-Type": "application/json"}}));
+                }
+                return window.__realFetch.apply(this, arguments);
+            };
+        })()""")
+        cdp.js("document.querySelector('#wanWalkBtn').click()")
+        time.sleep(1.4)
+        report["wan_walk_error"] = cdp.audit()
+        cdp.js("window.fetch = window.__realFetch;")
+        cdp.js("""(function(){var b=document.querySelector('#wanCancel'); if(b) b.click();})()""")
+        time.sleep(0.4)
+
+        # ---- مودال الاكتشاف، مع نتيجة متجاوب عليها عشان صفوفه وأزراره تترسم
+        cdp.js("""(function(){var b=document.querySelector('[data-act="discBtn"]'); if(b) b.click();})()""")
+        wait_for(cdp, "!document.querySelector('#discModal').classList.contains('hidden')", 15)
+        time.sleep(0.6)
+        report["discover_modal"] = cdp.audit()
+        shot(cdp, os.path.join(args.out, "modal-discover.png"), "#discModal")
+        cdp.js(r"""(function(){
+            window.fetch = function(url, opts){
+                if(String(url).indexOf('/api/discover') >= 0){
+                    return Promise.resolve(new Response(JSON.stringify({subnet: "192.168.1.0/24", elapsed_s: 7,
+                        hosts: [
+                          {ip: "192.168.1.10", hostname: "erp", mac: "aa:bb:cc:dd:ee:01", ports: [80, 443],
+                           kind: "server", monitored: false,
+                           check: {kind: "ping", target: "192.168.1.10", port: null}},
+                          {ip: "192.168.1.11", hostname: "", mac: "", ports: [],
+                           kind: "printer", monitored: true,
+                           check: {kind: "tcp", target: "192.168.1.11", port: 9100}}
+                        ]}), {status: 200, headers: {"Content-Type": "application/json"}}));
+                }
+                return window.__realFetch.apply(this, arguments);
+            };
+        })()""")
+        cdp.js("document.querySelector('#dScanBtn').click()")
+        wait_for(cdp, "document.querySelectorAll('#dBody tr').length > 0", 20)
+        time.sleep(0.8)
+        cdp.js("""(function(){var c=document.querySelector('#dBody input[type=checkbox]');
+            if(c){c.checked=true; c.dispatchEvent(new Event('change',{bubbles:true}));}})()""")
+        time.sleep(0.5)
+        report["discover_results"] = cdp.audit()
+        report["discover_add_btn"] = cdp.js("document.querySelector('#dAddBtn').textContent")
+        shot(cdp, os.path.join(args.out, "modal-discover-results.png"), "#discModal")
+        cdp.js("window.fetch = window.__realFetch;")
+        cdp.js("""(function(){var b=document.querySelector('#dClose'); if(b) b.click();})()""")
+        time.sleep(0.4)
+        report["screens"] = screens
+
         # ---- the saved language and theme must survive a reload, a tab switch and a modal.
         # ده اللي المستخدم شافه: الصفحة كانت عربي وبعد ما فتح حاجة بقت إنجليزي.
         expected_dir = "rtl" if args.lang == "ar" else "ltr"
@@ -485,6 +605,21 @@ def main():
         if report["external_links"]:
             bad += 1
             print("FAIL a link navigates the page away instead of opening a new tab: %s" % report["external_links"])
+        if args.lang == "en":
+            bad_screens = {k: v.get("missing") for k, v in (report.get("screens") or {}).items() if v.get("missing")}
+            for key in ("host_modal", "wan_modal", "wan_walk", "wan_walk_empty", "wan_walk_error",
+                        "discover_modal", "discover_results"):
+                if (report.get(key) or {}).get("missing"):
+                    bad_screens[key] = report[key]["missing"]
+            if bad_screens:
+                bad += 1
+                print("FAIL Arabic is still rendered in the English UI on: %s"
+                      % json.dumps(bad_screens, ensure_ascii=False)[:800])
+            for key in ("wan_walk_msg", "wan_walk_empty_msg"):
+                val = report.get(key) or ""
+                if ARABIC.search(val):
+                    bad += 1
+                    print("FAIL %s is still Arabic: %s" % (key, val))
         if not report["language_persist"]["held"]:
             bad += 1
             print("FAIL the %s UI did not hold its language and theme across a reload, a tab switch and a modal: %s"

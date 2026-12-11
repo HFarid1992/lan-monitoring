@@ -9,6 +9,7 @@ literal instead of L("عربي", "English").
 usage: python ci/test_strings.py [path to index.html]
 """
 import io
+import os
 import re
 import sys
 
@@ -30,6 +31,196 @@ SINKS = [
     ("title/placeholder", re.compile(r"\.(?:title|placeholder)\s*=\s*[\"']([^\"']*" + AR + r"[^\"']*)")),
     ("document.title", re.compile(r"document\.title\s*=\s*[\"']([^\"']*" + AR + r"[^\"']*)")),
 ]
+
+
+# ---------------------------------------------------------------------------
+# v1.7.4: every Arabic literal in the page script must have an English form.
+#
+# The sink checks above only look at a few call shapes. This pass tokenizes the
+# script (strings, template literals, regex literals, comments) and then asks,
+# for every Arabic string literal:
+#   - is it inside L("عربي", "English")?      -> has an English form
+#   - is it the key of an I18N entry?          -> it is the translation table
+#   - is its line marked // i18n-data?         -> a bilingual data table
+#   - otherwise                                -> Arabic would show in English
+# The last group is what produced "21 واجهة — دوس على الصف اللي عايزه" next to
+# the SNMP button in an English dashboard: the number was glued on in front of a
+# table key, so no lookup could match it.
+# ---------------------------------------------------------------------------
+
+AR_RE = re.compile(AR)
+
+
+def _tokens(text):
+    """(start, end, kind) for every string, template, regex literal and comment."""
+    n = len(text)
+    i = 0
+    prev = ""
+    while i < n:
+        ch = text[i]
+        if ch == "/" and i + 1 < n and text[i + 1] == "/":
+            j = text.find("\n", i)
+            j = n if j < 0 else j
+            yield (i, j, "comment")
+            i = j
+            continue
+        if ch == "/" and i + 1 < n and text[i + 1] == "*":
+            j = text.find("*/", i + 2)
+            j = n if j < 0 else j + 2
+            yield (i, j, "comment")
+            i = j
+            continue
+        if ch in "'\"":
+            q = ch
+            j = i + 1
+            while j < n:
+                if text[j] == "\\":
+                    j += 2
+                    continue
+                if text[j] == q or text[j] == "\n":
+                    break
+                j += 1
+            yield (i, j + 1, "str")
+            prev = q
+            i = j + 1
+            continue
+        if ch == "`":
+            j = i + 1
+            while j < n:
+                if text[j] == "\\":
+                    j += 2
+                    continue
+                if text[j] == "`":
+                    break
+                j += 1
+            yield (i, j + 1, "tmpl")
+            prev = "`"
+            i = j + 1
+            continue
+        if ch == "/" and (prev in "(,=:[!&|?{};+-*%~^<>" or prev == ""):
+            j = i + 1
+            in_class = False
+            while j < n:
+                c = text[j]
+                if c == "\\":
+                    j += 2
+                    continue
+                if c == "[":
+                    in_class = True
+                elif c == "]":
+                    in_class = False
+                elif c == "/" and not in_class:
+                    break
+                elif c == "\n":
+                    break
+                j += 1
+            yield (i, j + 1, "regex")
+            prev = "/"
+            i = j + 1
+            continue
+        if not ch.isspace():
+            prev = ch
+        i += 1
+
+
+def bare_arabic(html):
+    """Arabic string literals in a page script with no English form."""
+    n = len(html)
+    toks = list(_tokens(html))
+    at = {}
+    for t in toks:
+        at[t[0]] = t
+    lines = html.split("\n")
+
+    def line_of(off):
+        return html.count("\n", 0, off) + 1
+
+    def paren_end(start):
+        depth = 0
+        i = start
+        while i < n:
+            t = at.get(i)
+            if t and t[2] in ("str", "tmpl", "regex", "comment"):
+                i = t[1]
+                continue
+            if html[i] == "(":
+                depth += 1
+            elif html[i] == ")":
+                depth -= 1
+                if depth == 0:
+                    return i
+            i += 1
+        return n
+
+    blank = list(html)
+    for a, b, kind in toks:
+        if kind == "comment":
+            for k in range(a, b):
+                if blank[k] != "\n":
+                    blank[k] = " "
+    text = "".join(blank)
+
+    l_spans = []
+    for m in re.finditer(r"(?<![\w.$])L\s*\(", text):
+        l_spans.append((m.end(), paren_end(m.end() - 1)))
+
+    map_keys = set()
+    for m in re.finditer(r"""(["'])([^"'\n]*""" + AR + r"""[^"'\n]*)\1\s*:""", text):
+        map_keys.add(m.group(2))
+
+    script_spans = [(m.start(1), m.end(1)) for m in
+                    re.finditer(r"<script(?![^>]*src=)[^>]*>(.*?)</script>", html, re.S)]
+
+    def inside(off, spans):
+        return any(a <= off < b for a, b in spans)
+
+    # صفحة بتترجم بالاستبدال جوه النص (login) بتعرف تترجم مفتاح ملزوق بـ+
+    substring_pass = "out.split(keys[i]).join(" in html
+
+    def enclosing_function(off):
+        """start of the function the literal sits in, approximated"""
+        best = 0
+        for m in re.finditer(r"\n  function \w+\s*\(", text[:off]):
+            best = m.start()
+        return best
+
+    def explicit_branch(off):
+        """the literal is in a hand written if(LANG === "en") / else branch"""
+        return re.search(r"""LANG\s*===?\s*["']en["']""", text[enclosing_function(off):off]) is not None
+
+    out = []
+    for a, b, kind in toks:
+        if kind not in ("str", "tmpl"):
+            continue
+        if not inside(a, script_spans):
+            continue
+        body = html[a + 1:b - 1]
+        if not AR_RE.search(body):
+            continue
+        if inside(a, l_spans):
+            continue
+        if re.match(r"\s*:", html[b:b + 4]):
+            continue
+        if body in map_keys or body.strip() in map_keys:
+            # مفتاح في الجدول بيفلح بس لو النص كله هو المفتاح. لو حاجة اتلزقت
+            # قدامه أو وراه بـ+، النص اللي بيوصل للـDOM مش هيلاقي مدخل في الجدول
+            # — إلا لو الصفحة بتترجم بالاستبدال جوه النص، أو الفرع ده مكتوب
+            # بالإيد بلغتين if(LANG === "en").
+            before = html[:a].rstrip()[-1:]
+            after = html[b:].lstrip()[:1]
+            if before != "+" and after != "+":
+                continue
+            if substring_pass or explicit_branch(a):
+                continue
+        elif explicit_branch(a):
+            continue
+        line = line_of(a)
+        if "i18n-data" in lines[line - 1]:
+            continue
+        out.append({"line": line, "text": body.strip()[:90],
+                    "line_text": lines[line - 1].strip()[:120]})
+    return out
+
 
 FAILS = []
 
@@ -66,6 +257,21 @@ def main():
             bad_links.append(href.group(1))
     check(not bad_links, "every external link opens in a new tab with noopener (%d bad: %s)"
           % (len(bad_links), bad_links[:4]))
+
+    # ---- v1.7.4: كل نص عربي في الكود لازم يكون له مقابل إنجليزي ----
+    pages = [path]
+    if os.path.basename(path) == "index.html":
+        pages.append(os.path.join(os.path.dirname(path), "login.html"))
+    for page in pages:
+        try:
+            body = io.open(page, encoding="utf-8").read()
+        except OSError:
+            continue
+        bare = bare_arabic(body)
+        total += len(bare)
+        check(not bare, "every Arabic literal in %s has an English form (%d bare%s)"
+              % (page, len(bare),
+                 (": " + " | ".join("%d %s" % (b["line"], b["text"]) for b in bare[:5])) if bare else ""))
 
     if FAILS:
         print("\n%d check(s) failed" % len(FAILS))
