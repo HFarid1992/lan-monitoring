@@ -198,7 +198,9 @@ def shot(cdp, path, selector=None, pad=8):
         if box and box.get("width"):
             clip = {"x": max(box["x"] - pad, 0), "y": max(box["y"] - pad, 0),
                     "width": box["width"] + pad * 2, "height": box["height"] + pad * 2, "scale": 1}
-    params = {"format": "png", "captureBeyondViewport": True}
+    # من غير قص، بنصوّر اللي على الشاشة بالظبط. «captureBeyondViewport» مع صفحة
+    # عربية (rtl) كان بيرجّع صورة فاضية تقريبًا.
+    params = {"format": "png", "captureBeyondViewport": bool(clip)}
     if clip:
         params["clip"] = clip
     data = cdp.call("Page.captureScreenshot", **params)["data"]
@@ -275,6 +277,12 @@ def main():
         time.sleep(0.6)
         cdp.js("document.querySelector('[data-set=\"backup\"]').click()")
         time.sleep(0.8)
+        # v1.7.3: القسم بيكمل رسمه بعد ما يتفتح، ولو الصورة اتاخدت قبل كده بتطلع
+        # فاضية (خصوصًا في العربي، اللوحة بتقف على اليمين وبتفضل ضيقة).
+        wait_for(cdp, """(function(){var p=document.querySelector('[data-sec="backup"]');
+            if(!p) return false; var r=p.getBoundingClientRect();
+            return r.width > 300 && (p.innerText || '').trim().length > 100;})()""", 20)
+        time.sleep(0.6)
         report["backup_section"] = cdp.audit()
         report["backup_section_text"] = cdp.js("document.querySelector('[data-sec=\"backup\"]').innerText")
         shot(cdp, os.path.join(args.out, "settings-backup.png"))
