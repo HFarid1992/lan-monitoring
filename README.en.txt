@@ -72,7 +72,12 @@ Everything below explains each piece in detail.
      browser in Arabic and English and fails if a string stays in
      the wrong language.
 
-  6. This file and the Arabic one are updated to 1.7.2.
+  6. A fresh install now starts in English with the light theme.
+     Change both in Settings -> "Appearance and language". A saved
+     choice is never overwritten by an upgrade, and a factory
+     default reset goes back to English and light.
+
+  7. This file and the Arabic one are updated to 1.7.2.
 
 ==========================================================
  0.2) What is new in 1.7.1

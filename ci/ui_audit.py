@@ -278,6 +278,47 @@ def main():
         shot(cdp, os.path.join(args.out, "settings-backup.png"))
         shot(cdp, os.path.join(args.out, "settings-wipe-zone.png"), ".wipe-zone")
 
+        # ---- the Log badge: hidden at zero, shown only when something is unread.
+        # بنعلّم الحوادث كلها كمقروءة الأول، عشان نشوف حالة الصفر بنفس الطريقة
+        # اللي المستخدم بيوصلها.
+        cdp.js("""fetch('/api/incidents/read', {method:'POST',
+            headers:{'Content-Type':'application/json'}, body: JSON.stringify({all:true})}).then(function(){})""")
+        time.sleep(2.0)
+        cdp.js("location.reload()")
+        wait_for(cdp, "!!document.querySelector('#setBtn')", 40)
+        time.sleep(2.0)
+        report["log_badge"] = {
+            "hidden_when_zero": None,
+            "hidden": cdp.js("document.querySelector('#logBadge').classList.contains('hidden')"),
+            "text": cdp.js("document.querySelector('#logBadge').textContent"),
+            "sidebar_visible": cdp.js("!!document.querySelector('#logBadge')"),
+        }
+        # «0» جنب السجل ممنوع يبان: بعد ما اتعلّم الكل كمقروء، الشارة لازم تكون مخفية
+        report["log_badge"]["hidden_when_zero"] = bool(report["log_badge"]["hidden"])
+        shot(cdp, os.path.join(args.out, "sidebar.png"), ".snav")
+
+        # ---- the folder browser: the native dialog cannot open from a service process
+        cdp.js("document.querySelector('#sAutoBackupPick').click()")
+        wait_for(cdp, "!document.querySelector('#dirModal').classList.contains('hidden')", 15)
+        wait_for(cdp, "document.querySelectorAll('#dirList .dirrow').length > 0", 25)
+        time.sleep(0.5)
+        report["folder_browser"] = cdp.audit()
+        report["folder_browser_rows"] = cdp.js("document.querySelectorAll('#dirList .dirrow').length")
+        report["folder_browser_path"] = cdp.js("document.querySelector('#dirPath').textContent")
+        shot(cdp, os.path.join(args.out, "folder-browser.png"), "#dirModal")
+        cdp.js("""(function(){
+            var rows = document.querySelectorAll('#dirList .dirrow');
+            if(rows.length) rows[rows.length - 1].click();
+        })()""")
+        time.sleep(1.5)
+        report["folder_browser_inside_path"] = cdp.js("document.querySelector('#dirPath').textContent")
+        report["folder_browser_inside_rows"] = cdp.js("document.querySelectorAll('#dirList .dirrow').length")
+        shot(cdp, os.path.join(args.out, "folder-browser-inside.png"), "#dirModal")
+        cdp.js("document.querySelector('#dirUse').click()")
+        time.sleep(0.4)
+        report["folder_field_after_use"] = cdp.js("document.querySelector('#sAutoBackupDir').value")
+        report["folder_modal_closed"] = cdp.js("document.querySelector('#dirModal').classList.contains('hidden')")
+
         # ---- the factory default confirmation: nothing ticked, a partial pick, then all of it
         cdp.js("document.querySelector('#facBtn').click()")
         wait_for(cdp, "!document.querySelector('#facModal').classList.contains('hidden')", 15)

@@ -101,6 +101,15 @@
   .btn.wipe:hover{background:rgba(220,60,60,.2);border-color:rgba(220,60,60,.7)}
   html[data-theme="light"] .btn.wipe{color:#b3261e;background:rgba(179,38,30,.08);border-color:rgba(179,38,30,.45)}
   .wipe-zone{margin-top:18px;padding-top:16px;border-top:1px solid var(--line)}
+  .dirpath{font-family:ui-monospace,Consolas,monospace;font-size:12px;color:var(--muted2);
+    background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:7px 9px;
+    margin:6px 0 8px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .dirlist{max-height:46vh;overflow:auto;border:1px solid var(--line);border-radius:8px;margin-bottom:10px}
+  .dirrow{display:flex;align-items:center;gap:8px;padding:8px 10px;cursor:pointer;border-bottom:1px solid var(--line);
+    font-size:13px;width:100%;background:none;border-left:0;border-right:0;border-top:0;text-align:inherit;color:inherit}
+  .dirrow:last-child{border-bottom:0}
+  .dirrow:hover{background:var(--hover)}
+  .dirrow.up{color:var(--muted2)}
   .wipe-list{display:flex;flex-direction:column;gap:8px;margin:10px 0 4px}
   .wipe-list .switch{margin:0}
   .wipe-list .wipe-all{margin-top:6px;padding-top:10px;border-top:1px solid var(--line)}
@@ -1110,7 +1119,7 @@
           <button class="setrow" type="button" data-act="netCheckBtn"><span class="sicon">🌍</span><span class="sname">افحص الإنترنت</span></button>
           <button class="setrow" type="button" data-act="diagBtn"><span class="sicon">🩺</span><span class="sname">تشخيص الواجهات</span></button>
         </div>
-        <button class="tab" data-tab="log" type="button"><span class="ticon">📋</span><span class="tlabel">السجل</span><b class="tcnt zero" id="logBadge">0</b></button>
+        <button class="tab" data-tab="log" type="button"><span class="ticon">📋</span><span class="tlabel">السجل</span><b class="tcnt hidden" id="logBadge"></b></button>
         <button class="tab" data-tab="reports" type="button"><span class="ticon">📈</span><span class="tlabel" id="repTabLabel">التقارير</span></button>
         <button class="tab" id="setBtn" data-sub="settings" type="button"><span class="ticon">⚙</span><span class="tlabel">الإعدادات</span></button>
         <div class="subnav hidden" data-sub="settings"></div>
@@ -1771,6 +1780,20 @@
       </div>
       <div class="formok hidden" id="setSaved">✓ الإعدادات اتحفظت</div>
     </form>
+  </div>
+</div>
+
+<!-- v1.7.2: تصفح الفولدرات جوّه الداشبورد (النافذة الأصلية مش بتظهر من الخدمة) -->
+<div class="overlay hidden" id="dirModal">
+  <div class="modal">
+    <h2>📁 اختيار فولدر</h2>
+    <div class="dirpath" id="dirPath" dir="ltr"></div>
+    <div class="dirlist" id="dirList"></div>
+    <div class="formerr hidden" id="dirErr"></div>
+    <div class="modal-foot">
+      <button class="btn primary" type="button" id="dirUse">استخدم الفولدر ده</button>
+      <button class="btn" type="button" id="dirCancel">إلغاء</button>
+    </div>
   </div>
 </div>
 
@@ -2682,9 +2705,12 @@
       if(lb){
         // v1.7.1: الرقم على تبويب السجل = الحوادث اللي لسه ما اتفتحتش، وبيتصفّر لما تفتح السجل.
         // عدد المفتوح دلوقتي بيبان جوّه الصفحة نفسها.
+        // v1.7.2: الرقم بيظهر بس لما يكون فيه حادثة واحدة على الأقل ما اتفتحتش.
+        // «0» جنب السجل مش معلومة، فبيتشال خالص.
         var unread = incidents.unread_count || 0;
-        lb.textContent = unread;
-        lb.classList.toggle("zero", !unread);
+        lb.textContent = unread > 0 ? unread : "";
+        lb.classList.toggle("hidden", !(unread > 0));
+        lb.classList.toggle("zero", false);
         lb.classList.toggle("red", unread > 0);
       }
       var sub = $("hSub");
@@ -4553,6 +4579,13 @@
   $("sStartup").addEventListener("change", toggleStartup);
   // v1.6.4: النسخة الأسبوعية — اختيار فولدر، وتشغيلها مرة دلوقتي
   if($("sAutoBackupPick")) $("sAutoBackupPick").addEventListener("click", pickBackupFolder);
+  if($("dirCancel")) $("dirCancel").addEventListener("click", function(){ $("dirModal").classList.add("hidden"); });
+  if($("dirUse")) $("dirUse").addEventListener("click", function(){
+    if(!dirState.path) return;
+    if($("sAutoBackupDir")) $("sAutoBackupDir").value = dirState.path;
+    $("dirModal").classList.add("hidden");
+    fillScheduleHelp();
+  });
   if($("sAutoBackupFreq")) $("sAutoBackupFreq").addEventListener("change", syncBackupFreq);
   if($("sAutoBackupNow")) $("sAutoBackupNow").addEventListener("click", autoBackupNow);
   if($("sAutoBackupDir")) $("sAutoBackupDir").addEventListener("change", fillScheduleHelp);
@@ -4595,18 +4628,60 @@
     }
   }
 
+  // v1.7.2: تصفح الفولدرات جوّه الصفحة. النافذة الأصلية كانت بتتفتح في العملية
+  // اللي بترد على الطلب، والخدمة شغالة في جلسة من غير شاشة — فالزرار كان بيعمل
+  // ولا حاجة. ده بيشتغل من الخدمة ومن النسخة العادية زي بعض.
+  var dirState = {path: ""};
   function pickBackupFolder(){
-    var btn = $("sAutoBackupPick");
-    if(btn) btn.disabled = true;
-    fetch("/api/pick-folder", {method:"POST", headers:{"Content-Type":"application/json"}, body:""})
-      .then(function(r){ return r.json(); })
-      .then(function(d){
-        if(btn) btn.disabled = false;
-        if(d && d.path){ $("sAutoBackupDir").value = d.path; fillScheduleHelp(); return; }
-        if(d && d.cancelled) return;
-        toast((d && d.error) || L("مقدرتش أفتح نافذة الفولدر — اكتب المسار بإيدك", "Could not open the folder picker - type the path instead"), false);
+    var start = ($("sAutoBackupDir") && $("sAutoBackupDir").value.trim()) || "";
+    openDirPicker(start);
+  }
+  function openDirPicker(path){
+    dirState.path = path || "";
+    $("dirErr").classList.add("hidden");
+    $("dirModal").classList.remove("hidden");
+    loadDir(dirState.path);
+  }
+  function loadDir(path){
+    var list = $("dirList");
+    list.innerHTML = '<div class="dirrow">' + L("بقرا…", "Reading…") + '</div>';
+    fetch("/api/fs/list?path=" + encodeURIComponent(path || ""), {cache:"no-store"})
+      .then(function(r){ return r.json().then(function(d){ return {ok:r.ok, d:d || {}}; }); })
+      .then(function(res){
+        var d = res.d;
+        if(!res.ok || d.error){
+          $("dirErr").textContent = d.error || L("مش قادر أقرا الفولدر ده.", "Could not read that folder.");
+          $("dirErr").classList.remove("hidden");
+        }
+        dirState.path = d.path || "";
+        $("dirPath").textContent = dirState.path || L("(اختار سواقة أو فولدر)", "(pick a drive or a folder)");
+        list.innerHTML = "";
+        if(d.parent || (dirState.path && d.roots && d.roots.length)){
+          list.appendChild(dirRow(L("↑ فوق", "↑ Up"), d.parent || "", true));
+        }
+        var roots = d.roots || [];
+        if(!dirState.path){
+          roots.forEach(function(root){ list.appendChild(dirRow("💽 " + root, root, false)); });
+        }
+        (d.dirs || []).forEach(function(item){ list.appendChild(dirRow("📁 " + item.name, item.path, false)); });
+        if(!list.children.length){
+          list.innerHTML = '<div class="dirrow">' + L("مفيش فولدرات جوّه الفولدر ده.", "No folders inside this one.") + '</div>';
+        }
       })
-      .catch(function(){ if(btn) btn.disabled = false; toast(L("مش قادر أوصل للسيرفر", "Cannot reach the server"), false); });
+      .catch(function(){
+        list.innerHTML = "";
+        $("dirErr").textContent = L("مش قادر أوصل للسيرفر.", "Cannot reach the server.");
+        $("dirErr").classList.remove("hidden");
+      });
+  }
+  function dirRow(text, path, up){
+    var row = document.createElement("button");
+    row.type = "button";
+    row.className = "dirrow" + (up ? " up" : "");
+    row.setAttribute("data-nt", "1");
+    row.textContent = text;
+    row.addEventListener("click", function(){ loadDir(path); });
+    return row;
   }
 
   function autoBackupNow(){
@@ -5947,6 +6022,13 @@
     "خد نسخة احتياطية قبل المسح": "Take a backup before wiping",
     "اكتب RESTORE عشان تأكد": "Type RESTORE to confirm",
     "امسح اللي مختار": "Wipe what is ticked",
+    "📁 اختيار فولدر": "📁 Pick a folder",
+    "استخدم الفولدر ده": "Use this folder",
+    "↑ فوق": "↑ Up",
+    "(اختار سواقة أو فولدر)": "(pick a drive or a folder)",
+    "مفيش فولدرات جوّه الفولدر ده.": "No folders inside this one.",
+    "مش قادر أقرا الفولدر ده.": "Could not read that folder.",
+    "بقرا…": "Reading…",
     "نزّل التسطيبة": "Download the setup",
     "بتنزل في فولدر التحميلات. افتحها بالدبل كليك، وهي اللي بتوقف الخدمة وتبدّل الملفات في نفس الفولدر.": "It goes to your Downloads folder. Open it with a double-click: the setup stops the service and replaces the files in the same folder.",
     "إيقاف مؤقت (صيانة)": "Pause (maintenance)",

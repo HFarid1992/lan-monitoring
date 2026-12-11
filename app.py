@@ -575,8 +575,10 @@ DEFAULT_SETTINGS = {
     "slow_ms": 300,
     "alerts": True,
     # ---- الشكل واللغة ----
-    "lang": "ar",
-    "theme": "dark",
+    # v1.7.2: الافتراضي بقى إنجليزي وثيم فاتح. الملف المحفوظ عند المستخدم
+    # بيتقرا زي ما هو، فمفيش حد بيتغيّر اختياره بالترقية.
+    "lang": "en",
+    "theme": "light",
     "card_size": "md",
     # v1.5.5: عمود التنقل الجانبي مطوي ولا مفتوح (بيتحفظ مع باقي الإعدادات)
     "nav_collapsed": False,
@@ -6209,6 +6211,13 @@ class Handler(BaseHTTPRequestHandler):
             except (TypeError, ValueError):
                 want = 200
             self._json(200, log_tail(want))
+        elif path == "/api/fs/list":
+            # v1.7.2: تصفح الفولدرات جوّه الداشبورد. GET، ومحتاج جلسة، وبيرجع
+            # فولدرات بس — النافذة الأصلية مش بتظهر من الخدمة (جلسة من غير شاشة).
+            if not self._require_auth():
+                return
+            query = parse_qs(urlparse(self.path).query)
+            self._json(200, fs_list((query.get("path") or [""])[0]))
         elif path == "/api/incidents":
             if not self._require_auth():
                 return
@@ -6944,6 +6953,57 @@ def pick_folder():
     if not path:
         return {"path": "", "cancelled": True}
     return {"path": path}
+
+
+def fs_roots():
+    """جذور التصفح: سواقات الويندوز الموجودة، أو / على غير ويندوز."""
+    roots = []
+    if os.name == "nt":
+        for code in range(ord("A"), ord("Z") + 1):
+            drive = "%s:\\" % chr(code)
+            try:
+                if os.path.exists(drive):
+                    roots.append(drive)
+            except OSError:
+                pass
+    else:
+        roots = ["/"]
+    return roots
+
+
+def fs_list(path=""):
+    """v1.7.2: تصفح الفولدرات من داخل الداشبورد.
+
+    النافذة الأصلية بتتفتح في العملية اللي بترد على الطلب — ولو كانت الخدمة
+    (جلسة صفر، LocalSystem) مفيش شاشة تظهر عليها، فالزرار كان بيعمل ولا حاجة.
+    اللي بيرجع هنا فولدرات بس، مفيش أي محتوى ملفات.
+    """
+    path = str(path or "").strip().strip('"')
+    if not path:
+        return {"path": "", "parent": "", "roots": fs_roots(), "dirs": []}
+    path = os.path.abspath(os.path.expanduser(path))
+    if not os.path.isdir(path):
+        return {"error": _lang_pick("المسار ده مش فولدر موجود: %s", "That path is not an existing folder: %s") % path,
+                "path": path, "parent": "", "roots": fs_roots(), "dirs": []}
+    try:
+        names = sorted(os.listdir(path), key=lambda item: item.lower())
+    except OSError as exc:
+        return {"error": _lang_pick("مش قادر أقرا الفولدر: %s", "Could not read that folder: %s") % exc,
+                "path": path, "parent": "", "roots": fs_roots(), "dirs": []}
+    dirs = []
+    for name in names:
+        full = os.path.join(path, name)
+        try:
+            if os.path.isdir(full):
+                dirs.append({"name": name, "path": full})
+        except OSError:
+            continue
+        if len(dirs) >= 400:
+            break
+    parent = os.path.dirname(path.rstrip("\\/"))
+    if os.name == "nt" and len(path.rstrip("\\/")) <= 2:
+        parent = ""
+    return {"path": path, "parent": parent, "roots": fs_roots(), "dirs": dirs}
 
 
 def startup_status():
