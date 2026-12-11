@@ -29,7 +29,7 @@ A fresh install starts in English with the light theme. Change both in Settings 
 
 ## Build and tests
 
-GitHub Actions builds the exe on every `v*` tag and attaches the files to a release (`.github/workflows/build.yml`). Every build runs the unit tests in `ci/`, then `ci/check-bundle.ps1`, `ci/check-version.ps1` (version labels on the built artifacts, plus a self-test that a wrong footer fails), `ci/smoke.ps1`, `ci/e2e_backup.py`, `ci/test_factory_reset.py` (each subset wipes only what it names, RESTORE is enforced for all-data, the offered backup restores), and `ci/ui_audit.py` (the settings, Backup & Restore, factory default and update screens rendered in a real browser, in both languages, with a screenshot of each).
+GitHub Actions builds the exe on every `v*` tag and attaches the files to a release (`.github/workflows/build.yml`). Every build runs the unit tests in `ci/`, then `ci/check-bundle.ps1`, `ci/check-version.ps1` (version labels on the built artifacts, plus a self-test that a wrong footer fails), `ci/smoke.ps1`, `ci/e2e_backup.py`, `ci/test_factory_reset.py` (each subset wipes only what it names, RESTORE is enforced for all-data, the offered backup restores), and `ci/ui_audit.py` (the settings, Backup & Restore, factory default, folder browser and update screens rendered in a real browser, in both languages, with a screenshot of each), and `ci/test_strings.py` (every user-visible string, native dialogs included, must go through the translation layer).
 
 ## Troubleshooting
 

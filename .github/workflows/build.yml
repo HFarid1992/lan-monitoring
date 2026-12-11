@@ -318,6 +318,14 @@ jobs:
           $dest = Join-Path $env:RUNNER_TEMP 'v167'
           Expand-Archive "out/LanMonitoring-${{ needs.build.outputs.version }}-windows.zip" -DestinationPath $dest -Force
           ./ci/test_task.ps1 -Exe "$dest/LanMonitoring/LanMonitoring.exe" -DataDir (Join-Path $env:RUNNER_TEMP 'v167data')
+      - name: No string bypasses the translation layer (native dialogs included)
+        shell: pwsh
+        run: |
+          # v1.7.2: المشي على الـDOM مش بيشوف confirm/alert/prompt ولا النص اللي
+          # بيتحط في textContent. الفحص ده بيقرا الصفحة نفسها ويفشل على أي نص
+          # عربي مش جوه L("عربي", "English").
+          python ci/test_strings.py web/index.html
+          if ($LASTEXITCODE -ne 0) { throw 'a user-visible string bypasses the translation layer' }
       - name: Defaults are English and light on a fresh folder, and an existing choice is kept
         shell: pwsh
         run: |
