@@ -131,7 +131,7 @@ INCIDENTS_FILE = os.path.join(DATA_DIR, "incidents.json")
 SESSIONS_FILE = os.path.join(DATA_DIR, "sessions.json")
 WEB_DIR = os.path.join(BASE_DIR, "web")
 
-APP_VERSION = "1.7.2"
+APP_VERSION = "1.7.3"
 
 # --------------------------------------------------------------------------
 # الترجمة — عربي (افتراضي) وإنجليزي
@@ -628,6 +628,9 @@ DEFAULT_SETTINGS = {
     "auto_backup_time": "09:00",
     "auto_backup_secrets": False,
     "auto_backup_snmp": False,
+    # v1.7.3: باسورد اختياري للنسخة التلقائية. بيتحفظ على الجهاز عشان النسخة
+    # تشتغل لوحدها في ميعادها، وبيتشال من أي نسخة بتتصدّر (مش بيتكتب جوه الملف).
+    "auto_backup_password": "",
     "auto_backup_freq": "week",
     "auto_backup_daily_time": "09:00",
 }
@@ -4338,6 +4341,7 @@ class Store:
             token = settings.pop("tg_token", "") or ""
             community = settings.pop("snmp_community", "") or ""
             settings.pop("auth", None)
+            settings["auto_backup_has_password"] = bool(settings.pop("auto_backup_password", ""))
             settings["tg_has_token"] = bool(token)
             settings["snmp_has_community"] = bool(community)
             settings["auth_set"] = bool(self.settings.get("auth"))
@@ -5515,6 +5519,11 @@ class Store:
                 self.settings["auto_backup_daily_time"] = _clean_hhmm(text, "09:00")
             if "auto_backup_secrets" in payload:
                 self.settings["auto_backup_secrets"] = bool(payload["auto_backup_secrets"])
+            if "auto_backup_password" in payload:
+                value = str(payload.get("auto_backup_password") or "")
+                if value and len(value) < _backup_min_password():
+                    return None, t("باسورد النسخة التلقائية لازم يكون 8 حروف على الأقل")
+                self.settings["auto_backup_password"] = value
             if "auto_backup_snmp" in payload:
                 self.settings["auto_backup_snmp"] = bool(payload["auto_backup_snmp"])
             if self.settings.get("auto_backup") and not str(self.settings.get("auto_backup_dir") or "").strip():
@@ -7674,6 +7683,8 @@ def backup_build(include_telegram, include_snmp):
             "wan": {"lines": wan.get("lines") or [], "events": wan.get("events") or []},
             "incidents": json.loads(json.dumps(STORE.incidents)),
         }
+    # v1.7.3: باسورد النسخة التلقائية مبيتكتبش جوه أي نسخة — ملف مبيشيلش مفتاحه
+    settings.pop("auto_backup_password", None)
     if not include_telegram:
         for key in BACKUP_TG_KEYS:
             settings.pop(key, None)
@@ -7685,6 +7696,11 @@ def backup_build(include_telegram, include_snmp):
             "created_at": datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
             "included": {"telegram": bool(include_telegram), "snmp": bool(include_snmp)},
             "data": data}
+
+
+def _backup_min_password():
+    mod = _import_crypto()
+    return int(getattr(mod, "MIN_PASSWORD_LEN", 8)) if mod else 8
 
 
 def backup_export(include_telegram, include_snmp, protect, password, password2):
@@ -7768,7 +7784,19 @@ def run_auto_backup(store=None, folder=None, keep=None, secrets=None, snmp=None,
         os.makedirs(folder, exist_ok=True)
     except Exception as exc:
         return False, None, t("مش قادر أفتح فولدر النسخة %s: %s") % (folder, exc)
-    blob, name, _summary = backup_export(bool(secrets), bool(snmp), False, "", "")
+    # v1.7.3: لو فيه باسورد للنسخة التلقائية، الملف بيتشفر بيه. ولو الباسورد
+    # موجود ومش صالح، الدورة بتفشل وبتقول السبب — مفيش كتابة نسخة مكشوفة بدلًا منه.
+    auto_password = str(settings.get("auto_backup_password") or "")
+    if auto_password:
+        if len(auto_password) < _backup_min_password():
+            return False, None, t("باسورد النسخة التلقائية أقل من 8 حروف، والنسخة ماتكتبتش")
+        if _import_crypto() is None:
+            return False, None, t("التشفير مش متاح في النسخة دي، والنسخة ماتكتبتش")
+    try:
+        blob, name, _summary = backup_export(bool(secrets), bool(snmp), bool(auto_password),
+                                             auto_password, auto_password)
+    except ValueError as exc:
+        return False, None, str(exc)
     path = os.path.join(folder, name)
     tmp = path + ".part"
     try:

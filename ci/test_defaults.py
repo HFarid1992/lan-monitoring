@@ -103,7 +103,7 @@ def main():
     if FAILS:
         print("\n%d check(s) failed" % len(FAILS))
         return 1
-    print("\nv1.7.2 default language and theme checks passed")
+    print("\ndefault language and theme checks passed")
     return 0
 
 

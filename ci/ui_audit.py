@@ -190,9 +190,11 @@ def wait_for(cdp, expression, seconds=30):
 def shot(cdp, path, selector=None, pad=8):
     clip = None
     if selector:
+        # إحداثيات الصفحة مش إحداثيات الشاشة: لو الصفحة متزحزحة، أو العنصر جوه
+        # حاوية بتتزحزح لوحدها، الصورة كانت بتطلع فاضية.
         box = cdp.js("""(function(){var e=document.querySelector(%s); if(!e) return null;
             var r=e.getBoundingClientRect();
-            return {x:r.x,y:r.y,width:r.width,height:r.height};})()""" % json.dumps(selector))
+            return {x:r.x+window.scrollX,y:r.y+window.scrollY,width:r.width,height:r.height};})()""" % json.dumps(selector))
         if box and box.get("width"):
             clip = {"x": max(box["x"] - pad, 0), "y": max(box["y"] - pad, 0),
                     "width": box["width"] + pad * 2, "height": box["height"] + pad * 2, "scale": 1}
@@ -278,6 +280,31 @@ def main():
         shot(cdp, os.path.join(args.out, "settings-backup.png"))
         shot(cdp, os.path.join(args.out, "settings-wipe-zone.png"), ".wipe-zone")
 
+        # ---- v1.7.3: the automatic backup password box. بنفتح المفتاح عشان
+        # الخانتين يبانوا، وبنصوّرهم، وبنفشل لو النص فضل عربي في واجهة إنجليزي.
+        cdp.js("""(function(){var t=document.querySelector('#sAutoBackupPw');
+            if(t){t.checked=true; t.dispatchEvent(new Event('change'));}})()""")
+        time.sleep(0.6)
+        cdp.js("(function(){var b=document.querySelector('#abPwBox'); if(b) b.scrollIntoView({block:'center'});})()")
+        time.sleep(0.5)
+        report["auto_backup_pw"] = cdp.js(r"""(function(){
+            var box = document.querySelector('#abPwBox');
+            if(!box) return {missing: true};
+            var one = document.querySelector('#sAutoBackupPw1');
+            var two = document.querySelector('#sAutoBackupPw2');
+            var r = box.getBoundingClientRect(), st = getComputedStyle(box);
+            return {visible: (!box.classList.contains('hidden') && st.display !== 'none'
+                              && r.height > 0 && r.width > 0),
+                    text: box.innerText,
+                    fields: !!one && !!two,
+                    types: [one ? one.type : "", two ? two.type : ""],
+                    min_note: /8/.test(box.innerText || "")};
+        })()""")
+        shot(cdp, os.path.join(args.out, "settings-backup-password.png"), "#abPwBox")
+        cdp.js("""(function(){var t=document.querySelector('#sAutoBackupPw');
+            if(t){t.checked=false; t.dispatchEvent(new Event('change'));}})()""")
+        time.sleep(0.4)
+
         # ---- the Log badge: hidden at zero, shown only when something is unread.
         # بنعلّم الحوادث كلها كمقروءة الأول، عشان نشوف حالة الصفر بنفس الطريقة
         # اللي المستخدم بيوصلها.
@@ -287,14 +314,19 @@ def main():
         cdp.js("location.reload()")
         wait_for(cdp, "!!document.querySelector('#setBtn')", 40)
         time.sleep(2.0)
-        report["log_badge"] = {
-            "hidden_when_zero": None,
-            "hidden": cdp.js("document.querySelector('#logBadge').classList.contains('hidden')"),
-            "text": cdp.js("document.querySelector('#logBadge').textContent"),
-            "sidebar_visible": cdp.js("!!document.querySelector('#logBadge')"),
-        }
-        # «0» جنب السجل ممنوع يبان: بعد ما اتعلّم الكل كمقروء، الشارة لازم تكون مخفية
-        report["log_badge"]["hidden_when_zero"] = bool(report["log_badge"]["hidden"])
+        report["log_badge"] = cdp.js(r"""(function(){
+            var b = document.querySelector('#logBadge');
+            if(!b) return {missing: true};
+            var r = b.getBoundingClientRect(), st = getComputedStyle(b);
+            return {cls: b.className, text: b.textContent, display: st.display,
+                    w: Math.round(r.width), h: Math.round(r.height),
+                    hidden: b.classList.contains('hidden'),
+                    box: (r.width > 0 && r.height > 0 && st.display !== 'none')};
+        })()""")
+        # v1.7.3: صفر معناه مفيش شارة خالص — لا صندوق، ولا «0» باهت
+        badge = report["log_badge"] or {}
+        report["log_badge"]["hidden_when_zero"] = (
+            bool(badge.get("hidden")) and not badge.get("box") and (badge.get("text") or "") == "")
         shot(cdp, os.path.join(args.out, "sidebar.png"), ".snav")
 
         # ---- the folder browser: the native dialog cannot open from a service process
@@ -432,6 +464,16 @@ def main():
 
         print(json.dumps(report, ensure_ascii=False, indent=2))
         bad = len(report["whole_page"]["missing"]) if args.lang == "en" else 0
+        if not report["log_badge"].get("hidden_when_zero"):
+            bad += 1
+            print("FAIL the Log badge still renders something at zero unread: %s" % report["log_badge"])
+        pw = report.get("auto_backup_pw") or {}
+        if not (pw.get("visible") and pw.get("fields") and pw.get("types") == ["password", "password"]):
+            bad += 1
+            print("FAIL the automatic backup password box is not there when the switch is on: %s" % pw)
+        elif args.lang == "en" and any("\u0600" <= ch <= "\u06ff" for ch in (pw.get("text") or "")):
+            bad += 1
+            print("FAIL the automatic backup password box is still Arabic in the English UI: %s" % pw.get("text"))
         if report["external_links"]:
             bad += 1
             print("FAIL a link navigates the page away instead of opening a new tab: %s" % report["external_links"])

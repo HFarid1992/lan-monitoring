@@ -249,7 +249,7 @@ def main():
         for name in FAILS:
             print("  - " + name)
         return 1
-    print("\nv1.7.2 factory reset checks passed")
+    print("\nfactory reset checks passed")
     return 0
 
 
