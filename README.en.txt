@@ -1,6 +1,6 @@
 ﻿==========================================================
  Lan Monitoring - network and server monitoring
- Version 1.7.4
+ Version 1.7.5
 ==========================================================
 
 This file explains the tool from the first install (or the first
@@ -34,7 +34,46 @@ field is written with the exact name you see on screen.
 Everything below explains each piece in detail.
 
 ==========================================================
- 0.1) What is new in 1.7.4
+ 0.1) What is new in 1.7.5
+==========================================================
+
+  1. There is a Reports tab. One page answers "how was the
+     network this period": average uptime, incidents, total
+     downtime, average latency, the worst device and the best
+     device at the top, then a chart of uptime over the period,
+     the incidents by hour of the day, a chart of average
+     latency, a short summary in plain words, a table of every
+     device you can sort by clicking a column, the internet lines
+     with their availability and speed, and the line events.
+
+  2. The period is Today, Week, Month, or Custom. Custom opens a
+     "From" and a "To" date box; one date in both boxes is a
+     single day. The device list beside them narrows the whole
+     page to one device.
+
+  3. Two exports sit in the corner: "Export CSV" writes the
+     device table as a CSV file, and "Export PDF" opens the
+     browser's print window on a clean copy of the page with your
+     company name and the period on it, so it can be printed or
+     sent to a client.
+
+  4. The numbers come from the check history the tool already
+     keeps, so the report costs nothing extra while it runs. Each
+     hour now also stores its slowest answer, which is where the
+     "Max latency" column gets its value.
+
+  5. The page is translated like the rest of the dashboard, and
+     ci/test_reports.py in the build checks the period maths, the
+     KPIs, the hourly and daily series, the line availability and
+     the CSV columns.
+
+  6. This file and the Arabic one are updated to 1.7.5.
+
+==========================================================
+
+
+==========================================================
+ 0.2) What is new in 1.7.4
 ==========================================================
 
   1. The interface list in "Add internet line" speaks the
@@ -70,7 +109,7 @@ Everything below explains each piece in detail.
   4. This file and the Arabic one are updated to 1.7.4.
 
 ==========================================================
- 0.2) What is new in 1.7.3
+ 0.3) What is new in 1.7.3
 ==========================================================
 
   1. The automatic backup can be password protected. In Settings
@@ -99,7 +138,7 @@ Everything below explains each piece in detail.
   3. This file and the Arabic one are updated to 1.7.3.
 
 ==========================================================
- 0.3) What is new in 1.7.2
+ 0.4) What is new in 1.7.2
 ==========================================================
 
   1. "Start with Windows" no longer fails when the app runs as the
@@ -158,7 +197,7 @@ Everything below explains each piece in detail.
   9. This file and the Arabic one are updated to 1.7.2.
 
 ==========================================================
- 0.4) What is new in 1.7.1
+ 0.5) What is new in 1.7.1
 ==========================================================
 
   1. The update now reaches you even when the tool runs as a
@@ -197,7 +236,7 @@ Everything below explains each piece in detail.
   7. This file and the Arabic one are updated to 1.7.1.
 
 ==========================================================
- 0.5) What is new in 1.7.0
+ 0.6) What is new in 1.7.0
 ==========================================================
 
   1. The tool can now run as a real Windows service, named
@@ -225,7 +264,7 @@ Everything below explains each piece in detail.
   5. This file and the Arabic one are updated to 1.7.0.
 
 ==========================================================
- 0.6) What is new in 1.6.9
+ 0.7) What is new in 1.6.9
 ==========================================================
 
   1. A stalled name lookup can no longer stall a check. A device that is
@@ -248,7 +287,7 @@ Everything below explains each piece in detail.
   3. This file and the Arabic one are updated to 1.6.9.
 
 ==========================================================
- 0.7) What is new in 1.6.8
+ 0.8) What is new in 1.6.8
 ==========================================================
 
   1. English mode is clean on the diagnostics page. These lines still
@@ -266,7 +305,7 @@ Everything below explains each piece in detail.
   3. This file and the Arabic one are updated to 1.6.8.
 
 ==========================================================
- 0.8) What is new in 1.6.7
+ 0.9) What is new in 1.6.7
 ==========================================================
 
   1. A one-click install: LanMonitoring-<version>-setup.exe. It installs
