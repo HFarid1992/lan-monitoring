@@ -2,16 +2,29 @@
 
 Network and server monitoring: ping/port checks, incident log, WAN lines over SNMP, syslog, Telegram alerts, device discovery. Web dashboard on port 8080.
 
-## Install (Windows)
+Current version: 1.7.4.
+
+There are two ways to run it. Pick one; everything after that is the same.
+
+## Normal install: the setup and the Windows service
 
 Download `LanMonitoring-<version>-setup.exe` from the [latest release](../../releases/latest) and run it. Press Next until it finishes; at the end Windows asks once for administrator approval, because the setup registers the Windows service `LanMonitoring`.
 
-- The files go into `%LOCALAPPDATA%\Programs\LanMonitoring` for the current user. The service is what runs the app: Automatic, as LocalSystem, so monitoring starts at boot with nobody logged in and keeps running after you close the browser.
-- If you refuse the administrator prompt, the app is still installed and works as a desktop app, but it will not start with Windows until the service is registered. Do it once from an administrator command line: `LanMonitoring.exe --install-service`.
+- The files go into `%LOCALAPPDATA%\Programs\LanMonitoring` for the current user. The service is what runs the app: Automatic, as LocalSystem, so monitoring starts at boot with nobody logged in and keeps running after you close the browser. There is nothing to switch on in Settings: the service is the start-with-Windows.
+- "Lan Monitoring" appears in the Start Menu, with "Uninstall Lan Monitoring" next to it. To stop, start or restart the monitoring, use `services.msc` (service name `LanMonitoring`), or the tray icon.
+- If you refuse the administrator prompt, the program is still installed but no service is registered, so it only runs while you start it. Register the service later from an administrator command line: `LanMonitoring.exe --install-service`.
 - Your data stays in `%APPDATA%\LanMonitoring`. The setup and the uninstaller never touch it.
 - The exe is not code-signed, so SmartScreen may say "Windows protected your PC" the first time. Press More info, then Run anyway.
+- Updates happen inside the app, and the installed copy is replaced in place while the service keeps running.
 
-The `LanMonitoring-<version>-windows.zip` and the single-file exe are still attached to every release for a copy you can run from any folder without installing anything. They are the fallback, not the way in.
+## Portable copy: run it from a folder
+
+The same release also carries `LanMonitoring-<version>-windows.zip` and `LanMonitoring-onefile-<version>.exe`.
+
+- Unzip the whole archive into a fixed folder, for example `C:\Lan Monitoring`, and double-click `LanMonitoring.exe`. Never run it from inside the zip, and keep the exe next to the `_internal` folder. The single-file exe is the same thing in one file: it unpacks itself into a temporary folder when it starts.
+- Nothing is installed and no service is registered. It runs under the account that started it, it stops when you sign out or close it, and it does not start with Windows by itself. If you need it monitoring at boot with nobody logged in, use the setup above.
+- It uses the same data folder, `%APPDATA%\LanMonitoring`, so a portable copy and an installed copy on the same machine see the same devices and settings.
+- To update it, download the new archive and unzip it into a new folder.
 
 A fresh install starts in English with the light theme. Change both in Settings -> "Appearance and language"; an existing choice is never overwritten by an upgrade.
 
@@ -22,7 +35,6 @@ A fresh install starts in English with the light theme. Change both in Settings 
 - Settings -> "Backup & Restore": export a backup (devices, settings, internet lines, incidents; the Telegram token and SNMP settings are opt-in, password protection on by default), restore one from a file, and below a divider the factory default action.
 - The automatic backup can be password protected (1.7.3): tick "Protect the automatic backup with a password", and every run writes an encrypted file. The password is saved in the settings file, like the Telegram token, because the run has no one at the keyboard; a run that cannot encrypt fails and says why instead of writing a plain file.
 - Factory default deletes whichever of devices, logs, internet lines and settings you tick, or all of them with "Delete all data". It offers a backup first (yes preselected, and if you skip it you get a warning that the data cannot be recovered), and deleting all data requires typing RESTORE. The dashboard password is never deleted.
-- Settings -> "Start with Windows" exists for a desktop copy. When the app runs as the service it is replaced by a line saying the service already starts with Windows, because a Startup shortcut would only start a second copy that the single-instance guard closes.
 
 ## Run from source
 
@@ -30,7 +42,7 @@ A fresh install starts in English with the light theme. Change both in Settings 
 
 ## Build and tests
 
-GitHub Actions builds the exe on every `v*` tag and attaches the files to a release (`.github/workflows/build.yml`). Every build runs the unit tests in `ci/`, then `ci/check-bundle.ps1`, `ci/check-version.ps1` (version labels on the built artifacts, plus a self-test that a wrong footer fails), `ci/smoke.ps1`, `ci/e2e_backup.py`, `ci/test_factory_reset.py` (each subset wipes only what it names, RESTORE is enforced for all-data, the offered backup restores), and `ci/ui_audit.py` (the settings, Backup & Restore, factory default, folder browser and update screens rendered in a real browser, in both languages, with a screenshot of each), and `ci/test_strings.py` (every user-visible string, native dialogs included, must go through the translation layer).
+GitHub Actions builds the exe on every `v*` tag and attaches the files to a release (`.github/workflows/build.yml`). Every build runs the unit tests in `ci/`, then `ci/check-bundle.ps1`, `ci/check-version.ps1` (version labels on the built artifacts, plus a self-test that a wrong footer fails), `ci/smoke.ps1`, `ci/e2e_backup.py`, `ci/test_factory_reset.py` (each subset wipes only what it names, RESTORE is enforced for all-data, the offered backup restores), `ci/ui_audit.py` (every tab and every modal rendered in a real browser in both languages, with a screenshot of each, failing if Arabic is left in the English dashboard), and `ci/test_strings.py` (every user-visible string, native dialogs and glued-together text included, must have an English form).
 
 ## Troubleshooting
 

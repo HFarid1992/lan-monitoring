@@ -140,6 +140,26 @@ check("StartServiceCtrlDispatcherW" in app and "RegisterServiceCtrlHandlerExW" i
 check('"--data-dir"' in app, "the service can be pointed at the user's data folder")
 check("ci/test_service.ps1" in workflow, "build.yml proves the Windows service on the runner")
 
+# v1.7.4: the repo readme must describe both ways in, at the current version,
+# and must not send anyone back to the old Startup-folder switch.
+md = read("README.md")
+check("1.7.4" in md, "README.md carries the current version")
+check("--install-service" in md and "Normal install: the setup and the Windows service" in md,
+      "README.md describes the setup and the Windows service as the normal way in")
+check("Portable copy: run it from a folder" in md,
+      "README.md gives the portable copy its own section")
+check("Startup folder" not in md and "Start with Windows" not in md,
+      "README.md says nothing about the old start-with-Windows switch")
+guide_en = read("README.en.txt")
+guide_ar = read("README.ar.txt")
+check("c2b) The portable copy" in guide_en and "ج٢ب) النسخة المحمولة" in guide_ar,
+      "both guides have a portable-copy section of their own")
+check("Start with Windows\": the switch" not in guide_en,
+      "the English guide no longer teaches the old switch")
+import re as _re
+stale = _re.findall(r"LanMonitoring-\d+\.\d+\.\d+-setup\.exe", guide_en + guide_ar + md)
+check(not stale, "the docs never pin an old setup file name (%s)" % stale[:3])
+
 if FAILS:
     print("\n%d check(s) failed:" % len(FAILS))
     for f in FAILS:
