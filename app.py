@@ -570,6 +570,14 @@ NET_MARKERS = (
 )
 NET_CHECK_TIMEOUT = 5.0
 
+# v1.7.2: لغة وثيم التثبيت الجديد
+DEFAULT_LANG = "en"
+DEFAULT_THEME = "light"
+# وملف إعدادات قديم من غير المفتاحين دول كان شغال بالعربي والغامق — الترقية
+# مش بتغيّر اللي المستخدم شايفه.
+LEGACY_LANG = "ar"
+LEGACY_THEME = "dark"
+
 DEFAULT_SETTINGS = {
     "interval": 30,
     "slow_ms": 300,
@@ -577,8 +585,8 @@ DEFAULT_SETTINGS = {
     # ---- الشكل واللغة ----
     # v1.7.2: الافتراضي بقى إنجليزي وثيم فاتح. الملف المحفوظ عند المستخدم
     # بيتقرا زي ما هو، فمفيش حد بيتغيّر اختياره بالترقية.
-    "lang": "en",
-    "theme": "light",
+    "lang": DEFAULT_LANG,
+    "theme": DEFAULT_THEME,
     "card_size": "md",
     # v1.5.5: عمود التنقل الجانبي مطوي ولا مفتوح (بيتحفظ مع باقي الإعدادات)
     "nav_collapsed": False,
@@ -2403,7 +2411,13 @@ class Store:
 
     # ---- تحميل وحفظ ----
     def _load(self):
-        if os.path.exists(self.settings_path):
+        # v1.7.2: الافتراضي الجديد (إنجليزي + ثيم فاتح) للتثبيت الجديد بس.
+        # ملف إعدادات موجود من قبل ما المفتاحين دول يتولدوا كان شغال بالعربي
+        # والثيم الغامق، فمفتاح ناقص مش معناه «إنجليزي» — معناه «سيب اللي كان».
+        had_settings = os.path.exists(self.settings_path)
+        missing_lang = had_settings
+        missing_theme = had_settings
+        if had_settings:
             try:
                 with open(self.settings_path, encoding="utf-8") as f:
                     saved = json.load(f)
@@ -2413,8 +2427,14 @@ class Store:
                             self.settings[key] = saved[key]
                     if isinstance(saved.get("auth"), dict):
                         self.settings["auth"] = saved["auth"]
+                    missing_lang = "lang" not in saved
+                    missing_theme = "theme" not in saved
             except Exception as exc:
                 safe_print(t("[تنبيه] settings.json فيه مشكلة، هنستخدم الإعدادات الافتراضية: %s") % exc)
+        if missing_lang:
+            self.settings["lang"] = LEGACY_LANG
+        if missing_theme:
+            self.settings["theme"] = LEGACY_THEME
         self._sanitize_settings()
 
         if os.path.exists(self.hosts_path):

@@ -53,6 +53,20 @@ def main():
         check(not hits, "every %s string goes through L() (%d bare%s)"
               % (label, len(hits), (": " + " | ".join(hits[:4])) if hits else ""))
 
+    # ---- كل لينك خارجي بيفتح في تاب جديد، عشان اللي المستخدم بيكتبه ميضيعش
+    anchors = re.findall(r"<a\b[^>]*>", html, re.I)
+    bad_links = []
+    for tag in anchors:
+        href = re.search(r'href\s*=\s*["\']([^"\']+)', tag, re.I)
+        if not href or not re.match(r"https?:", href.group(1), re.I):
+            continue
+        if "target=" not in tag.lower() or "_blank" not in tag.lower():
+            bad_links.append(href.group(1))
+        elif "noopener" not in tag.lower():
+            bad_links.append(href.group(1))
+    check(not bad_links, "every external link opens in a new tab with noopener (%d bad: %s)"
+          % (len(bad_links), bad_links[:4]))
+
     if FAILS:
         print("\n%d check(s) failed" % len(FAILS))
         return 1

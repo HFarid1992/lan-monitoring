@@ -48,6 +48,10 @@ def load_app(data_dir):
 def fresh_store(app, data_dir):
     store = app.Store(app.BASE_DIR, data_dir)
     app.STORE = store
+    # v1.7.2: نصوص التنبيه والملخص بتتبني بلغة الإعدادات، والاختبار ده بيختبر
+    # النسخة العربية. الـStore بيعيد ضبط اللغة من الإعدادات (وفولدر جديد بيبدأ
+    # إنجليزي)، فبنثبّتها هنا بعد كل إنشاء.
+    app.set_lang("ar")
     return store
 
 
