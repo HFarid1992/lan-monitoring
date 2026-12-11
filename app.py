@@ -131,7 +131,7 @@ INCIDENTS_FILE = os.path.join(DATA_DIR, "incidents.json")
 SESSIONS_FILE = os.path.join(DATA_DIR, "sessions.json")
 WEB_DIR = os.path.join(BASE_DIR, "web")
 
-APP_VERSION = "1.7.4"
+APP_VERSION = "1.7.5"
 
 # --------------------------------------------------------------------------
 # الترجمة — عربي (افتراضي) وإنجليزي
@@ -670,6 +670,17 @@ CREATE_NEW_PROCESS_GROUP = 0x00000200 if IS_WINDOWS else 0
 # --------------------------------------------------------------------------
 # أدوات مساعدة
 # --------------------------------------------------------------------------
+def parse_day(text):
+    """«2026-12-05» -> بداية اليوم بالتوقيت المحلي بالثواني، أو None."""
+    text = str(text or "").strip()
+    if not text:
+        return None
+    try:
+        return int(time.mktime(time.strptime(text, "%Y-%m-%d")))
+    except (ValueError, OverflowError, TypeError):
+        return None
+
+
 def now_ts():
     return time.time()
 
@@ -2527,8 +2538,12 @@ class Store:
                 if not isinstance(row, list) or len(row) < 4:
                     continue
                 try:
+                    top = float(row[5]) if len(row) > 5 and row[5] is not None else None
+                except (TypeError, ValueError):
+                    top = None
+                try:
                     per_host[key] = [int(row[0]), int(row[1]), float(row[2]), int(row[3]),
-                                     float(row[4]) if len(row) > 4 else 0.0]
+                                     float(row[4]) if len(row) > 4 else 0.0, top]
                 except (TypeError, ValueError):
                     continue
             if per_host:
@@ -2546,13 +2561,18 @@ class Store:
             per_host = self.history.setdefault(str(host_id), {})
             row = per_host.get(hour)
             if row is None:
-                row = [0, 0, 0.0, 0, 0.0]
+                row = [0, 0, 0.0, 0, 0.0, None]
                 per_host[hour] = row
+            while len(row) < 6:
+                row.append(None)
             if ok:
                 row[0] += 1
                 if ms is not None:
                     row[2] += float(ms)
                     row[3] += 1
+                    # v1.7.5: أعلى تأخير في الساعة — عمود «أقصى تأخير» في التقرير
+                    top = row[5]
+                    row[5] = float(ms) if top is None else max(float(top), float(ms))
             else:
                 row[1] += 1
                 row[4] += float(down_s or 0)
@@ -2636,6 +2656,12 @@ class Store:
         span, _count = HISTORY_PERIODS[period]
         now = now_ts()
         start = now - span
+        rows, _events = self._wan_range_rows(start, now)
+        return {"period": period, "span_s": int(span), "server_time": now, "lines": rows}
+
+    def _wan_range_rows(self, start, end):
+        """صفوف الخطوط وأحداثها في نافذة زمنية، بنفس حساب wan_history."""
+        span = max(1.0, float(end) - float(start))
         with self.lock:
             lines = [self._wan_public_line(line) for line in self.wan["lines"]]
             events = [dict(ev) for ev in (self.wan.get("events") or [])]
@@ -2649,8 +2675,14 @@ class Store:
                 "incidents": 0,
                 "last_down_at": None,
                 "state": "down" if str(line.get("net_effective") or "") == "down" else "up",
+                "rx_mbps": line.get("rx_mbps"),
+                "tx_mbps": line.get("tx_mbps"),
+                "err_pct": line.get("err_pct"),
+                "in_errors": line.get("in_errors"),
+                "out_errors": line.get("out_errors"),
             }
         open_at = {}
+        duration_by_down = {}
         for ev in sorted(events, key=lambda item: float(item.get("at") or 0)):
             key = str(ev.get("line_id"))
             row = rows.get(key)
@@ -2667,12 +2699,13 @@ class Store:
                 began = open_at.pop(key, None)
                 if began is None:
                     began = at - float(ev.get("duration_s") or 0)
+                duration_by_down[(key, began)] = max(0.0, at - began)
                 if at > start:
                     row["down_s"] = float(row["down_s"]) + max(0.0, at - max(began, start))
         for key, began in open_at.items():
             row = rows.get(key)
             if row is not None:
-                row["down_s"] = float(row["down_s"]) + max(0.0, now - max(began, start))
+                row["down_s"] = float(row["down_s"]) + max(0.0, float(end) - max(began, start))
         result = []
         for row in rows.values():
             down_s = int(round(float(row["down_s"])))
@@ -2685,8 +2718,200 @@ class Store:
                 "last_down_at": row["last_down_at"],
                 "state": row["state"],
                 "availability": round(max(0.0, 100.0 - 100.0 * down_s / span), 1),
+                "rx_mbps": row["rx_mbps"],
+                "tx_mbps": row["tx_mbps"],
+                "err_pct": row["err_pct"],
+                "in_errors": row["in_errors"],
+                "out_errors": row["out_errors"],
             })
-        return {"period": period, "span_s": int(span), "server_time": now, "lines": result}
+        picked = []
+        for ev in sorted(events, key=lambda item: float(item.get("at") or 0), reverse=True):
+            at = float(ev.get("at") or 0)
+            if at < start or at > end:
+                continue
+            key = str(ev.get("line_id"))
+            kind = str(ev.get("kind") or "")
+            row = rows.get(key) or {}
+            picked.append({
+                "at": int(round(at)),
+                "line_id": ev.get("line_id"),
+                "line": row.get("name") or str(ev.get("line") or ""),
+                "kind": kind,
+                "duration_s": int(round(duration_by_down.get((key, at)) or 0)) if kind == "down" else None,
+                "open": bool(kind == "down" and (key, at) not in duration_by_down),
+                "err_pct": ev.get("err_pct"),
+            })
+            if len(picked) >= 12:
+                break
+        return result, picked
+
+    def report_window(self, period="day", from_date="", to_date="", now=None):
+        """(start, end, period, single_day): نافذة جاهزة، أو من تاريخ لتاريخ بالتوقيت المحلي.
+
+        «مخصص» بياخد تاريخين، ولو التاريخين نفس اليوم يبقى يوم واحد بالظبط.
+        """
+        now = now_ts() if now is None else now
+        period = str(period or "day")
+        if period == "custom":
+            first = parse_day(from_date)
+            last = parse_day(to_date)
+            if first is None and last is None:
+                period = "day"
+            else:
+                if first is None:
+                    first = last
+                if last is None or last < first:
+                    last = first
+                end = int(last) + 86399
+                if end > now:
+                    end = int(now)
+                start = int(first)
+                if start > end:
+                    start = max(0, end - 86399)
+                return start, int(end), "custom", bool(first == last)
+        span, _count = HISTORY_PERIODS.get(period, HISTORY_PERIODS["day"])
+        return int(now - span), int(now), (period if period in HISTORY_PERIODS else "day"), False
+
+    def reports_payload(self, host="all", period="day", from_date="", to_date="", now=None):
+        """تقرير الفترة: المؤشرات، سلسلة الرسومات، جدول الأجهزة، الخطوط وأحداثها."""
+        now = now_ts() if now is None else now
+        start, end, period_used, single_day = self.report_window(period, from_date, to_date, now)
+        keep = float(HISTORY_KEEP_HOURS) * 3600.0
+        if end - start > keep:
+            start = int(end - keep)
+        span = max(1.0, float(end) - float(start))
+        width = 3600.0 if span <= 48 * 3600.0 else 86400.0
+        with self.lock:
+            hosts = [{"id": h["id"], "name": h.get("name") or ""} for h in self.hosts]
+            history = dict(self.history)
+            incidents = [dict(item) for item in self.incidents]
+        if host not in ("", "all", None):
+            hosts = [h for h in hosts if str(h["id"]) == str(host)]
+        count = max(1, int(span // width) + (1 if span % width else 0))
+        # buckets end on the current clock hour (or the current day), so the axis reads
+        # 14:00 rather than 13:52; the newest partial bucket still runs up to now
+        if width >= 86400.0:
+            last = parse_day(time.strftime("%Y-%m-%d", time.localtime(end)))
+            if last is None:
+                last = int(end // 86400) * 86400
+        else:
+            last = int(end // 3600) * 3600
+        first = last - (count - 1) * width
+        buckets = []
+        for index in range(count):
+            b_start = float(first) + index * width
+            b_end = min(float(end), b_start + width)
+            buckets.append({"t": int(round(b_start)), "end": b_end,
+                            "from": max(float(start), b_start), "ok": 0.0, "fail": 0.0,
+                            "ms_sum": 0.0, "ms_n": 0.0, "down": 0.0, "incidents": 0})
+        hour_counts = [0] * 24
+        devices = []
+        for item in hosts:
+            rows = history.get(str(item["id"])) or {}
+            ok, fail, ms_sum, ms_n, down = self._window_stats(rows, start, end, now)
+            total = ok + fail
+            mine = []
+            for inc in incidents:
+                if str(inc.get("host_id")) != str(item["id"]):
+                    continue
+                at = float(inc.get("started_at") or 0)
+                if at < start or at > end:
+                    continue
+                mine.append(at)
+                hour_counts[int(time.localtime(at).tm_hour)] += 1
+                for bucket in buckets:
+                    if bucket["t"] <= at < bucket["end"]:
+                        bucket["incidents"] += 1
+                        break
+            for bucket in buckets:
+                b_ok, b_fail, b_ms, b_n, b_down = self._window_stats(rows, bucket["from"], bucket["end"], now)
+                bucket["ok"] += b_ok
+                bucket["fail"] += b_fail
+                bucket["ms_sum"] += b_ms
+                bucket["ms_n"] += b_n
+                bucket["down"] += b_down
+            devices.append({
+                "id": item["id"],
+                "name": item["name"],
+                "checks": int(round(total)),
+                "uptime": round(100.0 * ok / total, 2) if total > 0 else None,
+                "incidents": len(mine),
+                "down_s": int(round(down)),
+                "avg_ms": round(ms_sum / ms_n, 1) if ms_n > 0 else None,
+                "max_ms": self._window_max(rows, start, end),
+                "last_incident_at": int(round(max(mine))) if mine else None,
+            })
+        series = []
+        for bucket in buckets:
+            total = bucket["ok"] + bucket["fail"]
+            series.append({
+                "t": bucket["t"],
+                "uptime": round(100.0 * bucket["ok"] / total, 2) if total > 0 else None,
+                "ms": round(bucket["ms_sum"] / bucket["ms_n"], 1) if bucket["ms_n"] > 0 else None,
+                "down_s": int(round(bucket["down"])),
+                "incidents": int(bucket["incidents"]),
+                "checks": int(round(total)),
+            })
+        tot_ok = sum(b["ok"] for b in buckets)
+        tot_fail = sum(b["fail"] for b in buckets)
+        tot_ms = sum(b["ms_sum"] for b in buckets)
+        tot_n = sum(b["ms_n"] for b in buckets)
+        total = tot_ok + tot_fail
+        ranked = [d for d in devices if d["checks"] > 0]
+        worst = best = None
+        if ranked:
+            worst = sorted(ranked, key=lambda d: (-d["incidents"],
+                                                  d["uptime"] if d["uptime"] is not None else 101.0,
+                                                  -d["down_s"]))[0]
+            best = sorted(ranked, key=lambda d: (-(d["uptime"] if d["uptime"] is not None else -1.0),
+                                                 d["incidents"]))[0]
+        lines_rows, line_events = self._wan_range_rows(start, end)
+        return {
+            "host": host or "all",
+            "period": period_used,
+            "range": {
+                "from": int(start),
+                "to": int(end),
+                "from_date": time.strftime("%Y-%m-%d", time.localtime(start)),
+                "to_date": time.strftime("%Y-%m-%d", time.localtime(end)),
+                "single_day": bool(single_day),
+                "span_s": int(span),
+                "bucket_s": int(width),
+            },
+            "kpi": {
+                "uptime": round(100.0 * tot_ok / total, 2) if total > 0 else None,
+                "incidents": sum(d["incidents"] for d in devices),
+                "down_s": int(round(sum(b["down"] for b in buckets))),
+                "avg_ms": round(tot_ms / tot_n, 1) if tot_n > 0 else None,
+                "checks": int(round(total)),
+                "worst": ({"id": worst["id"], "name": worst["name"], "incidents": worst["incidents"],
+                           "down_s": worst["down_s"]} if worst else None),
+                "best": ({"id": best["id"], "name": best["name"], "uptime": best["uptime"],
+                          "incidents": best["incidents"]} if best else None),
+            },
+            "series": series,
+            "hours": hour_counts,
+            "devices": devices,
+            "lines": {"rows": lines_rows, "events": line_events},
+            "server_time": int(now),
+        }
+
+    def _window_max(self, rows, start, end):
+        """أعلى تأخير في النافذة، من عمود الساعة السادس (سطور قديمة من غيره بتتخطى)."""
+        best = None
+        hour = int(start // 3600) * 3600
+        last = int(end // 3600) * 3600
+        while hour <= last:
+            row = rows.get(hour)
+            if row and len(row) > 5 and row[5] is not None:
+                try:
+                    value = float(row[5])
+                except (TypeError, ValueError):
+                    value = None
+                if value is not None:
+                    best = value if best is None else max(best, value)
+            hour += 3600
+        return round(best, 1) if best is not None else None
 
     def spark24(self, host_id, now=None):
         """شريط الـ24 ساعة اللي في الكارت: 30 عمود متوسط تأخير + التوفر خلال اليوم."""
@@ -6257,6 +6482,20 @@ class Handler(BaseHTTPRequestHandler):
             except (TypeError, ValueError):
                 limit = 200
             self._json(200, STORE.incidents_public(host_id=host_id, limit=limit))
+        elif path == "/api/reports":
+            # v1.7.5: صفحة التقارير — كل الأجهزة أو جهاز واحد، وفترة جاهزة أو من تاريخ لتاريخ
+            if not self._require_auth():
+                return
+            query = parse_qs(urlparse(self.path).query)
+            host = (query.get("host") or ["all"])[0] or "all"
+            period = (query.get("period") or ["day"])[0]
+            from_date = (query.get("from") or [""])[0]
+            to_date = (query.get("to") or [""])[0]
+            if host not in ("all", "") and not STORE._find(host):
+                self._json(404, {"error": t("الجهاز مش موجود")})
+                return
+            self._json(200, STORE.reports_payload(host=host, period=period,
+                                                  from_date=from_date, to_date=to_date))
         elif path == "/api/history":
             # v1.6.5: بيانات صفحة التقارير — سلسلة الجهاز والفترة اللي اختارها
             if not self._require_auth():

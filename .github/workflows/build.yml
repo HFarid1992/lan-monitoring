@@ -37,6 +37,8 @@ jobs:
         run: python ci/test_alerts.py
       - name: 24-hour history, the card strip and the report series
         run: python ci/test_history.py
+      - name: The reports page (periods, KPIs, series, lines, CSV and the line events)
+        run: python ci/test_reports.py
       - name: The manual pause (no end time, survives a restart)
         run: python ci/test_manual_pause.py
       - name: The check loop survives a failing probe, record, alert or status write

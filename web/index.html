@@ -1041,6 +1041,87 @@
   #reportsView .dlog{margin-bottom:12px}
   #reportsView .rep-sum{display:flex;gap:16px;flex-wrap:wrap;font-size:12px;color:var(--muted)}
   #reportsView .rep-sum b{color:var(--txt);font-variant-numeric:tabular-nums}
+
+  /* ---------- v1.7.5: صفحة التقارير ---------- */
+  .rp-print{display:none}
+  .rp-head{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;margin:0 0 9px}
+  .rp-head h2{margin:0;font-size:15px;font-weight:700;letter-spacing:.1px}
+  .rp-sub{font-size:11.5px;color:var(--muted2);margin-top:1px}
+  .rp-upd{font-size:11.5px;color:var(--muted2);white-space:nowrap}
+  .rp-bar .rp-range{font-size:11.5px;color:var(--muted2)}
+  .rp-dates{display:inline-flex;align-items:center;gap:6px}
+  .rp-dates.hidden{display:none}
+  .rp-dates label{font-size:11.5px;color:var(--muted2)}
+  input.rp-date{height:24px;background:var(--input-bg);border:1px solid var(--line2);border-radius:var(--radius-xs);
+    color:var(--txt);font:inherit;font-size:12px;padding:0 6px}
+  input.rp-date:focus{outline:0;border-color:var(--accent);box-shadow:0 0 0 3px var(--ring)}
+  .cval.rp-name{font-family:inherit;font-size:13px;font-weight:700;letter-spacing:0;direction:inherit;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .rgrid2{display:grid;grid-template-columns:minmax(0,1.72fr) minmax(0,1fr);gap:10px;margin-bottom:10px}
+  .rgrid3{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:10px;margin-bottom:10px;align-items:start}
+  .rp-gap{margin-bottom:10px}
+  .rchart{position:relative;padding:6px 8px 4px;direction:ltr}
+  .rchart svg{display:block;width:100%;height:172px;overflow:visible}
+  .rchart svg text{font-family:"Cascadia Mono",Consolas,ui-monospace,monospace;font-size:10px;fill:var(--muted2)}
+  .rchart .rtip{position:absolute;display:none;z-index:5;pointer-events:none;background:var(--panel);
+    border:1px solid var(--line2);border-radius:var(--radius-sm);box-shadow:var(--shadow);padding:6px 9px;min-width:112px}
+  .rchart .rtip .rh{font-size:11px;font-weight:700;color:var(--txt);margin-bottom:3px;white-space:nowrap}
+  .rchart .rtip .rr{display:flex;align-items:baseline;justify-content:space-between;gap:12px;font-size:11px;
+    color:var(--muted);white-space:nowrap}
+  .rchart .rtip .rr b{font-family:"Cascadia Mono",Consolas,ui-monospace,monospace;font-size:11.5px;
+    color:var(--txt);direction:ltr}
+  .rchart .rx{position:absolute;left:0;top:0;width:1px;height:0;display:none;pointer-events:none;
+    background-image:repeating-linear-gradient(to bottom,var(--accent) 0 4px,transparent 4px 7px);opacity:.8}
+  .rchart .rd{position:absolute;left:0;top:0;width:7px;height:7px;border-radius:50%;display:none;
+    background:var(--panel);border:2px solid var(--accent);transform:translate(-50%,-50%);pointer-events:none}
+  .rp-sum{padding:9px 12px 10px;display:flex;flex-direction:column;gap:7px}
+  .rp-sum p{margin:0;font-size:11.5px;line-height:1.62;color:var(--muted);padding-inline-start:11px;position:relative}
+  .rp-sum p::before{content:"";position:absolute;inset-inline-start:0;top:6px;width:4px;height:4px;border-radius:1px;
+    background:var(--accent)}
+  .rp-sum p.warn::before{background:var(--down)}
+  .rp-sum p.ok::before{background:var(--up)}
+  .rp-sum b{color:var(--txt);font-weight:700}
+  .rp-sum .note{margin-top:2px;padding-top:8px;border-top:1px solid var(--line);font-size:11px;color:var(--muted2);
+    display:flex;align-items:flex-start;gap:6px;padding-inline-start:0}
+  .rp-sum .note::before{content:none}
+  /* عمود الخطوط ضيق: الوحدة تحت العنوان بدل ما تزحم اللي جنبه */
+  #reportsView table.tbl th .unit{display:block;margin-inline-start:0;font-size:9px;line-height:1.15;
+    font-weight:600;color:var(--muted2);letter-spacing:0}
+  .rp-foot{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:11px;
+    color:var(--muted2);padding:2px 2px 0}
+  table.tbl th[data-sort]{cursor:pointer;user-select:none}
+  table.tbl th[data-sort]:hover{color:var(--txt)}
+  table.tbl th .sarrow{font-size:9px;color:var(--accent);margin-inline-start:3px}
+  table.tbl th .unit{font-size:9px;color:var(--muted2);margin-inline-start:3px;font-weight:600}
+  .rp-ub{display:flex;align-items:center;gap:8px}
+  .rp-ub b{font-family:"Cascadia Mono",Consolas,ui-monospace,monospace;font-size:11.5px;font-weight:700;
+    direction:ltr;min-width:44px}
+  .rp-ub .trk{flex:1 1 auto;height:4px;border-radius:2px;background:var(--panel3);
+    box-shadow:inset 0 0 0 1px var(--line);overflow:hidden;min-width:22px}
+  .rp-ub .trk i{display:block;height:100%;border-radius:2px}
+  .rp-empty{padding:18px 12px;text-align:center;color:var(--muted2);font-size:12px}
+  @media print{
+    body{background:#fff}
+    header.hdr,.side,.filterbar,.rp-head,.rp-upd,#alertBar,.loopline,footer.foot{display:none !important}
+    .shell{display:block}
+    .wrap{padding:0}
+    .rp-print{display:flex;align-items:center;gap:10px;margin:0 0 10px;padding-bottom:8px;
+      border-bottom:1px solid var(--line)}
+    .rp-print img{height:26px;width:auto}
+    .rp-print-t{display:flex;flex-direction:column;line-height:1.35}
+    .rp-print-t b{font-size:13px}
+    .rp-print-t span{font-size:11px;color:var(--muted2)}
+    .rgrid2,.rgrid3{display:block}
+    /* على الورق: تلميحات الماوس مالهاش معنى، والست خانات في 3 أعمدة توفّر مساحة */
+    #repHover1,#repHover2{display:none !important}
+    #repKpi{grid-template-columns:repeat(3,minmax(0,1fr)) !important}
+    .rgrid2 > section,.rgrid3 > section{margin-bottom:10px}
+    .rchart svg{width:100%;height:auto}
+    .rchart .rtip,.rchart .rx,.rchart .rd{display:none !important}
+    .dlog{break-inside:avoid;box-shadow:none}
+    table.tbl th .sarrow{display:none}
+    .rp-foot{padding-top:6px;border-top:1px solid var(--line)}
+  }
 </style>
 </head>
 <body>
@@ -1128,7 +1209,7 @@
         <nav class="snav">
           <button class="tab" id="updBtn" type="button" title="التحديث">
             <span class="ticon">⬇</span>
-            <span class="tlabel" id="updLabel" data-nt="1">الإصدار 1.7.4</span>
+            <span class="tlabel" id="updLabel" data-nt="1">الإصدار 1.7.5</span>
             <b class="tcnt upd-new hidden" id="updBadge" data-nt="1">1.5.6</b>
           </button>
         </nav>
@@ -1183,56 +1264,170 @@
   </div>
 
   <div id="reportsView" class="hidden">
-    <div class="filterbar">
-      <select id="repHost" class="filter" aria-label="الجهاز"></select>
-      <div class="chips" id="repPeriod">
-        <button class="chip active" data-p="day" type="button" id="repDay">يوم</button>
-        <button class="chip" data-p="week" type="button" id="repWeek">أسبوع</button>
-        <button class="chip" data-p="month" type="button" id="repMonth">شهر</button>
-      </div>
-      <span class="hmeta" id="repMeta"></span>
+    <div class="rp-print" id="repPrint">
+      <img src="/logo" alt="">
+      <div class="rp-print-t"><b>Lan Monitoring</b><span id="repPrintMeta"></span></div>
     </div>
 
-    <section class="dlog">
-      <div class="dlog-hd">
-        <div class="dlog-ttl"><h3 id="repLatTitle">زمن الاستجابة</h3><span class="dlog-meta" id="repLatMeta"></span></div>
-        <div class="rep-sum" id="repSum"></div>
+    <div class="rp-head">
+      <div class="rp-head-l">
+        <h2 id="repTitle">التقارير</h2>
+        <div class="rp-sub" id="repSub"></div>
       </div>
-      <div id="repLatChart" class="repchart"></div>
+      <div class="rp-upd" id="repMeta"></div>
+    </div>
+
+    <div class="filterbar rp-bar">
+      <div class="chips" id="repPeriod">
+        <button class="chip active" data-p="day" type="button" id="repDay">النهاردة</button>
+        <button class="chip" data-p="week" type="button" id="repWeek">الأسبوع</button>
+        <button class="chip" data-p="month" type="button" id="repMonth">الشهر</button>
+        <button class="chip" data-p="custom" type="button" id="repCustom">مخصص</button>
+      </div>
+      <span class="rp-range" id="repRange"></span>
+      <span class="rp-dates hidden" id="repDates">
+        <label for="repFrom" id="repFromLbl">من</label>
+        <input type="date" id="repFrom" class="filter rp-date">
+        <label for="repTo" id="repToLbl">لـ</label>
+        <input type="date" id="repTo" class="filter rp-date">
+        <button class="btn small" type="button" id="repApply">اعرض</button>
+      </span>
+      <span class="hspacer"></span>
+      <select id="repHost" class="filter" aria-label="الجهاز"></select>
+      <button class="btn small" type="button" id="repCsv"><span aria-hidden="true">⤓</span> <span id="repCsvLbl">CSV</span></button>
+      <button class="btn primary small" type="button" id="repPdf"><span aria-hidden="true">⤓</span> <span id="repPdfLbl">PDF</span></button>
+    </div>
+
+    <section class="strip" id="repKpi">
+      <div class="cell">
+        <span class="clbl"><i class="up"></i><span id="repK1L">متوسط التوفر</span></span>
+        <span class="cval" id="repK1">—</span>
+        <span class="ccap" id="repK1C"></span>
+      </div>
+      <div class="cell">
+        <span class="clbl"><i class="down"></i><span id="repK2L">الانقطاعات</span></span>
+        <span class="cval" id="repK2">—</span>
+        <span class="ccap" id="repK2C"></span>
+      </div>
+      <div class="cell">
+        <span class="clbl"><i class="slow"></i><span id="repK3L">إجمالي وقت الانقطاع</span></span>
+        <span class="cval" id="repK3">—</span>
+        <span class="ccap" id="repK3C"></span>
+      </div>
+      <div class="cell">
+        <span class="clbl"><i class="acc"></i><span id="repK4L">متوسط التأخير</span></span>
+        <span class="cval" id="repK4">—</span>
+        <span class="ccap" id="repK4C"></span>
+      </div>
+      <div class="cell">
+        <span class="clbl"><i class="down"></i><span id="repK5L">أسوأ جهاز</span></span>
+        <span class="cval rp-name" id="repK5">—</span>
+        <span class="ccap" id="repK5C"></span>
+      </div>
+      <div class="cell">
+        <span class="clbl"><i class="up"></i><span id="repK6L">أفضل جهاز</span></span>
+        <span class="cval rp-name" id="repK6">—</span>
+        <span class="ccap" id="repK6C"></span>
+      </div>
     </section>
 
-    <section class="dlog">
-      <div class="dlog-hd">
-        <div class="dlog-ttl"><h3 id="repUpTitle">نسبة التشغيل</h3><span class="dlog-meta" id="repUpMeta"></span></div>
-      </div>
-      <div id="repUpChart" class="repchart"></div>
-    </section>
+    <div class="rgrid2">
+      <section class="dlog">
+        <div class="dlog-hd">
+          <div class="dlog-ttl"><h3 id="repUpTitle">التوفر على مدى الفترة</h3><span class="dlog-meta" id="repUpMeta"></span></div>
+          <span class="dlog-meta" id="repHover1">قف على نقطة</span>
+        </div>
+        <div class="rchart" id="repUpChart"></div>
+      </section>
 
-    <section class="dlog">
+      <section class="dlog">
+        <div class="dlog-hd">
+          <div class="dlog-ttl"><h3 id="repIncChartTitle">الانقطاعات بالساعة</h3><span class="dlog-meta" id="repIncChartMeta"></span></div>
+        </div>
+        <div class="rchart" id="repIncChart"></div>
+      </section>
+
+      <section class="dlog">
+        <div class="dlog-hd">
+          <div class="dlog-ttl"><h3 id="repLatTitle">متوسط زمن الاستجابة</h3><span class="dlog-meta" id="repLatMeta"></span></div>
+          <span class="dlog-meta" id="repHover2">قف على نقطة</span>
+        </div>
+        <div class="rchart" id="repLatChart"></div>
+      </section>
+
+      <section class="dlog">
+        <div class="dlog-hd">
+          <div class="dlog-ttl"><h3 id="repSumTitle">الخلاصة</h3><span class="dlog-meta" id="repSumMeta"></span></div>
+        </div>
+        <div class="rp-sum" id="repSum"></div>
+      </section>
+    </div>
+
+    <section class="dlog rp-gap">
       <div class="dlog-hd">
-        <div class="dlog-ttl"><h3 id="repLinesTitle">الخطوط في نفس الفترة</h3><span class="dlog-meta" id="repLinesMeta"></span></div>
+        <div class="dlog-ttl"><h3 id="repDevTitle">الأجهزة</h3><span class="dlog-meta" id="repDevMeta"></span></div>
+        <span class="dlog-meta" id="repDevHint">اضغط على العمود ترتبه</span>
       </div>
       <table class="tbl">
-        <colgroup><col style="width:34%"><col style="width:24%"><col style="width:22%"><col style="width:20%"></colgroup>
+        <colgroup><col style="width:23%"><col style="width:16%"><col style="width:9%"><col style="width:12%"><col style="width:11%"><col style="width:11%"><col style="width:18%"></colgroup>
         <thead>
-          <tr><th id="repThLine">الخط</th><th id="repThLineUp">نسبة التشغيل</th><th id="repThLineDown">وقت الوقوع</th><th id="repThLineCount">مرات الوقوع</th></tr>
+          <tr>
+            <th id="repThDev" data-sort="name"><span id="repThDevL">الجهاز</span><span class="sarrow"></span></th>
+            <th id="repThUp" data-sort="uptime"><span id="repThUpL">التوفر</span><span class="sarrow"></span></th>
+            <th id="repThInc" data-sort="incidents"><span id="repThIncL">انقطاعات</span><span class="sarrow"></span></th>
+            <th id="repThDown" data-sort="down_s"><span id="repThDownL">وقت الانقطاع</span><span class="sarrow"></span></th>
+            <th id="repThAvg" data-sort="avg_ms"><span id="repThAvgL">متوسط التأخير</span><span class="sarrow"></span></th>
+            <th id="repThMax" data-sort="max_ms"><span id="repThMaxL">أقصى تأخير</span><span class="sarrow"></span></th>
+            <th id="repThLast" data-sort="last_incident_at"><span id="repThLastL">آخر انقطاع</span><span class="sarrow"></span></th>
+          </tr>
         </thead>
-        <tbody id="repLineBody"></tbody>
+        <tbody id="repDevBody"></tbody>
       </table>
     </section>
 
-    <section class="dlog">
-      <div class="dlog-hd">
-        <div class="dlog-ttl"><h3 id="repIncTitle">الانقطاعات في نفس الفترة</h3><span class="dlog-meta" id="repIncMeta"></span></div>
-      </div>
-      <table class="tbl">
-        <colgroup><col style="width:26%"><col style="width:22%"><col style="width:22%"><col style="width:16%"><col style="width:14%"></colgroup>
-        <thead>
-          <tr><th id="repThDevice">الجهاز</th><th id="repThStart">وقت الوقوع</th><th id="repThEnd">وقت الرجوع</th><th id="repThDur">المدة</th><th id="repThState">الحالة</th></tr>
-        </thead>
-        <tbody id="repIncBody"></tbody>
-      </table>
-    </section>
+    <div class="rgrid3">
+      <section class="dlog">
+        <div class="dlog-hd">
+          <div class="dlog-ttl"><h3 id="repLinesTitle">الخطوط</h3><span class="dlog-meta" id="repLinesMeta"></span></div>
+        </div>
+        <table class="tbl">
+          <colgroup><col style="width:30%"><col style="width:22%"><col style="width:16%"><col style="width:16%"><col style="width:16%"></colgroup>
+          <thead>
+            <tr>
+              <th id="repThLine"><span id="repThLineL">الخط</span></th>
+              <th id="repThLineUp"><span id="repThLineUpL">التوفر</span></th>
+              <th id="repThLineRx"><span id="repThLineRxL">تنزيل</span><span class="unit">Mbps</span></th>
+              <th id="repThLineTx"><span id="repThLineTxL">رفع</span><span class="unit">Mbps</span></th>
+              <th id="repThLineErr"><span id="repThLineErrL">أخطاء</span></th>
+            </tr>
+          </thead>
+          <tbody id="repLineBody"></tbody>
+        </table>
+      </section>
+
+      <section class="dlog">
+        <div class="dlog-hd">
+          <div class="dlog-ttl"><h3 id="repEvTitle">أحداث الخطوط</h3><span class="dlog-meta" id="repEvMeta"></span></div>
+        </div>
+        <table class="tbl">
+          <colgroup><col style="width:28%"><col style="width:27%"><col style="width:30%"><col style="width:15%"></colgroup>
+          <thead>
+            <tr>
+              <th id="repThEvLine"><span id="repThEvLineL">الخط</span></th>
+              <th id="repThEvTime"><span id="repThEvTimeL">الوقت</span></th>
+              <th id="repThEvKind"><span id="repThEvKindL">الحدث</span></th>
+              <th id="repThEvDur"><span id="repThEvDurL">المدة</span></th>
+            </tr>
+          </thead>
+          <tbody id="repEvBody"></tbody>
+        </table>
+      </section>
+    </div>
+
+    <div class="rp-foot">
+      <span id="repFootL"></span>
+      <span id="repFootR"></span>
+    </div>
   </div>
 
   <div id="logView" class="hidden">
@@ -1368,7 +1563,7 @@
 
   <footer class="foot">
     الأداة بتفحص من الجهاز اللي شغالة عليه. لو الأجهزة في شبكة الشركة، شغّلها من جهاز جوّه نفس الشبكة.<br>
-    الإصدار 1.7.4<br>
+    الإصدار 1.7.5<br>
     البيانات محفوظة في <span class="mono">hosts.json</span> وسجل الانقطاعات في <span class="mono">incidents.json</span> وخطوط الإنترنت في <span class="mono">wan.json</span> — الصفحة بتحدّث نفسها كل 5 ثواني.
   </footer>
     </main>
@@ -3272,28 +3467,54 @@
 
   // عشان تقدر تفتح تاب معين من لينك مباشر: #log أو #devices
   // ---------- v1.6.5: صفحة التقارير ----------
-  var repState = { host: "", period: "day", data: null };
+  // v1.7.5: صفحة التقارير — كل الأجهزة في تقرير واحد، وفترة جاهزة أو من تاريخ لتاريخ
+  var repState = { host: "all", period: "day", from: "", to: "", data: null,
+                   sort: { key: "incidents", dir: -1 } };
 
-  // نصوص صفحة التقارير بتتكتب من L() مش من القاموس، عشان الترجمة ما تلخبطش النص
-  function reportLabels(){
+  function repLabels(){
     var map = {
-      repTabLabel: L("التقارير", "Reports"),
-      repDay: L("يوم", "Day"),
-      repWeek: L("أسبوع", "Week"),
-      repMonth: L("شهر", "Month"),
-      repLatTitle: L("زمن الاستجابة", "Response time"),
-      repUpTitle: L("نسبة التشغيل", "Uptime"),
-      repIncTitle: L("الانقطاعات في نفس الفترة", "Incidents in the same period"),
-      repThDevice: L("الجهاز", "Device"),
-      repThStart: L("وقت الوقوع", "Down time"),
-      repThEnd: L("وقت الرجوع", "Back time"),
-      repThDur: L("المدة", "Duration"),
-      repThState: L("الحالة", "Status"),
-      repLinesTitle: L("الخطوط في نفس الفترة", "Lines in the same period"),
-      repThLine: L("الخط", "Line"),
-      repThLineUp: L("نسبة التشغيل", "Uptime"),
-      repThLineDown: L("وقت الوقوع", "Downtime"),
-      repThLineCount: L("مرات الوقوع", "Outages")
+      repTitle: L("التقارير", "Reports"),
+      repDay: L("النهاردة", "Today"),
+      repWeek: L("الأسبوع", "Week"),
+      repMonth: L("الشهر", "Month"),
+      repCustom: L("مخصص", "Custom"),
+      repFromLbl: L("من", "From"),
+      repToLbl: L("لـ", "To"),
+      repApply: L("اعرض", "Show"),
+      repCsvLbl: L("تصدير CSV", "Export CSV"),
+      repPdfLbl: L("تصدير PDF", "Export PDF"),
+      repK1L: L("متوسط التوفر", "Average uptime"),
+      repK2L: L("الانقطاعات", "Incidents"),
+      repK3L: L("إجمالي وقت الانقطاع", "Total downtime"),
+      repK4L: L("متوسط التأخير", "Average latency"),
+      repK5L: L("أسوأ جهاز", "Worst device"),
+      repK6L: L("أفضل جهاز", "Best device"),
+      repUpTitle: L("التوفر على مدى الفترة", "Uptime over the period"),
+      repIncChartTitle: L("الانقطاعات بالساعة", "Incidents per hour"),
+      repLatTitle: L("متوسط زمن الاستجابة", "Average latency"),
+      repSumTitle: L("الخلاصة", "Summary"),
+      repDevTitle: L("الأجهزة", "Devices"),
+      repDevHint: L("اضغط على العمود ترتبه", "click a column to sort"),
+      repLinesTitle: L("الخطوط", "Lines"),
+      repEvTitle: L("أحداث الخطوط", "Line events"),
+      repHover1: L("قف على نقطة", "hover a point"),
+      repHover2: L("قف على نقطة", "hover a point"),
+      repThDevL: L("الجهاز", "Device"),
+      repThUpL: L("التوفر", "Uptime"),
+      repThIncL: L("انقطاعات", "Incidents"),
+      repThDownL: L("وقت الانقطاع", "Downtime"),
+      repThAvgL: L("متوسط التأخير", "Avg latency"),
+      repThMaxL: L("أقصى تأخير", "Max latency"),
+      repThLastL: L("آخر انقطاع", "Last incident"),
+      repThLineL: L("الخط", "Line"),
+      repThLineUpL: L("التوفر", "Uptime"),
+      repThLineRxL: L("تنزيل", "Download"),
+      repThLineTxL: L("رفع", "Upload"),
+      repThLineErrL: L("أخطاء", "Errors"),
+      repThEvLineL: L("الخط", "Line"),
+      repThEvTimeL: L("الوقت", "Time"),
+      repThEvKindL: L("الحدث", "Event"),
+      repThEvDurL: L("المدة", "Duration")
     };
     Object.keys(map).forEach(function(id){
       var el = $(id);
@@ -3301,206 +3522,630 @@
     });
   }
 
+  function repDur(sec){
+    sec = Math.round(Number(sec) || 0);
+    if(sec <= 0) return "0";
+    if(sec < 60) return L(sec + " ث", sec + "s");
+    if(sec < 3600) return L(Math.floor(sec / 60) + " د", Math.floor(sec / 60) + "m");
+    var h = Math.floor(sec / 3600), m = Math.round((sec % 3600) / 60);
+    if(!m) return L(h + " س", h + "h");
+    return L(h + " س " + m + " د", h + "h " + m + "m");
+  }
+
+  function repDayShort(ts){
+    var d = new Date(ts * 1000);
+    return two(d.getDate()) + "/" + two(d.getMonth() + 1);
+  }
+  function repDayFull(ts){
+    var d = new Date(ts * 1000);
+    return two(d.getDate()) + "/" + two(d.getMonth() + 1) + "/" + d.getFullYear();
+  }
+  function repHourText(ts){
+    var d = new Date(ts * 1000);
+    return two(d.getHours()) + ":" + two(d.getMinutes());
+  }
+  function repPointLabel(ts, bucket){
+    return (bucket && bucket >= 86400) ? repDayShort(ts) : repHourText(ts);
+  }
+
   function repBuildHosts(){
     var sel = $("repHost");
     if(!sel) return;
-    var opts = "";
-    (state.hosts || []).forEach(function(h){
+    var hosts = state.hosts || [];
+    var opts = '<option value="all">' + esc(L("كل الأجهزة (" + hosts.length + ")", "All devices (" + hosts.length + ")")) + '</option>';
+    hosts.forEach(function(h){
       opts += '<option value="' + esc(h.id) + '" data-nt="1">' + esc(h.name) + '</option>';
     });
     if(sel.getAttribute("data-built") !== opts){
       sel.innerHTML = opts;
       sel.setAttribute("data-built", opts);
-      if(repState.host) sel.value = repState.host;
     }
-    if(!repState.host && state.hosts && state.hosts.length){
-      repState.host = state.hosts[0].id;
-      sel.value = repState.host;
-    }
+    sel.value = repState.host || "all";
+    if(sel.value !== repState.host) sel.value = "all";
   }
 
   function loadReports(){
-    reportLabels();
+    repLabels();
     repBuildHosts();
-    var hostId = repState.host;
-    if(!hostId && state.hosts && state.hosts.length) hostId = state.hosts[0].id;
-    if(!hostId){
-      $("repLatChart").innerHTML = '<div class="rep-empty">' + esc(L("مفيش أجهزة لسه", "no devices yet")) + '</div>';
-      $("repUpChart").innerHTML = '';
-      $("repIncBody").innerHTML = '';
-      return;
-    }
-    repState.host = hostId;
-    loadRepLines();
     var meta = $("repMeta");
     if(meta) meta.textContent = L("بيتحمّل…", "loading…");
-    fetch("/api/history?host=" + encodeURIComponent(hostId) + "&period=" + encodeURIComponent(repState.period), {cache: "no-store"})
+    var q = "/api/reports?host=" + encodeURIComponent(repState.host || "all") +
+            "&period=" + encodeURIComponent(repState.period);
+    if(repState.period === "custom"){
+      q += "&from=" + encodeURIComponent(repState.from || "") + "&to=" + encodeURIComponent(repState.to || "");
+    }
+    fetch(q, {cache: "no-store"})
       .then(function(r){ return r.json(); })
       .then(function(data){
-        if(!data || !data.points){ throw new Error("bad payload"); }
+        if(!data || !data.kpi){ throw new Error("bad payload"); }
         repState.data = data;
         renderReports();
       })
       .catch(function(){
         if(meta) meta.textContent = "";
-        $("repLatChart").innerHTML = '<div class="rep-empty">' + esc(L("مش قادر أجيب البيانات دلوقتي", "could not load the data now")) + '</div>';
+        var box = $("repUpChart");
+        if(box) box.innerHTML = '<div class="rp-empty">' +
+          esc(L("مش قادر أجيب البيانات دلوقتي", "could not load the data now")) + '</div>';
       });
   }
 
-  // v1.7.1: انقطاعات الخطوط في نفس فترة التقرير
-  function loadRepLines(){
-    var meta = $("repLinesMeta");
-    if(meta) meta.textContent = L("بيتحمّل…", "loading…");
-    fetch("/api/wan/history?period=" + encodeURIComponent(repState.period), {cache: "no-store"})
-      .then(function(r){ return r.json(); })
-      .then(function(d){ repLinesData = d || {}; renderRepLines(); })
-      .catch(function(){
-        if(meta) meta.textContent = "";
-        if($("repLineBody")) $("repLineBody").innerHTML = '<tr><td colspan="4" class="muted">' +
-          esc(L("مش قادر أجيب بيانات الخطوط دلوقتي", "could not load the line data now")) + '</td></tr>';
-      });
-  }
-
-  var repLinesData = null;
-
-  function renderRepLines(){
-    var data = repLinesData || {};
-    var lines = data.lines || [];
-    var body = "";
-    lines.forEach(function(line){
-      var up = (line.availability == null) ? null : Number(line.availability);
-      var cls = (up == null) ? "" : (up >= 99.5 ? "num-up" : (up >= 90 ? "num-slow" : "num-bad"));
-      var width = (up == null) ? 0 : Math.max(0, Math.min(100, up));
-      body += '<tr>' +
-        '<td><span class="h-name" data-nt="1">' + esc(line.name || "—") + '</span>' +
-          (line.ifname ? '<span class="h-addr mono">' + esc(line.ifname) + '</span>' : '') + '</td>' +
-        '<td class="mono ' + cls + '">' + (up == null ? "—" : esc(up.toFixed(1) + "%")) +
-          '<span class="linebar"><i style="width:' + width.toFixed(1) + '%"></i></span></td>' +
-        '<td class="dur">' + esc(fmtDur(line.down_s || 0)) + '</td>' +
-        '<td class="mono">' + String(line.incidents || 0) + '</td>' +
-      '</tr>';
-    });
-    if(!lines.length){
-      body = '<tr><td colspan="4" class="muted">' +
-        esc(L("مفيش خطوط مضافة", "no lines added yet")) + '</td></tr>';
-    }
-    if($("repLineBody")) $("repLineBody").innerHTML = body;
-    if($("repLinesMeta")) $("repLinesMeta").textContent = String(lines.length);
-  }
-
-  function repTimeLabel(ms, period){
-    var d = new Date(ms);
-    if(period === "day") return two(d.getHours()) + ":" + two(d.getMinutes());
-    return d.getDate() + "/" + (d.getMonth() + 1);
-  }
-
-  function repChart(points, key, opts){
-    opts = opts || {};
-    var W = 640, H = 190, padL = 40, padR = 10, padT = 10, padB = 24;
-    var iw = W - padL - padR, ih = H - padT - padB;
-    var n = points.length, vals = [], i, v;
-    for(i = 0; i < n; i++){
-      v = points[i][key];
-      if(v != null && !isNaN(v)) vals.push(Number(v));
-    }
-    if(!vals.length){
-      return '<div class="rep-empty">' + esc(L("مفيش بيانات في الفترة دي", "no data in this period")) + '</div>';
-    }
-    var top = (opts.top != null) ? opts.top : Math.max.apply(null, vals) * 1.2;
-    top = Math.max(top, 1);
-    function X(idx){ return padL + (n <= 1 ? iw / 2 : (idx * iw) / (n - 1)); }
-    function Y(val){ return padT + ih - (Math.max(0, Math.min(top, val)) / top) * ih; }
-    var svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img">';
-    for(i = 0; i <= 4; i++){
-      var gy = padT + (ih * i) / 4;
-      var gv = Math.round(top - (top * i) / 4);
-      svg += '<line x1="' + padL + '" y1="' + gy.toFixed(1) + '" x2="' + (W - padR) + '" y2="' + gy.toFixed(1) + '" stroke="var(--line2)" stroke-width="1" stroke-dasharray="3 4"/>';
-      svg += '<text x="' + (padL - 7) + '" y="' + (gy + 3.5).toFixed(1) + '" text-anchor="end" font-size="10" fill="var(--muted2)">' + gv + '</text>';
-    }
-    if(opts.kind === "bars"){
-      var bw = Math.max(1, (iw / n) * 0.7);
-      for(i = 0; i < n; i++){
-        v = points[i][key];
-        if(v == null) continue;
-        var bh = Math.max(1, (Number(v) / 100) * ih);
-        var col = (Number(v) >= 99.5) ? "var(--up)" : (Number(v) >= 90 ? "var(--slow)" : "var(--down)");
-        svg += '<rect x="' + (X(i) - bw / 2).toFixed(1) + '" y="' + (padT + ih - bh).toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + bh.toFixed(1) + '" rx="1" fill="' + col + '"/>';
-      }
-    } else {
-      var path = "", started = false;
-      for(i = 0; i < n; i++){
-        v = points[i][key];
-        if(v == null){ started = false; continue; }
-        path += (started ? " L " : " M ") + X(i).toFixed(1) + " " + Y(Number(v)).toFixed(1);
-        started = true;
-      }
-      svg += '<path d="' + path + '" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>';
-      for(i = 0; i < n; i++){
-        var ds = Number(points[i].down_s || 0);
-        if(ds <= 0) continue;
-        var share = Math.min(1, ds / Math.max(1, points[i].checks || 1));
-        var dh = Math.max(3, share * ih * 0.6);
-        svg += '<rect x="' + (X(i) - 2).toFixed(1) + '" y="' + (padT + ih - dh).toFixed(1) + '" width="4" height="' + dh.toFixed(1) + '" fill="var(--down)" opacity="0.5"/>';
-      }
-    }
-    var steps = Math.min(5, n);
-    for(i = 0; i < steps; i++){
-      var idx = Math.round((i * (n - 1)) / Math.max(1, steps - 1));
-      var anchor = (i === 0) ? "start" : ((i === steps - 1) ? "end" : "middle");
-      svg += '<text x="' + X(idx).toFixed(1) + '" y="' + (H - 6) + '" text-anchor="' + anchor + '" font-size="10" fill="var(--muted2)">' + esc(repTimeLabel(points[idx].t * 1000, opts.period)) + '</text>';
-    }
-    svg += '</svg>';
-    return svg;
+  function repRangeText(data){
+    var range = data.range || {};
+    if(range.single_day) return repDayFull(range.from);
+    return repDayShort(range.from) + " – " + repDayShort(range.to);
   }
 
   function renderReports(){
     var data = repState.data;
     if(!data) return;
-    var points = data.points || [];
-    var sum = data.summary || {};
-    var period = data.period || repState.period;
-    var host = (state.hosts || []).filter(function(h){ return h.id === data.host; })[0];
-    var hostName = host ? host.name : data.host;
-    var rangeTxt = (period === "day") ? L("آخر ٢٤ ساعة", "last 24 hours")
-      : ((period === "week") ? L("آخر ٧ أيام", "last 7 days") : L("آخر ٣٠ يوم", "last 30 days"));
-    if($("repMeta")) $("repMeta").textContent = hostName + " · " + rangeTxt;
-
-    var avgTxt = (sum.avg_ms == null) ? "—" : (Number(sum.avg_ms).toFixed(0) + " ms");
-    var upTxt = (sum.uptime == null) ? "—" : (Number(sum.uptime).toFixed(1) + "%");
-    if($("repSum")){
-      $("repSum").innerHTML =
-        '<span>' + esc(L("المتوسط", "average")) + ' <b>' + esc(avgTxt) + '</b></span>' +
-        '<span>' + esc(L("التوفر", "uptime")) + ' <b>' + esc(upTxt) + '</b></span>' +
-        '<span>' + esc(L("وقت الوقوع", "downtime")) + ' <b>' + esc(fmtDur(sum.down_s || 0)) + '</b></span>' +
-        '<span>' + esc(L("فحوصات", "checks")) + ' <b>' + String(sum.checks || 0) + '</b></span>';
+    var kpi = data.kpi || {};
+    var devices = data.devices || [];
+    var hostCount = devices.length;
+    var lineRows = (data.lines && data.lines.rows) || [];
+    var rangeTxt = repRangeText(data);
+    var periodTxt = repState.period === "custom" ? L("من تاريخ لتاريخ", "custom range")
+      : (repState.period === "week" ? L("آخر ٧ أيام", "last 7 days")
+      : (repState.period === "month" ? L("آخر ٣٠ يوم", "last 30 days") : L("آخر ٢٤ ساعة", "last 24 hours")));
+    var hostName = "";
+    if(repState.host && repState.host !== "all"){
+      var found = (state.hosts || []).filter(function(h){ return h.id === repState.host; })[0];
+      hostName = found ? found.name : "";
     }
-    if($("repLatMeta")) $("repLatMeta").textContent = L("بالملي ثانية", "in ms");
-    if($("repUpMeta")) $("repUpMeta").textContent = L("نسبة الفحوصات الناجحة في كل فترة", "share of successful checks per bucket");
-    $("repLatChart").innerHTML = repChart(points, "ms", {period: period});
-    $("repUpChart").innerHTML = repChart(points, "uptime", {kind: "bars", period: period, top: 100});
+    if($("repSub")){
+      $("repSub").textContent = hostName
+        ? (hostName + " · " + rangeTxt + " · " + periodTxt)
+        : (rangeTxt + " · " + L(hostCount + " أجهزة · " + lineRows.length + " خطوط",
+                                hostCount + " devices · " + lineRows.length + " lines"));
+    }
+    if($("repMeta")){
+      var when = new Date((data.server_time || 0) * 1000);
+      $("repMeta").textContent = L("آخر تحديث ", "updated ") + two(when.getHours()) + ":" + two(when.getMinutes());
+    }
+    if($("repRange")) $("repRange").textContent = rangeTxt;
+    if($("repPrintMeta")){
+      $("repPrintMeta").textContent = (hostName ? hostName + " · " : "") + rangeTxt + " · " + periodTxt;
+    }
 
-    var startMs = points.length ? points[0].t * 1000 : 0;
-    var rows = (incidents.incidents || []).filter(function(it){
-      return it.host_id === data.host && (Number(it.started_at) * 1000) >= startMs;
+    // ---- شريط المؤشرات
+    var worst = kpi.worst, best = kpi.best;
+    if($("repK1")) $("repK1").textContent = (kpi.uptime == null) ? "—" : Number(kpi.uptime).toFixed(2) + "%";
+    if($("repK1C")) $("repK1C").textContent = L("على " + hostCount + " أجهزة", "across " + hostCount + " devices");
+    if($("repK2")) $("repK2").textContent = String(kpi.incidents || 0);
+    if($("repK2C")) $("repK2C").textContent = L("في الفترة دي", "in this period");
+    if($("repK3")) $("repK3").textContent = repDur(kpi.down_s || 0);
+    if($("repK3C")) $("repK3C").textContent = L("كل الأجهزة مع بعض", "all devices together");
+    if($("repK4")) $("repK4").textContent = (kpi.avg_ms == null) ? "—" : Math.round(kpi.avg_ms) + " ms";
+    if($("repK4C")) $("repK4C").textContent = L("من " + (kpi.checks || 0) + " فحص", "from " + (kpi.checks || 0) + " checks");
+    var worstHit = (worst && worst.incidents) ? worst : null;
+    if($("repK5")) $("repK5").textContent = worstHit ? worstHit.name : "—";
+    if($("repK5C")) $("repK5C").textContent = worstHit
+      ? L(worstHit.incidents + " انقطاع · " + repDur(worstHit.down_s) + " واقف",
+          worstHit.incidents + " incidents · " + repDur(worstHit.down_s) + " down")
+      : (worst ? L("مفيش ولا جهاز وقع", "no device went down") : L("مفيش بيانات", "no data"));
+    if($("repK6")) $("repK6").textContent = best ? best.name : "—";
+    if($("repK6C")) $("repK6C").textContent = best
+      ? L((best.uptime == null ? "—" : Number(best.uptime).toFixed(2) + "%") + " · " + best.incidents + " انقطاع",
+          (best.uptime == null ? "—" : Number(best.uptime).toFixed(2) + "%") + " · " + best.incidents + " incidents")
+      : L("مفيش بيانات", "no data");
+
+    // ---- الرسومات
+    var bucket = (data.range && data.range.bucket_s) || 3600;
+    var points = (data.series || []).map(function(p){
+      return { t: p.t, uptime: p.uptime, ms: p.ms, incidents: p.incidents, down_s: p.down_s, checks: p.checks };
+    });
+    if($("repUpMeta")) $("repUpMeta").textContent = L("متوسط كل الأجهزة", "fleet average per point");
+    if($("repLatMeta")) $("repLatMeta").textContent = L("بالملي ثانية", "in ms");
+    var incTotal = (data.hours || []).reduce(function(a, b){ return a + b; }, 0);
+    if($("repIncChartMeta")){
+      $("repIncChartMeta").textContent = L(incTotal + " انقطاع · بالساعة", incTotal + " incidents · by hour");
+    }
+    repLineChart($("repUpChart"), points, {
+      key: "uptime", bucket: bucket, cap: 100, decimals: 1, unit: "%",
+      avg: (kpi.uptime == null ? null : kpi.uptime)
+    });
+    repLineChart($("repLatChart"), points, {
+      key: "ms", bucket: bucket, decimals: 0, unit: " ms",
+      avg: (kpi.avg_ms == null ? null : kpi.avg_ms)
+    });
+    repHoursChart($("repIncChart"), data.hours || []);
+
+    repRenderDevices();
+    repRenderLines();
+    repSummary();
+    if($("repFootL")){
+      $("repFootL").textContent = L("التقرير اتعمل " + stamp(data.server_time || 0),
+                                    "report generated " + stamp(data.server_time || 0));
+    }
+    if($("repFootR")){
+      $("repFootR").textContent = L("الأرقام من سجل الفحوصات المحفوظ على الجهاز ده.",
+                                    "the numbers come from the check history stored on this machine.");
+    }
+  }
+
+  // ---- رسم خط متفاعل: مؤشر بيتحرك مع الماوس وتلميح فيه القيمة والوقت
+  var RP_NS = "http://www.w3.org/2000/svg";
+  function rpEl(tag, attrs, parent){
+    var e = document.createElementNS(RP_NS, tag);
+    if(attrs) for(var k in attrs) e.setAttribute(k, attrs[k]);
+    if(parent) parent.appendChild(e);
+    return e;
+  }
+  function rpSt(e, o){ for(var k in o) e.style[k] = o[k]; return e; }
+  function rpTip(title, rows){
+    var html = '<div class="rh">' + esc(title) + '</div>';
+    rows.forEach(function(r){
+      html += '<div class="rr"><span>' + esc(r[0]) + '</span><b>' + esc(r[1]) + '</b></div>';
+    });
+    return html;
+  }
+  function rpHide(box){
+    var tip = box.querySelector(".rtip"), x = box.querySelector(".rx"), d = box.querySelector(".rd");
+    if(tip) tip.style.display = "none";
+    if(x) x.style.display = "none";
+    if(d) d.style.display = "none";
+  }
+  function rpShow(box, xp, yp, html, plotTop, plotBottom){
+    var tip = box.querySelector(".rtip"), x = box.querySelector(".rx"), d = box.querySelector(".rd");
+    if(!tip) return;
+    tip.innerHTML = html;
+    tip.style.display = "block";
+    x.style.display = "block";
+    x.style.left = (8 + xp) + "px";
+    x.style.top = (6 + plotTop) + "px";
+    x.style.height = (plotBottom - plotTop) + "px";
+    d.style.display = "block";
+    d.style.left = (8 + xp) + "px";
+    d.style.top = (6 + yp) + "px";
+    var w = tip.offsetWidth, h = tip.offsetHeight;
+    var left = 8 + xp + 14;
+    if(left + w > box.clientWidth - 4) left = 8 + xp - w - 14;
+    left = Math.max(4, left);
+    var top = 6 + yp - h / 2;
+    var maxTop = 6 + plotBottom - h + 4;
+    top = Math.max(2, Math.min(maxTop, top));
+    tip.style.left = left + "px";
+    tip.style.top = top + "px";
+  }
+
+  function repLineChart(box, points, opts){
+    if(!box) return;
+    box.innerHTML = "";
+    var vals = [];
+    (points || []).forEach(function(p){ if(p[opts.key] != null && !isNaN(p[opts.key])) vals.push(Number(p[opts.key])); });
+    if(!vals.length){
+      box.innerHTML = '<div class="rp-empty">' + esc(L("مفيش بيانات في الفترة دي", "no data in this period")) + '</div>';
+      return;
+    }
+    var n = points.length;
+    var W = Math.max(240, Math.round(box.clientWidth - 16)), H = 172;
+    var pad = {l: 48, r: 16, t: 12, b: 22};
+    var iw = W - pad.l - pad.r, ih = H - pad.t - pad.b;
+    var lo = Math.min.apply(null, vals), hi = Math.max.apply(null, vals);
+    var span = Math.max(0.4, hi - lo);
+    var yMin = Math.max(0, lo - span * 0.35);
+    var yMax = hi + span * 0.35;
+    if(opts.cap && yMax > opts.cap) yMax = opts.cap;
+    if(yMax <= yMin) yMax = yMin + 1;
+    function X(i){ return pad.l + (n <= 1 ? iw / 2 : (i * iw) / (n - 1)); }
+    function Y(v){ return pad.t + ih - ((v - yMin) / (yMax - yMin)) * ih; }
+
+    var svg = rpEl("svg", {viewBox: "0 0 " + W + " " + H, width: W, height: H}, box);
+    var defs = rpEl("defs", null, svg);
+    var grad = rpEl("linearGradient", {id: "rpg", x1: 0, y1: 0, x2: 0, y2: 1}, defs);
+    rpEl("stop", {offset: "0%", "stop-color": "#3f6d94", "stop-opacity": ".20"}, grad);
+    rpEl("stop", {offset: "100%", "stop-color": "#3f6d94", "stop-opacity": "0"}, grad);
+    for(var k = 0; k <= 4; k++){
+      var gy = pad.t + (ih * k) / 4;
+      var gv = yMax - ((yMax - yMin) * k) / 4;
+      rpSt(rpEl("line", {x1: pad.l, x2: W - pad.r, y1: gy, y2: gy}, svg), {stroke: "var(--line)", "stroke-width": 1});
+      var gt = rpEl("text", {x: pad.l - 7, y: gy + 3.4, "text-anchor": "end"}, svg);
+      gt.textContent = (opts.unit === "%") ? gv.toFixed(yMax - yMin < 2 ? 2 : 1) + "%"
+                                           : Math.round(gv) + opts.unit;
+    }
+    var segs = [], cur = [];
+    for(var i = 0; i < n; i++){
+      var v = points[i][opts.key];
+      if(v == null || isNaN(v)){ if(cur.length){ segs.push(cur); cur = []; } continue; }
+      cur.push([X(i), Y(Number(v))]);
+    }
+    if(cur.length) segs.push(cur);
+    if(segs.length){
+      var area = "";
+      segs.forEach(function(seg){
+        if(seg.length < 2) return;
+        area += "M" + seg[0][0].toFixed(1) + "," + (pad.t + ih).toFixed(1);
+        seg.forEach(function(pt){ area += " L" + pt[0].toFixed(1) + "," + pt[1].toFixed(1); });
+        area += " L" + seg[seg.length - 1][0].toFixed(1) + "," + (pad.t + ih).toFixed(1) + " Z";
+      });
+      if(area) rpSt(rpEl("path", {d: area}, svg), {fill: "url(#rpg)"});
+      segs.forEach(function(seg){
+        var d = "";
+        seg.forEach(function(pt, idx){ d += (idx ? " L" : "M") + pt[0].toFixed(1) + "," + pt[1].toFixed(1); });
+        rpSt(rpEl("path", {d: d}, svg),
+             {fill: "none", stroke: "var(--accent)", "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round"});
+      });
+      segs.forEach(function(seg){
+        seg.forEach(function(pt){
+          rpSt(rpEl("circle", {cx: pt[0], cy: pt[1], r: 2.6}, svg),
+               {fill: "var(--panel)", stroke: "var(--accent)", "stroke-width": 1.8});
+        });
+      });
+    }
+    if(opts.avg != null){
+      var ay = Y(Number(opts.avg));
+      rpSt(rpEl("line", {x1: pad.l, x2: W - pad.r, y1: ay, y2: ay}, svg),
+           {stroke: "var(--accent)", "stroke-width": 1, "stroke-dasharray": "4 3", opacity: .75});
+      var below = ay < pad.t + ih * 0.22;
+      var at = rpEl("text", {x: pad.l + 3, y: below ? ay + 11 : ay - 5, "text-anchor": "start"}, svg);
+      at.textContent = L("المتوسط ", "avg ") +
+        (opts.unit === "%" ? Number(opts.avg).toFixed(1) + "%" : Math.round(opts.avg) + opts.unit);
+      rpSt(at, {fill: "var(--accent-ink)", "font-size": "9.5px"});
+      try{
+        var bb = at.getBBox();
+        var rect = rpEl("rect", {x: bb.x - 2, y: bb.y - 1, width: bb.width + 4, height: bb.height + 2, rx: 2}, svg);
+        rpSt(rect, {fill: "var(--panel)"});
+        svg.insertBefore(rect, at);
+      }catch(e){}
+    }
+    var steps = Math.min(5, n);
+    for(var s = 0; s < steps; s++){
+      var idx = Math.round((s * (n - 1)) / Math.max(1, steps - 1));
+      var anchor = (s === 0) ? "start" : ((s === steps - 1) ? "end" : "middle");
+      var lt = rpEl("text", {x: X(idx), y: H - 6, "text-anchor": anchor}, svg);
+      lt.textContent = repPointLabel(points[idx].t, opts.bucket);
+    }
+    var hit = rpSt(rpEl("rect", {x: pad.l - 6, y: pad.t - 4, width: iw + 12, height: ih + 8}, svg),
+                   {fill: "transparent", cursor: "crosshair"});
+    var tip = document.createElement("div");
+    tip.className = "rtip";
+    box.appendChild(tip);
+    var xl = document.createElement("div");
+    xl.className = "rx";
+    box.appendChild(xl);
+    var dt = document.createElement("div");
+    dt.className = "rd";
+    box.appendChild(dt);
+    var plotTop = pad.t, plotBottom = pad.t + ih;
+    function pick(clientX){
+      var rect = svg.getBoundingClientRect();
+      var px = clientX - rect.left;
+      var i = Math.round((px - pad.l) / (iw / Math.max(1, n - 1)));
+      return Math.max(0, Math.min(n - 1, i));
+    }
+    function show(i){
+      var p = points[i];
+      var v = p[opts.key];
+      var title = (opts.bucket >= 86400) ? repDayFull(p.t) : (repDayShort(p.t) + " " + repHourText(p.t));
+      var rows = [];
+      if(v != null) rows.push([(opts.unit === "%") ? L("التوفر", "Uptime") : L("المتوسط", "Avg"),
+                               (opts.unit === "%") ? Number(v).toFixed(2) + "%" : Number(v).toFixed(0) + opts.unit]);
+      rows.push([L("انقطاعات", "Incidents"), String(p.incidents || 0)]);
+      rows.push([L("وقت الانقطاع", "Downtime"), repDur(p.down_s || 0)]);
+      if(p.checks) rows.push([L("فحوصات", "Checks"), String(p.checks)]);
+      var yp = (v == null) ? (pad.t + ih) : Y(Number(v));
+      rpShow(box, X(i), yp, rpTip(title, rows), plotTop, plotBottom);
+    }
+    hit.addEventListener("pointermove", function(ev){ show(pick(ev.clientX)); });
+    svg.addEventListener("pointerleave", function(){ rpHide(box); });
+  }
+
+  function repHoursChart(box, hours){
+    if(!box) return;
+    box.innerHTML = "";
+    var total = 0, top = 0;
+    hours.forEach(function(v){ total += v; if(v > top) top = v; });
+    if(!total){
+      box.innerHTML = '<div class="rp-empty">' + esc(L("مفيش انقطاعات في الفترة دي", "no incidents in this period")) + '</div>';
+      return;
+    }
+    var W = Math.max(200, Math.round(box.clientWidth - 16)), H = 172;
+    var pad = {l: 34, r: 12, t: 12, b: 22};
+    var iw = W - pad.l - pad.r, ih = H - pad.t - pad.b;
+    var yTop = Math.max(1, top);
+    var svg = rpEl("svg", {viewBox: "0 0 " + W + " " + H, width: W, height: H}, box);
+    for(var k = 0; k <= 2; k++){
+      var gy = pad.t + (ih * k) / 2;
+      var gv = Math.round(yTop - (yTop * k) / 2);
+      rpSt(rpEl("line", {x1: pad.l, x2: W - pad.r, y1: gy, y2: gy}, svg), {stroke: "var(--line)", "stroke-width": 1});
+      var gt = rpEl("text", {x: pad.l - 6, y: gy + 3.4, "text-anchor": "end"}, svg);
+      // سقف 1 أو 2 انقطاع: من غير كسر عشري المحور بيقول 1 و1 و0
+      gt.textContent = String(yTop <= 2 ? Math.round(gv * 10) / 10 : Math.round(gv));
+    }
+    var band = iw / 24, bw = Math.max(3, band * 0.58);
+    for(var i = 0; i < 24; i++){
+      var v = hours[i] || 0;
+      var xp = pad.l + (i + 0.5) * band;
+      if(!v){
+        rpSt(rpEl("rect", {x: xp - bw / 2, y: pad.t + ih - 1.5, width: bw, height: 1.5, rx: 1}, svg), {fill: "var(--line)"});
+        continue;
+      }
+      var bh = Math.max(2, (v / yTop) * ih);
+      var col = (v >= Math.max(3, top * 0.75)) ? "var(--down)" : (v >= 2 ? "var(--slow)" : "var(--accent)");
+      rpSt(rpEl("rect", {x: xp - bw / 2, y: pad.t + ih - bh, width: bw, height: bh, rx: 1.5}, svg), {fill: col});
+    }
+    for(var h = 0; h < 24; h += 4){
+      var lt = rpEl("text", {x: pad.l + (h + 0.5) * band, y: H - 6, "text-anchor": "middle"}, svg);
+      lt.textContent = two(h);
+    }
+    var hit = rpSt(rpEl("rect", {x: pad.l, y: pad.t - 4, width: iw, height: ih + 8}, svg),
+                   {fill: "transparent", cursor: "crosshair"});
+    var tip = document.createElement("div");
+    tip.className = "rtip";
+    box.appendChild(tip);
+    var xl = document.createElement("div");
+    xl.className = "rx";
+    box.appendChild(xl);
+    var dt = document.createElement("div");
+    dt.className = "rd";
+    box.appendChild(dt);
+    hit.addEventListener("pointermove", function(ev){
+      var rect = svg.getBoundingClientRect();
+      var i = Math.floor((ev.clientX - rect.left - pad.l) / band);
+      i = Math.max(0, Math.min(23, i));
+      var v = hours[i] || 0;
+      var xp = pad.l + (i + 0.5) * band;
+      var yp = pad.t + ih - (v ? Math.max(2, (v / yTop) * ih) : 0);
+      rpShow(box, xp, yp, rpTip(two(i) + ":00 – " + two((i + 1) % 24) + ":00",
+                                 [[L("انقطاعات", "Incidents"), String(v)]]), pad.t, pad.t + ih);
+    });
+    svg.addEventListener("pointerleave", function(){ rpHide(box); });
+  }
+
+  function repSortValue(row, key){
+    if(key === "name") return String(row.name || "");
+    var v = row[key];
+    return (v == null) ? null : Number(v);
+  }
+  function repRenderDevices(){
+    var data = repState.data;
+    if(!data) return;
+    var rows = (data.devices || []).slice();
+    var key = repState.sort.key, dir = repState.sort.dir;
+    rows.sort(function(a, b){
+      var va = repSortValue(a, key), vb = repSortValue(b, key);
+      if(key === "name") return dir * String(va).localeCompare(String(vb));
+      if(va == null && vb == null) return 0;
+      if(va == null) return 1;
+      if(vb == null) return -1;
+      if(va === vb) return 0;
+      return (va < vb ? -1 : 1) * dir;
     });
     var body = "";
-    rows.forEach(function(it){
-      var endTxt = it.open
-        ? '<span class="open-tag">' + esc(L("لسه واقف", "still down")) + '</span>'
-        : '<span class="mono">' + stamp(it.ended_at) + '</span>';
+    rows.forEach(function(row){
+      var up = row.uptime;
+      var col = (up == null) ? "var(--line2)" : (up >= 99.7 ? "var(--up)" : (up >= 99.2 ? "var(--slow)" : "var(--down)"));
+      var width = (up == null) ? 0 : Math.max(5, Math.min(100, (up - 98.4) / 1.6 * 100));
+      var cls = (up == null) ? "" : (up >= 99.7 ? "num-up" : (up >= 99.2 ? "num-slow" : "num-bad"));
       body += '<tr>' +
-        '<td><span class="h-name" data-nt="1">' + esc(it.host_name) + '</span></td>' +
-        '<td class="mono">' + stamp(it.started_at) + '</td>' +
-        '<td>' + endTxt + '</td>' +
-        '<td class="dur">' + fmtDur(it.duration_s) + '</td>' +
-        '<td>' + (it.open ? '<span class="bad">' + esc(L("واقع", "down")) + '</span>' : esc(L("اتحلّ", "recovered"))) + '</td>' +
+        '<td class="t-dev" data-nt="1" title="' + esc(row.name) + '">' + esc(row.name) + '</td>' +
+        '<td><span class="rp-ub"><b class="' + cls + '">' + (up == null ? "—" : Number(up).toFixed(2) + "%") +
+          '</b><span class="trk"><i style="width:' + width.toFixed(1) + '%;background:' + col + '"></i></span></span></td>' +
+        '<td class="t-num' + (row.incidents >= 8 ? ' bad' : '') + '">' + String(row.incidents || 0) + '</td>' +
+        '<td class="dur">' + esc(row.down_s ? repDur(row.down_s) : "—") + '</td>' +
+        '<td class="t-num">' + (row.avg_ms == null ? "—" : Math.round(row.avg_ms) + " ms") + '</td>' +
+        '<td class="t-num">' + (row.max_ms == null ? "—" : Math.round(row.max_ms) + " ms") + '</td>' +
+        '<td class="mono">' + (row.last_incident_at ? shortStamp(row.last_incident_at) : "—") + '</td>' +
       '</tr>';
     });
     if(!rows.length){
-      body = '<tr><td colspan="5" class="muted">' + esc(L("مفيش انقطاعات في الفترة دي", "no incidents in this period")) + '</td></tr>';
+      body = '<tr><td colspan="7" class="muted">' + esc(L("مفيش أجهزة لسه", "no devices yet")) + '</td></tr>';
     }
-    $("repIncBody").innerHTML = body;
-    if($("repIncMeta")) $("repIncMeta").textContent = String(rows.length);
+    if($("repDevBody")) $("repDevBody").innerHTML = body;
+    if($("repDevMeta")){
+      $("repDevMeta").textContent = L("مرتب بالأكثر انقطاع · " + rows.length + " جهاز",
+                                      "sorted by incidents · " + rows.length + " devices");
+    }
+    var ths = document.querySelectorAll("#reportsView th[data-sort]");
+    for(var i = 0; i < ths.length; i++){
+      var arrow = ths[i].querySelector(".sarrow");
+      if(!arrow) continue;
+      arrow.textContent = (ths[i].getAttribute("data-sort") === key) ? (dir < 0 ? "▼" : "▲") : "";
+    }
+  }
+
+  function repRenderLines(){
+    var data = repState.data;
+    if(!data) return;
+    var rows = (data.lines && data.lines.rows) || [];
+    var body = "";
+    rows.forEach(function(line){
+      var up = (line.availability == null) ? null : Number(line.availability);
+      var col = (up == null) ? "var(--line2)" : (up >= 99.5 ? "var(--up)" : (up >= 99 ? "var(--slow)" : "var(--down)"));
+      var width = (up == null) ? 0 : Math.max(0, Math.min(100, up));
+      var cls = (up == null) ? "" : (up >= 99.5 ? "num-up" : (up >= 99 ? "num-slow" : "num-bad"));
+      body += '<tr>' +
+        '<td data-nt="1"><span class="h-name">' + esc(line.name || "—") + '</span>' +
+          (line.ifname ? '<span class="h-addr mono">' + esc(line.ifname) + '</span>' : '') + '</td>' +
+        '<td><span class="rp-ub"><b class="' + cls + '">' + (up == null ? "—" : up.toFixed(2) + "%") +
+          '</b><span class="trk"><i style="width:' + width.toFixed(1) + '%;background:' + col + '"></i></span></span></td>' +
+        '<td class="t-num">' + (line.rx_mbps == null ? "—" : Number(line.rx_mbps).toFixed(0)) + '</td>' +
+        '<td class="t-num">' + (line.tx_mbps == null ? "—" : Number(line.tx_mbps).toFixed(0)) + '</td>' +
+        '<td class="t-num' + (line.err_pct != null && Number(line.err_pct) >= 1 ? ' bad' : '') + '">' +
+          (line.err_pct == null ? "—" : Number(line.err_pct).toFixed(2) + "%") + '</td>' +
+      '</tr>';
+    });
+    if(!rows.length){
+      body = '<tr><td colspan="5" class="muted">' + esc(L("مفيش خطوط مضافة", "no lines added yet")) + '</td></tr>';
+    }
+    if($("repLineBody")) $("repLineBody").innerHTML = body;
+    if($("repLinesMeta")){
+      $("repLinesMeta").textContent = L("نفس الفترة · السرعات دلوقتي", "same period · speeds now");
+    }
+
+    var events = (data.lines && data.lines.events) || [];
+    var ebody = "";
+    events.forEach(function(ev){
+      var kind = String(ev.kind || "");
+      var label = (kind === "down") ? L("الخط وقع", "Line down")
+        : (kind === "up") ? L("رجع اشتغل", "Back up")
+        : (kind === "failover") ? L("تحويل الترافيك", "Failover")
+        : (kind === "error_rate") ? L("أخطاء عالية", "High errors")
+        : L("ملاحظة", "Note");
+      var dur = "—";
+      if(kind === "down") dur = ev.open ? L("لسه واقف", "still down") : repDur(ev.duration_s || 0);
+      ebody += '<tr>' +
+        '<td data-nt="1">' + esc(ev.line || "—") + '</td>' +
+        '<td class="mono">' + shortStamp(ev.at) + '</td>' +
+        '<td>' + esc(label) + '</td>' +
+        '<td class="dur">' + esc(dur) + '</td>' +
+      '</tr>';
+    });
+    if(!events.length){
+      ebody = '<tr><td colspan="4" class="muted">' + esc(L("مفيش أحداث في الفترة دي", "no events in this period")) + '</td></tr>';
+    }
+    if($("repEvBody")) $("repEvBody").innerHTML = ebody;
+    if($("repEvMeta")) $("repEvMeta").textContent = L("آخر " + events.length, "last " + events.length);
+  }
+
+  function repSummary(){
+    var data = repState.data;
+    if(!data || !$("repSum")) return;
+    var kpi = data.kpi || {};
+    var hours = data.hours || [];
+    var rows = [];
+    var worst = kpi.worst, best = kpi.best;
+    if(worst && worst.incidents){
+      rows.push({cls: "warn", html: L(
+        "أسوأ جهاز في الفترة: <b>" + esc(worst.name) + "</b>، " + worst.incidents +
+        " انقطاع و" + repDur(worst.down_s) + " واقف.",
+        "Worst device this period: <b>" + esc(worst.name) + "</b>, " + worst.incidents +
+        " incidents and " + repDur(worst.down_s) + " offline.")});
+    }
+    var topHour = -1, topCount = 0;
+    for(var i = 0; i < hours.length; i++){ if(hours[i] > topCount){ topCount = hours[i]; topHour = i; } }
+    if(topHour >= 0 && topCount > 0){
+      rows.push({cls: "warn", html: L(
+        "أكتر انقطاعات حصلت بين الساعة <b>" + two(topHour) + ":00</b> و<b>" + two((topHour + 1) % 24) +
+        ":00</b> (" + topCount + " انقطاع).",
+        "Most incidents happened between <b>" + two(topHour) + ":00</b> and <b>" + two((topHour + 1) % 24) +
+        ":00</b> (" + topCount + " incidents).")});
+    }
+    if(best){
+      var bestUp = (best.uptime == null) ? "—" : Number(best.uptime).toFixed(2) + "%";
+      rows.push({cls: "ok", html: L(
+        "<b>" + esc(best.name) + "</b> كان أفضل جهاز بتوفر " + bestUp + ".",
+        "<b>" + esc(best.name) + "</b> was the best device at " + bestUp + " uptime.")});
+    }
+    var incN = kpi.incidents || 0, devN = (data.devices || []).length;
+    rows.push({html: incN ? L(
+      incN + " انقطاع في الفترة، و" + repDur(kpi.down_s || 0) + " وقوع على " + devN + " جهاز.",
+      incN + " incidents in the period and " + repDur(kpi.down_s || 0) +
+      " of downtime across " + devN + " devices.")
+      : L("مفيش ولا انقطاع في الفترة على " + devN + " جهاز.",
+          "No incidents in the period across " + devN + " devices.")});
+    var lines = (data.lines && data.lines.rows) || [];
+    if(lines.length){
+      var bits = lines.map(function(l){
+        var up = (l.availability == null) ? "—" : Number(l.availability).toFixed(2) + "%";
+        var rx = (l.rx_mbps == null) ? "" : " · " + Number(l.rx_mbps).toFixed(0) + " Mbps";
+        return "<b>" + esc(l.name) + "</b> " + up + rx;
+      });
+      rows.push({html: L("الخطوط: " + bits.join("، ") + ".", "Lines: " + bits.join(", ") + ".")});
+    }
+    var html = rows.map(function(r){
+      return '<p class="' + (r.cls || "") + '">' + r.html + '</p>';
+    }).join("");
+    html += '<div class="note"><span>' + esc(L("ملف الـPDF بيطلع باللوجو والفترة، جاهز للطباعة أو يتبعت لعميل.",
+                                              "The PDF carries your logo and the period, ready to print or send to a client.")) +
+            '</span></div>';
+    $("repSum").innerHTML = html;
+    if($("repSumMeta")) $("repSumMeta").textContent = L("بالبلدي", "in plain words");
+  }
+
+  function repCsv(){
+    var data = repState.data;
+    if(!data) return;
+    var rows = [[L("الجهاز", "Device"), L("التوفر %", "Uptime %"), L("انقطاعات", "Incidents"),
+                 L("وقت الانقطاع", "Downtime"), L("متوسط التأخير ms", "Avg latency ms"),
+                 L("أقصى تأخير ms", "Max latency ms"), L("آخر انقطاع", "Last incident")]];
+    (data.devices || []).forEach(function(row){
+      rows.push([
+        row.name || "",
+        (row.uptime == null) ? "" : Number(row.uptime).toFixed(2),
+        String(row.incidents || 0),
+        row.down_s ? repDur(row.down_s) : "0",
+        (row.avg_ms == null) ? "" : Math.round(row.avg_ms),
+        (row.max_ms == null) ? "" : Math.round(row.max_ms),
+        row.last_incident_at ? stamp(row.last_incident_at) : ""
+      ]);
+    });
+    var kpi = data.kpi || {};
+    rows.push([
+      L("كل الأجهزة", "All devices"),
+      (kpi.uptime == null) ? "" : Number(kpi.uptime).toFixed(2),
+      String(kpi.incidents || 0),
+      repDur(kpi.down_s || 0),
+      (kpi.avg_ms == null) ? "" : Math.round(kpi.avg_ms),
+      "",
+      ""
+    ]);
+    var csv = rows.map(function(row){
+      return row.map(function(cell){
+        var text = String(cell == null ? "" : cell);
+        return /[",;\n]/.test(text) ? '"' + text.replace(/"/g, '""') + '"' : text;
+      }).join(",");
+    }).join("\r\n");
+    var blob = new Blob(["\ufeff" + csv], {type: "text/csv;charset=utf-8"});
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement("a");
+    a.href = url;
+    a.download = "lan-monitoring-report-" + (data.range ? data.range.from_date : "") + ".csv";
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(function(){ URL.revokeObjectURL(url); }, 1500);
+    toast(L("التقرير اتنزّل كـCSV", "the report was downloaded as CSV"), true);
+  }
+
+  function repPrint(){
+    if(!repState.data){ toast(L("التقرير لسه بيتحمّل", "the report is still loading"), false); return; }
+    window.print();
+  }
+
+  function repSetPeriod(period){
+    repState.period = period;
+    var box = $("repDates");
+    if(box) box.classList.toggle("hidden", period !== "custom");
+    if(period === "custom"){
+      var data = repState.data;
+      var from = $("repFrom"), to = $("repTo");
+      if(from && !from.value){
+        var startTs = data && data.range ? data.range.from : (Date.now() / 1000 - 86400);
+        var endTs = data && data.range ? data.range.to : (Date.now() / 1000);
+        from.value = repIsoDate(startTs);
+        to.value = repIsoDate(endTs);
+      }
+      if(to && !to.value && from) to.value = from.value;
+      if(from && !to) repState.from = from.value;
+      if(from) repState.from = from.value;
+      if(to) repState.to = to.value;
+    }
+    loadReports();
+  }
+
+  function repIsoDate(ts){
+    var d = new Date(ts * 1000);
+    return d.getFullYear() + "-" + two(d.getMonth() + 1) + "-" + two(d.getDate());
   }
 
   function applyHash(){
@@ -5770,18 +6415,34 @@
     if($("linesPollBtn")) $("linesPollBtn").addEventListener("click", function(){ refreshEverything(true); });
     if($("logPollBtn")) $("logPollBtn").addEventListener("click", function(){ refreshEverything(false); });
     if($("repHost")) $("repHost").addEventListener("change", function(){
-      repState.host = this.value;
+      repState.host = this.value || "all";
       loadReports();
     });
-    if(typeof reportLabels === "function") reportLabels();
+    if(typeof repLabels === "function") repLabels();
     if($("repPeriod")) $("repPeriod").addEventListener("click", function(e){
       var b = e.target.closest("[data-p]");
       if(!b) return;
       Array.prototype.forEach.call($("repPeriod").querySelectorAll("[data-p]"), function(x){
         x.classList.toggle("active", x === b);
       });
-      repState.period = b.getAttribute("data-p");
+      repSetPeriod(b.getAttribute("data-p"));
+    });
+    if($("repApply")) $("repApply").addEventListener("click", function(){
+      repState.from = ($("repFrom") && $("repFrom").value) || "";
+      repState.to = ($("repTo") && $("repTo").value) || "";
+      if(!repState.from && repState.to) repState.from = repState.to;
+      if(repState.from && !repState.to) repState.to = repState.from;
       loadReports();
+    });
+    if($("repCsv")) $("repCsv").addEventListener("click", repCsv);
+    if($("repPdf")) $("repPdf").addEventListener("click", repPrint);
+    Array.prototype.forEach.call(document.querySelectorAll("#reportsView th[data-sort]"), function(th){
+      th.addEventListener("click", function(){
+        var key = th.getAttribute("data-sort");
+        if(repState.sort.key === key) repState.sort.dir = -repState.sort.dir;
+        else repState.sort = {key: key, dir: (key === "name") ? 1 : -1};
+        repRenderDevices();
+      });
     });
     var setBox = subFor("settings");
     if(setBox && $("setList")){
@@ -6081,7 +6742,7 @@
     "فاهم إن بيانات الأداة الحالية هتتغيّر، وعندي نسخة منها محفوظة في فولدر backups": "I understand the app's current data will change, and a copy of it is saved in the backups folder",
     "فحص الملف": "Check the file",
     "استيراد": "Import",
-    "الإصدار 1.7.4": "Version 1.7.4",
+    "الإصدار 1.7.5": "Version 1.7.5",
     "نسخة احتياطية واستعادة": "Backup & Restore",
     "♻️ استعادة": "♻️ Restore",
     "من ملف نسخة احتياطية: الملف بيتفحص الأول، وبيبان لك إيه اللي هيتغيّر وإيه اللي هيفضل زي ما هو، ومفيش حاجة بتتكتب قبل ما تأكد.": "From a backup file: the file is checked first, then you see exactly what changes and what stays as it is. Nothing is written before you confirm.",
@@ -6698,7 +7359,7 @@
     if(state && typeof render === "function"){
       try{ render(); }catch(e){}
     }
-    if(typeof reportLabels === "function") reportLabels();
+    if(typeof repLabels === "function") repLabels();
     translateDom(document.body);
     if(persist) postSetting({lang: LANG});
   }
