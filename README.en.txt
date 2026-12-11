@@ -1,6 +1,6 @@
 ﻿==========================================================
  Lan Monitoring - network and server monitoring
- Version 1.7.2
+ Version 1.7.3
 ==========================================================
 
 This file explains the tool from the moment you unzip it to the last
@@ -30,7 +30,36 @@ field is written with the exact name you see on screen.
 Everything below explains each piece in detail.
 
 ==========================================================
- 0.1) What is new in 1.7.2
+ 0.1) What is new in 1.7.3
+==========================================================
+
+  1. The automatic backup can be password protected. In Settings
+     -> "Backup & Restore", under "Take a backup on its own on
+     schedule", tick "Protect the automatic backup with a
+     password" and type the password twice, 8 characters or more.
+     Every run after that writes an encrypted file, named with ENC
+     instead of PLAIN, and it asks for that password when you
+     restore it. The password is saved in the settings file on
+     that machine, the way the Telegram token is, because the run
+     has to happen with nobody there. When a password is saved,
+     the switch shows it: leave the two fields empty to keep it,
+     or type a new one to replace it. Untick the switch to go back
+     to the plain file. If a password is set and the encryption
+     cannot run, the run fails and says why in the log; it never
+     writes an unencrypted file instead. The manual export keeps
+     its own password field, unchanged.
+
+  2. The number next to Log is gone completely when nothing is
+     unread. 1.7.2 stopped showing the digit, but the outlined box
+     could still appear on a machine whose counter had reached zero
+     before. Now nothing is drawn at all until an incident arrives.
+     The build renders the sidebar in Arabic and English on every
+     release and fails if anything shows at zero.
+
+  3. This file and the Arabic one are updated to 1.7.3.
+
+==========================================================
+ 0.2) What is new in 1.7.2
 ==========================================================
 
   1. "Start with Windows" no longer fails when the app runs as the
@@ -89,7 +118,7 @@ Everything below explains each piece in detail.
   9. This file and the Arabic one are updated to 1.7.2.
 
 ==========================================================
- 0.2) What is new in 1.7.1
+ 0.3) What is new in 1.7.1
 ==========================================================
 
   1. The update now reaches you even when the tool runs as a
@@ -128,7 +157,7 @@ Everything below explains each piece in detail.
   7. This file and the Arabic one are updated to 1.7.1.
 
 ==========================================================
- 0.3) What is new in 1.7.0
+ 0.4) What is new in 1.7.0
 ==========================================================
 
   1. The tool can now run as a real Windows service, named
@@ -156,7 +185,7 @@ Everything below explains each piece in detail.
   5. This file and the Arabic one are updated to 1.7.0.
 
 ==========================================================
- 0.4) What is new in 1.6.9
+ 0.5) What is new in 1.6.9
 ==========================================================
 
   1. A stalled name lookup can no longer stall a check. A device that is
@@ -179,7 +208,7 @@ Everything below explains each piece in detail.
   3. This file and the Arabic one are updated to 1.6.9.
 
 ==========================================================
- 0.5) What is new in 1.6.8
+ 0.6) What is new in 1.6.8
 ==========================================================
 
   1. English mode is clean on the diagnostics page. These lines still
@@ -197,7 +226,7 @@ Everything below explains each piece in detail.
   3. This file and the Arabic one are updated to 1.6.8.
 
 ==========================================================
- 0.6) What is new in 1.6.7
+ 0.7) What is new in 1.6.7
 ==========================================================
 
   1. A one-click install: LanMonitoring-1.7.2-setup.exe. It installs
@@ -1526,11 +1555,14 @@ Anything that goes wrong with the icon is written to
      cannot be opened by anyone. Write the password somewhere safe
      or export again with a password you will remember.
 
-  a2) A weekly backup on its own (new in 1.6.4)
+  a2) A backup on its own, every day or every week (new in 1.6.4)
 
-     Settings -> "Backup" -> "Take a backup by itself every week".
-     1. Tick the switch, then pick the folder: the "..." button
-        opens the Windows folder picker, or type the path
+     Settings -> "Backup & Restore" -> "Take a backup on its own on
+     schedule".
+     1. Tick the switch, then pick the folder: the "Pick..."
+        button opens a folder browser inside the dashboard (the
+        drives, the folders, Up, "Use this folder"), or type the
+        path
         (D:\Backups\LanMonitoring). A folder that does not exist
         yet is created when you save.
      2. Pick the day, the hour, and how many copies to keep
@@ -1538,13 +1570,24 @@ Anything that goes wrong with the icon is written to
      3. "Include the Telegram bot token and the SNMP settings" is
         off by default, so the file holds the devices, the
         settings and the incident log without those secrets.
-     4. The file name is the same as the manual export:
-        LanMonitoring-<company>-backup-<date>-v<version>-PLAIN.json
-     5. When the number of copies is exceeded, the oldest one it
+     4. "Protect the automatic backup with a password" (new in
+        1.7.3) is off by default. When it is on, type the password
+        twice, 8 characters or more. It is saved in the settings
+        file on this machine, the way the Telegram token is,
+        because the run has to happen with nobody there, and it
+        protects the file once it leaves the machine. There is no
+        recovery: if you forget it, that file cannot be opened
+        again. If a password is set and the encryption cannot
+        run, the run fails and says why; it never writes an
+        unencrypted file instead.
+     5. The file name is the same as the manual export:
+        LanMonitoring-<company>-backup-<date>-v<version>-PLAIN.json,
+        or -ENC.json when a password is set.
+     6. When the number of copies is exceeded, the oldest one it
         wrote itself is deleted. It never deletes a file it did
         not create, and if you change the folder it starts a fresh
         list instead of touching what is already there.
-     6. "Take a backup now" writes one immediately, so you can see
+     7. "Take a backup now" writes one immediately, so you can see
         the folder works before you rely on the weekly run.
 
   b) Import a backup from inside the tool

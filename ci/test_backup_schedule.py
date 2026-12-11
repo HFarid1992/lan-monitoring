@@ -25,6 +25,9 @@ except Exception:
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 APP = os.path.join(ROOT, "app.py")
+# v1.7.3: النسخة المشفرة بتحتاج backup_crypto، وهو جنب app.py
+if ROOT not in sys.path:
+    sys.path.insert(0, ROOT)
 FAILS = []
 
 
@@ -160,6 +163,41 @@ settings = written["data"]["settings"]
 check("tg_token" in settings, "automatic backup, token switch on: the token is in the file")
 check("snmp_community" not in settings, "automatic backup, token switch on: Sophos stays out")
 
+# ---------------- v1.7.3: باسورد للنسخة التلقائية ----------------
+check(app.DEFAULT_SETTINGS["auto_backup_password"] == "", "the automatic backup has no password by default")
+
+with store2.lock:
+    store2.settings["auto_backup_secrets"] = False
+    store2.settings["auto_backup_password"] = "auto-backup-pass-1"
+    store2.save_settings()
+ok, name, detail = app.run_auto_backup(store2)
+check(ok is True, "the automatic backup runs with a password set (%s)" % (detail,))
+check("ENC" in (name or ""), "the file says it is encrypted in its name (%s)" % name)
+raw = open(os.path.join(work, "out", name), "rb").read()
+check(b"lanmonitoring-backup-encrypted" in raw[:200], "the file is the encrypted format, not JSON")
+check(b"auto-backup-pass-1" not in raw, "the password itself is not written into the file")
+
+token, summary = app.backup_validate(raw, "auto-backup-pass-1")
+check(bool(token), "the file opens with its password")
+try:
+    app.backup_validate(raw, "wrong-password-1")
+    check(False, "a wrong password must be refused")
+except ValueError as exc:
+    check("باسورد" in str(exc) or "password" in str(exc).lower(), "a wrong password is refused (%s)" % exc)
+
+with store2.lock:
+    store2.settings["auto_backup_password"] = "short"
+    store2.save_settings()
+before = sorted(os.listdir(os.path.join(work, "out")))
+ok, name2, detail2 = app.run_auto_backup(store2)
+after = sorted(os.listdir(os.path.join(work, "out")))
+check(ok is False, "a password that is too short fails the run (%s)" % detail2)
+check(before == after, "and it writes nothing, not even a plain file")
+
+with store2.lock:
+    store2.settings["auto_backup_password"] = ""
+    store2.save_settings()
+
 check(app.DEFAULT_SETTINGS["auto_backup_secrets"] is False, "the token switch is off by default")
 check(app.DEFAULT_SETTINGS["auto_backup_snmp"] is False, "the Sophos switch is off by default")
 
@@ -170,4 +208,4 @@ if FAILS:
     for item in FAILS:
         print("  - " + item)
     raise SystemExit(1)
-print("\nv1.6.6 backup schedule and switch checks passed")
+print("\nv1.6.6 + v1.7.3 backup schedule and switch checks passed")
