@@ -386,8 +386,59 @@ def main():
         report["download_offer_text"] = cdp.js("document.querySelector('#updOfferBox').innerText")
         shot(cdp, os.path.join(args.out, "download-offer.png"), "#updModal")
 
+        # ---- every link that leaves the app opens in a new tab, so a form in progress survives
+        report["external_links"] = cdp.js(r"""(function(){
+            var bad = [];
+            var links = document.querySelectorAll('a[href]');
+            for(var i = 0; i < links.length; i++){
+                var a = links[i], href = a.getAttribute('href') || '';
+                if(!href || href.charAt(0) === '#' || href.indexOf('javascript:') === 0) continue;
+                var external = /^https?:/i.test(href);
+                var sameTab = a.getAttribute('target') !== '_blank';
+                var noRel = (a.getAttribute('rel') || '').indexOf('noopener') < 0;
+                if(external && (sameTab || noRel)) bad.push(href);
+            }
+            return bad;
+        })()""")
+
+        # ---- the saved language and theme must survive a reload, a tab switch and a modal.
+        # ده اللي المستخدم شافه: الصفحة كانت عربي وبعد ما فتح حاجة بقت إنجليزي.
+        expected_dir = "rtl" if args.lang == "ar" else "ltr"
+        expected_theme = cdp.js("document.documentElement.getAttribute('data-theme')")
+        before = cdp.js("document.documentElement.getAttribute('dir')")
+        cdp.js("location.reload()")
+        wait_for(cdp, "!!document.querySelector('#setBtn')", 45)
+        time.sleep(2.0)
+        after_reload = cdp.js("document.documentElement.getAttribute('dir')")
+        theme_after_reload = cdp.js("document.documentElement.getAttribute('data-theme')")
+        cdp.js("document.querySelector('[data-tab=\"log\"]').click()")
+        time.sleep(1.0)
+        after_tab = cdp.js("document.documentElement.getAttribute('dir')")
+        cdp.js("document.querySelector('[data-tab=\"home\"]').click()")
+        cdp.js("document.querySelector('#setBtn').click()")
+        time.sleep(1.0)
+        after_modal = cdp.js("document.documentElement.getAttribute('dir')")
+        theme_after_modal = cdp.js("document.documentElement.getAttribute('data-theme')")
+        label = cdp.js("(document.querySelector('#setBtn .tlabel') || {}).textContent")
+        report["language_persist"] = {
+            "expected_dir": expected_dir, "before": before, "after_reload": after_reload,
+            "after_tab": after_tab, "after_modal": after_modal,
+            "theme_expected": expected_theme, "theme_after_reload": theme_after_reload,
+            "theme_after_modal": theme_after_modal, "settings_label": label,
+        }
+        held = all(value == expected_dir for value in (before, after_reload, after_tab, after_modal))
+        theme_held = (theme_after_reload == expected_theme and theme_after_modal == expected_theme)
+        report["language_persist"]["held"] = bool(held and theme_held)
+
         print(json.dumps(report, ensure_ascii=False, indent=2))
         bad = len(report["whole_page"]["missing"]) if args.lang == "en" else 0
+        if report["external_links"]:
+            bad += 1
+            print("FAIL a link navigates the page away instead of opening a new tab: %s" % report["external_links"])
+        if not report["language_persist"]["held"]:
+            bad += 1
+            print("FAIL the %s UI did not hold its language and theme across a reload, a tab switch and a modal: %s"
+                  % (args.lang, report["language_persist"]))
         print("\nLANGUAGE %s / ARABIC LEFT IN THE ENGLISH UI: %d (%d strings allowlisted as data)"
               % (args.lang, bad, len(report["whole_page"]["skipped"])))
         return 1 if bad else 0
