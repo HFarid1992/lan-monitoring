@@ -127,7 +127,16 @@ class FakeRelease(http.server.BaseHTTPRequestHandler):
 
     def do_GET(self):
         base = "http://%s" % self.headers.get("Host", "127.0.0.1")
-        if self.path.startswith("/repos/"):
+        # v1.8.1: الفحص بقى بيقرا التحويل بتاع releases/latest مش الـAPI، فالمخدم
+        # بيرد 302 على مسار التحويل وJSON على مسار الـAPI اللي تحت /api/.
+        if self.path.endswith("/releases/latest") and not self.path.startswith("/api/"):
+            target = base + self.path[:-len("/releases/latest")] + "/releases/tag/v" + self.latest
+            self.send_response(302)
+            self.send_header("Location", target)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
+        if self.path.startswith("/api/repos/"):
             body = json.dumps({
                 "tag_name": "v" + self.latest,
                 "html_url": base + "/releases/tag/v" + self.latest,
@@ -271,7 +280,7 @@ def main():
 
         print("== 3. the update downloads the setup, verifies it and opens it")
         env = dict(os.environ)
-        env["LANMON_UPDATE_API_BASE"] = base
+        env["LANMON_UPDATE_API_BASE"] = base + "/api"
         env["LANMON_UPDATE_WEB_BASE"] = base
         env["LANMONITORING_DATA_DIR"] = data
         env["LANMON_UPDATE_SETUP_ARGS"] = "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART"
