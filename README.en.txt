@@ -1097,7 +1097,10 @@ lines. If you do not have one, skip the whole section.
         pick the interface (Port3, for example) and locks, so it
         cannot be typed in or cleared by hand. Change the port and
         it changes with it.
-     6. The list shows physical ports only, and each port shows its
+     6. The list shows physical ports only (any interface named
+        Port1..PortN, such as Port3 or Port4.4). Anything else, such
+        as host0, dfq, tunnels or the wireless interface, is left
+        out. Each port shows its
         IP addresses (an alias address appears as an additional
         address on the same port). A small line under the list names
         the table on the firewall the addresses came from.
