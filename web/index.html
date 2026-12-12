@@ -961,10 +961,8 @@
   html[dir="rtl"] #tabs .subnav .setrow .sarrow{transform:scaleX(-1)}
   .shell.collapsed #tabs .subnav{display:none}
   .shell.collapsed #tabs .tab[data-sub]::after{display:none}
-  /* سطر أزرار الشبكة اتشال من الشاشة (أزراره في القائمة الجانبية)، وسطر أزرار
-     الخطوط بقى ظاهر على الصفحة نفسها فوق الكروت. */
-  #devActions{display:none}
-  #linesView #wanActions{display:flex;margin:2px 0 10px}
+  /* سطرا الأزرار بقوا ظاهرين على الصفحتين نفسهم فوق الكروت، مش جوه أي كارت. */
+  #devActions,#wanActions{display:flex;margin:2px 0 10px}
 
   /* v1.5.8: تاب الرئيسية */
   #homeView .hsum{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px}
@@ -1254,12 +1252,13 @@ setTimeout(function(){
       <span class="hmeta" id="devMeta"></span>
     </div>
 
-    <section class="cards" id="grid"></section>
-
     <div class="actrow" id="devActions">
       <button class="btn primary small" id="addDeviceBtn" type="button">+ إضافة جهاز</button>
       <button class="btn small" id="discBtn" type="button" title="اكتشاف الأجهزة على الشبكة">اكتشاف الأجهزة</button>
     </div>
+
+    <section class="cards" id="grid"></section>
+
 
     <section class="dlog">
       <div class="dlog-hd">
