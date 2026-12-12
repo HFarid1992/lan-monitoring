@@ -24,6 +24,7 @@ import ssl
 import sys
 import tempfile
 import threading
+import time
 
 try:
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -167,13 +168,28 @@ def main():
     except Exception as exc:
         check(False, "start_http_server: %s" % exc)
     finally:
-        # مفيش serve_forever اشتغل هنا، فـshutdown() كان هيستنى للأبد — بنقفل بس.
-        for item in (locals().get("server"), locals().get("redirect")):
-            if item is not None:
-                try:
-                    item.server_close()
-                except Exception:
-                    pass
+        # start_http_server بيشغّل serve_forever في خيط، فلازم shutdown() قبل الإقفال:
+        # من غيرها الخيط بيفضل شغال وبيحاول يكتب على stderr وقت خروج بايثون،
+        # وده اللي وقّع الفحص على ويندوز برسالة _enter_buffered_busy.
+        # الردّ هو اللي ليه خيط serve_forever من start_http_server؛ سيرفر TLS
+        # لسه ماتشغلش، فـshutdown() عليه كان هيستنى للأبد.
+        redirect_srv = locals().get("redirect")
+        if redirect_srv is not None:
+            try:
+                redirect_srv.shutdown()
+            except Exception:
+                pass
+            try:
+                redirect_srv.server_close()
+            except Exception:
+                pass
+        server_srv = locals().get("server")
+        if server_srv is not None:
+            try:
+                server_srv.server_close()
+            except Exception:
+                pass
+        time.sleep(0.2)
 
     # 4) خيار الوصول من الشبكة
     check(app.listener_host(False) == "127.0.0.1", "network access off binds 127.0.0.1")
