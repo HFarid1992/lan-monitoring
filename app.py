@@ -150,7 +150,7 @@ def _peek_setting(key, default=None):
         pass
     return default
 
-APP_VERSION = "1.7.13"
+APP_VERSION = "1.8.0"
 
 # --------------------------------------------------------------------------
 # الترجمة — عربي (افتراضي) وإنجليزي
@@ -657,7 +657,7 @@ LEGACY_LANG = "ar"
 LEGACY_THEME = "dark"
 
 DEFAULT_SETTINGS = {
-    # v1.7.13: اسم واحد للبرنامج كله — بيتسجل مع كل سطر في سجل النشاط
+    # v1.8.0: اسم واحد للبرنامج كله — بيتسجل مع كل سطر في سجل النشاط
     "user_name": "",
     "interval": 30,
     "slow_ms": 300,
@@ -717,7 +717,7 @@ DEFAULT_SETTINGS = {
     "auto_backup_daily_time": "09:00",
 }
 HISTORY_LEN = 20
-# v1.7.13: مفيش تقليم تلقائي للسجلات. الأرقام دي سقف أمان للسطور البايظة بس
+# v1.8.0: مفيش تقليم تلقائي للسجلات. الأرقام دي سقف أمان للسطور البايظة بس
 # (تاريخ غلط أو ملف مستورد تالف)، مش حد بيشيل سجل المستخدم.
 INCIDENT_CAP = 200000
 INCIDENT_IMPORT_MAX = 200000
@@ -726,7 +726,7 @@ INCIDENT_IMPORT_MAX = 200000
 # سطر واحد لكل ساعة في history-rollup.json ويتحفظ 90 يوم، عشان تقارير الأسبوع
 # والشهر والفترات المخصصة تلاقي بيانات وراها.
 HISTORY_RAW_HOURS = 24
-# v1.7.13: مفيش تقليم تلقائي لسجل القراءات. الـ20 سنة دي سقف أمان لسطر تاريخه
+# v1.8.0: مفيش تقليم تلقائي لسجل القراءات. الـ20 سنة دي سقف أمان لسطر تاريخه
 # بايظ، مش حد بيشيل قراءات المستخدم.
 HISTORY_KEEP_HOURS = 24 * 365 * 20
 HISTORY_CARD_BUCKETS = 30
@@ -742,7 +742,7 @@ TG_API_BASE = (os.environ.get("LANMONITORING_TELEGRAM_API") or os.environ.get("N
                or "https://api.telegram.org").rstrip("/")
 
 # ---- تسجيل الدخول ----
-# v1.7.13: حسابات المستخدمين. كل حساب ليه صفحات مسموحة، وحق التعديل، وحق
+# v1.8.0: حسابات المستخدمين. كل حساب ليه صفحات مسموحة، وحق التعديل، وحق
 # الإعدادات الحساسة. الصلاحيات بتتفرض على السيرفر في كل مسار، مش في الواجهة بس.
 USER_PAGES = ("home", "devices", "lines", "log", "activity", "reports", "settings")
 # (بادئة المسار، الصفحة، محتاج «إعدادات حساسة»)
@@ -1630,7 +1630,7 @@ def activity_user():
 def activity_append(action, ip, result="ok", detail="", user=None):
     """بيضيف سطر للسجل. أي استثناء هنا مش بيوقف العملية نفسها.
 
-    v1.7.13: كل سطر بياخد اسم المستخدم، والتفاصيل بقت تتحسب من مسار العملية
+    v1.8.0: كل سطر بياخد اسم المستخدم، والتفاصيل بقت تتحسب من مسار العملية
     نفسه (اسم الجهاز أو الخط وإيه اللي اتغير)، مش كود HTTP.
     """
     entry = {
@@ -1705,7 +1705,7 @@ def alert_login(ip, ok, username=""):
     if not token or not chat:
         return
     when = local_str(now_ts())
-    # v1.7.13: اسم المستخدم في التنبيه كمان
+    # v1.8.0: اسم المستخدم في التنبيه كمان
     who = str(username or "").strip() or str(settings.get("user_name") or "").strip()
     if ok:
         text = t("[Lan Monitoring] تسجيل دخول ناجح\nالوقت: %s\nالجهاز: %s") % (when, ip)
@@ -3939,7 +3939,7 @@ class Store:
     def wan_public(self):
         with self.lock:
             lines = [self._wan_public_line(line) for line in self.wan["lines"]]
-            # v1.7.13: أول صفحة بس في /api/state؛ الباقي بيتحمّل من /api/wan/events
+            # v1.8.0: أول صفحة بس في /api/state؛ الباقي بيتحمّل من /api/wan/events
             all_events = self.wan.get("events") or []
             events = [dict(ev) for ev in all_events[-60:]][::-1]
             events_total = len(all_events)
@@ -4324,7 +4324,7 @@ class Store:
     def _wan_log_event(self, event):
         event = dict(event)
         event["id"] = "we-" + uuid.uuid4().hex[:8]
-        # v1.7.13: بنسيب كل أحداث الخطوط. المستخدم هو اللي بيمسحها.
+        # v1.8.0: بنسيب كل أحداث الخطوط. المستخدم هو اللي بيمسحها.
         self.wan["events"] = self.wan["events"] + [event]
         return event
 
@@ -5426,7 +5426,7 @@ class Store:
         if not self.users:
             legacy = self.settings.get("auth")
             if isinstance(legacy, dict) and legacy.get("hash"):
-                # v1.7.13: الباسورد اللي كان موجود بقى حساب admin بكل الصلاحيات
+                # v1.8.0: الباسورد اللي كان موجود بقى حساب admin بكل الصلاحيات
                 self.users = [self._new_user("admin", record=legacy, pages=list(USER_PAGES),
                                              edit=True, sensitive=True)]
                 self.settings.pop("auth", None)
@@ -5505,7 +5505,7 @@ class Store:
             for user in self.users:
                 if user["id"] != str(user_id):
                     continue
-                # v1.7.13: أي رفض بيرجّع الحساب زي ما كان. من غير كده الطلب
+                # v1.8.0: أي رفض بيرجّع الحساب زي ما كان. من غير كده الطلب
                 # المرفوض بيسيب تعديله في الذاكرة ويعطّل الحساب اللي بعده.
                 before = dict(user)
                 def rollback():
@@ -5606,14 +5606,14 @@ class Store:
         return sorted(scopes)
 
     def set_user_name(self, name):
-        """v1.7.13: اسم واحد للبرنامج، بيتحفظ في الإعدادات وبيظهر في سجل النشاط."""
+        """v1.8.0: اسم واحد للبرنامج، بيتحفظ في الإعدادات وبيظهر في سجل النشاط."""
         with self.lock:
             self.settings["user_name"] = str(name or "").strip()[:60]
             self.save_settings()
         return self.settings["user_name"]
 
     def set_password(self, password):
-        """v1.7.13: بيغيّر باسورد حساب admin (شاشة الاسترجاع والاستخدام القديم)."""
+        """v1.8.0: بيغيّر باسورد حساب admin (شاشة الاسترجاع والاستخدام القديم)."""
         with self.lock:
             admin = next((u for u in self.users if u.get("sensitive") and u.get("edit")), None) \
                 or (self.users[0] if self.users else None)
@@ -5918,7 +5918,7 @@ class Store:
             "read": False,
         }
         self.incidents.append(incident)
-        # v1.7.13: بنسيب كل الحوادث. المستخدم هو اللي بيمسح، مش البرنامج.
+        # v1.8.0: بنسيب كل الحوادث. المستخدم هو اللي بيمسح، مش البرنامج.
         if len(self.incidents) > INCIDENT_CAP:
             self.incidents = self.incidents[-INCIDENT_CAP:]
         return incident
@@ -6280,7 +6280,7 @@ class Store:
             return {
                 "incidents": result,
                 "total": len(self.incidents),
-                # v1.7.13: عدد المطابق للفلتر، عشان «عرض المزيد» يعرف فيه كمان ولا خلص
+                # v1.8.0: عدد المطابق للفلتر، عشان «عرض المزيد» يعرف فيه كمان ولا خلص
                 "matched": sum(1 for i in self.incidents
                                if not host_id or str(i.get("host_id")) == str(host_id)),
                 "open_count": sum(1 for i in self.incidents if i.get("ended_at") is None),
@@ -7353,7 +7353,7 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 api_path = urlparse(self.path).path
                 if api_path.startswith("/api/") and api_path not in ("/api/login", "/api/activity"):
-                    # v1.7.13: الهوك ده fallback بس. المسارات بتسجل تفاصيلها بنفسها،
+                    # v1.8.0: الهوك ده fallback بس. المسارات بتسجل تفاصيلها بنفسها،
                     # وكود الـHTTP مكانه سجل البرنامج مش سجل النشاط.
                     user = getattr(self, "user", None) or {}
                     activity_append(activity_action(api_path), self.client_address[0],
@@ -7379,7 +7379,7 @@ class Handler(BaseHTTPRequestHandler):
             pass
 
     def _log_activity(self, action, result="ok", detail=""):
-        """v1.7.13: سطر سجل نشاط بتفاصيل حقيقية من العملية نفسها.
+        """v1.8.0: سطر سجل نشاط بتفاصيل حقيقية من العملية نفسها.
 
         بيتنادى من مسار العملية، وبيعلّم الطلب إنه اتسجل عشان الهوك العام
         ما يكتبش سطر تاني بنفس العملية من غير تفاصيل.
@@ -7412,7 +7412,7 @@ class Handler(BaseHTTPRequestHandler):
         return bool(self._current_user())
 
     def _require_auth(self):
-        """v1.7.13: بيسجل الحساب على الطلب، وبيفرض صلاحياته على المسار نفسه."""
+        """v1.8.0: بيسجل الحساب على الطلب، وبيفرض صلاحياته على المسار نفسه."""
         user = self._current_user()
         if not user:
             self._json(401, {"error": t("محتاج تسجيل دخول"), "login": True})
@@ -7524,7 +7524,7 @@ class Handler(BaseHTTPRequestHandler):
         elif path == "/api/auth-state":
             self._json(200, {
                 "needs_setup": not STORE.has_password(),
-                # v1.7.13: أكتر من حساب = لازم اسم مستخدم في الدخول
+                # v1.8.0: أكتر من حساب = لازم اسم مستخدم في الدخول
                 "multi_user": len(STORE.users_public()) > 1,
                 "user_name": str(STORE.settings.get("user_name") or ""),
                 "authenticated": self._is_authed(),
@@ -7545,7 +7545,7 @@ class Handler(BaseHTTPRequestHandler):
                             "edit": bool(me.get("edit")),
                             "sensitive": bool(me.get("sensitive"))}
             if not me.get("sensitive"):
-                # v1.7.13: الحساب اللي مش عنده «إعدادات حساسة» مبيوصلهوش أي قيمة
+                # v1.8.0: الحساب اللي مش عنده «إعدادات حساسة» مبيوصلهوش أي قيمة
                 # من دول، مش بس مبيشوفش الصفحة.
                 settings = snap.get("settings") or {}
                 for key in list(settings):
@@ -10129,7 +10129,7 @@ def update_check(force=False):
     if not force and saved_for == APP_VERSION and attempted and (now - attempted) < UPDATE_DAY_S:
         return cached
     found, reasons = None, []
-    # v1.7.13: الفحص مبقى على التحويل بس، من غير GitHub API — الـAPI بيرجع
+    # v1.8.0: الفحص مبقى على التحويل بس، من غير GitHub API — الـAPI بيرجع
     # 403 rate limit من غير توكن، وكان بيقول رقم إصدار قديم.
     for source in (_update_from_redirect, _update_from_atom):
         try:

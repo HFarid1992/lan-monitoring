@@ -200,4 +200,4 @@ if FAILS:
     for item in FAILS:
         print("  - " + item)
     raise SystemExit(1)
-print("\nv1.7.11-1.7.13 history checks passed (no pruning)")
+print("\nv1.7.11-1.8.0 history checks passed (no pruning)")

@@ -669,7 +669,7 @@
   .snav .tab.active .ticon{filter:none}
   .snav .tlabel{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .snav .tcnt{margin-inline-start:auto}
-  /* v1.7.13: إدارة المستخدمين */
+  /* v1.8.0: إدارة المستخدمين */
   .users-list{display:flex;flex-direction:column;gap:8px;margin:10px 0 14px}
   .u-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;border:1px solid var(--line);
     border-radius:10px;padding:8px 10px;background:var(--panel3)}
@@ -864,7 +864,7 @@
 
   /* ---------- جدول الانقطاعات ---------- */
   .dlog{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden}
-  /* v1.7.13: السجل بقى صفحتين، كل واحدة كارت لوحدها: سجلات الشبكة وسجل البرنامج */
+  /* v1.8.0: السجل بقى صفحتين، كل واحدة كارت لوحدها: سجلات الشبكة وسجل البرنامج */
   #logsNetCard .logsec,#logsAppCard .logsec{padding:12px}
   #logsNetCard .logsec + .logsec{border-top:1px solid var(--line)}
   #logsNetCard .logsec-hd{display:flex;align-items:center;justify-content:space-between;
@@ -877,7 +877,7 @@
   #logsNetCard .empty{margin:0}
   /* الاختيار الحالي في القايمة الجانبية */
   #tabs .subnav .setrow[data-logs].active{color:var(--txt);font-weight:700;background:var(--hover)}
-  /* v1.7.13: التحميل التدريجي في السجلات */
+  /* v1.8.0: التحميل التدريجي في السجلات */
   .log-more{display:flex;justify-content:center;margin-top:10px}
   .log-more.hidden{display:none}
   .dlog-hd{display:flex;align-items:center;justify-content:space-between;gap:10px;
@@ -1251,7 +1251,7 @@ setTimeout(function(){
         <nav class="snav">
           <button class="tab" id="updBtn" type="button" title="التحديث">
             <span class="ticon">⬇</span>
-            <span class="tlabel" id="updLabel" data-nt="1">الإصدار 1.7.13</span>
+            <span class="tlabel" id="updLabel" data-nt="1">الإصدار 1.8.0</span>
             <b class="tcnt upd-new hidden" id="updBadge" data-nt="1">1.5.6</b>
           </button>
         </nav>
@@ -1668,7 +1668,7 @@ setTimeout(function(){
 
   <footer class="foot">
     الأداة بتفحص من الجهاز اللي شغالة عليه. لو الأجهزة في شبكة الشركة، شغّلها من جهاز جوّه نفس الشبكة.<br>
-    الإصدار 1.7.13<br>
+    الإصدار 1.8.0<br>
     البيانات محفوظة في <span class="mono">hosts.json</span> وسجل الانقطاعات في <span class="mono">incidents.json</span> وخطوط الإنترنت في <span class="mono">wan.json</span> — الصفحة بتحدّث نفسها كل 5 ثواني.
   </footer>
     </main>
@@ -3197,7 +3197,7 @@ setTimeout(function(){
     if(el) el.addEventListener("change", loadActivity);
   });
 
-  // v1.7.13: السجل صفحتين، والقايمة الجانبية بتختار بينهم
+  // v1.8.0: السجل صفحتين، والقايمة الجانبية بتختار بينهم
   var logPane = "net";
   function showLogPane(which){
     logPane = (which === "app") ? "app" : "net";
@@ -3264,7 +3264,7 @@ setTimeout(function(){
     if(all) all.checked = false;
   }
 
-  // v1.7.13: التحميل التدريجي — بنجيب الصفحة اللي بعدها بدل ما نحذف حاجة
+  // v1.8.0: التحميل التدريجي — بنجيب الصفحة اللي بعدها بدل ما نحذف حاجة
   var logRows = [];
   var logLoading = false;
   function logLoadMore(){
@@ -3528,7 +3528,7 @@ setTimeout(function(){
   }
 
   // v1.7.10: جدول أحداث الخطوط بقى في تاب السجل، فبينرسم لوحده مش جوه صفحة WAN.
-  // v1.7.13: سجل خطوط الإنترنت بقى بكل مميزات جدول الانقطاعات + تحميل تدريجي
+  // v1.8.0: سجل خطوط الإنترنت بقى بكل مميزات جدول الانقطاعات + تحميل تدريجي
   var wanEvRows = [];
   var wanEvTotal = 0;
   var wanEvUnread = 0;
@@ -3695,7 +3695,7 @@ setTimeout(function(){
   }
 
   // ---------- v1.5.5: التحديث من GitHub Releases (من غير أي توكن) ----------
-  // v1.7.13: صلاحيات الحساب اللي داخل. السيرفر هو اللي بيفرضها، والقائمة
+  // v1.8.0: صلاحيات الحساب اللي داخل. السيرفر هو اللي بيفرضها، والقائمة
   // بتخفي اللي مش مسموح عشان مايتعبش المستخدم في صفحات هترجع مرفوضة.
   var LM_ME = null;
   function canPage(page){
@@ -3760,7 +3760,7 @@ setTimeout(function(){
     } else if(has){
       tip = T("upd.available", {latest: updState.latest, cur: cur});
     } else if(!updState.ok && updState.error){
-      // v1.7.13: الفحص لو فشل بنقول إننا مش قادرين نتأكد، مش بنخترع رقم إصدار
+      // v1.8.0: الفحص لو فشل بنقول إننا مش قادرين نتأكد، مش بنخترع رقم إصدار
       tip = T("upd.unknown", {cur: cur});
     } else {
       tip = T(updState.latest ? "upd.state.latest" : "upd.state", {cur: cur, latest: updState.latest});
@@ -5221,7 +5221,7 @@ setTimeout(function(){
     setChip("backup", s.auto_backup ? T("k292") : T("k293"), s.auto_backup ? "on" : "");
   }
 
-  // ---------- v1.7.13: إدارة المستخدمين ----------
+  // ---------- v1.8.0: إدارة المستخدمين ----------
   var PAGE_KEYS = ["home", "devices", "lines", "log", "activity", "reports", "settings"];
 
   function uMsg(text, bad){
@@ -7390,7 +7390,7 @@ setTimeout(function(){
         if(repState && repState.data && typeof renderReports === "function") renderReports();
       }
     }catch(e){}
-    // v1.7.13: اسم تاب الخطوط بالعربي «خطوط الإنترنت» وبالإنجليزي WAN
+    // v1.8.0: اسم تاب الخطوط بالعربي «خطوط الإنترنت» وبالإنجليزي WAN
     try{ if($("linesTabLabel")) $("linesTabLabel").textContent = T("tab.lines"); }catch(e){}
     translateDom(document.body);
   }

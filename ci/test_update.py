@@ -71,7 +71,7 @@ def free_port():
 class FakeRelease:
     """Serves the release API, the releases/latest redirect and /assets/<name>.
 
-    v1.7.13: الفحص بقى بيقرا التحويل بتاع releases/latest مش الـAPI، فالمخدم
+    v1.8.0: الفحص بقى بيقرا التحويل بتاع releases/latest مش الـAPI، فالمخدم
     بيرد 302 على مسار التحويل وبيرد JSON على مسار الـAPI اللي تحت /api/.
     """
 

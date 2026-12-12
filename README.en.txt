@@ -1,6 +1,6 @@
 ﻿==========================================================
  Lan Monitoring - network and server monitoring
- Version 1.7.13
+ Version 1.8.0
 ==========================================================
 
 This file explains the tool from the first install (or the first
@@ -35,7 +35,7 @@ field is written with the exact name you see on screen.
 Everything below explains each piece in detail.
 
 ==========================================================
- 0.1) What is new in 1.7.13
+ 0.1) What is new in 1.8.0
 ==========================================================
 
   1. The Log tab now has two pages in the sidebar:
@@ -83,7 +83,7 @@ Everything below explains each piece in detail.
      it, and a failed check says it could not confirm instead of showing a
      wrong number.
 
-  10. This file and the Arabic one were updated to 1.7.13.
+  10. This file and the Arabic one were updated to 1.8.0.
 
 
 ==========================================================
