@@ -1546,7 +1546,7 @@ setTimeout(function(){
 
     <div id="diagBack"><a href="/">→ رجوع للداشبورد</a><span class="muted">صفحة التشخيص</span></div>
     <section class="diag hidden" id="diagPanel">
-      <h3>تشخيص الواجهات والـsyslog</h3>
+      <h3>التشخيص</h3>
       <div class="diag-sub">دي كل الواجهات اللي الفايروول بيوريها بالـSNMP دلوقتي، وكل واحدة مربوطة بأنهي خط. لو الأرقام مش بتتحرك، شوف الواجهة الصح من هنا واربط الخط بيها.</div>
       <div class="diag-top">
         <label for="diagLine">الخط:</label>
@@ -1564,13 +1564,15 @@ setTimeout(function(){
           <tbody id="diagBody"></tbody>
         </table>
       </div>
-      <h3 style="margin-top:18px">آخر سطور السجل</h3>
-      <div class="diag-sub"><span>ده آخر اللي اتكتب في</span> <span class="mono">logs/lanmonitoring.log</span><span>. لو حاجة فشلت، السبب الحقيقي بيبقى هنا.</span></div>
-      <div class="diag-top">
-        <button class="btn" id="appLogRefresh" type="button">تحديث السجل</button>
-        <span class="diag-sub" id="appLogNote"></span>
-      </div>
-      <pre class="applog" id="appLogBody"></pre>
+      <section class="diag" id="appLogSection" style="margin-top:16px">
+        <h3>سجل البرنامج</h3>
+        <div class="diag-sub"><span>ده آخر اللي اتكتب في سجل البرنامج والخدمة نفسه:</span> <span class="mono">logs/lanmonitoring.log</span><span>. لو حاجة فشلت، السبب الحقيقي بيبقى هنا. ده مش سجل الواجهات ولا رسائل الـsyslog — دول فوق.</span></div>
+        <div class="diag-top">
+          <button class="btn" id="appLogRefresh" type="button">تحديث السجل</button>
+          <span class="diag-sub" id="appLogNote"></span>
+        </div>
+        <pre class="applog" id="appLogBody"></pre>
+      </section>
 
       <h3 style="margin-top:18px">كشف التحويل بين الخطوط</h3>
       <div class="diag-sub" id="shiftHealth"></div>
