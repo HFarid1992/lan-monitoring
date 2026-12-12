@@ -150,7 +150,7 @@ def _peek_setting(key, default=None):
         pass
     return default
 
-APP_VERSION = "1.7.9"
+APP_VERSION = "1.7.10"
 
 # --------------------------------------------------------------------------
 # الترجمة — عربي (افتراضي) وإنجليزي
@@ -6311,7 +6311,8 @@ class Notifier(threading.Thread):
         token = (settings.get("tg_token") or "").strip()
         chat = (settings.get("tg_chat") or "").strip()
         if not settings.get("tg_enabled") or not token or not chat:
-            self.store.record_alert_result(False, t("تنبيهات تليجرام مقفولة أو التوكن/الـchat ناقص"))
+            # v1.7.10: بيتخزن كود مش نص، عشان الواجهة تعرضه بلغتها هي.
+            self.store.record_alert_result(False, "tg_off")
             return
 
         wan_events = [e for e in events if str(e.get("type", "")).startswith("wan_")]

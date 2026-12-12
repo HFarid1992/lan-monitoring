@@ -214,7 +214,7 @@ var LM_AR_EN = {
   "الأداة بتعمل ping للهدف ده كل دورة، عشان تعرف الراوتر نفسه حي ولا لأ (مختلف عن SNMP). بيتحسب من المسار الافتراضي على الفايروول لو موجود، وتقدر تغيّره. الخانة إجبارية.": "The tool pings this target every cycle, so it knows whether the router itself is alive (this is separate from SNMP). It fills itself from the default route on the firewall when there is one, and you can change it. The field is required.",
   "الأداة بتفحص من الجهاز اللي شغالة عليه. لو الأجهزة في شبكة الشركة، شغّلها من جهاز جوّه نفس الشبكة.": "The tool checks from the machine it runs on. If the devices are on the company network, run it from a machine inside that network.",
   "الأرقام مش محدّثة:": "The numbers are not fresh:",
-  "الإصدار 1.7.9": "Version 1.7.9",
+  "الإصدار 1.7.10": "Version 1.7.10",
   "الإعدادات": "Settings",
   "الإعدادات (اللغة والثيم وتليجرام وSNMP)": "Settings (language, theme, Telegram and SNMP)",
   "الإعدادات دي بتتطبق على كل الأجهزة.": "These settings apply to every device.",
@@ -664,6 +664,7 @@ var LM_AR_EN = {
 };
 
 var LM_T = {
+  "tg.off": ["تنبيهات تليجرام مقفولة أو التوكن/الـchat ناقص", "Telegram alerts are off, or the token/chat is missing"],
   "wan.pingRequired": ["اكتب جيت واي البورت (هدف الـping) — الخانة دي إجبارية", "Type the port's gateway (the ping target) - this field is required"],
   "wan.keywordsRequired": ["اكتب الكلمة اللي بتظهر في رسائل Sophos للخط ده (زي Port3)", "Type the keyword that appears in this line's Sophos messages (for example Port3)"],
   "act.count": ["{n} عملية", "{n} operation(s)"],

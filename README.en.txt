@@ -1,6 +1,6 @@
 ﻿==========================================================
  Lan Monitoring - network and server monitoring
- Version 1.7.9
+ Version 1.7.10
 ==========================================================
 
 This file explains the tool from the first install (or the first
@@ -35,7 +35,19 @@ field is written with the exact name you see on screen.
 Everything below explains each piece in detail.
 
 ==========================================================
- 0.1) What is new in 1.7.9
+ 0.1) What is new in 1.7.10
+==========================================================
+
+  1. The sidebar section called Lines is now called WAN in both
+     languages. Everything under it is unchanged: add line, read now,
+     check the internet, interface diagnostics, the line cards and the
+     settings group names.
+
+  2. This file and the Arabic one were updated to 1.7.10.
+
+
+==========================================================
+ 0.2) What is new in 1.7.9
 ==========================================================
 
   1. The sidebar section called Devices is now called Network, and the
@@ -47,7 +59,7 @@ Everything below explains each piece in detail.
 
 
 ==========================================================
- 0.2) What is new in 1.7.8
+ 0.3) What is new in 1.7.8
 ==========================================================
 
   1. Every log in one place: the program log card moved from the
@@ -75,7 +87,7 @@ Everything below explains each piece in detail.
 
 
 ==========================================================
- 0.3) What is new in 1.7.7
+ 0.4) What is new in 1.7.7
 ==========================================================
 
   1. A new tab called Activity, next to the log. It lists every
@@ -126,7 +138,7 @@ Everything below explains each piece in detail.
 
 
 ==========================================================
- 0.4) What is new in 1.7.6
+ 0.5) What is new in 1.7.6
 ==========================================================
 
   1. The dashboard is served over HTTPS. On its first run the app
@@ -175,7 +187,7 @@ Everything below explains each piece in detail.
 
 
 ==========================================================
- 0.5) What is new in 1.7.5
+ 0.6) What is new in 1.7.5
 ==========================================================
 
   1. There is a Reports tab. One page answers "how was the
@@ -211,7 +223,7 @@ Everything below explains each piece in detail.
   6. This file and the Arabic one are updated to 1.7.6.
 
 ==========================================================
- 0.6) What is new in 1.7.4
+ 0.7) What is new in 1.7.4
 ==========================================================
 
   1. The interface list in "Add internet line" speaks the
@@ -247,7 +259,7 @@ Everything below explains each piece in detail.
   4. This file and the Arabic one are updated to 1.7.4.
 
 ==========================================================
- 0.7) What is new in 1.7.3
+ 0.8) What is new in 1.7.3
 ==========================================================
 
   1. The automatic backup can be password protected. In Settings
@@ -276,7 +288,7 @@ Everything below explains each piece in detail.
   3. This file and the Arabic one are updated to 1.7.3.
 
 ==========================================================
- 0.8) What is new in 1.7.2
+ 0.9) What is new in 1.7.2
 ==========================================================
 
   1. "Start with Windows" no longer fails when the app runs as the
@@ -335,7 +347,7 @@ Everything below explains each piece in detail.
   9. This file and the Arabic one are updated to 1.7.2.
 
 ==========================================================
- 0.9) What is new in 1.7.1
+ 0.10) What is new in 1.7.1
 ==========================================================
 
   1. The update now reaches you even when the tool runs as a
@@ -374,7 +386,7 @@ Everything below explains each piece in detail.
   7. This file and the Arabic one are updated to 1.7.1.
 
 ==========================================================
- 0.10) What is new in 1.7.0
+ 0.11) What is new in 1.7.0
 ==========================================================
 
   1. The tool can now run as a real Windows service, named
@@ -402,7 +414,7 @@ Everything below explains each piece in detail.
   5. This file and the Arabic one are updated to 1.7.0.
 
 ==========================================================
- 0.11) What is new in 1.6.9
+ 0.12) What is new in 1.6.9
 ==========================================================
 
   1. A stalled name lookup can no longer stall a check. A device that is
@@ -425,7 +437,7 @@ Everything below explains each piece in detail.
   3. This file and the Arabic one are updated to 1.6.9.
 
 ==========================================================
- 0.12) What is new in 1.6.8
+ 0.13) What is new in 1.6.8
 ==========================================================
 
   1. English mode is clean on the diagnostics page. These lines still
@@ -443,7 +455,7 @@ Everything below explains each piece in detail.
   3. This file and the Arabic one are updated to 1.6.8.
 
 ==========================================================
- 0.13) What is new in 1.6.7
+ 0.14) What is new in 1.6.7
 ==========================================================
 
   1. A one-click install: LanMonitoring-<version>-setup.exe. It installs
