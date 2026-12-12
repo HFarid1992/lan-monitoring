@@ -961,8 +961,10 @@
   html[dir="rtl"] #tabs .subnav .setrow .sarrow{transform:scaleX(-1)}
   .shell.collapsed #tabs .subnav{display:none}
   .shell.collapsed #tabs .tab[data-sub]::after{display:none}
-  /* سطور الأزرار القديمة تحت الكروت اتشالت من الشاشة، الزراير نفسها باقية للكود */
-  #devActions,#wanActions{display:none}
+  /* سطر أزرار الشبكة اتشال من الشاشة (أزراره في القائمة الجانبية)، وسطر أزرار
+     الخطوط بقى ظاهر على الصفحة نفسها فوق الكروت. */
+  #devActions{display:none}
+  #linesView #wanActions{display:flex;margin:2px 0 10px}
 
   /* v1.5.8: تاب الرئيسية */
   #homeView .hsum{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px}
@@ -1517,14 +1519,15 @@ setTimeout(function(){
     </div>
     <div class="net-banner hidden" id="netBanner"></div>
     <div class="net-signals hidden" id="netSignals"></div>
-    <section class="wan-grid" id="wanGrid"></section>
-
     <div class="actrow" id="wanActions">
       <button class="btn primary small" id="wanAddBtn" type="button">+ إضافة خط</button>
       <button class="btn small" id="wanPollBtn" type="button">قراءة الآن</button>
       <button class="btn small" id="netCheckBtn" type="button">افحص الإنترنت</button>
       <button class="btn small" id="diagBtn" type="button">تشخيص الواجهات</button>
     </div>
+
+    <section class="wan-grid" id="wanGrid"></section>
+
     <div class="empty hidden" id="wanEmpty">
       <h3>لسه مفيش خطوط مضافة</h3>
       <p>متابعة خطوط الإنترنت محتاجة 3 خطوات مرة واحدة بس:</p>
