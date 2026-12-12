@@ -2350,6 +2350,14 @@ IP_ADENT_IFINDEX = "1.3.6.1.2.1.4.20.1.2"
 IP_ADENT_NETMASK = "1.3.6.1.2.1.4.20.1.3"
 IP_ADDRESS_IFINDEX = "1.3.6.1.2.1.4.34.1.3"
 
+# جدول التوجيه: منه بنعرف جيت واي كل واجهة بدل ما نخمّن .1
+IP_CIDR_ROUTE_DEST = "1.3.6.1.2.1.4.24.4.1.1"
+IP_CIDR_ROUTE_NEXTHOP = "1.3.6.1.2.1.4.24.4.1.4"
+IP_CIDR_ROUTE_IFINDEX = "1.3.6.1.2.1.4.24.4.1.6"
+IP_ROUTE_DEST = "1.3.6.1.2.1.4.21.1.1"
+IP_ROUTE_IFINDEX = "1.3.6.1.2.1.4.21.1.2"
+IP_ROUTE_NEXTHOP = "1.3.6.1.2.1.4.21.1.7"
+
 # أسماء البورتات الفيزيائية على السوفوس: Port1, PortA1, Port4.4 ...
 PHYSICAL_IFACE_RE = re.compile(r"^port[a-z]?\d+", re.I)
 
@@ -2426,6 +2434,49 @@ def snmp_interface_ips(host, community, port=161):
             out.setdefault(index, []).append({"ip": addr, "prefix": None})
         if out:
             return out, "ipAddressTable"
+    return {}, "none"
+
+
+def snmp_default_gateways(host, community, port=161):
+    """جيت واي كل واجهة من المسار الافتراضي في جدول التوجيه.
+
+    بيدوّر على المسار 0.0.0.0/0 في ipCidrRouteTable الأول (الجدول الحديث)،
+    وبعدين ipRouteTable (القديم). بيرجع (dict {ifindex: next_hop}, source)
+    وsource واحد من "ipCidrRouteTable" أو "ipRouteTable" أو "none".
+
+    لو الفايروول مرجّعش أي مسار افتراضي، بيرجع فاضي — والواجهة بتستخدم
+    حساب .1 من عنوان البورت في الحالة دي.
+    """
+    def _collect(dest_base, hop_base, if_base):
+        found = {}
+        rows, error = snmp_walk(host, community, dest_base, port)
+        if error or not rows:
+            return found
+        for oid, _tag, value in rows:
+            if str(value or "").strip() != "0.0.0.0":
+                continue
+            suffix = oid[len(dest_base) + 1:] if oid.startswith(dest_base + ".") else ""
+            if not suffix:
+                continue
+            binds, bind_error = snmp_request(
+                host, community, [hop_base + "." + suffix, if_base + "." + suffix], 0xA0, port)
+            if bind_error:
+                continue
+            values = {oid_: val for oid_, _t, val in binds}
+            try:
+                index = int(values.get(if_base + "." + suffix) or 0)
+            except (TypeError, ValueError):
+                index = 0
+            hop = str(values.get(hop_base + "." + suffix) or "").strip()
+            if index and hop and hop not in ("0.0.0.0", ""):
+                found.setdefault(index, hop)
+        return found
+
+    for source, bases in (("ipCidrRouteTable", (IP_CIDR_ROUTE_DEST, IP_CIDR_ROUTE_NEXTHOP, IP_CIDR_ROUTE_IFINDEX)),
+                          ("ipRouteTable", (IP_ROUTE_DEST, IP_ROUTE_NEXTHOP, IP_ROUTE_IFINDEX))):
+        found = _collect(*bases)
+        if found:
+            return found, source
     return {}, "none"
 
 
@@ -2544,12 +2595,15 @@ def snmp_interfaces(cfg):
         )
     result.sort(key=lambda item: item["ifindex"])
     addresses, ip_source = snmp_interface_ips(host, community, port)
+    gateways, gateway_source = snmp_default_gateways(host, community, port)
     # لو الجهاز مش مسمّي بورتاته Port1..PortN خالص، بنرجع لاستبعاد الداخلي
     # المعروف بدل ما القايمة تطلع فاضية.
     has_ports = any(is_physical_iface(item) for item in result)
     for item in result:
         item["ips"] = addresses.get(item["ifindex"], [])
         item["ip_source"] = ip_source
+        item["gateway"] = gateways.get(item["ifindex"], "")
+        item["gateway_source"] = gateway_source
         item["physical"] = is_physical_iface(item) if has_ports else not is_internal_iface(item)
     return result, None
 
