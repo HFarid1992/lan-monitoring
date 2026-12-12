@@ -4,8 +4,8 @@ The Sophos box is the only place the real tables answer, so this test feeds the
 parser canned SNMP answers and checks what the dialog would show:
 
   * addresses from ipAddrTable are grouped by ifIndex, so a port carrying an
-    alias address shows every address on it (197.44.48.78/29 and the alias
-    197.44.48.77/29 and 192.172.2.250/24 all on the same port),
+    alias address shows every address on it (192.0.2.10/29 and the alias
+    192.0.2.11/29 and 198.51.100.20/24 all on the same port),
   * the netmask becomes a prefix length,
   * when ipAddrTable comes back empty the addresses come from ipAddressTable
     instead, and the source says so,
@@ -69,13 +69,13 @@ def fake_snmp(addr_rows, ifindex_rows, mask_rows, address_table):
 
 # ---- 1) a port with an alias address: every address on the same ifIndex ----
 fake_snmp(
-    addr_rows=[("197.44.48.78", "197.44.48.78"),
-               ("197.44.48.77", "197.44.48.77"),
-               ("192.172.2.250", "192.172.2.250")],
-    ifindex_rows={"197.44.48.78": 3, "197.44.48.77": 3, "192.172.2.250": 3},
-    mask_rows={"197.44.48.78": "255.255.255.248",
-               "197.44.48.77": "255.255.255.248",
-               "192.172.2.250": "255.255.255.0"},
+    addr_rows=[("192.0.2.10", "192.0.2.10"),
+               ("192.0.2.11", "192.0.2.11"),
+               ("198.51.100.20", "198.51.100.20")],
+    ifindex_rows={"192.0.2.10": 3, "192.0.2.11": 3, "198.51.100.20": 3},
+    mask_rows={"192.0.2.10": "255.255.255.248",
+               "192.0.2.11": "255.255.255.248",
+               "198.51.100.20": "255.255.255.0"},
     address_table=[])
 addresses, source = app.snmp_interface_ips("10.0.0.1", "public")
 check(source == "ipAddrTable", "the addresses come from ipAddrTable (%s)" % source)
@@ -83,7 +83,7 @@ port3 = addresses.get(3) or []
 check(len(port3) == 3, "the port keeps all three addresses on it (%d)" % len(port3))
 check(sorted(item["prefix"] or 0 for item in port3) == [24, 29, 29],
       "the netmask becomes a prefix length (%s)" % [item["prefix"] for item in port3])
-check("197.44.48.77" in [item["ip"] for item in port3], "the alias address is in the list")
+check("192.0.2.11" in [item["ip"] for item in port3], "the alias address is in the list")
 
 # ---- 2) ipAddrTable empty: fall back to ipAddressTable ----
 fake_snmp(addr_rows=[], ifindex_rows={}, mask_rows={},

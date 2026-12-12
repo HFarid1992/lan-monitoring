@@ -64,8 +64,8 @@ Everything below explains each piece in detail.
 
   4. Every port in that list now shows its IP addresses, and an
      alias address appears as an additional address on the same
-     port. For example Port3 carrying 197.44.48.78/29,
-     197.44.48.77/29 and 192.172.2.250/24 shows all three.
+     port. For example Port3 carrying 192.0.2.10/29,
+     192.0.2.11/29 and 198.51.100.20/24 shows all three.
      Addresses come from ipAddrTable, with ipAddressTable as a
      fallback, and a small line under the list names the table that
      answered.

@@ -2371,7 +2371,7 @@ def _mask_prefix(mask):
 
 
 def _addr_from_suffix(suffix):
-    """ipAddressTable بتحط نوع العنوان قبل العنوان (1.197.44.48.78 → 197.44.48.78)."""
+    """ipAddressTable بتحط نوع العنوان قبل العنوان (1.192.0.2.10 → 192.0.2.10)."""
     parts = str(suffix or "").split(".")
     if len(parts) == 5 and parts[0] in ("1", "2"):
         parts = parts[1:]
