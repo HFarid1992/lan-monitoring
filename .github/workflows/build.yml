@@ -124,8 +124,15 @@ jobs:
           New-Item -ItemType Directory -Force "$d/_internal" | Out-Null
           Copy-Item -Recurse dist-dir/LanMonitoring/_internal/web "$d/_internal/web"
           Copy-Item dist-dir/LanMonitoring/LanMonitoring.exe $d
-          $f = "$d/_internal/web/index.html"
-          [IO.File]::WriteAllText($f, ([IO.File]::ReadAllText($f, [Text.Encoding]::UTF8) -replace 'Version (\d+\.\d+\.\d+)', 'Version 0.0.1'), (New-Object Text.UTF8Encoding $false))
+          # v1.7.6: النسخة الإنجليزية بقت في web/i18n.js كمان، فالتعديل المتعمد
+          # لازم يطال المكانين عشان الاختبار يثبت إن الحارس بيمسك أي واحدة فيهم.
+          foreach ($rel in @('web/index.html', 'web/i18n.js')) {
+            $f = Join-Path "$d/_internal" $rel
+            $text = [IO.File]::ReadAllText($f, [Text.Encoding]::UTF8)
+            $text = $text -replace '(الإصدار|Version)\s+\d+\.\d+\.\d+', '$1 0.0.1'
+            [IO.File]::WriteAllText($f, $text, (New-Object Text.UTF8Encoding $false))
+            Write-Host ("patched " + $rel)
+          }
           $failed = $false
           try { ./ci/check-version.ps1 -OneDirInternal "$d/_internal" -OneFileExe "$PWD/dist-one/LanMonitoring.exe" } catch { $failed = $true; Write-Host "guard correctly failed: $($_.Exception.Message)" }
           if (-not $failed) { throw 'guard did not catch a wrong footer version' }
