@@ -5731,9 +5731,13 @@ setTimeout(function(){
         }
         var list = res.d.interfaces || [];
         var source = list.length ? (list[0].ip_source || "none") : "none";
+        // v1.7.7: لو الجدول رد وفيه بورتات من غير عناوين، بنقول العدد. البورت
+        // اللي مش في الجدول ممكن يكون مش راجع أصلاً، والمستخدم لازم يشوف ده.
+        var noIps = list.filter(function(it){ return !(it.ips && it.ips.length); }).length;
         msg.textContent = list.length
           ? T("wan.interfaces", {n: list.length}) +
-            (source === "none" ? " — " + T("wan.noIps") : " — " + T("wan.ipsFrom", {table: source}))
+            (source === "none" ? " — " + T("wan.noIps") : " — " + T("wan.ipsFrom", {table: source})) +
+            (noIps ? " — " + T("wan.someNoIps", {n: noIps}) : "")
           : T("k327");
         var html = list.map(function(it){
           var label = it.alias || it.descr || (T("k328") + it.ifindex);
