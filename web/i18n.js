@@ -7,6 +7,63 @@
  * مفيش نص ظاهر بيتكتب في الكود على طول: ci/test_strings.py بيفشل لو حصل.
  */
 var LM_AR_EN = {
+  "اسم المستخدم": "Username",
+  "اسمك": "Your name",
+  "اليوزر": "User",
+  "العملية": "Action",
+  "على إيه": "On",
+  // v1.8.1: نصوص ظاهرة في الماركب كانت بتعدي من غير ترجمة
+  "8 حروف على الأقل. بيتخزن مشفّر، ومش بيرجع للواجهة تاني.": "At least 8 characters. Stored hashed and never returned to the interface.",
+  "أحداث الخطوط": "Line events",
+  "أسوأ جهاز": "Worst device",
+  "أفضل جهاز": "Best device",
+  "أقصى تأخير": "Peak latency",
+  "أول ما الأداة تفحص جهاز، سطر الساعة بتاعه هيظهر هنا.": "Once the tool checks a device, its hourly row appears here.",
+  "إجمالي وقت الانقطاع": "Total downtime",
+  "إضافة حساب": "Add account",
+  "إعدادات حساسة": "Sensitive settings",
+  "اضغط على العمود ترتبه": "Click a column to sort it",
+  "اعرض": "Show",
+  "الأسبوع": "Week",
+  "الانقطاعات": "Incidents",
+  "الانقطاعات بالساعة": "Hourly incidents",
+  "التحديث": "Update",
+  "التوفر": "Uptime",
+  "التوفر على مدى الفترة": "Uptime over the period",
+  "الخلاصة": "Summary",
+  "الشهر": "Month",
+  "الصفحات المسموحة": "Allowed pages",
+  "المستخدمون": "Users",
+  "النهاردة": "Today",
+  "انقطاعات": "Incidents",
+  "بحث في التفاصيل": "Search the details",
+  "بياناتك في %APPDATA%\LanMonitoring مش بتتلمس. النسخة القديمة بتفضل محفوظة على الديسك لحد ما الجديدة تشتغل، والبرنامج بيعيد تشغيل نفسه بعد التبديل.": "Your data in %APPDATA%\LanMonitoring is untouched. The old copy stays on disk until the new one runs, and the program restarts itself after the swap.",
+  "سجل القراءات": "Readings log",
+  "سجل خطوط الإنترنت": "Internet lines log",
+  "ص": "S",
+  "ع": "AR",
+  "عرض المزيد": "Show more",
+  "فحوصات": "Checks",
+  "فشل": "Failed",
+  "فلتر بالحساب": "Filter by account",
+  "فلتر بالخط": "Filter by line",
+  "قف على نقطة": "Hover a point",
+  "ك": "L",
+  "كل الحسابات": "All accounts",
+  "كل الخطوط": "All lines",
+  "كل حساب له اسم مستخدم وباسورد وصلاحيات. الصلاحيات بتتحقق على السيرفر نفسه: الصفحة اللي مش مسموحة بترجع مرفوضة حتى لو اتفتحت من لينك مباشر، والحساب اللي من غير «يعدّل» ميقدرش يحفظ أي تغيير.": "Each account has a username, a password and permissions. The permissions are checked on the server itself: a page the account is not allowed is refused even from a direct link, and an account without the edit right cannot save any change.",
+  "لـ": "to",
+  "م": "M",
+  "متوسط التأخير": "Average latency",
+  "متوسط التوفر": "Average uptime",
+  "متوسط زمن الاستجابة": "Average response time",
+  "مخصص": "Custom",
+  "مفيش قراءات مسجلة": "No readings recorded",
+  "مقفول: الصفحة بتفتح من الجهاز ده بس. مفتوح: أي جهاز على الشبكة يوصلها بأي حساب مسموح له. التغيير بيسري على طول.": "Off: the page opens from this machine only. On: any device on the network can reach it with any allowed account. The change applies immediately.",
+  "من": "from",
+  "وقت الانقطاع": "Downtime",
+  "يعدّل": "Can edit",
+  "👥 المستخدمون": "👥 Users",
   "النشاط": "Activity",
   "من تاريخ": "From date",
   "إلى تاريخ": "To date",
@@ -303,7 +360,6 @@ var LM_AR_EN = {
   "الملف بيتشفّر بمفتاح مشتق من الباسورد (ChaCha20-Poly1305). من غير الباسورد مفيش حد يقدر يفتحه، والباسورد نفسه مش بيتحفظ ولا بيتسجل في أي لوج.": "The file is encrypted with a key derived from the password (ChaCha20-Poly1305). Without the password nobody can open it, and the password itself is never stored or logged.",
   "الملف بيتفحص الأول، وبعدين بيبان لك بالظبط إيه اللي هيتغيّر وإيه اللي هيفضل زي ما هو. مفيش حاجة بتتكتب قبل ما تأكد.": "The file is checked first, then you see exactly what changes and what stays as it is. Nothing is written before you confirm.",
   "الملف مش مشفّر: أي حد يفتحه هيشوف كل اللي جوّاه، بما فيه أي إعدادات حسّاسة.": "The file is not encrypted: anyone who opens it sees everything inside, including any sensitive settings.",
-  "النتيجة": "Result",
   "النسبة ": "Share ",
   "النسخة الجديدة": "New version",
   "النسخة اللي عندك": "Your version",
@@ -313,7 +369,6 @@ var LM_AR_EN = {
   "الوصف": "Description",
   "الوضع الغامق": "Dark theme",
   "الوضع الفاتح": "Light theme",
-  "الوقت": "Time",
   "الوقت ": "Time ",
   "اليوم": "Day",
   "امسح الحوادث المنتهية من السجل": "Clear closed incidents from the log",
@@ -669,6 +724,7 @@ var LM_AR_EN = {
 };
 
 var LM_T = {
+
   "tg.off": ["تنبيهات تليجرام مقفولة أو التوكن أو معرّف المحادثة ناقص", "Telegram alerts are off, or the token/chat is missing"],
   "wan.pingRequired": ["اكتب جيت واي البورت (هدف الـping) — الخانة دي إجبارية", "Type the port's gateway (the ping target) - this field is required"],
   "wan.keywordsRequired": ["اكتب الكلمة اللي بتظهر في رسائل Sophos للخط ده (زي Port3)", "Type the keyword that appears in this line's Sophos messages (for example Port3)"],
@@ -1200,9 +1256,6 @@ var LM_T = {
   "inc.total": ["إجمالي الحوادث: <b>{total}</b> · مفتوح دلوقتي: <b class=\"bad\">{open}</b>", "Total incidents: <b>{total}</b> · open right now: <b class=\"bad\">{open}</b>"],
   "inc.unread": ["{n} حادثة لسه ما اتقريتش", "{n} incident(s) not read yet"],
   "tab.lines": ["خطوط الإنترنت", "WAN"],
-  "اليوزر": "User",
-  "العملية": "Operation",
-  "على إيه": "On what",
   "اسمك": "Your name",
   "اسم المستخدم": "Username",
   "اكتب اسم المستخدم": "Type your username",
@@ -1296,7 +1349,9 @@ function LM_lang(){
 // T("k12", {n: 3}) -> "3 أجهزة" في العربي و"3 devices" في الإنجليزي
 function T(key, vars){
   var entry = LM_T[key];
-  var text = entry ? (entry[LM_lang()] || entry[0] || "") : key;
+  // v1.8.1: مدخل إنجليزي فاضي ("") كان بيرجع العربي، فالنص الإنجليزي كان بيطلع
+  // فيه كلمة عربي. الفرق بين «مش موجود» و«فاضي عن قصد» لازم يتفرق.
+  var text = entry ? (entry[LM_lang()] != null ? entry[LM_lang()] : (entry[0] || "")) : key;
   if(vars){
     for(var name in vars){
       if(!Object.prototype.hasOwnProperty.call(vars, name)) continue;

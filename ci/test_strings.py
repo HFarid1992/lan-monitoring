@@ -255,6 +255,46 @@ def check(ok, label):
         FAILS.append(label)
 
 
+def markup_keys(path):
+    """مفاتيح LM_AR_EN بس — اللي translateDom بيقرا منه."""
+    try:
+        src = io.open(path, encoding="utf-8").read()
+    except OSError:
+        return set()
+    start = src.find("var LM_AR_EN = {")
+    if start < 0:
+        return set()
+    end = src.find("\n};", start)
+    block = src[start:end if end > 0 else len(src)]
+    return set(re.findall(r'^\s*"((?:[^"\\]|\\.)*)"\s*:', block, re.M))
+
+
+def markup_arabic(html, keys):
+    """نصوص عربية ظاهرة في الماركب (مش جوه سكربت) ومالهاش مدخل في القاموس.
+
+    v1.8.1: عناوين الجدول زي <th>اليوزر</th> كانت بتعدي من غير فحص، لأن الفحص
+    القديم كان بيمشي على السكربت بس. النتيجة إن الواجهة الإنجليزية طلعت فيها
+    عناوين عربي.
+    """
+    keys = set(keys or ())
+    body = re.sub(r"<script(?![^>]*src=)[^>]*>.*?</script>", " ", html, flags=re.S | re.I)
+    body = re.sub(r"<style.*?</style>", " ", body, flags=re.S | re.I)
+    body = re.sub(r"<!--.*?-->", " ", body, flags=re.S)
+    found = []
+    for m in re.finditer(r">([^<>]+)<", body):
+        text = " ".join(m.group(1).split())
+        if not text or not AR_RE.search(text):
+            continue
+        if text in keys:
+            continue
+        found.append(text[:60])
+    for m in re.finditer(r'\b(?:title|placeholder|aria-label|alt)\s*=\s*"([^"]*)"', body):
+        text = " ".join(m.group(1).split())
+        if text and AR_RE.search(text) and text not in keys:
+            found.append(text[:60])
+    return sorted(set(found))
+
+
 def main():
     path = sys.argv[1] if len(sys.argv) > 1 else "web/index.html"
     html = io.open(path, encoding="utf-8").read()
@@ -312,6 +352,20 @@ def main():
         check(not bare, "every Arabic literal in %s has an English form (%d bare%s)"
               % (page, len(bare),
                  (": " + " | ".join("%d %s" % (b["line"], b["text"]) for b in bare[:5])) if bare else ""))
+
+    # ---- v1.8.1: نص عربي ظاهر في الماركب نفسه (مش جوه سكربت) لازم يبقى في القاموس
+    for page in pages:
+        try:
+            body = io.open(page, encoding="utf-8").read()
+        except OSError:
+            continue
+        # نصوص الماركب بتترجم من LM_AR_EN بس (translateDom)، فالمفتاح لازم يكون
+        # فيه — مش في LM_T.
+        shared = markup_keys(os.path.join(os.path.dirname(page), "i18n.js"))
+        bare = markup_arabic(body, shared)
+        total += len(bare)
+        check(not bare, "every Arabic text in the markup of %s has an English form (%d bare%s)"
+              % (page, len(bare), (": " + " | ".join(bare[:6])) if bare else ""))
 
     if FAILS:
         print("\n%d check(s) failed" % len(FAILS))

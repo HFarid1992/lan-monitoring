@@ -7219,6 +7219,12 @@ setTimeout(function(){
     if(!src || !AR_RE.test(src)) return src;
     if(Object.prototype.hasOwnProperty.call(I18N, src)) return I18N[src];
     var key = src.trim();
+    // v1.8.1: نص في الماركب بيتقسم على كذا سطر بيطلع من الـDOM بمسافات ونيو
+    // لاين؛ بنجرب نفس النص بمسافات مسطحة قبل ما نستسلم.
+    if(key && !Object.prototype.hasOwnProperty.call(I18N, key)){
+      var flat = key.replace(/\s+/g, " ");
+      if(flat && Object.prototype.hasOwnProperty.call(I18N, flat)) key = flat;
+    }
     if(key && Object.prototype.hasOwnProperty.call(I18N, key)){
       // v1.6.6: بنحافظ على المسافات حوالين النص، وإلا الكلمات بتلزق في بعضها
       var lead = src.slice(0, src.indexOf(key));
@@ -7363,6 +7369,8 @@ setTimeout(function(){
     }catch(e){}
     // v1.8.0: اسم تاب الخطوط بالعربي «خطوط الإنترنت» وبالإنجليزي WAN
     try{ if($("linesTabLabel")) $("linesTabLabel").textContent = T("tab.lines"); }catch(e){}
+    // v1.8.1: جدول النشاط بيتبني في الـJS، فلازم يتعاد رسمه بعد تغيير اللغة
+    try{ if(typeof renderActivity === "function" && actState && actState.rows.length) renderActivity(); }catch(e){}
     translateDom(document.body);
   }
 
