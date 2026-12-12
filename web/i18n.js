@@ -716,6 +716,7 @@ var LM_T = {
   "act.other": ["عملية تانية", "other operation"],
   "wan.ipsFrom": ["العناوين من {table}", "Addresses from {table}"],
   "wan.noIps": ["الجهاز مرجّعش جدول عناوين IP", "the device returned no IP address table"],
+  "wan.someNoIps": ["{n} بورت من غير عناوين في الجدول", "{n} port(s) with no addresses in the table"],
   "k1": ["لسه مفيش نتيجة", "no result yet"],
   "k2": ["شغال", "up"],
   "k3": ["مفيش رد", "no reply"],
