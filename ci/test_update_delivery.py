@@ -131,8 +131,8 @@ try:
         return True
 
     real = (app._setup_updates_supported, app.update_check, app._http_download, app._http_read,
-            app.current_session_id, app.active_console_session, app.launch_setup_in_session,
-            app._launch_setup, app.update_install_dir, app.FROZEN)
+            app.current_session_id, app.active_console_session, app.active_console_session_detail,
+            app.launch_setup_in_session, app._launch_setup, app.update_install_dir, app.FROZEN)
     try:
         app._setup_updates_supported = lambda: True
         app.FROZEN = True
@@ -153,7 +153,7 @@ try:
 
         # 3a) a service request with a user signed in: hand it to that session
         app.current_session_id = lambda: 0
-        app.active_console_session = lambda: 3
+        app.active_console_session_detail = lambda: (3, ["session 3 (active): user token ok"])
         app.launch_setup_in_session = fake_handoff
         calls.clear()
         result = app.update_apply()
@@ -165,7 +165,7 @@ try:
         check(result.get("offer") is not True, "a real handoff is not reported as a download offer")
 
         # 3b) a service request with nobody signed in: offer the download, never a false success
-        app.active_console_session = lambda: None
+        app.active_console_session_detail = lambda: (None, ["session 1 (active): no user token"])
         calls.clear()
         result = app.update_apply()
         check(result.get("ok") is True and result.get("offer") is True,
@@ -180,7 +180,7 @@ try:
         check(result.get("session") == 0, "the offer says which session asked (%s)" % result.get("session"))
 
         # 3c) a failed handoff falls back to the offer instead of pretending
-        app.active_console_session = lambda: 3
+        app.active_console_session_detail = lambda: (3, ["session 3 (active): user token ok"])
         app.launch_setup_in_session = lambda *a, **k: (False, "WTSQueryUserToken failed: 5")
         result = app.update_apply()
         check(result.get("offer") is True and result.get("handoff") is not True,
@@ -197,8 +197,8 @@ try:
         check(result.get("session") == 2, "the report names the session it opened in (%s)" % result.get("session"))
     finally:
         (app._setup_updates_supported, app.update_check, app._http_download, app._http_read,
-         app.current_session_id, app.active_console_session, app.launch_setup_in_session,
-         app._launch_setup, app.update_install_dir, app.FROZEN) = real
+         app.current_session_id, app.active_console_session, app.active_console_session_detail,
+         app.launch_setup_in_session, app._launch_setup, app.update_install_dir, app.FROZEN) = real
 
     # ------------------------------------------- 4) the lines report series
     store = app.Store(app.BASE_DIR, data)

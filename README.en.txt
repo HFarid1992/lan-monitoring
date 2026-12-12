@@ -1,6 +1,6 @@
 ﻿==========================================================
  Lan Monitoring - network and server monitoring
- Version 1.7.11
+ Version 1.7.12
 ==========================================================
 
 This file explains the tool from the first install (or the first
@@ -35,7 +35,31 @@ field is written with the exact name you see on screen.
 Everything below explains each piece in detail.
 
 ==========================================================
- 0.1) What is new in 1.7.11
+ 0.1) What is new in 1.7.12
+==========================================================
+
+  1. The update now works over Remote Desktop: the tool tries the console
+     session and every active session, and takes the first one that really
+     has a signed-in user, instead of trusting the console session number.
+
+  2. That fixes these cases:
+     - A machine sitting at the logon screen while you work over RDP: it
+       used to say nobody is signed in while a session was live, and now it
+       hands the wizard to the session you are in.
+     - Fast user switching: the old console session is disconnected, and the
+       wizard goes to the active session.
+     - A machine with no console session at all (RDP to a server): it walks
+       the sessions.
+
+  3. The log now names the session it picked and what each session it tried
+     answered, so a failure explains itself. The line is in
+     %APPDATA%\LanMonitoring\logs\lanmonitoring.log under [update].
+
+  4. This file and the Arabic one were updated to 1.7.12.
+
+
+==========================================================
+ 0.2) What is new in 1.7.11
 ==========================================================
 
   1. Check history is kept for 90 days instead of 32: the last 24
@@ -56,7 +80,7 @@ Everything below explains each piece in detail.
 
 
 ==========================================================
- 0.2) What is new in 1.7.10
+ 0.3) What is new in 1.7.10
 ==========================================================
 
   1. The sidebar section called Lines is now called WAN in both
@@ -82,7 +106,7 @@ Everything below explains each piece in detail.
 
 
 ==========================================================
- 0.3) What is new in 1.7.9
+ 0.4) What is new in 1.7.9
 ==========================================================
 
   1. The sidebar section called Devices is now called Network, and the
@@ -94,7 +118,7 @@ Everything below explains each piece in detail.
 
 
 ==========================================================
- 0.4) What is new in 1.7.8
+ 0.5) What is new in 1.7.8
 ==========================================================
 
   1. Every log in one place: the program log card moved from the
@@ -122,7 +146,7 @@ Everything below explains each piece in detail.
 
 
 ==========================================================
- 0.5) What is new in 1.7.7
+ 0.6) What is new in 1.7.7
 ==========================================================
 
   1. A new tab called Activity, next to the log. It lists every
@@ -173,7 +197,7 @@ Everything below explains each piece in detail.
 
 
 ==========================================================
- 0.6) What is new in 1.7.6
+ 0.7) What is new in 1.7.6
 ==========================================================
 
   1. The dashboard is served over HTTPS. On its first run the app
@@ -222,7 +246,7 @@ Everything below explains each piece in detail.
 
 
 ==========================================================
- 0.7) What is new in 1.7.5
+ 0.8) What is new in 1.7.5
 ==========================================================
 
   1. There is a Reports tab. One page answers "how was the
@@ -258,7 +282,7 @@ Everything below explains each piece in detail.
   6. This file and the Arabic one are updated to 1.7.6.
 
 ==========================================================
- 0.8) What is new in 1.7.4
+ 0.9) What is new in 1.7.4
 ==========================================================
 
   1. The interface list in "Add internet line" speaks the
@@ -294,7 +318,7 @@ Everything below explains each piece in detail.
   4. This file and the Arabic one are updated to 1.7.4.
 
 ==========================================================
- 0.9) What is new in 1.7.3
+ 0.10) What is new in 1.7.3
 ==========================================================
 
   1. The automatic backup can be password protected. In Settings

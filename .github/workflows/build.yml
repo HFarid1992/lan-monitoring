@@ -37,6 +37,10 @@ jobs:
         run: python ci/test_alerts.py
       - name: 24-hour history, the card strip and the report series
         run: python ci/test_history.py
+      - name: Ninety days of history (detail file plus the hourly rollup)
+        run: python ci/test_history_rollup.py
+      - name: Which Windows session gets the update (console, logon screen, RDP)
+        run: python ci/test_session_pick.py
       - name: The reports page (periods, KPIs, series, lines, CSV and the line events)
         run: python ci/test_reports.py
       - name: The manual pause (no end time, survives a restart)
