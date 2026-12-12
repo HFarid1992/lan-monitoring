@@ -914,6 +914,7 @@
   .sph-line > span{color:var(--muted2)}
   .sph-line > b{font-weight:600;text-align:end;overflow-wrap:anywhere}
   .sph-unsure{color:var(--warn,#d08a00);font-weight:700}
+  .sph-name-src{margin-top:4px;font-size:11.5px;color:var(--muted2)}
   /* v1.8.2: «كل الأحداث محفوظة» + قايمة التصدير في كل صفحة سجل */
   .log-kept{font-size:11px;color:var(--muted2);border:1px solid var(--line);border-radius:999px;
     padding:1px 8px;white-space:nowrap}
@@ -1302,7 +1303,7 @@ setTimeout(function(){
         <nav class="snav">
           <button class="tab" id="updBtn" type="button" title="التحديث">
             <span class="ticon">⬇</span>
-            <span class="tlabel" id="updLabel" data-nt="1">الإصدار 1.8.3</span>
+            <span class="tlabel" id="updLabel" data-nt="1">الإصدار 1.8.4</span>
             <b class="tcnt upd-new hidden" id="updBadge" data-nt="1">1.5.6</b>
           </button>
         </nav>
@@ -1799,7 +1800,7 @@ setTimeout(function(){
 
   <footer class="foot">
     الأداة بتفحص من الجهاز اللي شغالة عليه. لو الأجهزة في شبكة الشركة، شغّلها من جهاز جوّه نفس الشبكة.<br>
-    الإصدار 1.8.3<br>
+    الإصدار 1.8.4<br>
     البيانات محفوظة في <span class="mono">hosts.json</span> وسجل الانقطاعات في <span class="mono">incidents.json</span> وخطوط الإنترنت في <span class="mono">wan.json</span> — الصفحة بتحدّث نفسها كل 5 ثواني.
   </footer>
     </main>
@@ -2490,7 +2491,7 @@ setTimeout(function(){
       <div class="table-wrap hidden" id="wanWalkWrap">
         <table class="disc">
           <thead>
-            <tr><th class="chk"></th><th>ifIndex</th><th>الواجهة</th><th>الوصف</th><th>العناوين</th><th>الحالة</th><th>السرعة</th></tr>
+            <tr><th class="chk"></th><th>ifIndex</th><th>الواجهة</th><th>الوصف</th><th>العناوين</th><th>الحالة</th></tr>
           </thead>
           <tbody id="wanWalkBody"></tbody>
         </table>
@@ -2503,15 +2504,13 @@ setTimeout(function(){
         <input id="wName" maxlength="60" placeholder="مثال: الخط الثابت - الشركة" list="wNameList" required>
         <datalist id="wNameList"></datalist>
         <div class="help">لو اسم الخط مطابق لاسم جيت وي جاي في رسايل السوفوس، بيتربط بيه تلقائي. تقدر تختار من القايمة أو تكتب اسم تاني.</div>
-      </div>
-      <div class="sph-summary hidden" id="wanSummary">
-        <h4>اللي هيتحفظ</h4>
-        <div id="wanSummaryBody"></div>
+        <div class="sph-name-src hidden" id="wNameSrc"></div>
       </div>
       <div class="field">
         <label for="wPing">هدف ping للراوتر</label>
         <input id="wPing" dir="ltr" maxlength="120" placeholder="افتراضي: عنوان الفايروول من الإعدادات">
         <div class="help">الأداة بتعمل ping للهدف ده كل دورة، عشان تعرف الراوتر نفسه حي ولا لأ (مختلف عن SNMP). بيتحسب من المسار الافتراضي على الفايروول لو موجود، وتقدر تغيّره. الخانة إجبارية.</div>
+        <div class="sph-name-src hidden" id="wPingSrc"></div>
       </div>
       <div class="field">
         <label for="wKeywords">كلمات من رسائل Sophos</label>
@@ -3709,9 +3708,18 @@ setTimeout(function(){
       }
     }
 
+    var nameNote = "";
+    if(line.name_new){
+      nameNote = '<div class="sph-name-src">' + esc(T("sph.nameNewFromSophos", {name: line.name_new})) + '</div>' +
+        '<button class="btn ghost small" type="button" data-act="wnewname">' + esc(T("sph.useNewName")) + '</button>';
+    } else if(line.name_pending){
+      nameNote = '<div class="sph-name-src">' + esc(T("sph.namePending")) + '</div>';
+    } else if(line.name_source === "sophos"){
+      nameNote = '<div class="sph-name-src">' + esc(T("sph.nameFromSophos")) + '</div>';
+    }
     return '<article class="card wan-card ' + st.cls + '" data-id="' + esc(line.id) + '">' +
       '<div class="card-head"><div>' +
-        '<h3 class="name">' + esc(line.name) + '</h3>' +
+        '<h3 class="name">' + esc(line.name) + '</h3>' + nameNote +
         '<div class="h-addr mono">' + esc(meta) + '</div>' +
       '</div><span class="pill ' + st.pill + '">' + esc(statusText(st)) + '</span></div>' +
       '<div class="wan-metrics">' +
@@ -6668,6 +6676,7 @@ setTimeout(function(){
   }
 
   var wanPorts = null;
+  var wanNameAuto = "";
   function wanPortRow(ifindex){
     var rows = (wanPorts && wanPorts.ports) || [];
     for(var i = 0; i < rows.length; i++){
@@ -6676,28 +6685,18 @@ setTimeout(function(){
     return null;
   }
 
-  function renderWanSummary(row){
-    var box = $("wanSummary"), body = $("wanSummaryBody");
-    if(!box || !body) return;
-    if(!row){ box.classList.add("hidden"); body.innerHTML = ""; return; }
-    var src = function(value, kind){
-      if(!value) return '<span class="sph-unsure">' + esc(T("sph.notSure")) + '</span>';
-      var label = kind === "sophos" ? T("sph.srcSophos") : T("sph.srcSnmp");
-      return esc(value) + ' <span class="muted">· ' + esc(label) + '</span>';
-    };
-    var ipTxt = row.ip ? (row.ip + (row.prefix != null ? "/" + row.prefix : "")) : "";
-    var operTxt = row.oper === "up" ? T("k2") : (row.oper === "down" ? T("k11") : "");
-    var lines = [
-      [T("sph.fIp"), src(ipTxt, "snmp")],
-      [T("sph.fGateway"), src(row.gateway || "", "snmp")],
-      [T("sph.fSpeed"), src(row.speed_mbps ? row.speed_mbps + " Mbps" : "", "snmp")],
-      [T("sph.fAlias"), src(row.alias || "", "snmp")],
-      [T("sph.fOper"), src(operTxt, "snmp")],
-      [T("sph.fName"), src(row.sophos_name || "", "sophos")]
-    ];
-    body.innerHTML = lines.map(function(item){
-      return '<div class="sph-line"><span>' + esc(item[0]) + '</span><b>' + item[1] + '</b></div>';
-    }).join("");
+  // v1.8.4: مصدر جيت وي البورت بالكلام: مستنتج من جدول التوجيه، ولا مفيش بيانات
+  function renderPingSource(row){
+    var box = $("wPingSrc");
+    if(!box) return;
+    var gateway = (row && row.fields && row.fields.gateway) || null;
+    if(gateway && gateway.value){
+      box.textContent = T("sph.pingFromRoute");
+    } else if((wanPorts && wanPorts.host) || ""){
+      box.textContent = T("sph.pingFromFirewall");
+    } else {
+      box.textContent = T("sph.pingMissing");
+    }
     box.classList.remove("hidden");
   }
 
@@ -6714,7 +6713,9 @@ setTimeout(function(){
     $("wanWalkBody").innerHTML = "";
     $("wanWalkMsg").textContent = "";
     $("wanWalkMsg").className = "wan-walk-msg";
-    renderWanSummary(null);
+    wanNameAuto = "";
+    if($("wPingSrc")) $("wPingSrc").classList.add("hidden");
+    if($("wNameSrc")) $("wNameSrc").classList.add("hidden");
     $("wanModal").classList.remove("hidden");
     if(!line) setTimeout(function(){ $("wName").focus(); }, 40);
   }
@@ -6731,27 +6732,41 @@ setTimeout(function(){
     if(!$("wName").value.trim()) $("wName").value = label;
     // v1.7.7: خانة الكلمات مربوطة بالبورت: بتتملى باسم البورت وبتتقفل،
     // وبتتغير بس لما البورت نفسه يتغير.
-    $("wKeywords").value = keywords || label;
+    $("wKeywords").value = keywords || label;   // اسم البورت مؤقتًا، واسم الجيت وي بيدخل لوحده بعدين
     // v1.7.8: الجيت واي من المسار الافتراضي اللي الفايروول بيرجّعه بس.
     // لو الفايروول مردّش أو مفيش مسار افتراضي للبورت، الخانة تفضل فاضية
     // والمستخدم بيكتبها — مفيش أي تخمين.
+    // v1.8.4: جيت وي البورت من SNMP، ولو مفيش يبقى عنوان الفايروول
     var gateway = tr.getAttribute("data-gateway") || "";
+    var pingFallback = (wanPorts && wanPorts.host) || "";
     var ping = $("wPing");
     // بنكتب بس لو الخانة فاضية أو فيها القيمة اللي حطيناها إحنا، عشان كلام
     // المستخدم لو كتبه بإيده يفضل زي ما هو.
+    var pingWanted = gateway || pingFallback;
     if(!ping.value.trim() || ping.value.trim() === wanPingAuto){
-      ping.value = gateway;
-      wanPingAuto = gateway;
+      ping.value = pingWanted;
+      wanPingAuto = pingWanted;
     }
     tr.setAttribute("data-picked", "1");
     var row = wanPortRow(ifindex);
     if(row){
-      if(row.sophos_name && (!$("wName").value.trim() || $("wName").value.trim() === label)){
-        $("wName").value = row.sophos_name;
+      // v1.8.4: الاسم الافتراضي: alias البورت من السوفوس، وبعده اسم الجيت وي،
+      // وبعده PortN — ومعاه مصدره. ويفضل قابل للتعديل.
+      var wanted = row.default_name || label;
+      var current = $("wName").value.trim();
+      if(!current || current === label || current === (wanNameAuto || "")){
+        $("wName").value = wanted;
       }
-      renderWanSummary(row);
+      wanNameAuto = wanted;
+      var srcBox = $("wNameSrc");
+      if(srcBox){
+        srcBox.textContent = T(row.name_source === "sophos" ? "sph.nameFromSophos" : "sph.namePending");
+        srcBox.classList.remove("hidden");
+      }
+      renderPingSource(row);
     } else {
-      renderWanSummary(null);
+      if($("wNameSrc")) $("wNameSrc").classList.add("hidden");
+      if($("wPingSrc")) $("wPingSrc").classList.add("hidden");
     }
   }
 
@@ -6796,7 +6811,6 @@ setTimeout(function(){
               return ip.prefix ? ip.ip + "/" + ip.prefix : ip.ip;
             }).join(", ") || "—") + '</td>' +
             '<td>' + (it.oper === "up" ? esc(T("k2")) : (it.oper === "down" ? esc(T("k11")) : esc(it.oper || "—"))) + '</td>' +
-            '<td class="mono">' + (it.speed_mbps ? it.speed_mbps + " Mbps" : "—") + '</td>' +
           '</tr>';
         }).join("");
         $("wanWalkBody").innerHTML = html;
@@ -6830,7 +6844,9 @@ setTimeout(function(){
       return;
     }
     var payload = {name: name, keywords: $("wKeywords").value.trim(),
-                   ping_target: $("wPing").value.trim()};
+                   ping_target: $("wPing").value.trim(),
+                   // v1.8.4: الاسم المؤقت (اللي البرنامج كتبه) بيتغيّر لوحده بعدين
+                   name_source: (wanNameAuto && name === wanNameAuto) ? "auto" : "user"};
     var url = "/api/wan/lines";
     var method = "POST";
     if(wanEditId){
@@ -7273,6 +7289,16 @@ setTimeout(function(){
     var id = card.getAttribute("data-id");
     var line = (wan.lines || []).filter(function(l){ return l.id === id; })[0];
     if(!line) return;
+    if(btn.getAttribute("data-act") === "wnewname"){
+      fetch("/api/wan/lines/" + encodeURIComponent(id) + "/accept-name", {method:"POST"})
+        .then(function(r){ return r.json(); })
+        .then(function(d){
+          if(d && d.error){ toast(d.error, false); return; }
+          toast(T("sph.nameTaken"), true); load();
+        })
+        .catch(function(){ toast(T("k324"), false); });
+      return;
+    }
     if(btn.getAttribute("data-act") === "wedit"){
       openWanModal(line);
     } else if(btn.getAttribute("data-act") === "wdel"){

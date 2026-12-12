@@ -1,6 +1,6 @@
 ﻿==========================================================
  Lan Monitoring - network and server monitoring
- Version 1.8.3
+ Version 1.8.4
 ==========================================================
 
 This file explains the tool from the first install (or the first
@@ -33,6 +33,24 @@ field is written with the exact name you see on screen.
      machine, and for the factory default action.
 
 Everything below explains each piece in detail.
+
+==========================================================
+ 0.1) What is new in 1.8.4
+==========================================================
+
+  1. In the add-line form the user picks the port and nothing else:
+     the temporary name is PortN, and the first Gateway message from
+     Sophos for that port renames the line to the gateway name
+     (gatewayname).
+
+  2. The rename happens once only; a name the user edited by hand is
+     never changed, and the rename is recorded in the activity log.
+
+  3. The name stays editable, and the card says the name is temporary
+     until the Sophos message arrives.
+
+  4. This file and the Arabic one were updated to 1.8.4.
+
 
 ==========================================================
  0.1) What is new in 1.8.3

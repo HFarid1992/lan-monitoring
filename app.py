@@ -150,7 +150,7 @@ def _peek_setting(key, default=None):
         pass
     return default
 
-APP_VERSION = "1.8.3"
+APP_VERSION = "1.8.4"
 
 # --------------------------------------------------------------------------
 # الترجمة — عربي (افتراضي) وإنجليزي
@@ -275,6 +275,7 @@ _I18N_EN = {
     'اتمسح سجل الانقطاعات': 'The incident log was cleared',
     'اتمسح سجل أحداث الخطوط': 'The line events log was cleared',
     'اتمسح سجل القراءات': 'The readings log was cleared',
+    'اسم الخط اتغيّر من %s لاسم الجيت وي: %s': 'The line was renamed from %s to the gateway name: %s',
     'اتعلم %d حدث خط كمقروء': '%d line events marked read',
     'اتمسح %d حدث خط': '%d line events deleted',
     'باسورد غلط': 'Wrong password',
@@ -2024,6 +2025,7 @@ ACTIVITY_ACTIONS = {
     "/api/update/apply": "act.update_apply",
     "/api/wan/events/clear": "act.wan_events_clear",
     "/api/history/clear": "act.hist_clear",
+    "/api/wan/lines/rename": "act.line_rename",
     "/api/wan/lines/reorder": "act.lines_reorder",
     "/api/wan/poll": "act.wan_poll",
     "/api/wan/walk": "act.wan_walk",
@@ -3294,6 +3296,38 @@ def sophos_port_from_name(name):
     return port if 1 <= port <= 64 else None
 
 
+def sophos_default_line_name(alias, gateway_name, ifindex, descr="", ifname=""):
+    """v1.8.4: الاسم المؤقت للخط — PortN لحد ما السوفوس يقول اسم الجيت وي.
+
+    المستخدم بيختار البورت بس، والبرنامج بيكتب الاسم لوحده: مؤقتًا PortN،
+    وأول ما رسالة Gateway توصل للبورت ده الاسم بيتغيّر لاسم الجيت وي مرة
+    واحدة. (الـalias واسم الجيت وي المتلقط بيتبعتوا للواجهة كمعلومة بس.)
+    """
+    return "Port%d" % int(ifindex or 0), "auto"
+
+
+def sophos_port_fields(ip, prefix, gateway, speed, alias, oper, name_hint,
+                       ip_source="none", gateway_source="none"):
+    """v1.8.4: لكل خانة في إضافة الخط: القيمة، وهل هي مقروءة ولا مستنتجة ولا مفيش.
+
+    المقروء من الجهاز نفسه بيتقال «من SNMP» من غير أي شك. جيت وي البورت جاي من
+    جدول التوجيه، فهو مستنتج. وأي خانة ملهاش بيانات بتقول «مفيش» بالاسم.
+    """
+    ip_text = (ip + ("/" + str(prefix) if prefix is not None else "")) if ip else ""
+    return {
+        "ip": {"value": ip_text, "state": "read" if ip else "missing",
+               "source": "snmp", "table": ip_source},
+        "gateway": {"value": gateway or "", "state": "inferred" if gateway else "missing",
+                    "source": "snmp", "table": gateway_source},
+        "speed_mbps": {"value": ("%s Mbps" % speed) if speed else "",
+                       "state": "read" if speed else "missing", "source": "snmp"},
+        "alias": {"value": alias or "", "state": "read" if alias else "missing", "source": "snmp"},
+        "oper": {"value": oper or "", "state": "read" if oper else "missing", "source": "snmp"},
+        "sophos_name": {"value": name_hint or "",
+                        "state": "read" if name_hint else "missing", "source": "sophos"},
+    }
+
+
 def sophos_line_state(line, gateway=None, now=None):
     """حالة الخط: فاصل محلي / فاصل إنترنت / شغال / مفيش رسايل / مش قادر أتأكد.
 
@@ -4533,6 +4567,9 @@ class Store:
         # v1.8.3: حالة السوفوس لوحدها (مصدر مستقل عن ifOperStatus وعن بينج الجيت وي)
         gateway = self.sophos_gateway_for(line)
         state = sophos_line_state(line, gateway)
+        data["name_source"] = str(data.get("name_source") or "auto")
+        data["name_pending"] = (data["name_source"] == "auto" and not data.get("renamed_at"))
+        data["name_new"] = str(data.get("sophos_name_new") or "")
         data["sophos"] = {
             "state": state,
             "name": (gateway or {}).get("name") or str(data.get("sophos_name") or ""),
@@ -4661,6 +4698,8 @@ class Store:
             names = sorted([key for key, entry in known.items()
                             if sophos_port_from_name(key) == index and isinstance(entry, dict)])
             name_hint = names[0] if len(names) == 1 else ""
+            default_name, name_source = sophos_default_line_name(
+                item.get("alias"), name_hint, index, item.get("descr"), item.get("name"))
             rows.append({
                 "ifindex": index,
                 "descr": item.get("descr") or "",
@@ -4673,14 +4712,13 @@ class Store:
                 "gateway": gateway,
                 "sophos_name": name_hint,
                 "sophos_names": names,
+                "default_name": default_name,
+                "name_source": name_source,
                 "used": index in used,
-                "sources": {"descr": "snmp", "alias": "snmp", "speed_mbps": "snmp",
-                            "oper": "snmp",
-                            "ip": ("snmp:" + ip_source) if ip else "",
-                            "gateway": ("snmp:" + gateway_source) if gateway else "",
-                            "sophos_name": "sophos" if name_hint else ""},
-                "uncertain": [key for key, value in (("ip", ip), ("gateway", gateway),
-                                                     ("sophos_name", name_hint)) if not value],
+                # v1.8.4: لكل خانة: مقروءة من الجهاز، ولا مستنتجة، ولا مفيش بيانات
+                "fields": sophos_port_fields(ip, prefix, gateway, item.get("speed_mbps"),
+                                             item.get("alias"), item.get("oper"), name_hint,
+                                             ip_source, gateway_source),
             })
         return {"ports": rows, "at": now_ts(), "host": host,
                 "ip_source": ip_source, "gateway_source": gateway_source}, None
@@ -4704,6 +4742,12 @@ class Store:
         if ping_target and not re.match(r"^[A-Za-z0-9][A-Za-z0-9\.\-:]{0,118}$", ping_target):
             return None, t("هدف الـping مش صحيح (IP أو اسم جهاز)")
         with self.lock:
+            # v1.8.4: الاسم المؤقت PortN بيتغيّر لوحده لاسم الجيت وي أول ما
+            # رسالة توصل للبورت ده — إلا لو المستخدم كتب الاسم بإيده.
+            port_label = "Port%d" % ifindex
+            name_source = str(payload.get("name_source") or "").strip()
+            if name_source not in ("auto", "user"):
+                name_source = "auto" if name.strip().lower() == port_label.lower() else "user"
             # v1.8.3: اسم الخط لو مطابق لاسم جيت وي اتشاف في رسايل السوفوس،
             # بيتربط بيه تلقائي واسمه بيدخل كلمات المطابقة من غير كتابة.
             sophos_name = str(payload.get("sophos_name") or "").strip()
@@ -4728,6 +4772,8 @@ class Store:
                 "name": name,
                 "keywords": keywords,
                 "sophos_name": sophos_name,
+                "name_source": name_source,
+                "renamed_at": None,
                 "descr": str(payload.get("descr") or ""),
                 "ifname": str(payload.get("ifname") or ""),
                 "status": "unknown",
@@ -4759,6 +4805,40 @@ class Store:
             self.wan["lines"].append(line)
             self.save_wan()
             return self._wan_public_line(line), None
+
+    def wan_accept_name(self, line_id):
+        """v1.8.4: المستخدم قبل الاسم الجديد اللي جه من السوفوس لخط سماّه بإيده."""
+        with self.lock:
+            target = None
+            for line in self.wan.get("lines") or []:
+                if str(line.get("id")) == str(line_id):
+                    target = line
+                    break
+            if target is None:
+                return None, t("الخط مش موجود")
+            new_name = str(target.get("sophos_name_new") or "").strip()
+            if not new_name:
+                return None, t("مفيش اسم جديد من السوفوس للخط ده")
+            old_name = str(target.get("name") or "")
+            target["name"] = new_name[:60]
+            # اختار الاسم بنفسه، فالاسم بقى محمي من التغيير التلقائي بعد كده
+            target["name_source"] = "user"
+            target["sophos_name"] = new_name
+            target["renamed_at"] = now_ts()
+            target.pop("sophos_name_new", None)
+            target.pop("sophos_name_new_at", None)
+            words = [w.strip() for w in str(target.get("keywords") or "").split(",") if w.strip()]
+            if new_name not in words:
+                words.append(new_name)
+                target["keywords"] = ", ".join(words)[:200]
+            self.save_wan()
+            try:
+                activity_append("act.line_rename", "", "ok",
+                                t("اسم الخط اتغيّر من %s لاسم الجيت وي: %s") % (old_name, new_name),
+                                user="", target=new_name)
+            except Exception:
+                pass
+            return self._wan_public_line(target), None
 
     def wan_update(self, line_id, payload):
         if not isinstance(payload, dict):
@@ -5798,7 +5878,75 @@ class Store:
         entry["at"] = now
         entry["text"] = (parsed.get("status") or text or "").strip()[:220]
         store[name] = entry
+        self._sophos_rename_line(name, entry.get("port"), now)
         return entry
+
+    def _sophos_rename_line(self, gateway_name, gateway_port, now):
+        """v1.8.4: اسم الخط بيتاخد من اسم الجيت وي اللي في رسايل السوفوس.
+
+        لو الاسم لسه متولّد تلقائي (PortN) أو جاي من السوفوس، أي اسم جيت وي
+        جديد على نفس البورت بيحدّث الاسم لوحده. لو المستخدم كتب الاسم بإيده،
+        الاسم مبيتغيّرش: بنسجّل الاسم الجديد في sophos_name_new والكارت بيعرضه
+        بسطر وزرار «استخدم الاسم الجديد».
+        """
+        name = str(gateway_name or "").strip()
+        if not name:
+            return None
+        target = None
+        for line in self.wan.get("lines") or []:
+            if str(line.get("sophos_name") or "") == name:
+                target = line
+                break
+            if gateway_port and int(line.get("ifindex") or 0) == int(gateway_port):
+                target = line
+                break
+        if target is None:
+            return None
+        old_name = str(target.get("name") or "")
+        # v1.8.4: الاسم اللي المستخدم كتبه بإيده مبيتغيّرش أبدًا. بنسجّل الاسم
+        # الجديد من السوفوس ونعرضه في الكارت كسطر، وهو اللي يقرر.
+        if str(target.get("name_source") or "auto") == "user":
+            if old_name == name:
+                target.pop("sophos_name_new", None)
+                target.pop("sophos_name_new_at", None)
+                return None
+            if str(target.get("sophos_name_new") or "") != name:
+                target["sophos_name_new"] = name
+                target["sophos_name_new_at"] = now
+                try:
+                    self._wan_log_event({"line_id": target.get("id"), "line": old_name, "at": now,
+                                         "kind": "note", "cause": None, "source": "syslog",
+                                         "text": t("اسم الجيت وي على السوفوس بقى %s — اسم الخط في البرنامج لسه %s")
+                                                 % (name, old_name)})
+                except Exception:
+                    pass
+            return None
+        # اسم متولّد تلقائي أو جاي من السوفوس قبل كده: أي اسم جيت وي جديد بيدخل
+        if old_name == name:
+            if not str(target.get("sophos_name") or ""):
+                target["sophos_name"] = name
+            return None
+        target["name"] = name
+        target["name_source"] = "sophos"
+        target["renamed_at"] = now
+        target["sophos_name"] = name
+        words = [w.strip() for w in str(target.get("keywords") or "").split(",") if w.strip()]
+        if name not in words:
+            words.append(name)
+            target["keywords"] = ", ".join(words)[:200]
+        try:
+            self._wan_log_event({"line_id": target.get("id"), "line": name, "at": now,
+                                 "kind": "note", "cause": None, "source": "syslog",
+                                 "text": t("اسم الخط اتغيّر من %s لاسم الجيت وي: %s") % (old_name, name)})
+        except Exception:
+            pass
+        try:
+            activity_append("act.line_rename", "", "ok",
+                            t("اسم الخط اتغيّر من %s لاسم الجيت وي: %s") % (old_name, name),
+                            user="", target=name, detail_en=t("اسم الخط اتغيّر من %s لاسم الجيت وي: %s") % (old_name, name))
+        except Exception:
+            pass
+        return target
 
     def sophos_gateway_for(self, line):
         """الجيت وي المتسجل اللي بيخص الخط ده (بالاسم اللي اتربط وقت الإضافة)."""
@@ -9242,6 +9390,14 @@ class Handler(BaseHTTPRequestHandler):
         elif path == "/api/telegram/chats":
             ok, detail, chats = STORE.telegram_chats((payload or {}).get("token"))
             self._json(200 if ok else 400, {"ok": ok, "detail": detail, "chats": chats})
+
+        elif path.startswith("/api/wan/lines/") and path.rstrip("/").endswith("/accept-name"):
+            line_id = path[len("/api/wan/lines/"):].strip("/")[:-len("/accept-name")].strip("/")
+            line, error = STORE.wan_accept_name(line_id)
+            if error:
+                self._json(400, {"error": error})
+                return
+            self._json(200, {"line": line})
 
         elif path.startswith("/api/wan/lines/") and path.rstrip("/").endswith("/rebind"):
             line_id = path[len("/api/wan/lines/"):].strip("/")[:-len("/rebind")].strip("/")

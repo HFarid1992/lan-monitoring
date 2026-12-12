@@ -58,6 +58,27 @@ check(app.sophos_port_from_name("GW_Fiber_5") is None, "a bare number is not a p
 check(app.sophos_port_from_name("WAN_GW") is None, "a name with no port gives nothing")
 check(app.sophos_port_from_name("Port99") is None, "an impossible port is refused")
 
+# ---- حالات الخانات: مقروء / مستنتج / مفيش (v1.8.4) ----
+fields = app.sophos_port_fields("192.0.2.10", 24, "192.0.2.1", 1000, "Fiber HQ", "up", "",
+                                "ipAddrTable", "ipCidrRouteTable")
+check(fields["ip"]["state"] == "read" and fields["ip"]["value"] == "192.0.2.10/24",
+      "an address read from the device is confirmed, not doubted")
+check(fields["speed_mbps"]["state"] == "read" and fields["alias"]["state"] == "read",
+      "speed and alias are read, so they are not marked unsure")
+check(fields["gateway"]["state"] == "inferred",
+      "the gateway from the routing table is marked as inferred")
+check(fields["sophos_name"]["state"] == "missing",
+      "a gateway name that has not arrived yet is missing, not unsure")
+empty = app.sophos_port_fields("", None, "", None, "", "", "", "none", "none")
+check(empty["ip"]["state"] == "missing" and empty["gateway"]["state"] == "missing",
+      "no data at all is said plainly as missing")
+
+# ---- الاسم المؤقت (v1.8.4) ----
+check(app.sophos_default_line_name("Fiber HQ", "DHCP_Port2_GW", 3) == ("Port3", "auto"),
+      "the temporary name is the port label, even when the alias is a real name")
+check(app.sophos_default_line_name("", "", 5) == ("Port5", "auto"),
+      "a port with nothing else is still named after the port")
+
 # ---- الحالات الخمس ----
 up_line = {"status": "up", "ping_ok": True}
 down_line = {"status": "down", "ping_ok": None}
@@ -107,6 +128,53 @@ check("DHCP_Port2_GW" in str(linked.get("keywords") or ""),
 store.wan_syslog(UP_MSG)
 check((store.wan.get("sophos") or {}).get("DHCP_Port2_GW", {}).get("state") == "up",
       "the up message flips the captured state")
+
+# ---- الاسم بيتغيّر لوحده لاسم الجيت وي مرة واحدة ----
+store.wan_add({"ifindex": 9, "name": "Port9", "name_source": "auto"})
+auto_line = [item for item in store.wan["lines"] if int(item.get("ifindex") or 0) == 9][0]
+check(auto_line.get("name_source") == "auto", "a line added with the port name is marked automatic")
+check(store.wan_public()["lines"][-1].get("name_pending") is True,
+      "the page is told the name is still temporary")
+RENAME_MSG = ('device="SFW" date=2026-12-13 time=01:20:00 log_id=063611517814 log_type="Event" '
+              'log_component="Gateway" log_subtype="System" priority=Notice '
+              'gatewayname="VDSL_Port9_GW" message="Gateway VDSL_Port9_GW is Up"')
+store.wan_syslog(RENAME_MSG)
+check(auto_line.get("name") == "VDSL_Port9_GW",
+      "the first gateway message for the port renames the line (%s)" % auto_line.get("name"))
+check(auto_line.get("name_source") == "sophos" and auto_line.get("renamed_at"),
+      "the rename is recorded once and marked as coming from Sophos")
+
+# خط اتسمى بإيد المستخدم مش بيتغيّر
+store.wan_add({"ifindex": 10, "name": "My Own Name", "name_source": "user"})
+manual_line = [item for item in store.wan["lines"] if int(item.get("ifindex") or 0) == 10][0]
+MANUAL_MSG = ('device="SFW" date=2026-12-13 time=01:22:00 log_id=063611517814 log_type="Event" '
+              'log_component="Gateway" log_subtype="System" priority=Notice '
+              'gatewayname="OTHER_Port10_GW" message="Gateway OTHER_Port10_GW is Up"')
+store.wan_syslog(MANUAL_MSG)
+check(manual_line.get("name") == "My Own Name",
+      "a name the user typed is never changed (%s)" % manual_line.get("name"))
+check(manual_line.get("sophos_name_new") == "OTHER_Port10_GW",
+      "the new gateway name is offered, not applied, on a line the user named (%s)"
+      % manual_line.get("sophos_name_new"))
+offered = [item for item in store.wan_public()["lines"] if item.get("id") == manual_line["id"]][0]
+check(offered.get("name_new") == "OTHER_Port10_GW",
+      "the page can show the offered name")
+accepted, accept_error = store.wan_accept_name(manual_line["id"])
+check(not accept_error and accepted.get("name") == "OTHER_Port10_GW",
+      "the button applies the new name when the user asks (%s / %s)"
+      % (accepted and accepted.get("name"), accept_error))
+check(accepted.get("name_source") == "user" and not accepted.get("name_new"),
+      "after accepting, the name is the user's choice and nothing is pending")
+
+# اسم جيت وي مختلف على نفس البورت بيحدّث الاسم التلقائي تاني
+store.wan_add({"ifindex": 11, "name": "Port11", "name_source": "auto"})
+auto2 = [item for item in store.wan["lines"] if int(item.get("ifindex") or 0) == 11][0]
+for gw in ("FIRST_Port11_GW", "SECOND_Port11_GW"):
+    store.wan_syslog('device="SFW" date=2026-12-13 time=01:30:00 log_id=063611517814 log_type="Event" '
+                     'log_component="Gateway" log_subtype="System" priority=Notice '
+                     'gatewayname="%s" message="Gateway %s is Up"' % (gw, gw))
+check(auto2.get("name") == "SECOND_Port11_GW",
+      "a different gateway name on the same port updates an automatic name (%s)" % auto2.get("name"))
 
 # ---- الحالة على الخط في الرد اللي الواجهة بتقراه ----
 payload = store.wan_public()
