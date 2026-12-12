@@ -105,7 +105,9 @@ check(denied("POST", "/api/hosts", vuser) is True,
 check(denied("GET", "/api/discover", vuser) is False, "a read item allows reading")
 check(denied("POST", "/api/discover", vuser) is True, "a read item refuses the write")
 check(denied("GET", "/api/activity", vuser) is False, "the activity section follows the section level")
-check(denied("GET", "/api/users", vuser) is False, "read on the users item allows reading the list")
+check(denied("GET", "/api/users", vuser) is False,
+      "the default password item lets any account open the users page")
+check(denied("POST", "/api/users/abc/password", vuser) is True, "another account's password needs the manage item")
 check(denied("POST", "/api/users", vuser) is True, "adding a user needs write on its own item")
 check(denied("GET", "/api/state", vuser) is False, "the state read itself stays open to any account")
 check(denied("POST", "/api/login", vuser) is False, "login stays open")
@@ -157,9 +159,43 @@ check(entry and entry.get("ip") == "192.0.2.10" and entry.get("ts"), "the last s
 upgraded = app.upgrade_perms(["home", "devices"], edit=True, sensitive=False)
 check(upgraded["devices"] == app.PERM_READ and upgraded["devices.add"] == app.PERM_WRITE,
       "an account that could edit keeps write on the item it used to edit")
-check(upgraded["settings.users"] == app.PERM_NONE, "an account without the sensitive right loses user management")
-check(app.upgrade_perms(["settings"], edit=False, sensitive=True)["settings.users"] == app.PERM_WRITE,
+check(upgraded["settings.users.manage"] == app.PERM_NONE,
+      "an account without the sensitive right loses user management")
+check(app.upgrade_perms(["settings"], edit=False, sensitive=True)["settings.users.manage"] == app.PERM_WRITE,
       "an account with the sensitive right keeps write on the settings items")
+
+
+# ---- «تغيير الباسورد» لوحده، و«إدارة المستخدمين» لوحدها
+only_change = app.default_perms(app.PERM_NONE)
+only_change["settings.users.change"] = app.PERM_READ
+solo, error = store.add_user("solo", "SoloPass11", only_change)
+check(not error and solo, "an account with only the password item can be added")
+solo_user = store.user_by_username("solo")
+check(app.perm_allows(solo_user, "settings", "users.change", False) is True,
+      "the password item alone lets the account open the users page")
+check(app.perm_allows(solo_user, "settings", "users.manage", False) is False,
+      "the password item alone does not let it see other accounts")
+check(app.perm_allows(solo_user, "settings", "users.manage", True) is False,
+      "the password item alone does not let it change another account")
+
+manager_perms = app.default_perms(app.PERM_NONE)
+manager_perms["settings.users.manage"] = app.PERM_WRITE
+mgr, error = store.add_user("mgr", "MgrPass111", manager_perms)
+check(not error and mgr, "an account with only the manage item can be added")
+mgr_user = store.user_by_username("mgr")
+check(app.perm_allows(mgr_user, "settings", "users.manage", True) is True,
+      "the manage item lets the account manage other accounts")
+check(app.perm_allows(mgr_user, "settings", "users.change", False) is True,
+      "a manager keeps the default password item too")
+
+check(app.default_perms(app.PERM_NONE)["settings.users.change"] == app.PERM_READ,
+      "a new account starts able to change its own password")
+check(app.default_perms(app.PERM_NONE)["settings.users.manage"] == app.PERM_NONE,
+      "a new account starts without user management")
+check(app.upgrade_perms(["settings"], edit=True, sensitive=True)["settings.users.manage"] == app.PERM_WRITE,
+      "an upgraded account that had the sensitive right keeps user management")
+store.delete_user(solo["id"])
+store.delete_user(mgr["id"])
 
 # ---- النسخة الاحتياطية بتشيل الحسابات وترجّعها
 store3, error = store.add_user("backupuser", "BackupPass1", app.default_perms(app.PERM_READ))

@@ -1376,7 +1376,8 @@ var LM_T = {
   "item.settings.network": ["الوصول من الشبكة", "network access"],
   "item.settings.cert": ["شهادة HTTPS", "HTTPS certificate"],
   "item.settings.backup": ["نسخة احتياطية واستعادة", "backup and restore"],
-  "item.settings.users": ["المستخدمون", "users"],
+  "item.settings.users.change": ["تغيير الباسورد", "change the password"],
+  "item.settings.users.manage": ["إدارة المستخدمين", "manage users"],
 
   "u.deleted": ["اتمسح حساب {name}", "Account deleted: {name}"],
   "u.passok": ["اتغير باسورد {name}", "Password changed for {name}"],

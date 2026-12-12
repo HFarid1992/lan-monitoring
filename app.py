@@ -303,6 +303,8 @@ _I18N_EN = {
     'اتقفلت جلسات %s (%d)': 'Closed sessions for %s: %d',
     'مش مسموح بتغيير: %s': 'Not allowed to change: %s',
     'الحساب ده مش مسموح له بتغيير الإعداد ده': 'This account cannot change that setting',
+    'الحساب ده مش مسموح له بتغيير باسورد حساب تاني': 'This account cannot change another account password',
+    'الحساب ده مش مسموح له بتغيير الباسورد': 'This account cannot change the password',
     'غير معروف': 'unknown',
     'اتربط بواجهة تانية: ifIndex %d (%s) بدل %s': 'Linked to a different interface: ifIndex %d (%s) instead of %s',
     'اتعاد التشغيل': 'restarted',
@@ -770,7 +772,7 @@ SECTION_ITEMS = {
     "activity": (),
     "reports": (),
     "settings": ("branding", "appearance", "monitoring", "telegram", "lines", "syslog",
-                 "net", "network", "cert", "backup", "users"),
+                 "net", "network", "cert", "backup", "users.change", "users.manage"),
 }
 
 # (بادئة المسار، القسم، بند القراءة، بند الكتابة) — None معناه القسم نفسه.
@@ -791,7 +793,7 @@ API_PERMISSIONS = (
     ("/api/applog", "log", "app", "app"),
     ("/api/reports", "reports", None, None),
     ("/api/activity", "activity", None, None),
-    ("/api/users", "settings", "users", "users"),
+    ("/api/users", "settings", "users.change", "users.manage"),
     ("/api/settings", "settings", None, None),
     ("/api/backup", "settings", "backup", "backup"),
     ("/api/autobackup", "settings", "backup", "backup"),
@@ -861,13 +863,18 @@ def perm_allows(user, section, item, write):
     return level in (PERM_READ, PERM_WRITE)
 
 
-def default_perms(level=PERM_NONE):
-    """كل قسم وبنوده على نفس المستوى — بيستخدمها الأدمن الجديد."""
+def default_perms(level=PERM_NONE, change_password=PERM_READ):
+    """كل قسم وبنوده على نفس المستوى.
+
+    v1.8.1: «تغيير الباسورد» مفتوح لكل حساب افتراضيًا (الحساب يغيّر باسورده
+    هو بس)، و«إدارة المستخدمين» مقفولة إلا لما حد يفتحها.
+    """
     perms = {}
     for section, items in SECTION_ITEMS.items():
         perms[section] = level
         for item in items:
             perms["%s.%s" % (section, item)] = level
+    perms["settings.users.change"] = change_password
     return perms
 
 
@@ -882,6 +889,7 @@ def upgrade_perms(pages=None, edit=False, sensitive=False):
             for item in SECTION_ITEMS.get(section, ()):
                 if section != "settings":
                     perms["%s.%s" % (section, item)] = PERM_WRITE
+    perms["settings.users.change"] = PERM_WRITE if edit else PERM_READ
     if sensitive:
         for item in SECTION_ITEMS["settings"]:
             perms["settings.%s" % item] = PERM_WRITE
@@ -5740,7 +5748,7 @@ class Store:
                     user["hash"] = hash_password(str(password))
                 user["updated"] = now_ts()
                 # لازم يفضل حساب واحد شغال عنده كتابة على «المستخدمون»
-                if not any((not u.get("disabled")) and perm_allows(u, "settings", "users", True)
+                if not any((not u.get("disabled")) and perm_allows(u, "settings", "users.manage", True)
                            for u in self.users):
                     rollback()
                     return None, t("لازم يفضل حساب شغال عنده صلاحية إدارة المستخدمين")
@@ -5754,7 +5762,7 @@ class Store:
             if not user:
                 return None, t("الحساب مش موجود")
             left = [u for u in self.users if u["id"] != user["id"]]
-            if not any((not u.get("disabled")) and perm_allows(u, "settings", "users", True) for u in left):
+            if not any((not u.get("disabled")) and perm_allows(u, "settings", "users.manage", True) for u in left):
                 return None, t("مينفعش تمسح آخر حساب شغال عنده صلاحية إدارة المستخدمين")
             self.users = left
             self.save_users()
@@ -7794,7 +7802,11 @@ class Handler(BaseHTTPRequestHandler):
             if not self._require_auth():
                 return
             me = getattr(self, "user", None) or {}
-            self._json(200, {"users": STORE.users_public(),
+            listed = STORE.users_public()
+            if not perm_allows(me, "settings", "users.manage", False):
+                # v1.8.1: من غير «إدارة المستخدمين» الحساب بيشوف نفسه بس
+                listed = [u for u in listed if u["id"] == me.get("id")]
+            self._json(200, {"users": listed,
                              "me": me.get("id") or "",
                              "pages": list(USER_PAGES),
                              "tree": {sec: list(items) for sec, items in SECTION_ITEMS.items()},
@@ -8183,6 +8195,17 @@ class Handler(BaseHTTPRequestHandler):
             user_id = rest.split("/")[0]
             action = rest.split("/")[1] if "/" in rest else ""
             if action == "password":
+                me = getattr(self, "user", None) or {}
+                own = str(user_id) == str(me.get("id") or "")
+                if not own and not perm_allows(me, "settings", "users.manage", True):
+                    # v1.8.1: باسورد حد تاني محتاج «إدارة المستخدمين»
+                    self._json(403, {"error": t("الحساب ده مش مسموح له بتغيير باسورد حساب تاني"),
+                                     "denied": "manage"})
+                    return
+                if own and not perm_allows(me, "settings", "users.change", False):
+                    self._json(403, {"error": t("الحساب ده مش مسموح له بتغيير الباسورد"),
+                                     "denied": "change"})
+                    return
                 new_password = str(payload.get("password") or "")
                 if len(new_password) < 8:
                     self._json(400, {"error": t("الباسورد لازم 8 حروف على الأقل")})
@@ -9690,7 +9713,7 @@ def backup_check_payload(obj):
                 "last_login": u.get("last_login") if isinstance(u.get("last_login"), dict) else None,
                 "created": u.get("created") or now_ts(), "updated": u.get("updated") or now_ts(),
             })
-        if not any((not u["disabled"]) and perm_allows(u, "settings", "users", True) for u in clean_users):
+        if not any((not u["disabled"]) and perm_allows(u, "settings", "users.manage", True) for u in clean_users):
             raise bad("الملف مفيهوش حساب شغال عنده صلاحية إدارة المستخدمين.",
                       "The file has no enabled account with the user management right.")
     hosts, settings, wan, incidents = data["hosts"], data["settings"], data["wan"], data["incidents"]
