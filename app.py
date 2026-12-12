@@ -215,6 +215,15 @@ _I18N_EN = {
     '[تنبيه] settings.json فيه مشكلة، هنستخدم الإعدادات الافتراضية: %s': '[warn] settings.json has a problem; using default settings: %s',
     '[تنبيه] syslog: %s': '[warn] syslog: %s',
     '[تنبيه] wan.json فيه مشكلة، هنبدأ من جديد: %s': '[warn] wan.json has a problem; starting over: %s',
+    '[Lan Monitoring] تسجيل دخول ناجح\nالوقت: %s\nالجهاز: %s': '[Lan Monitoring] Sign-in succeeded\nTime: %s\nFrom: %s',
+    '[Lan Monitoring] محاولة دخول فاشلة\nالوقت: %s\nالجهاز: %s': '[Lan Monitoring] Sign-in attempt failed\nTime: %s\nFrom: %s',
+    'بتاريخ': 'Date',
+    'النوع': 'Type',
+    'العنوان': 'Address',
+    'النتيجة': 'Result',
+    'التفاصيل': 'Details',
+    'نجحت': 'ok',
+    'فشلت': 'failed',
     '[تنبيه] تليجرام: %s': '[warn] telegram: %s',
     '[تنبيه] قراءة الخطوط: %s': '[warn] reading the lines: %s',
     '[تنبيه] مشكلة في تنبيه تليجرام: %s': '[warn] telegram alert problem: %s',
@@ -1442,6 +1451,159 @@ def log_tail(lines=200):
     return {"path": LOG_PATH, "exists": False, "lines": []}
 
 
+# ---- سجل النشاط (v1.7.7) ----
+# كل عملية بتتسجل هنا بسطر JSON: الوقت، العملية، الـIP، والنتيجة. الباسورد
+# وكلمات السر عمرها ما بتوصل للسجل — اللي بيتسجل هو اسم العملية وبس.
+ACTIVITY_PATH = os.path.join(DATA_DIR, "activity.jsonl")
+ACTIVITY_MAX_BYTES = 4 * 1024 * 1024
+ACTIVITY_LOCK = threading.Lock()
+
+# كل مسار API بيقابل مفتاح في القاموس (i18n)، فالواجهة بتعرضه بلغتها.
+ACTIVITY_ACTIONS = {
+    "/api/autobackup/run": "act.autobackup",
+    "/api/backup/export": "act.backup_export",
+    "/api/backup/import": "act.backup_import",
+    "/api/branding/logo": "act.branding",
+    "/api/discover": "act.discover",
+    "/api/hosts/bulk": "act.hosts_bulk",
+    "/api/hosts/reorder": "act.hosts_reorder",
+    "/api/hosts/order/reset": "act.hosts_order_reset",
+    "/api/incidents/clear": "act.incidents_clear",
+    "/api/incidents/read": "act.incidents_read",
+    "/api/monitor/restart": "act.monitor_restart",
+    "/api/net/check": "act.net_check",
+    "/api/pick-folder": "act.pick_folder",
+    "/api/reset/factory": "act.factory_reset",
+    "/api/setup": "act.setup",
+    "/api/startup": "act.startup",
+    "/api/telegram/test": "act.telegram_test",
+    "/api/telegram/chats": "act.telegram_chats",
+    "/api/tls/regenerate": "act.tls_regenerate",
+    "/api/update/apply": "act.update_apply",
+    "/api/wan/events/clear": "act.wan_events_clear",
+    "/api/wan/lines/reorder": "act.lines_reorder",
+    "/api/wan/poll": "act.wan_poll",
+    "/api/wan/walk": "act.wan_walk",
+    "/api/login": "act.login_ok",
+    "/api/logout": "act.logout",
+    "/api/forgot/start": "act.forgot_start",
+    "/api/forgot/verify": "act.forgot_verify",
+    "/api/forgot/reset": "act.forgot_reset",
+}
+
+ACTIVITY_PREFIXES = (
+    ("/api/hosts/", "act.host"),
+    ("/api/incidents/", "act.incident"),
+    ("/api/wan/lines/", "act.line"),
+    ("/api/settings", "act.settings"),
+    ("/api/telegram", "act.telegram"),
+    ("/api/backup", "act.backup"),
+    ("/api/forgot", "act.forgot"),
+)
+
+
+def activity_action(path):
+    """مفتاح العملية اللي بيتخزن في السجل — مفتاح قاموس، مش نص جاهز."""
+    if path in ACTIVITY_ACTIONS:
+        return ACTIVITY_ACTIONS[path]
+    for prefix, key in ACTIVITY_PREFIXES:
+        if path.startswith(prefix):
+            return key
+    return "act.other"
+
+
+def activity_append(action, ip, result="ok", detail=""):
+    """بيضيف سطر للسجل. أي استثناء هنا مش بيوقف العملية نفسها."""
+    entry = {
+        "ts": int(now_ts()),
+        "action": str(action or "act.other"),
+        "ip": str(ip or ""),
+        "result": str(result or "ok"),
+        "detail": str(detail or "")[:300],
+    }
+    try:
+        line = json.dumps(entry, ensure_ascii=False) + "\n"
+        with ACTIVITY_LOCK:
+            try:
+                os.makedirs(DATA_DIR, exist_ok=True)
+            except Exception:
+                pass
+            try:
+                if os.path.exists(ACTIVITY_PATH) and os.path.getsize(ACTIVITY_PATH) > ACTIVITY_MAX_BYTES:
+                    os.replace(ACTIVITY_PATH, ACTIVITY_PATH + ".1")
+            except Exception:
+                pass
+            with open(ACTIVITY_PATH, "a", encoding="utf-8") as fh:
+                fh.write(line)
+    except Exception:
+        pass
+
+
+def activity_read(since=None, until=None, action=None, limit=2000):
+    """سطور السجل من الأحدث للأقدم، مع فلتر بالتاريخ والنوع."""
+    rows = []
+    for path in (ACTIVITY_PATH + ".1", ACTIVITY_PATH):
+        try:
+            with open(path, "r", encoding="utf-8") as fh:
+                for raw in fh:
+                    raw = raw.strip()
+                    if not raw:
+                        continue
+                    try:
+                        row = json.loads(raw)
+                    except ValueError:
+                        continue
+                    ts = int(row.get("ts") or 0)
+                    if since and ts < since:
+                        continue
+                    if until and ts > until:
+                        continue
+                    if action and action != "all" and row.get("action") != action:
+                        continue
+                    rows.append(row)
+        except OSError:
+            continue
+    rows.sort(key=lambda item: item.get("ts") or 0, reverse=True)
+    try:
+        limit = max(1, min(5000, int(limit or 2000)))
+    except (TypeError, ValueError):
+        limit = 2000
+    return rows[:limit]
+
+
+def alert_login(ip, ok, username=""):
+    """تنبيه تليجرام على كل محاولة دخول — نجحت أو فشلت."""
+    try:
+        with STORE.lock:
+            settings = dict(STORE.settings)
+    except Exception:
+        settings = {}
+    if not settings.get("tg_enabled") or not settings.get("tg_login", True):
+        return
+    token = (settings.get("tg_token") or "").strip()
+    chat = (settings.get("tg_chat") or "").strip()
+    if not token or not chat:
+        return
+    when = local_str(now_ts())
+    if ok:
+        text = t("[Lan Monitoring] تسجيل دخول ناجح\nالوقت: %s\nالجهاز: %s") % (when, ip)
+    else:
+        text = t("[Lan Monitoring] محاولة دخول فاشلة\nالوقت: %s\nالجهاز: %s") % (when, ip)
+
+    def _run():
+        try:
+            sent, detail = send_telegram(token, chat, text)
+            if not sent:
+                safe_print(t("[تنبيه] تليجرام: %s") % detail)
+        except Exception as exc:
+            safe_print(t("[تنبيه] مشكلة في تنبيه تليجرام: %s") % exc)
+
+    try:
+        threading.Thread(target=_run, daemon=True, name="lanmonitoring-login-alert").start()
+    except Exception:
+        pass
+
+
 def app_log(kind, text):
     """سطر مهم يتسجل في اللوج (وبيتعرض في الكونسول لو فيه واحد)."""
     log_write(kind, text)
@@ -2183,6 +2345,98 @@ def snmp_number(value):
         return None
 
 
+IP_ADENT_ADDR = "1.3.6.1.2.1.4.20.1.1"
+IP_ADENT_IFINDEX = "1.3.6.1.2.1.4.20.1.2"
+IP_ADENT_NETMASK = "1.3.6.1.2.1.4.20.1.3"
+IP_ADDRESS_IFINDEX = "1.3.6.1.2.1.4.34.1.3"
+
+# الواجهات الداخلية اللي مالهاش لازمة في القائمة (loopback وأنفاق وdummy).
+INTERNAL_IFACE_RE = re.compile(
+    r"^(lo|lo0|dummy\d*|ipsec\d*|sit\d*|ip6tnl\d*|ip6gre\d*|gre\d*|gretap\d*|"
+    r"erspan\d*|tunl\d*|vti\d*|xfrm\d*|ifb\d*|nlmon\d*|ip6_vti\d*)$", re.I)
+
+
+def _mask_prefix(mask):
+    """عدد بتات الشبكة من الـnetmask (255.255.255.248 → 29)."""
+    try:
+        parts = [int(part) for part in str(mask).split(".")]
+    except (TypeError, ValueError):
+        return None
+    if len(parts) != 4:
+        return None
+    bits = 0
+    for part in parts:
+        bits += bin(part & 0xFF).count("1")
+    return bits
+
+
+def _addr_from_suffix(suffix):
+    """ipAddressTable بتحط نوع العنوان قبل العنوان (1.197.44.48.78 → 197.44.48.78)."""
+    parts = str(suffix or "").split(".")
+    if len(parts) == 5 and parts[0] in ("1", "2"):
+        parts = parts[1:]
+    return ".".join(parts)
+
+
+def snmp_interface_ips(host, community, port=161):
+    """عناوين الـIP لكل واجهة.
+
+    بيرجع (dict {ifindex: [{"ip", "prefix"}]}, source). المصدر واحد من
+    "ipAddrTable" أو "ipAddressTable" أو "none" — الواجهة بتعرض المصدر ده عشان
+    المستخدم يتأكد إن الجدول متاح على جهازه.
+    """
+    out = {}
+    rows, error = snmp_walk(host, community, IP_ADENT_ADDR, port)
+    if not error and rows:
+        for oid, _tag, value in rows:
+            suffix = oid[len(IP_ADENT_ADDR) + 1:] if oid.startswith(IP_ADENT_ADDR + ".") else ""
+            addr = str(value or "").strip() or suffix
+            if not suffix or not addr:
+                continue
+            binds, bind_error = snmp_request(
+                host, community,
+                [IP_ADENT_IFINDEX + "." + suffix, IP_ADENT_NETMASK + "." + suffix], 0xA0, port)
+            if bind_error:
+                continue
+            values = {oid_: val for oid_, _t, val in binds}
+            try:
+                index = int(values.get(IP_ADENT_IFINDEX + "." + suffix) or 0)
+            except (TypeError, ValueError):
+                index = 0
+            if not index:
+                continue
+            out.setdefault(index, []).append(
+                {"ip": addr, "prefix": _mask_prefix(values.get(IP_ADENT_NETMASK + "." + suffix))})
+        if out:
+            return out, "ipAddrTable"
+    rows, error = snmp_walk(host, community, IP_ADDRESS_IFINDEX, port)
+    if not error and rows:
+        for oid, _tag, value in rows:
+            suffix = oid[len(IP_ADDRESS_IFINDEX) + 1:] if oid.startswith(IP_ADDRESS_IFINDEX + ".") else ""
+            try:
+                index = int(value or 0)
+            except (TypeError, ValueError):
+                continue
+            addr = _addr_from_suffix(suffix)
+            if not index or not addr:
+                continue
+            out.setdefault(index, []).append({"ip": addr, "prefix": None})
+        if out:
+            return out, "ipAddressTable"
+    return {}, "none"
+
+
+def is_physical_iface(item):
+    """الواجهة دي بورت حقيقي ولا واجهة داخلية (loopback/نفق/dummy)؟"""
+    names = " ".join(str(item.get(key) or "") for key in ("descr", "name", "alias")).strip()
+    if not names:
+        return False
+    for token in names.replace(":", " ").split():
+        if INTERNAL_IFACE_RE.match(token):
+            return False
+    return True
+
+
 def snmp_interfaces(cfg):
     """بيرجع (list of interfaces, error) من جدول ifTable."""
     host = cfg.get("host") or ""
@@ -2272,6 +2526,11 @@ def snmp_interfaces(cfg):
             }
         )
     result.sort(key=lambda item: item["ifindex"])
+    addresses, ip_source = snmp_interface_ips(host, community, port)
+    for item in result:
+        item["ips"] = addresses.get(item["ifindex"], [])
+        item["ip_source"] = ip_source
+        item["physical"] = is_physical_iface(item)
     return result, None
 
 
@@ -6437,6 +6696,16 @@ class Handler(BaseHTTPRequestHandler):
             safe_print("[http] %s" % (fmt % args))
 
     def _send(self, code, body, ctype="application/json; charset=utf-8", headers=None):
+        # v1.7.7: أي عملية (POST على الـAPI) بتتسجل في سجل النشاط بالـIP والنتيجة.
+        # تسجيل الدخول ليه سطره الخاص (فيه اسم العملية والنتيجة)، فمش بيتكرر هنا.
+        if getattr(self, "command", "") == "POST":
+            try:
+                api_path = urlparse(self.path).path
+                if api_path.startswith("/api/") and api_path not in ("/api/login", "/api/activity"):
+                    activity_append(activity_action(api_path), self.client_address[0],
+                                    "ok" if code < 400 else "failed", "%d" % code)
+            except Exception:
+                pass
         if isinstance(body, str):
             body = body.encode("utf-8")
         self.send_response(code)
@@ -6522,6 +6791,37 @@ class Handler(BaseHTTPRequestHandler):
             # v1.7.6: مثبّت للويندوز: بينزّل الشهادة من السيرفر نفسه ويسطّبها في
             # trusted root بتاع الجهاز ده لوحده (محتاج صلاحية مسؤول).
             self._serve_cert_installer()
+        elif path in ("/api/activity", "/api/activity.csv"):
+            # v1.7.7: سجل النشاط — كل عملية بالوقت والـIP، وفلتر بالتاريخ والنوع.
+            if not self._require_auth():
+                return
+            query = parse_qs(urlparse(self.path).query)
+
+            def _arg(name, default=""):
+                values = query.get(name) or [default]
+                return str(values[0] or default)
+
+            def _day_start(text):
+                """تاريخ (YYYY-MM-DD) ببداية اليوم بالتوقيت المحلي."""
+                try:
+                    year, month, day = [int(part) for part in str(text).split("-")]
+                    return int(time.mktime((year, month, day, 0, 0, 0, 0, 0, -1)))
+                except (TypeError, ValueError):
+                    return None
+
+            since = _day_start(_arg("from"))
+            until_start = _day_start(_arg("to"))
+            until = (until_start + 86399) if until_start else None
+            kind = _arg("kind", "all")
+            rows = activity_read(since, until, kind, _arg("limit", "2000"))
+            present = []
+            for row in activity_read(None, None, "all", 5000):
+                key = row.get("action")
+                if key and key not in present:
+                    present.append(key)
+            self._json(200, {"rows": rows, "kinds": sorted(present),
+                             "source": ACTIVITY_PATH, "count": len(rows)})
+
         elif path == "/api/tls":
             if not self._require_auth():
                 return
@@ -6742,6 +7042,7 @@ class Handler(BaseHTTPRequestHandler):
     def _handle_login(self, payload):
         ip = self.client_address[0]
         if not login_allowed(ip):
+            activity_append("act.login_blocked", ip, "failed")
             self._json(429, {"error": t("محاولات كتير غلط. استنى دقيقة وجرّب تاني.")})
             return
         if not STORE.has_password():
@@ -6751,10 +7052,14 @@ class Handler(BaseHTTPRequestHandler):
         if not STORE.check_password(password):
             note_login_failure(ip)
             safe_print(t("[Lan Monitoring] محاولة دخول غلط من %s") % ip)
+            activity_append("act.login_failed", ip, "failed")
+            alert_login(ip, False)
             self._json(401, {"error": t("الباسورد غلط")})
             return
         clear_login_failures(ip)
         token = STORE.create_session()
+        activity_append("act.login_ok", ip, "ok")
+        alert_login(ip, True)
         self._json(200, {"ok": True}, headers=[self._session_cookie_header(token)])
 
     def _handle_logout(self):
@@ -7064,9 +7369,14 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(400, {"error": error})
                 return
             existing = {int(line.get("ifindex") or 0) for line in STORE.wan["lines"]}
+            visible = []
             for item in interfaces:
                 item["added"] = item["ifindex"] in existing
-            self._json(200, {"host": host, "interfaces": interfaces})
+                # v1.7.7: القائمة بتعرض البورتات الفيزيائية بس. أي خط قديم متربط
+                # بواجهة داخلية بيفضل ظاهر عشان ما يختفيش من تحت إيد المستخدم.
+                if item.get("physical") or item.get("added"):
+                    visible.append(item)
+            self._json(200, {"host": host, "interfaces": visible})
 
         elif path == "/api/wan/lines/reorder":
             order, error = STORE.reorder_wan_lines((payload or {}).get("order"))

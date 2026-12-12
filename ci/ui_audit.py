@@ -535,7 +535,7 @@ def main():
         cdp.js("document.querySelectorAll('.overlay').forEach(function(o){o.classList.add('hidden');})")
         time.sleep(0.5)
         screens = {}
-        for tab in ("home", "devices", "lines", "log", "reports"):
+        for tab in ("home", "devices", "lines", "log", "activity", "reports"):
             cdp.js("""(function(){var b=document.querySelector('[data-tab="%s"]'); if(b) b.click();})()""" % tab)
             time.sleep(1.6)
             screens["tab_" + tab] = cdp.audit()
