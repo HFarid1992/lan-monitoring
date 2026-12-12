@@ -1767,8 +1767,12 @@ setTimeout(function(){
         <b class="sstate" data-for="net" data-nt="1"></b><span class="sarrow">›</span>
       </button>
       <button class="setrow" type="button" data-set="network">
-        <span class="sicon">🔒</span><span class="sname">الوصول والشهادة</span>
+        <span class="sicon">🌐</span><span class="sname">الوصول من الشبكة</span>
         <b class="sstate" data-for="network" data-nt="1"></b><span class="sarrow">›</span>
+      </button>
+      <button class="setrow" type="button" data-set="cert">
+        <span class="sicon">🔒</span><span class="sname">شهادة HTTPS</span>
+        <b class="sstate" data-for="cert" data-nt="1"></b><span class="sarrow">›</span>
       </button>
       <button class="setrow" type="button" data-set="backup">
         <span class="sicon">🗄️</span><span class="sname">نسخة احتياطية واستعادة</span>
@@ -2019,14 +2023,18 @@ setTimeout(function(){
         </div>
       </div>
 
-      <!-- v1.7.6: الوصول من الشبكة وشهادة HTTPS -->
+      <!-- v1.8.1: بندين منفصلين — الوصول من الشبكة لوحده، وشهادة HTTPS لوحدها -->
       <div class="tg-box" data-sec="network">
-        <div class="tg-title">🔒 الوصول والشهادة</div>
+        <div class="tg-title">🌐 الوصول من الشبكة</div>
         <div class="field">
           <label class="switch"><input type="checkbox" id="sAllowLan"><span>السماح بالوصول من أجهزة تانية على الشبكة</span></label>
-          <div class="help">مقفول: الصفحة بتفتح من الجهاز ده بس. مفتوح: أي جهاز على الشبكة يوصلها بباسورد الأدمن. التغيير بيسري على طول.</div>
+          <div class="help">مقفول: الصفحة بتفتح من الجهاز ده بس. مفتوح: أي جهاز على الشبكة يوصلها بأي حساب مسموح له. التغيير بيسري على طول.</div>
           <div class="help mono hidden" id="allowLanUrl"></div>
         </div>
+      </div>
+
+      <div class="tg-box" data-sec="cert">
+        <div class="tg-title">🔒 شهادة HTTPS</div>
         <div class="field">
           <div class="help" id="tlsState"></div>
           <button class="btn small" type="button" id="tlsDownload">نزّل الشهادة</button>
@@ -5122,6 +5130,9 @@ setTimeout(function(){
     setChip("lines", s.snmp_enabled ? T("k288") : T("k289"), s.snmp_enabled ? "on" : "off");
     setChip("syslog", s.syslog_enabled ? T("k288") : T("k289"), s.syslog_enabled ? "on" : "off");
     setChip("net", s.net_check_enabled !== false ? T("k288") : T("k289"), s.net_check_enabled !== false ? "on" : "off");
+    // v1.8.1: البندين المنفصلين — الوصول من الشبكة وشهادة HTTPS
+    setChip("network", s.allow_lan ? T("k288") : T("k289"), s.allow_lan ? "on" : "off");
+    setChip("cert", T("cert.chip"), "on");
     setChip("backup", s.auto_backup ? T("k292") : T("k293"), s.auto_backup ? "on" : "");
   }
 

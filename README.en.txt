@@ -278,7 +278,7 @@ Everything below explains each piece in detail.
 
   5. Network access is off by default: the page opens from the
      machine running the app only. To open it from a phone or any
-     device on the network: Settings -> "Access and certificate" ->
+     device on the network: Settings -> "Network access" ->
      "Allow access from other devices on the network". The change
      applies immediately with no restart, and the address other
      devices should use is written next to it. If the machine
