@@ -4424,6 +4424,10 @@ setTimeout(function(){
   }
   function facRefresh(){
     var ticked = facTicked();
+    // v1.7.6: رسالة الخطأ القديمة كانت بتفضل ظاهرة بعد ما المستخدم يغيّر اختياره،
+    // فتبقى بتطالب بتأكيد مكتوب وهو مش شايف خانة. بتتشال أول ما الاختيار يتغير.
+    var errBox = $("facErr");
+    if(errBox){ errBox.textContent = ""; errBox.classList.add("hidden"); }
     var everything = ticked.length === FAC_ITEMS.length;
     var go = $("facGo"), help = $("facBackupHelp"), box = $("facTypeBox");
     if($("facAll")) $("facAll").checked = everything;
@@ -4468,8 +4472,19 @@ setTimeout(function(){
       .then(function(r){ return r.json().then(function(d){ return {ok:r.ok, d:d || {}}; }); })
       .then(function(res){
         if(!res.ok){
+          // لو السيرفر قال إن المسح الكامل محتاج تأكيد مكتوب، الخانة لازم تبان
+          // وتاخد الفوكس على طول — مش نسيب المستخدم قدام زرار مقفول ومفيش مكان يكتب فيه.
+          if(res.d && res.d.needs_typed_confirm){
+            var box = $("facTypeBox");
+            if(box){
+              box.classList.remove("hidden");
+              try{ box.scrollIntoView({block: "center"}); }catch(e){}
+              try{ $("facType").focus(); }catch(e){}
+            }
+          }
           if(err){ err.textContent = res.d.error || T("k249"); err.classList.remove("hidden"); }
-          facRefresh();
+          var goBtn = $("facGo");
+          if(goBtn) goBtn.disabled = false;
           return;
         }
         $("facModal").classList.add("hidden");
