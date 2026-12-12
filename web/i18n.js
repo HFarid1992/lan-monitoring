@@ -1022,6 +1022,7 @@ var LM_T = {
   "k118": ["لسه مفيش قراءة ناجحة للخط ده", "there has not been a successful read for this line yet"],
   "k119": [" — شوف «تشخيص الواجهات».", " — see \\\"Interface diagnostics\\\"."],
   "k120": ["(مفيش فحص لسه)", "(no check yet)"],
+  "net.noSyslog": ["(مفيش رسالة من السوفوس لسه — البينج مش دليل على الإنترنت)", "(no message from Sophos yet - the ping is not proof of internet)"],
   "k121": ["من ping الجيت واي", "from the gateway ping"],
   "k122": ["من رسالة الجيت واي", "from the gateway message"],
   "k123": ["رد", "reply"],

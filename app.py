@@ -4543,27 +4543,18 @@ class Store:
         data.pop("sys_alert_at", None)
         last = data.get("last_event")
         data["last_event"] = dict(last) if isinstance(last, dict) else None
-        # حالة الإنترنت المعروضة: رسالة السوفوس لو موجودة، وإلا ping الجيت واي.
-        # «غير معروف» تفضل بس لحد أول فحص فعلي.
+        # حالة الإنترنت المعروضة: رسالة الجيت واي من السوفوس بس.
+        # بينج الجيت واي مش دليل على الإنترنت: العنوان لوكال، وردّه بيقول إن
+        # الراوتر حي مش إن الخط شايل. البينج بيفضل معلومة عن الراوتر لوحده.
         net = str(data.get("net_status") or "unknown")
         net_at = data.get("net_since")
         source = "syslog" if net in ("up", "down") else ""
-        ping_ok = data.get("ping_ok")
-        ping_at = data.get("ping_at")
         if net not in ("up", "down"):
-            if ping_ok is not None:
-                net = "up" if ping_ok else "down"
-                net_at = ping_at
-                source = "ping"
-        elif net == "down" and ping_ok is True and ping_at:
-            try:
-                if float(ping_at) > float(net_at or 0):
-                    net, net_at, source = "up", ping_at, "ping"
-            except (TypeError, ValueError):
-                pass
+            net, net_at, source = "unknown", None, ""
         data["net_effective"] = net
         data["net_source"] = source
         data["net_at"] = net_at
+        data["net_reason"] = "" if source else "no_syslog"
         # v1.8.3: حالة السوفوس لوحدها (مصدر مستقل عن ifOperStatus وعن بينج الجيت وي)
         gateway = self.sophos_gateway_for(line)
         state = sophos_line_state(line, gateway)

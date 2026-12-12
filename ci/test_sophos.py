@@ -176,6 +176,30 @@ for gw in ("FIRST_Port11_GW", "SECOND_Port11_GW"):
 check(auto2.get("name") == "SECOND_Port11_GW",
       "a different gateway name on the same port updates an automatic name (%s)" % auto2.get("name"))
 
+# ---- بينج الجيت واي مش دليل على الإنترنت (v1.8.5) ----
+probe = [item for item in store.wan["lines"] if item.get("id") == linked["id"]][0]
+probe["net_status"] = "unknown"
+probe["net_since"] = None
+probe["ping_ok"] = True
+probe["ping_at"] = 3000.0
+view = [item for item in store.wan_public()["lines"] if item.get("id") == linked["id"]][0]
+check(view.get("net_effective") == "unknown",
+      "a gateway ping that answers does not report internet (%s)" % view.get("net_effective"))
+check(view.get("net_reason") == "no_syslog",
+      "the page is told why the internet state is unknown (%s)" % view.get("net_reason"))
+probe["ping_ok"] = False
+view = [item for item in store.wan_public()["lines"] if item.get("id") == linked["id"]][0]
+check(view.get("net_effective") == "unknown",
+      "a gateway ping that fails does not report the line as down either (%s)" % view.get("net_effective"))
+probe["net_status"] = "down"
+probe["net_since"] = 2500.0
+probe["ping_ok"] = True
+probe["ping_at"] = 3000.0
+view = [item for item in store.wan_public()["lines"] if item.get("id") == linked["id"]][0]
+check(view.get("net_effective") == "down" and view.get("net_source") == "syslog",
+      "the Sophos gateway message alone decides the internet state (%s/%s)"
+      % (view.get("net_effective"), view.get("net_source")))
+
 # ---- الحالة على الخط في الرد اللي الواجهة بتقراه ----
 payload = store.wan_public()
 names = [item.get("name") for item in payload.get("sophos_gateways") or []]
