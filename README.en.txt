@@ -1727,6 +1727,11 @@ Anything that goes wrong with the icon is written to
   In the UI itself, the "Devices" tab shows a red bar "Checks
   stopped since ..." with a "Restart checks" button.
 
+  The program log is readable without opening a folder: the Log tab
+  has a Program log card under the incidents table with the last 200
+  lines and a Refresh log button. Interface diagnostics holds the
+  interfaces and the syslog messages only.
+
   The log and the Activity tab are two different things: the log is
   for technical problems (check and connection errors), and the
   Activity tab is for what people did - every operation with its
