@@ -123,3 +123,31 @@ if FAILS:
     print("FAILED: %d" % len(FAILS))
     sys.exit(1)
 print("all interface address checks passed")
+
+
+# ---- 5) the diagnostics list follows the same rule ----
+def fake_interfaces(cfg):
+    return [
+        {"ifindex": 6, "descr": "Port1", "name": "Port1", "alias": "", "oper": "up",
+         "speed_mbps": 1000, "in_octets": 1, "out_octets": 1, "in_errors": 0, "out_errors": 0,
+         "ips": [], "ip_source": "ipAddrTable", "physical": True},
+        {"ifindex": 16, "descr": "host0", "name": "host0", "alias": "", "oper": "down",
+         "speed_mbps": None, "in_octets": None, "out_octets": None, "in_errors": None,
+         "out_errors": None, "ips": [], "ip_source": "ipAddrTable", "physical": False},
+        {"ifindex": 24, "descr": "tun0", "name": "tun0", "alias": "", "oper": "up",
+         "speed_mbps": None, "in_octets": 1, "out_octets": 1, "in_errors": 0, "out_errors": 0,
+         "ips": [], "ip_source": "ipAddrTable", "physical": False},
+        {"ifindex": 31, "descr": "spq", "name": "spq", "alias": "", "oper": "down",
+         "speed_mbps": None, "in_octets": None, "out_octets": None, "in_errors": None,
+         "out_errors": None, "ips": [], "ip_source": "ipAddrTable", "physical": False},
+    ], None
+
+
+app.snmp_interfaces = fake_interfaces
+store = app.Store(app.BASE_DIR, app.DATA_DIR)
+store.settings["snmp_host"] = "10.0.0.1"
+store.settings["snmp_community"] = "public"
+data, error = store.wan_interfaces()
+check(error is None, "the diagnostics read works (%s)" % error)
+shown = [row["descr"] for row in (data or {}).get("interfaces", [])]
+check(shown == ["Port1"], "the diagnostics list keeps the port and drops the internals (%s)" % shown)

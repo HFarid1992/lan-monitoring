@@ -3862,8 +3862,13 @@ class Store:
             index = int(item.get("ifindex") or 0)
             seen.add(index)
             mapped = by_index.get(index)
+            # v1.7.7: نفس قاعدة القايمة في نافذة إضافة الخط: البورتات بس.
+            # أي واجهة متربطة بخط قديم بيفضل ظاهر عشان يبان ربطها.
+            if not (item.get("physical") or mapped):
+                continue
             rows.append({
                 "ifindex": index,
+                "physical": bool(item.get("physical")),
                 "descr": item.get("descr") or "",
                 "name": item.get("name") or "",
                 "alias": item.get("alias") or "",
