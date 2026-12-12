@@ -103,7 +103,7 @@ check("def acquire_single_instance" in app, "app.py has the single-instance guar
 check('"--install-task"' in app and '"--remove-task"' in app and '"--task-status"' in app,
       "the exe has commands to install, remove and inspect the task")
 check("if not acquire_single_instance():" in app, "the server refuses to become a second instance")
-check('APP_VERSION = "1.7.6"' in app, "app.py carries version 1.7.6")
+check('APP_VERSION = "1.7.7"' in app, "app.py carries version 1.7.7")
 # v1.7.1: the file swap helper is gone. Nothing copies the app over itself, and no
 # copy of the app is started with --apply-update.
 check("def apply_update_plan" not in app and "def start_update_applier" not in app,
@@ -143,7 +143,7 @@ check("ci/test_service.ps1" in workflow, "build.yml proves the Windows service o
 # v1.7.4: the repo readme must describe both ways in, at the current version,
 # and must not send anyone back to the old Startup-folder switch.
 md = read("README.md")
-check("1.7.6" in md, "README.md carries the current version")
+check("1.7.7" in md, "README.md carries the current version")
 check("--install-service" in md and "Normal install: the setup and the Windows service" in md,
       "README.md describes the setup and the Windows service as the normal way in")
 check("Portable copy: run it from a folder" in md,
