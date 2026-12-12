@@ -772,6 +772,9 @@ API_PERMISSIONS = (
 )
 PUBLIC_API = ("/api/login", "/api/logout", "/api/setup", "/api/auth-state")
 
+# إعدادات بتتشال من الرد بالكامل لحساب مش عنده «إعدادات حساسة»
+SENSITIVE_SETTING_PREFIXES = ("tg_", "snmp_", "auto_backup", "backup", "tls", "update_")
+
 
 def permission_for(method, path):
     """(الصفحة، كتابة؟، إعدادات حساسة؟) للمسار ده، أو None لو مسار مفتوح."""
@@ -7525,7 +7528,20 @@ class Handler(BaseHTTPRequestHandler):
         elif path == "/api/state":
             if not self._require_auth():
                 return
-            self._json(200, STORE.snapshot())
+            snap = STORE.snapshot()
+            me = getattr(self, "user", None) or {}
+            snap["user"] = {"username": me.get("username") or "",
+                            "pages": list(me.get("pages") or []),
+                            "edit": bool(me.get("edit")),
+                            "sensitive": bool(me.get("sensitive"))}
+            if not me.get("sensitive"):
+                # v1.7.13: الحساب اللي مش عنده «إعدادات حساسة» مبيوصلهوش أي قيمة
+                # من دول، مش بس مبيشوفش الصفحة.
+                settings = snap.get("settings") or {}
+                for key in list(settings):
+                    if key == "data_dir" or key.startswith(SENSITIVE_SETTING_PREFIXES):
+                        settings.pop(key, None)
+            self._json(200, snap)
         elif path == "/api/update/setup":
             if not self._require_auth():
                 return

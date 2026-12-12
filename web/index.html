@@ -669,6 +669,19 @@
   .snav .tab.active .ticon{filter:none}
   .snav .tlabel{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .snav .tcnt{margin-inline-start:auto}
+  /* v1.7.13: إدارة المستخدمين */
+  .users-list{display:flex;flex-direction:column;gap:8px;margin:10px 0 14px}
+  .u-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;border:1px solid var(--line);
+    border-radius:10px;padding:8px 10px;background:var(--panel3)}
+  .u-row .uname{font-weight:700}
+  .u-row .utag{font-size:10.5px;padding:1px 7px;border-radius:999px;border:1px solid var(--line);color:var(--muted2)}
+  .u-row .utag.on{color:var(--up-text);border-color:rgba(47,191,113,.45);background:var(--up-soft)}
+  .u-row .upages{font-size:11px;color:var(--muted2);flex:1 1 160px;min-width:0}
+  .u-row .uacts{display:flex;gap:6px;margin-inline-start:auto}
+  .u-pages{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:4px}
+  .u-pages label,.u-flag{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--txt)}
+  .u-flag{margin-top:8px}
+  .users-add{border-top:1px solid var(--line);padding-top:12px;margin-top:6px}
   .main{flex:1 1 auto;min-width:0}
   /* مطوي: شريط رفيع بأيقونات */
   .shell.collapsed .side{flex-basis:54px;width:54px;padding:6px 4px}
@@ -978,7 +991,7 @@
   .shell.collapsed #tabs .subnav{display:none}
   .shell.collapsed #tabs .tab[data-sub]::after{display:none}
   /* سطرا الأزرار بقوا ظاهرين على الصفحتين نفسهم فوق الكروت، مش جوه أي كارت. */
-  #devActions,#wanActions{display:flex;margin:2px 0 10px}
+  #wanActions{display:flex;margin:2px 0 10px}
 
   /* v1.5.8: تاب الرئيسية */
   #homeView .hsum{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px}
@@ -1216,6 +1229,7 @@ setTimeout(function(){
         <button class="tab" data-tab="devices" data-sub="devices" type="button"><span class="ticon">🖥</span><span class="tlabel">الشبكة</span><b class="tcnt hidden" id="hostBadge"></b></button>
         <div class="subnav hidden" data-sub="devices">
           <button class="setrow" type="button" id="addDeviceBtn"><span class="sicon">＋</span><span class="sname">إضافة جهاز</span></button>
+          <button class="setrow" type="button" id="discNavBtn" title="اكتشاف الأجهزة على الشبكة"><span class="sicon">🔍</span><span class="sname">اكتشاف الأجهزة</span></button>
         </div>
         <button class="tab" data-tab="lines" data-sub="lines" type="button"><span class="ticon">🛰</span><span class="tlabel" id="linesTabLabel" data-nt="1">خطوط الإنترنت</span><b class="tcnt hidden" id="wanBadge"></b></button>
         <div class="subnav hidden" data-sub="lines">
@@ -1267,10 +1281,6 @@ setTimeout(function(){
       <span class="lock hidden" id="orderLock">الترتيب بيتقفل وانت بتفلتر</span>
       <button class="btn small" id="devPollBtn" type="button"><span aria-hidden="true">↻</span> <span>تحديث الآن</span></button>
       <span class="hmeta" id="devMeta"></span>
-    </div>
-
-    <div class="actrow" id="devActions">
-      <button class="btn small" id="discBtn" type="button" title="اكتشاف الأجهزة على الشبكة">اكتشاف الأجهزة</button>
     </div>
 
     <section class="cards" id="grid"></section>
@@ -1767,9 +1777,45 @@ setTimeout(function(){
         <span class="sicon">🗄️</span><span class="sname">نسخة احتياطية واستعادة</span>
         <b class="sstate" data-for="backup" data-nt="1"></b><span class="sarrow">›</span>
       </button>
+      <button class="setrow" type="button" data-set="users" id="setUsersRow">
+        <span class="sicon">👥</span><span class="sname">المستخدمون</span>
+        <b class="sstate" data-for="users" data-nt="1"></b><span class="sarrow">›</span>
+      </button>
     </div>
     <div class="formerr hidden" id="setErr"></div>
     <form id="setForm" class="hidden" autocomplete="off">
+      <div class="tg-box" data-sec="users">
+        <div class="tg-title">👥 المستخدمون</div>
+        <div class="help">كل حساب له اسم مستخدم وباسورد وصلاحيات. الصلاحيات بتتحقق على السيرفر نفسه: الصفحة اللي مش مسموحة بترجع مرفوضة حتى لو اتفتحت من لينك مباشر، والحساب اللي من غير «يعدّل» ميقدرش يحفظ أي تغيير.</div>
+        <div class="users-list" id="uList"></div>
+        <div class="users-add">
+          <div class="field">
+            <label for="uName">اسم المستخدم</label>
+            <input id="uName" maxlength="60" autocomplete="off">
+          </div>
+          <div class="field">
+            <label for="uPass">الباسورد</label>
+            <input id="uPass" type="password" maxlength="128" autocomplete="new-password">
+            <div class="help">8 حروف على الأقل. بيتخزن مشفّر، ومش بيرجع للواجهة تاني.</div>
+          </div>
+          <div class="field">
+            <label>الصفحات المسموحة</label>
+            <div class="u-pages" id="uPages">
+              <label><input type="checkbox" class="uPage" value="home" checked> الرئيسية</label>
+              <label><input type="checkbox" class="uPage" value="devices" checked> الشبكة</label>
+              <label><input type="checkbox" class="uPage" value="lines" checked> خطوط الإنترنت</label>
+              <label><input type="checkbox" class="uPage" value="log" checked> السجل</label>
+              <label><input type="checkbox" class="uPage" value="activity" checked> النشاط</label>
+              <label><input type="checkbox" class="uPage" value="reports" checked> التقارير</label>
+              <label><input type="checkbox" class="uPage" value="settings" checked> الإعدادات</label>
+            </div>
+          </div>
+          <label class="u-flag"><input type="checkbox" id="uEdit" checked> يعدّل</label>
+          <label class="u-flag"><input type="checkbox" id="uSensitive"> إعدادات حساسة</label>
+          <button class="btn small" type="button" id="uAddBtn">إضافة حساب</button>
+          <div class="formerr hidden" id="uErr"></div>
+        </div>
+      </div>
       <div class="tg-box" data-sec="branding">
         <div class="tg-title">🏷️ هوية الشركة</div>
         <div class="field">
@@ -3648,6 +3694,37 @@ setTimeout(function(){
   }
 
   // ---------- v1.5.5: التحديث من GitHub Releases (من غير أي توكن) ----------
+  // v1.7.13: صلاحيات الحساب اللي داخل. السيرفر هو اللي بيفرضها، والقائمة
+  // بتخفي اللي مش مسموح عشان مايتعبش المستخدم في صفحات هترجع مرفوضة.
+  var LM_ME = null;
+  function canPage(page){
+    if(!LM_ME) return true;
+    return (LM_ME.pages || []).indexOf(page) >= 0;
+  }
+  function canEdit(){ return !LM_ME || !!LM_ME.edit; }
+  function canSensitive(){ return !LM_ME || !!LM_ME.sensitive; }
+  function applyPermissions(me){
+    if(!me) return;
+    LM_ME = me;
+    Array.prototype.forEach.call(document.querySelectorAll(".tab[data-tab]"), function(btn){
+      var page = btn.getAttribute("data-tab");
+      if(page === "settings") return;
+      btn.classList.toggle("hidden", !canPage(page));
+    });
+    var setBtn = $("setBtn");
+    if(setBtn) setBtn.classList.toggle("hidden", !canPage("settings"));
+    ["addDeviceBtn", "discNavBtn"].forEach(function(id){
+      var btn = $(id);
+      if(btn) btn.classList.toggle("hidden", !canEdit());
+    });
+    var usersRow = $("setUsersRow");
+    if(usersRow) usersRow.classList.toggle("hidden", !canSensitive());
+    var sub = document.querySelector('.subnav[data-sub="settings"]');
+    if(sub && !canPage("settings")) sub.classList.add("hidden");
+    var cur = activeTab || "home";
+    if(!canPage(cur) && $("homeView")) switchTab(canPage("home") ? "home" : (me.pages || [])[0] || "home");
+  }
+
   var updState = {ok:false, current:"", latest:"", has_update:false, busy:false,
                   error:"", page_url:"https://github.com/HFarid1992/lan-monitoring/releases"};
   var __updStarted = false;
@@ -3793,6 +3870,11 @@ setTimeout(function(){
   }
 
   function switchTab(tab){
+    if(!canPage(tab)){
+      // لينك مباشر لصفحة مش مسموحة: منع من الواجهة كمان، والسيرفر بيرفض بياناتها
+      toast(T("perm.page"), false, "info");
+      tab = canPage("home") ? "home" : ((LM_ME && LM_ME.pages) || ["home"])[0];
+    }
     activeTab = tab;
     Array.prototype.forEach.call(document.querySelectorAll(".tab"), function(btn){
       btn.classList.toggle("active", btn.getAttribute("data-tab") === tab);
@@ -4553,6 +4635,7 @@ setTimeout(function(){
           if(!__updStarted){ __updStarted = true; setTimeout(function(){ checkUpdate(false); }, 1500); }
           langApplied = true;
         }
+        if(state.user) applyPermissions(state.user);
         if(state.settings) brandBadge(state.settings.brand_name);
         if(res[1]) incidents = res[1];
         if(res[2]) wan = res[2];
@@ -5137,6 +5220,141 @@ setTimeout(function(){
     setChip("backup", s.auto_backup ? T("k292") : T("k293"), s.auto_backup ? "on" : "");
   }
 
+  // ---------- v1.7.13: إدارة المستخدمين ----------
+  var PAGE_KEYS = ["home", "devices", "lines", "log", "activity", "reports", "settings"];
+
+  function uMsg(text, bad){
+    var box = $("uErr");
+    if(!box) return;
+    box.textContent = text || "";
+    box.classList.toggle("hidden", !text);
+    box.classList.toggle("bad", !!bad);
+  }
+
+  function uPagesText(pages){
+    var list = (pages || []).map(function(p){ return T("page." + p); });
+    return list.length ? list.join(T("u.sep")) : T("u.nopages");
+  }
+
+  function renderUsers(users){
+    var box = $("uList");
+    if(!box) return;
+    box.innerHTML = "";
+    (users || []).forEach(function(u){
+      var row = document.createElement("div");
+      row.className = "u-row";
+      var name = document.createElement("span");
+      name.className = "uname";
+      name.textContent = u.username;
+      row.appendChild(name);
+      if(LM_ME && LM_ME.username === u.username){
+        var you = document.createElement("span");
+        you.className = "utag on";
+        you.textContent = T("u.you");
+        row.appendChild(you);
+      }
+      var edit = document.createElement("span");
+      edit.className = "utag" + (u.edit ? " on" : "");
+      edit.textContent = u.edit ? T("u.edit") : T("u.readonly");
+      row.appendChild(edit);
+      if(u.sensitive){
+        var sens = document.createElement("span");
+        sens.className = "utag on";
+        sens.textContent = T("u.sensitive");
+        row.appendChild(sens);
+      }
+      var pages = document.createElement("span");
+      pages.className = "upages";
+      pages.textContent = uPagesText(u.pages);
+      row.appendChild(pages);
+      var acts = document.createElement("span");
+      acts.className = "uacts";
+      var pw = document.createElement("button");
+      pw.type = "button";
+      pw.className = "btn ghost small";
+      pw.textContent = T("u.password");
+      pw.addEventListener("click", function(){ uChangePassword(u); });
+      acts.appendChild(pw);
+      if(!(LM_ME && LM_ME.username === u.username)){
+        var del = document.createElement("button");
+        del.type = "button";
+        del.className = "btn ghost small";
+        del.textContent = T("u.delete");
+        del.addEventListener("click", function(){ uDelete(u); });
+        acts.appendChild(del);
+      }
+      row.appendChild(acts);
+      box.appendChild(row);
+    });
+  }
+
+  function loadUsers(){
+    if(!canSensitive()) return Promise.resolve();
+    return fetch("/api/users", {cache:"no-store"})
+      .then(function(r){ return r.json(); })
+      .then(function(d){ if(d && d.users) renderUsers(d.users); })
+      .catch(function(){});
+  }
+
+  function uBody(extra){
+    var pages = [];
+    Array.prototype.forEach.call(document.querySelectorAll(".uPage"), function(box){
+      if(box.checked) pages.push(box.value);
+    });
+    var body = {pages: pages, edit: !!($("uEdit") && $("uEdit").checked),
+                sensitive: !!($("uSensitive") && $("uSensitive").checked)};
+    for(var k in (extra || {})) body[k] = extra[k];
+    return body;
+  }
+
+  function uAdd(){
+    var username = ($("uName") && $("uName").value || "").trim();
+    var password = ($("uPass") && $("uPass").value) || "";
+    if(!username){ uMsg(T("u.needname"), true); return; }
+    if(password.length < 8){ uMsg(T("u.needpass"), true); return; }
+    uMsg("");
+    var body = uBody({username: username, password: password});
+    fetch("/api/users", {method:"POST", headers:{"Content-Type":"application/json"},
+                         body: JSON.stringify(body)})
+      .then(function(r){ return r.json().then(function(d){ return {ok: r.ok, d: d}; }); })
+      .then(function(res){
+        if(!res.ok){ uMsg(res.d && res.d.error ? res.d.error : T("u.failed"), true); return; }
+        if($("uName")) $("uName").value = "";
+        if($("uPass")) $("uPass").value = "";
+        if(res.d && res.d.users) renderUsers(res.d.users);
+        toast(T("u.added", {name: username}), true);
+      })
+      .catch(function(){ uMsg(T("u.failed"), true); });
+  }
+
+  function uDelete(u){
+    if(!confirm(T("u.confirm", {name: u.username}))) return;
+    fetch("/api/users/" + encodeURIComponent(u.id), {method:"DELETE"})
+      .then(function(r){ return r.json().then(function(d){ return {ok: r.ok, d: d}; }); })
+      .then(function(res){
+        if(!res.ok){ uMsg(res.d && res.d.error ? res.d.error : T("u.failed"), true); return; }
+        if(res.d && res.d.users) renderUsers(res.d.users);
+        toast(T("u.deleted", {name: u.username}), true);
+      })
+      .catch(function(){ uMsg(T("u.failed"), true); });
+  }
+
+  function uChangePassword(u){
+    var value = prompt(T("u.newpass", {name: u.username}));
+    if(value === null) return;
+    value = String(value);
+    if(value.length < 8){ uMsg(T("u.needpass"), true); return; }
+    fetch("/api/users/" + encodeURIComponent(u.id) + "/password",
+          {method:"POST", headers:{"Content-Type":"application/json"},
+           body: JSON.stringify({password: value})})
+      .then(function(r){ return r.json().then(function(d){ return {ok: r.ok, d: d}; }); })
+      .then(function(res){
+        if(!res.ok){ uMsg(res.d && res.d.error ? res.d.error : T("u.failed"), true); return; }
+        toast(T("u.passok", {name: u.username}), true);
+      })
+      .catch(function(){ uMsg(T("u.failed"), true); });
+  }
+
   function showSetList(){
     if($("setList") && !LIST_IN_SIDE) $("setList").classList.remove("hidden");
     if($("setForm")) $("setForm").classList.add("hidden");
@@ -5150,6 +5368,10 @@ setTimeout(function(){
   function showSetSection(key){
     var form = $("setForm");
     if(!form) return;
+    if(key === "users"){
+      if(!canSensitive()) return;
+      loadUsers();
+    }
     if(SAVED_TIMER){ clearTimeout(SAVED_TIMER); SAVED_TIMER = null; }
     if($("setSaved")) $("setSaved").classList.add("hidden");
     form.classList.remove("hidden");
@@ -5167,6 +5389,8 @@ setTimeout(function(){
   }
 
   function openSettings(){
+    if(!canPage("settings")){ toast(T("perm.page"), false, "info"); return; }
+    if($("setUsersRow")) $("setUsersRow").classList.toggle("hidden", !canSensitive());
     syncToggles();
     if($("sBrandName")) $("sBrandName").value = state.settings.brand_name || "";
     brandMsg("");
@@ -5516,7 +5740,7 @@ setTimeout(function(){
   }
 
   // ---------- أحداث ----------
-  $("discBtn").addEventListener("click", openDiscover);
+  if($("discNavBtn")) $("discNavBtn").addEventListener("click", function(){ closeSubs(); openDiscover(); });
   $("addDeviceBtn").addEventListener("click", function(){ openHostModal(null); });
   $("dScanBtn").addEventListener("click", runDiscover);
   $("dClose").addEventListener("click", function(){ $("discModal").classList.add("hidden"); });
@@ -5560,6 +5784,7 @@ setTimeout(function(){
       .then(toLogin, toLogin);
   });
   $("setBtn").addEventListener("click", function(){ openSub("settings"); });
+  if($("uAddBtn")) $("uAddBtn").addEventListener("click", uAdd);
   if($("setList")) $("setList").addEventListener("click", function(e){
     var row = e.target.closest(".setrow");
     if(row){
