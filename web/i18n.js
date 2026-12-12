@@ -84,6 +84,7 @@ var LM_AR_EN = {
   "(مفيش فحص لسه)": "(no check yet)",
   "+ إضافة جهاز": "+ Add device",
   "+ إضافة خط": "+ Add line",
+  "ده آخر اللي اتكتب في سجل البرنامج والخدمة نفسه:": "The last lines written to the program and service log itself:",
   ". لو حاجة فشلت، السبب الحقيقي بيبقى هنا.": ". If something failed, the real reason shows up here.",
   "514 محتاج تشغيل الأداة كمسؤول. لو مش عارف، خليه 5514 وحدده في الفايروول.": "514 needs the tool to run as administrator. If unsure, keep 5514 and set it on the firewall.",
   "8 حروف على الأقل. بعد الحفظ هتدخل على طول بالباسورد الجديد، والباسورد القديم مش هينفع تاني.": "At least 8 characters. After saving you are signed in with the new password, and the old one stops working.",
