@@ -320,12 +320,22 @@ def main():
                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
         port_file = os.path.join(profile, "DevToolsActivePort")
-        for _ in range(120):
+        # v1.7.9: الملف بيظهر قبل ما يتكتب أحيانًا، وعلى ويندوز بيتقفل للحظة
+        # فالقراءة بترمي PermissionError. بنعيد المحاولة بدل ما الفحص يقع.
+        port_text = ""
+        for _ in range(240):
             if os.path.exists(port_file):
-                break
+                try:
+                    with open(port_file, "r", encoding="utf-8", errors="replace") as fh:
+                        port_text = fh.readline().strip()
+                except OSError:
+                    port_text = ""
+                if port_text:
+                    break
             time.sleep(0.25)
-        with open(port_file, "r", encoding="utf-8") as fh:
-            port = int(fh.readline().strip())
+        if not port_text:
+            raise RuntimeError("the browser did not write its debugging port file")
+        port = int(port_text)
         targets = json.loads(urllib.request.urlopen("http://127.0.0.1:%d/json/list" % port, timeout=10).read().decode())
         page = next(t for t in targets if t.get("type") == "page")
         cdp = Cdp(page["webSocketDebuggerUrl"], allow, mode=args.lang)
