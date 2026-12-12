@@ -156,6 +156,21 @@ check(store.users_public()[0]["username"] == "admin" and
       all("password" not in json.dumps(u) for u in store.users_public()),
       "the account list never carries a password or a hash")
 
+# ---- النسخة الاحتياطية بتشيل الحسابات وترجّعها
+store2, error = store.add_user("backupuser", "BackupPass1", ["home", "activity"], False, False)
+check(not error and store2, "a third account for the backup test")
+blob, name, info = app.backup_export(False, False, False, "", "")
+payload = json.loads(blob.decode("utf-8"))
+check(len((payload.get("data") or {}).get("users") or []) == 2,
+      "the backup file carries both accounts")
+token, summary = app.backup_validate(blob, "")
+check(summary.get("password_included") is True, "the validated backup says it carries the accounts")
+store.delete_user(store2["id"])
+check(store.verify_login("backupuser", "BackupPass1") is None, "the account is gone before the restore")
+app.backup_import(token)
+check(bool(store.verify_login("backupuser", "BackupPass1")),
+      "the restore brings the account back with the same password")
+
 shutil.rmtree(work, ignore_errors=True)
 
 if FAILS:

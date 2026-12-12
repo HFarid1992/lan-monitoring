@@ -988,7 +988,7 @@ var LM_T = {
   "k263": [". الملف كان مشفّر واتفك بالباسورد.", ". The file was encrypted and was opened with the password."],
   "k264": ["هيتغيّر:", "Will be replaced:"],
   "k265": ["الإعدادات اللي في الملف هتتحط مكان اللي عندك (الفاصل، الشكل، اللغة، وأي إعداد تاني موجود في الملف)", "The settings in the file replace yours (interval, theme, language and any other setting the file carries)"],
-  "k266": ["باسورد لوحة التحكم هيتغيّر لباسورد النسخة — هتدخل بيه بعد كده", "The dashboard password becomes the one from the backup — you will sign in with it afterwards"],
+  "k266": ["حسابات المستخدمين وصلاحياتها هتترجع من النسخة — هتدخل بباسورد الحساب اللي في النسخة بعد كده", "The user accounts and their permissions come back from the backup - you will sign in with the password of the account in the backup afterwards"],
   "k267": ["هيفضل زي ما هو:", "Left alone:"],
   "k268": ["توكن تليجرام و Chat ID وإعداد تشغيل التنبيهات — مش في الملف، فهيفضلوا زي ما هما", "The Telegram token, Chat ID and alert switch — not in the file, so they stay as they are"],
   "k269": ["إعدادات Sophos / SNMP (العنوان، الـcommunity، البورت، الفاصل) — مش في الملف، فهتفضل زي ما هي", "The Sophos / SNMP settings (address, community, port, interval) — not in the file, so they stay as they are"],

@@ -9298,6 +9298,9 @@ def backup_build(include_telegram, include_snmp):
             "settings": settings,
             "wan": {"lines": wan.get("lines") or [], "events": wan.get("events") or []},
             "incidents": json.loads(json.dumps(STORE.incidents)),
+            # v1.8.0: الحسابات بقت في users.json، فمن غيرها النسخة بترجع البرنامج
+            # من غير أي حساب. الباسورد نفسه لسه مشفّر جوه الحساب.
+            "users": json.loads(json.dumps(STORE.users)),
         }
     # v1.7.3: باسورد النسخة التلقائية مبيتكتبش جوه أي نسخة — ملف مبيشيلش مفتاحه
     settings.pop("auto_backup_password", None)
@@ -9477,9 +9480,41 @@ def backup_check_payload(obj):
         raise bad("النسخة دي من إصدار أحدث أو مش مدعومة.", "This backup comes from a newer or unsupported version.")
     data = obj.get("data")
     inc = obj.get("included")
-    if not isinstance(data, dict) or not isinstance(inc, dict) or set(data) != {"hosts", "settings", "wan", "incidents"} \
+    if not isinstance(data, dict) or not isinstance(inc, dict) \
+            or not set(data) <= {"hosts", "settings", "wan", "incidents", "users"} \
+            or not {"hosts", "settings", "wan", "incidents"} <= set(data) \
             or not all(isinstance(inc.get(k), bool) for k in ("telegram", "snmp")):
         raise bad("بنية الملف غلط أو ناقصة.", "The file structure is wrong or incomplete.")
+    # v1.8.0: نسخة من 1.8.0 أو أحدث فيها الحسابات. النسخ الأقدم مفيش فيها users،
+    # وساعتها الحسابات الحالية بتفضل زي ما هي.
+    users = data.get("users")
+    clean_users = None
+    if users is not None:
+        if not isinstance(users, list) or len(users) > 50:
+            raise bad("قائمة الحسابات في الملف مش صحيحة.", "The account list in the file is not valid.")
+        # نسخة من تركيب لسه ماتعملش فيه باسورد: مفيش حسابات، والحسابات الحالية بتفضل
+        clean_users = [] if users else None
+    if clean_users is not None:
+        for u in users:
+            if not (isinstance(u, dict) and isinstance(u.get("id"), str) and u["id"]
+                    and isinstance(u.get("username"), str) and u["username"].strip()
+                    and isinstance(u.get("hash"), dict) and u["hash"].get("hash") and u["hash"].get("salt")
+                    and isinstance(u.get("pages"), list)
+                    and all(isinstance(p, str) for p in u["pages"])):
+                raise bad("فيه حساب في الملف بياناته مش صحيحة.", "An account in the file has invalid data.")
+            clean_users.append({
+                "id": u["id"][:40], "username": u["username"].strip()[:60],
+                "name": str(u.get("name") or u["username"])[:60],
+                "hash": {"algo": str(u["hash"].get("algo") or "pbkdf2_sha256"),
+                         "salt": str(u["hash"]["salt"]), "hash": str(u["hash"]["hash"]),
+                         "rounds": int(u["hash"].get("rounds") or PBKDF2_ROUNDS)},
+                "pages": [p for p in u["pages"] if p in USER_PAGES],
+                "edit": bool(u.get("edit")), "sensitive": bool(u.get("sensitive")),
+                "created": u.get("created") or now_ts(), "updated": u.get("updated") or now_ts(),
+            })
+        if not any(u["sensitive"] and u["edit"] for u in clean_users):
+            raise bad("الملف مفيهوش حساب واحد عنده إعدادات حساسة وحق التعديل.",
+                      "The file has no account with the sensitive and edit rights.")
     hosts, settings, wan, incidents = data["hosts"], data["settings"], data["wan"], data["incidents"]
     if not isinstance(hosts, list) or len(hosts) > BACKUP_MAX_HOSTS:
         raise bad("قائمة الأجهزة مش صحيحة.", "The device list is not valid.")
@@ -9530,14 +9565,16 @@ def backup_check_payload(obj):
             or not all(isinstance(x, dict) and "host_id" in x and _is_num(x.get("started_at")) and x["started_at"] > 0 for x in incidents):
         raise bad("سجل الانقطاعات في الملف مش صحيح.", "The incident log in the file is not valid.")
     clean = {"hosts": hosts, "settings": clean_settings, "wan": {"lines": wan["lines"], "events": wan["events"]},
-             "incidents": incidents, "included": {"telegram": inc["telegram"], "snmp": inc["snmp"]}}
+             "incidents": incidents, "users": clean_users,
+             "included": {"telegram": inc["telegram"], "snmp": inc["snmp"]}}
     with STORE.lock:
         cur = {"hosts": len(STORE.hosts), "lines": len(STORE.wan.get("lines") or []), "incidents": len(STORE.incidents)}
     summary = {
         "created_at": obj.get("created_at"), "app_version": obj.get("app_version"),
         "hosts": len(hosts), "lines": len(wan["lines"]), "incidents": len(incidents),
         "current": cur,
-        "password_included": "auth" in clean_settings,
+        # v1.8.0: الباسورد بقى حسابات، والنسخة بتشيلها
+        "password_included": bool(clean_users),
         "telegram_included": inc["telegram"], "snmp_included": inc["snmp"],
     }
     return clean, summary
@@ -9585,17 +9622,23 @@ def backup_import(token):
     backup_dir = os.path.join(DATA_DIR, "backups", "before-import-" + stamp)
     with STORE.lock:
         os.makedirs(backup_dir, exist_ok=True)
-        for path in (STORE.hosts_path, STORE.settings_path, STORE.wan_path, STORE.incidents_path):
+        for path in (STORE.hosts_path, STORE.settings_path, STORE.wan_path, STORE.incidents_path,
+                     STORE.users_path):
             if os.path.exists(path):
                 shutil.copy2(path, os.path.join(backup_dir, os.path.basename(path)))
         new_settings = dict(STORE.settings)
         new_settings.update(clean["settings"])
         paths = {"hosts": STORE.hosts_path, "settings": STORE.settings_path, "wan": STORE.wan_path,
                  "incidents": STORE.incidents_path}
+        if clean.get("users"):
+            paths["users"] = STORE.users_path
+            STORE.users = [dict(u) for u in clean["users"]]
         atomic_write_json(paths["hosts"], clean["hosts"])
         atomic_write_json(paths["settings"], new_settings)
         atomic_write_json(paths["wan"], clean["wan"])
         atomic_write_json(paths["incidents"], {"version": 1, "incidents": clean["incidents"]})
+        if clean.get("users"):
+            atomic_write_json(STORE.users_path, {"version": 1, "users": STORE.users})
         IMPORT_PENDING["on"] = True      # لحد إعادة التشغيل: الأداة متكتبش فوق البيانات المستوردة
         IMPORT_PENDING["paths"] = [os.path.abspath(p) for p in paths.values()]
     _BACKUP_PENDING.clear()
