@@ -150,7 +150,7 @@ def _peek_setting(key, default=None):
         pass
     return default
 
-APP_VERSION = "1.7.12"
+APP_VERSION = "1.7.13"
 
 # --------------------------------------------------------------------------
 # الترجمة — عربي (افتراضي) وإنجليزي
@@ -259,6 +259,24 @@ _I18N_EN = {
     'إعادة تشغيل من الواجهة — بترجع (اتعمل؟، رسالة).': 'Restart from the UI - returns (done?, message).',
     'إعادة تشغيل يدوية للخيط %s': 'Manual restart of thread %s',
     'اتبعت كود استرجاع على شات تليجرام': 'A recovery code was sent to the Telegram chat',
+    '\nالمستخدم: %s': '\nUser: %s',
+    'دخول ناجح': 'Signed in',
+    'جهاز جديد: %s (%s)': 'New device: %s (%s)',
+    'اتضاف %d جهاز من الاكتشاف': '%d devices added from discovery',
+    'اتعدل جهاز: %s': 'Device edited: %s',
+    ' · الخانات: %s': ' · fields: %s',
+    'اتمسح جهاز: %s': 'Device deleted: %s',
+    'خط جديد: %s (%s)': 'New line: %s (%s)',
+    'اتمسح خط: %s': 'Line deleted: %s',
+    'اتغيرت إعدادات: %s': 'Settings changed: %s',
+    'اتحفظت الإعدادات': 'Settings saved',
+    'اتعلم %d حادثة كمقروءة': '%d incidents marked read',
+    'اتمسح %d حادثة': '%d incidents deleted',
+    'اتمسح سجل الانقطاعات': 'The incident log was cleared',
+    'اتمسح سجل أحداث الخطوط': 'The line events log was cleared',
+    'اتعلم %d حدث خط كمقروء': '%d line events marked read',
+    'اتمسح %d حدث خط': '%d line events deleted',
+    'باسورد غلط': 'Wrong password',
     'اتربط بواجهة تانية: ifIndex %d (%s) بدل %s': 'Linked to a different interface: ifIndex %d (%s) instead of %s',
     'اتعاد التشغيل': 'restarted',
     'اختار واجهة من القائمة الأول': 'Pick an interface from the list first',
@@ -625,6 +643,8 @@ LEGACY_LANG = "ar"
 LEGACY_THEME = "dark"
 
 DEFAULT_SETTINGS = {
+    # v1.7.13: اسم واحد للبرنامج كله — بيتسجل مع كل سطر في سجل النشاط
+    "user_name": "",
     "interval": 30,
     "slow_ms": 300,
     "alerts": True,
@@ -683,13 +703,18 @@ DEFAULT_SETTINGS = {
     "auto_backup_daily_time": "09:00",
 }
 HISTORY_LEN = 20
-INCIDENT_CAP = 500
+# v1.7.13: مفيش تقليم تلقائي للسجلات. الأرقام دي سقف أمان للسطور البايظة بس
+# (تاريخ غلط أو ملف مستورد تالف)، مش حد بيشيل سجل المستخدم.
+INCIDENT_CAP = 200000
+INCIDENT_IMPORT_MAX = 200000
 # v1.6.5: سجل بالساعة لكل جهاز، بيفضل 32 يوم — منه بيتبني شريط الـ24 ساعة والتقارير
 # v1.7.11: آخر 24 ساعة بتفضل بتفاصيلها زي ما هي (history.json)، والأقدم بيتلخص
 # سطر واحد لكل ساعة في history-rollup.json ويتحفظ 90 يوم، عشان تقارير الأسبوع
 # والشهر والفترات المخصصة تلاقي بيانات وراها.
 HISTORY_RAW_HOURS = 24
-HISTORY_KEEP_HOURS = 24 * 90
+# v1.7.13: مفيش تقليم تلقائي لسجل القراءات. الـ20 سنة دي سقف أمان لسطر تاريخه
+# بايظ، مش حد بيشيل قراءات المستخدم.
+HISTORY_KEEP_HOURS = 24 * 365 * 20
 HISTORY_CARD_BUCKETS = 30
 HISTORY_PERIODS = {"day": (86400, 24), "week": (7 * 86400, 28), "month": (30 * 86400, 30)}
 WAN_EVENT_CAP = 200
@@ -1532,12 +1557,25 @@ def activity_action(path):
     return "act.other"
 
 
-def activity_append(action, ip, result="ok", detail=""):
-    """بيضيف سطر للسجل. أي استثناء هنا مش بيوقف العملية نفسها."""
+def activity_user():
+    """اسم المستخدم الوحيد المسجل في الإعدادات، أو "" لو لسه ماتسجلش."""
+    try:
+        return str((STORE.settings or {}).get("user_name") or "").strip()
+    except Exception:
+        return ""
+
+
+def activity_append(action, ip, result="ok", detail="", user=None):
+    """بيضيف سطر للسجل. أي استثناء هنا مش بيوقف العملية نفسها.
+
+    v1.7.13: كل سطر بياخد اسم المستخدم، والتفاصيل بقت تتحسب من مسار العملية
+    نفسه (اسم الجهاز أو الخط وإيه اللي اتغير)، مش كود HTTP.
+    """
     entry = {
         "ts": int(now_ts()),
         "action": str(action or "act.other"),
         "ip": str(ip or ""),
+        "user": (activity_user() if user is None else str(user or ""))[:60],
         "result": str(result or "ok"),
         "detail": str(detail or "")[:300],
     }
@@ -1605,10 +1643,14 @@ def alert_login(ip, ok, username=""):
     if not token or not chat:
         return
     when = local_str(now_ts())
+    # v1.7.13: اسم المستخدم في التنبيه كمان
+    who = str(username or "").strip() or str(settings.get("user_name") or "").strip()
     if ok:
         text = t("[Lan Monitoring] تسجيل دخول ناجح\nالوقت: %s\nالجهاز: %s") % (when, ip)
     else:
         text = t("[Lan Monitoring] محاولة دخول فاشلة\nالوقت: %s\nالجهاز: %s") % (when, ip)
+    if who:
+        text += t("\nالمستخدم: %s") % who
 
     def _run():
         try:
@@ -3768,7 +3810,7 @@ class Store:
             self.wan["lines"].sort(key=lambda item: int(item.get("seq") or 0))
         events = saved.get("events")
         if isinstance(events, list):
-            self.wan["events"] = [ev for ev in events if isinstance(ev, dict)][-WAN_EVENT_CAP:]
+            self.wan["events"] = [ev for ev in events if isinstance(ev, dict)]
         poll = saved.get("poll")
         if isinstance(poll, dict):
             self.wan["poll"] = poll
@@ -3832,7 +3874,11 @@ class Store:
     def wan_public(self):
         with self.lock:
             lines = [self._wan_public_line(line) for line in self.wan["lines"]]
-            events = [dict(ev) for ev in self.wan["events"][-60:]][::-1]
+            # v1.7.13: أول صفحة بس في /api/state؛ الباقي بيتحمّل من /api/wan/events
+            all_events = self.wan.get("events") or []
+            events = [dict(ev) for ev in all_events[-60:]][::-1]
+            events_total = len(all_events)
+            events_unread = sum(1 for ev in all_events if not ev.get("read"))
             poll = dict(self.wan.get("poll") or {})
             settings = dict(self.settings)
         syslog_error = getattr(SYSLOG, "error", None) if SYSLOG is not None else None
@@ -3855,6 +3901,8 @@ class Store:
         return {
             "lines": lines,
             "events": events,
+            "events_total": events_total,
+            "events_unread": events_unread,
             "poll": poll,
             "net": self.net_public(),
             "snmp": {
@@ -4114,10 +4162,105 @@ class Store:
                     return line, None
             return None, t("الخط مش موجود")
 
+    def wan_events_page(self, offset=0, limit=100, line=None):
+        """أحداث الخطوط، الأحدث الأول، مع ترقيم للتحميل التدريجي في الصفحة."""
+        with self.lock:
+            events = [dict(ev) for ev in (self.wan.get("events") or [])]
+        events.reverse()
+        if line:
+            events = [ev for ev in events if str(ev.get("line") or "") == str(line)]
+        total = len(events)
+        unread = sum(1 for ev in events if not ev.get("read"))
+        start = max(0, int(offset or 0))
+        rows = []
+        for ev in events[start:start + max(1, int(limit or 100))]:
+            rows.append({
+                "id": ev.get("id") or "",
+                "line": ev.get("line") or "",
+                "kind": ev.get("kind") or "note",
+                "cause": ev.get("cause") or "",
+                "at": ev.get("at"),
+                "source": ev.get("source") or "",
+                "text": ev.get("text") or "",
+                "duration_s": ev.get("duration_s"),
+                "err_pct": ev.get("err_pct"),
+                "read": bool(ev.get("read")),
+            })
+        lines = []
+        for item in self.wan.get("lines") or []:
+            name = str(item.get("name") or "")
+            if name and name not in lines:
+                lines.append(name)
+        return {"events": rows, "total": total, "unread_count": unread, "lines": lines}
+
+    def wan_events_mark_read(self, ids=None, everything=False):
+        """بيعلم أحداث الخطوط كمقروءة. everything=True معناها الكل."""
+        wanted = set(str(item) for item in (ids or []))
+        with self.lock:
+            changed = 0
+            for ev in self.wan.get("events") or []:
+                if everything or str(ev.get("id") or "") in wanted:
+                    if not ev.get("read"):
+                        ev["read"] = True
+                        changed += 1
+            if changed:
+                self.save_wan()
+            return {"ok": True, "changed": changed,
+                    "unread_count": sum(1 for ev in self.wan.get("events") or [] if not ev.get("read"))}
+
+    def wan_events_delete(self, ids):
+        wanted = set(str(item) for item in (ids or []))
+        if not wanted:
+            return {"ok": False, "error": "ids required", "removed": 0}
+        with self.lock:
+            before = len(self.wan.get("events") or [])
+            self.wan["events"] = [ev for ev in self.wan.get("events") or []
+                                  if str(ev.get("id") or "") not in wanted]
+            removed = before - len(self.wan["events"])
+            if removed:
+                self.save_wan()
+            return {"ok": True, "removed": removed,
+                    "total": len(self.wan.get("events") or []),
+                    "unread_count": sum(1 for ev in self.wan.get("events") or [] if not ev.get("read"))}
+
+    def history_page(self, host_id=None, offset=0, limit=200):
+        """سجل القراءات بالساعة (تفاصيل + تلخيص)، الأحدث الأول، مع ترقيم."""
+        names = {str(h["id"]): (h.get("name") or "") for h in self.hosts}
+        with self.lock:
+            hot = {str(k): dict(v) for k, v in self.history.items()}
+            roll = {str(k): dict(v) for k, v in self.rollup.items()}
+        rows = []
+        for host in set(list(hot.keys()) + list(roll.keys())):
+            if host_id and host != str(host_id):
+                continue
+            merged = dict(roll.get(host) or {})
+            merged.update(hot.get(host) or {})
+            for hour, row in merged.items():
+                rows.append((int(hour), host, row))
+        rows.sort(key=lambda item: (item[0], item[1]), reverse=True)
+        total = len(rows)
+        start = max(0, int(offset or 0))
+        out = []
+        for hour, host, row in rows[start:start + max(1, int(limit or 200))]:
+            ms_n = float(row[3]) if len(row) > 3 else 0.0
+            out.append({
+                "t": hour,
+                "host_id": host,
+                "host_name": names.get(host, ""),
+                "checks": int(row[0]) + int(row[1]),
+                "fails": int(row[1]),
+                "ms": round(float(row[2]) / ms_n, 1) if ms_n > 0 else None,
+                "max_ms": row[5] if len(row) > 5 else None,
+                "down_s": int(round(float(row[4]) or 0.0)) if len(row) > 4 else 0,
+            })
+        return {"rows": out, "total": total,
+                "hosts": [{"id": key, "name": value} for key, value in names.items()]}
+
     def _wan_log_event(self, event):
         event = dict(event)
         event["id"] = "we-" + uuid.uuid4().hex[:8]
-        self.wan["events"] = (self.wan["events"] + [event])[-WAN_EVENT_CAP:]
+        # v1.7.13: بنسيب كل أحداث الخطوط. المستخدم هو اللي بيمسحها.
+        self.wan["events"] = self.wan["events"] + [event]
         return event
 
     def _wan_apply_sample(self, line, item, now, err_limit):
@@ -5232,6 +5375,13 @@ class Store:
                 self.save_autobackup()
         return sorted(scopes)
 
+    def set_user_name(self, name):
+        """v1.7.13: اسم واحد للبرنامج، بيتحفظ في الإعدادات وبيظهر في سجل النشاط."""
+        with self.lock:
+            self.settings["user_name"] = str(name or "").strip()[:60]
+            self.save_settings()
+        return self.settings["user_name"]
+
     def set_password(self, password):
         with self.lock:
             self.settings["auth"] = hash_password(password)
@@ -5481,7 +5631,7 @@ class Store:
                 }
             )
         clean.sort(key=lambda inc: inc["started_at"])
-        self.incidents = clean[-INCIDENT_CAP:]
+        self.incidents = clean
 
     def save_incidents(self):
         with self.lock:
@@ -5510,7 +5660,9 @@ class Store:
             "read": False,
         }
         self.incidents.append(incident)
-        del self.incidents[:-INCIDENT_CAP]
+        # v1.7.13: بنسيب كل الحوادث. المستخدم هو اللي بيمسح، مش البرنامج.
+        if len(self.incidents) > INCIDENT_CAP:
+            self.incidents = self.incidents[-INCIDENT_CAP:]
         return incident
 
     def _close_incident(self, incident, reason=None):
@@ -5833,13 +5985,17 @@ class Store:
                 item["note"] = note
             self.thread_health[name] = item
 
-    def incidents_public(self, host_id=None, limit=200):
-        """آخر الحوادث، الأحدث الأول."""
+    def incidents_public(self, host_id=None, limit=200, offset=0):
+        """آخر الحوادث، الأحدث الأول. offset للتحميل التدريجي في الصفحة."""
         now = now_ts()
         with self.lock:
             result = []
+            skipped = 0
             for inc in reversed(self.incidents):
                 if host_id and inc["host_id"] != host_id:
+                    continue
+                if skipped < int(offset or 0):
+                    skipped += 1
                     continue
                 host = self._find(inc["host_id"])
                 ended = inc.get("ended_at")
@@ -5866,6 +6022,9 @@ class Store:
             return {
                 "incidents": result,
                 "total": len(self.incidents),
+                # v1.7.13: عدد المطابق للفلتر، عشان «عرض المزيد» يعرف فيه كمان ولا خلص
+                "matched": sum(1 for i in self.incidents
+                               if not host_id or str(i.get("host_id")) == str(host_id)),
                 "open_count": sum(1 for i in self.incidents if i.get("ended_at") is None),
                 "unread_count": sum(1 for i in self.incidents if not i.get("read")),
                 "server_time": now,
@@ -6932,12 +7091,14 @@ class Handler(BaseHTTPRequestHandler):
     def _send(self, code, body, ctype="application/json; charset=utf-8", headers=None):
         # v1.7.7: أي عملية (POST على الـAPI) بتتسجل في سجل النشاط بالـIP والنتيجة.
         # تسجيل الدخول ليه سطره الخاص (فيه اسم العملية والنتيجة)، فمش بيتكرر هنا.
-        if getattr(self, "command", "") == "POST":
+        if getattr(self, "command", "") == "POST" and not getattr(self, "_activity_logged", False):
             try:
                 api_path = urlparse(self.path).path
                 if api_path.startswith("/api/") and api_path not in ("/api/login", "/api/activity"):
+                    # v1.7.13: الهوك ده fallback بس. المسارات بتسجل تفاصيلها بنفسها،
+                    # وكود الـHTTP مكانه سجل البرنامج مش سجل النشاط.
                     activity_append(activity_action(api_path), self.client_address[0],
-                                    "ok" if code < 400 else "failed", "%d" % code)
+                                    "ok" if code < 400 else "failed", "")
             except Exception:
                 pass
         if isinstance(body, str):
@@ -6955,6 +7116,18 @@ class Handler(BaseHTTPRequestHandler):
         try:
             self.wfile.write(body)
         except (BrokenPipeError, ConnectionResetError):
+            pass
+
+    def _log_activity(self, action, result="ok", detail=""):
+        """v1.7.13: سطر سجل نشاط بتفاصيل حقيقية من العملية نفسها.
+
+        بيتنادى من مسار العملية، وبيعلّم الطلب إنه اتسجل عشان الهوك العام
+        ما يكتبش سطر تاني بنفس العملية من غير تفاصيل.
+        """
+        try:
+            self._activity_logged = True
+            activity_append(action, self.client_address[0], result, detail)
+        except Exception:
             pass
 
     def _json(self, code, obj, headers=None):
@@ -7068,6 +7241,7 @@ class Handler(BaseHTTPRequestHandler):
         elif path == "/api/auth-state":
             self._json(200, {
                 "needs_setup": not STORE.has_password(),
+                "user_name": str(STORE.settings.get("user_name") or ""),
                 "authenticated": self._is_authed(),
                 "has_logo": bool(brand_logo_bytes()[1]),
                 "tool_name": TOOL_NAME,
@@ -7115,7 +7289,39 @@ class Handler(BaseHTTPRequestHandler):
                 limit = max(1, min(500, int((query.get("limit") or ["200"])[0])))
             except (TypeError, ValueError):
                 limit = 200
-            self._json(200, STORE.incidents_public(host_id=host_id, limit=limit))
+            try:
+                offset = max(0, int((query.get("offset") or ["0"])[0]))
+            except (TypeError, ValueError):
+                offset = 0
+            self._json(200, STORE.incidents_public(host_id=host_id, limit=limit, offset=offset))
+        elif path == "/api/wan/events":
+            if not self._require_auth():
+                return
+            query = parse_qs(urlparse(self.path).query)
+            try:
+                limit = max(1, min(500, int((query.get("limit") or ["100"])[0])))
+            except (TypeError, ValueError):
+                limit = 100
+            try:
+                offset = max(0, int((query.get("offset") or ["0"])[0]))
+            except (TypeError, ValueError):
+                offset = 0
+            line = (query.get("line") or [None])[0]
+            self._json(200, STORE.wan_events_page(offset=offset, limit=limit, line=line))
+        elif path == "/api/history":
+            if not self._require_auth():
+                return
+            query = parse_qs(urlparse(self.path).query)
+            try:
+                limit = max(1, min(1000, int((query.get("limit") or ["200"])[0])))
+            except (TypeError, ValueError):
+                limit = 200
+            try:
+                offset = max(0, int((query.get("offset") or ["0"])[0]))
+            except (TypeError, ValueError):
+                offset = 0
+            host_id = (query.get("host_id") or [None])[0] or None
+            self._json(200, STORE.history_page(host_id=host_id, offset=offset, limit=limit))
         elif path == "/api/reports":
             # v1.7.5: صفحة التقارير — كل الأجهزة أو جهاز واحد، وفترة جاهزة أو من تاريخ لتاريخ
             if not self._require_auth():
@@ -7269,6 +7475,9 @@ class Handler(BaseHTTPRequestHandler):
             self._json(400, {"error": t("الباسوردين مش زي بعض")})
             return
         STORE.set_password(password)
+        name = str((payload or {}).get("name") or "").strip()[:60]
+        if name:
+            STORE.set_user_name(name)
         token = STORE.create_session()
         safe_print(t("[Lan Monitoring] اتعمل باسورد الأدمن ✓"))
         self._json(200, {"ok": True}, headers=[self._session_cookie_header(token)])
@@ -7286,14 +7495,17 @@ class Handler(BaseHTTPRequestHandler):
         if not STORE.check_password(password):
             note_login_failure(ip)
             safe_print(t("[Lan Monitoring] محاولة دخول غلط من %s") % ip)
-            activity_append("act.login_failed", ip, "failed")
+            activity_append("act.login_failed", ip, "failed", t("باسورد غلط"))
             alert_login(ip, False)
             self._json(401, {"error": t("الباسورد غلط")})
             return
         clear_login_failures(ip)
+        name = str((payload or {}).get("name") or "").strip()[:60]
+        if name and name != str(STORE.settings.get("user_name") or ""):
+            STORE.set_user_name(name)
         token = STORE.create_session()
-        activity_append("act.login_ok", ip, "ok")
-        alert_login(ip, True)
+        activity_append("act.login_ok", ip, "ok", t("دخول ناجح"))
+        alert_login(ip, True, name)
         self._json(200, {"ok": True}, headers=[self._session_cookie_header(token)])
 
     def _handle_logout(self):
@@ -7493,20 +7705,48 @@ class Handler(BaseHTTPRequestHandler):
             if not everything and not isinstance(ids, list):
                 self._json(400, {"error": "ids required"})
                 return
-            self._json(200, STORE.mark_incidents_read(ids if isinstance(ids, list) else [], everything))
+            res = STORE.mark_incidents_read(ids if isinstance(ids, list) else [], everything)
+            self._log_activity("act.incidents_read", "ok",
+                               t("اتعلم %d حادثة كمقروءة") % int((res or {}).get("changed") or 0))
+            self._json(200, res)
             return
         if path == "/api/incidents/delete":
             ids = payload.get("ids") if isinstance(payload, dict) else None
             if not isinstance(ids, list) or not ids:
                 self._json(400, {"error": "ids required"})
                 return
-            self._json(200, STORE.delete_incidents(ids))
+            res = STORE.delete_incidents(ids)
+            self._log_activity("act.incident_delete", "ok",
+                               t("اتمسح %d حادثة") % len(ids))
+            self._json(200, res)
             return
         if path == "/api/incidents/clear":
             self._json(200, STORE.clear_incidents())
+            self._log_activity("act.incidents_clear", "ok", t("اتمسح سجل الانقطاعات"))
             return
         if path == "/api/wan/events/clear":
             self._json(200, STORE.clear_wan_events())
+            self._log_activity("act.wan_events_clear", "ok", t("اتمسح سجل أحداث الخطوط"))
+            return
+        if path == "/api/wan/events/read":
+            ids = payload.get("ids") if isinstance(payload, dict) else None
+            everything = bool(payload.get("all")) if isinstance(payload, dict) else False
+            if not everything and not isinstance(ids, list):
+                self._json(400, {"error": "ids required"})
+                return
+            res = STORE.wan_events_mark_read(ids if isinstance(ids, list) else [], everything)
+            self._log_activity("act.wan_events_read", "ok",
+                               t("اتعلم %d حدث خط كمقروء") % int((res or {}).get("changed") or 0))
+            self._json(200, res)
+            return
+        if path == "/api/wan/events/delete":
+            ids = payload.get("ids") if isinstance(payload, dict) else None
+            if not isinstance(ids, list) or not ids:
+                self._json(400, {"error": "ids required"})
+                return
+            res = STORE.wan_events_delete(ids)
+            self._log_activity("act.wan_events_delete", "ok", t("اتمسح %d حدث خط") % len(ids))
+            self._json(200, res)
             return
         if path == "/api/hosts/reorder":
             order, error = STORE.reorder(payload.get("order") if isinstance(payload, dict) else None)
@@ -7526,6 +7766,8 @@ class Handler(BaseHTTPRequestHandler):
                 return
             # فحص فوري عشان الكارت يبان فيه حاجة على طول
             threading.Thread(target=MONITOR.check_now, args=(host["id"],), daemon=True).start()
+            self._log_activity("act.host_add", "ok",
+                               t("جهاز جديد: %s (%s)") % (host.get("name") or "?", host.get("target") or "?"))
             self._json(201, {"host": host})
 
         elif path == "/api/hosts/bulk":
@@ -7550,6 +7792,8 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(400, {"error": first, "errors": errors})
                 return
             safe_print(t("[Lan Monitoring] اتضاف %d جهاز من الاكتشاف") % len(added))
+            self._log_activity("act.host_bulk", "ok",
+                               t("اتضاف %d جهاز من الاكتشاف") % len(added))
             self._json(201, {"added": added, "errors": errors})
 
         elif path == "/api/discover":
@@ -7621,8 +7865,11 @@ class Handler(BaseHTTPRequestHandler):
         elif path == "/api/wan/lines":
             line, error = STORE.wan_add(payload)
             if error:
+                self._log_activity("act.line_add", "failed", str(error))
                 self._json(400, {"error": error})
                 return
+            self._log_activity("act.line_add", "ok",
+                               t("خط جديد: %s (%s)") % (line.get("name") or "?", line.get("ifname") or "?"))
             self._json(201, {"line": line})
 
         elif path == "/api/net/check":
@@ -7676,8 +7923,13 @@ class Handler(BaseHTTPRequestHandler):
         elif path == "/api/settings":
             settings, error = STORE.set_settings(payload)
             if error:
+                self._log_activity("act.settings", "failed", str(error))
                 self._json(400, {"error": error})
                 return
+            changed = sorted(str(k) for k in (payload or {}).keys()) if isinstance(payload, dict) else []
+            self._log_activity("act.settings", "ok",
+                               (t("اتغيرت إعدادات: %s") % ", ".join(changed)) if changed
+                               else t("اتحفظت الإعدادات"))
             if isinstance(payload, dict) and "allow_lan" in payload:
                 # v1.7.6: الخيار بيسري على طول — بنعيد ربط الاستقبال بعد ما الرد يطلع.
                 allow = bool(STORE.settings.get("allow_lan"))
@@ -7771,9 +8023,14 @@ class Handler(BaseHTTPRequestHandler):
             host_id = path[len("/api/hosts/"):].strip("/")
             host, error = STORE.update(host_id, payload)
             if error:
+                self._log_activity("act.host_edit", "failed", str(error))
                 self._json(400, {"error": error})
                 return
             threading.Thread(target=MONITOR.check_now, args=(host_id,), daemon=True).start()
+            fields = sorted(str(k) for k in (payload or {}).keys()) if isinstance(payload, dict) else []
+            self._log_activity("act.host_edit", "ok",
+                               t("اتعدل جهاز: %s") % (host.get("name") or "?") +
+                               (t(" · الخانات: %s") % ", ".join(fields) if fields else ""))
             self._json(200, {"host": host})
         else:
             self._json(404, {"error": t("مش موجود")})
@@ -7789,6 +8046,7 @@ class Handler(BaseHTTPRequestHandler):
             if error:
                 self._json(404, {"error": error})
                 return
+            self._log_activity("act.line_delete", "ok", t("اتمسح خط: %s") % (line.get("name") or "?"))
             self._json(200, {"deleted": line["id"]})
         elif path.startswith("/api/hosts/"):
             host_id = path[len("/api/hosts/"):].strip("/")
@@ -7796,6 +8054,7 @@ class Handler(BaseHTTPRequestHandler):
             if error:
                 self._json(404, {"error": error})
                 return
+            self._log_activity("act.host_delete", "ok", t("اتمسح جهاز: %s") % (host.get("name") or "?"))
             self._json(200, {"deleted": host["id"]})
         else:
             self._json(404, {"error": t("مش موجود")})

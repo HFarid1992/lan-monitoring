@@ -9,7 +9,8 @@ What it proves (كل الحساب على الديسك، مش في الذاكرة
   * تقارير الأسبوع والشهر والفترة المخصصة بتقرا من التلخيص، مش من التفاصيل.
   * ملف قديم من 1.7.10 فيه 32 يوم بيتنقل صح: اللي جوه 24 ساعة يفضل تفاصيل،
     والباقي يتلخص، ومفيش ساعة بتضيع.
-  * الأقدم من 90 يوم بيتشال من التلخيص.
+  * مفيش تقليم تلقائي: سطر عمره سنين بيفضل موجود، والسقف الكبير ده حماية من
+    تاريخ بايظ مش تقليم للمستخدم.
   * ملف التلخيص مبيتكتبش مع كل دورة، بس لما ساعة تقفل.
 """
 import importlib.util
@@ -64,7 +65,9 @@ now = app.now_ts()
 hour_now = int(now // 3600) * 3600
 
 check(app.HISTORY_RAW_HOURS == 24, "the detail window is 24 hours (%s)" % app.HISTORY_RAW_HOURS)
-check(app.HISTORY_KEEP_HOURS == 24 * 90, "the rollup is kept for 90 days (%s hours)" % app.HISTORY_KEEP_HOURS)
+check(app.HISTORY_KEEP_HOURS >= 24 * 365 * 10,
+      "the rollup has no practical age limit (%s hours)" % app.HISTORY_KEEP_HOURS)
+check(app.INCIDENT_CAP >= 100000, "the incident log has no practical row limit (%s)" % app.INCIDENT_CAP)
 
 # ---- 30 يوم من الفحوصات: ساعتين كل يوم، ساعة ناجحة وساعة فيها فشل
 written = {}
@@ -178,12 +181,17 @@ check(len(rewritten.get("hosts", {}).get("h-old", {})) == len(old_hot),
 old_week = old_store.history_series("h-old", "week", now)
 check(sum(point["checks"] for point in old_week) > 0, "the upgraded install has a week report")
 
-# ---- الأقدم من 90 يوم بيتشال من التلخيص
-too_old = hour_now - (old_app.HISTORY_KEEP_HOURS + 24) * 3600
-old_store.rollup.setdefault("h-old", {})[too_old] = [1, 0, 10.0, 1, 0.0, 10.0]
+# ---- مفيش تقليم تلقائي: سطر عمره 5 سنين بيفضل، والسطر البايظ جدًا بيتشال
+old_row = hour_now - 5 * 365 * 24 * 3600
+old_store.rollup.setdefault("h-old", {})[old_row] = [1, 0, 10.0, 1, 0.0, 10.0]
 old_store._fold_hot()
-check(too_old not in (old_store.rollup.get("h-old") or {}),
-      "a summary older than 90 days is dropped")
+check(old_row in (old_store.rollup.get("h-old") or {}),
+      "an old summary is kept, nothing is pruned on its own")
+broken = hour_now - (old_app.HISTORY_KEEP_HOURS + 24) * 3600
+old_store.rollup.setdefault("h-old", {})[broken] = [1, 0, 10.0, 1, 0.0, 10.0]
+old_store._fold_hot()
+check(broken not in (old_store.rollup.get("h-old") or {}),
+      "only a timestamp past the safety ceiling is dropped")
 
 shutil.rmtree(work, ignore_errors=True)
 
@@ -192,4 +200,4 @@ if FAILS:
     for item in FAILS:
         print("  - " + item)
     raise SystemExit(1)
-print("\nv1.7.11 90 day history checks passed")
+print("\nv1.7.11-1.7.13 history checks passed (no pruning)")

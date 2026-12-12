@@ -149,6 +149,10 @@
     <!-- 1) الدخول (وأول تشغيل: اختيار الباسورد) -->
     <div id="viewLogin">
       <form id="form" autocomplete="off">
+        <div class="field" id="userWrap">
+          <label for="uname" id="userLabel">اسمك</label>
+          <input type="text" id="uname" name="username" autocomplete="username" maxlength="60">
+        </div>
         <div class="field">
           <label for="pw" id="pwLabel">باسورد الأدمن</label>
           <input type="password" id="pw" name="password" autocomplete="current-password" required>
@@ -325,16 +329,20 @@ setTimeout(function(){
     }
     if(info.tagline) $("tagline").textContent = info.tagline;
     forgotOk = !!info.forgot_available;
+    // v1.7.13: اسم واحد للبرنامج — بيتسجل في أول تشغيل أو من شاشة الدخول
+    if(info.user_name) $("uname").value = info.user_name;
 
     if(mode === "setup"){
+      $("userLabel").textContent = "اسمك";
       $("pwLabel").textContent = "اختار باسورد للأدمن";
       $("pw").setAttribute("autocomplete", "new-password");
       $("pw2Wrap").classList.remove("hidden");
       $("submitBtn").textContent = "حفظ الباسورد والدخول";
       $("note").textContent = "أول تشغيل: الباسورد ده هو اللي هيحمي الأداة من أي حد على الشبكة. متنساهوش، مفيش استرجاع تلقائي (لو ضاع، امسحه من settings.json).";
       $("forgotRow").classList.add("hidden");
-      $("pw").focus();
+      $("uname").focus();
     } else {
+      $("userLabel").textContent = "الاسم";
       $("submitBtn").textContent = "دخول";
       $("note").textContent = forgotOk
         ? "لو مش فاكر الباسورد، اضغط «نسيت الباسورد؟» — هيتبعت كود على تليجرام الأدمن."
@@ -358,7 +366,9 @@ setTimeout(function(){
     clearError();
     var password = $("pw").value;
     if(!password){ showError("اكتب الباسورد"); return; }
-    var payload = {password: password};
+    var name = ($("uname").value || "").trim();
+    if(mode === "setup" && !name){ showError("اكتب اسمك"); return; }
+    var payload = {password: password, name: name};
     var url = "/api/login";
     if(mode === "setup"){
       if(password.length < 8){ showError("الباسورد لازم 8 حروف على الأقل"); return; }

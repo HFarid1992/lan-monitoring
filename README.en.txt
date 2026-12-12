@@ -1,6 +1,6 @@
 ﻿==========================================================
  Lan Monitoring - network and server monitoring
- Version 1.7.12
+ Version 1.7.13
 ==========================================================
 
 This file explains the tool from the first install (or the first
@@ -35,7 +35,41 @@ field is written with the exact name you see on screen.
 Everything below explains each piece in detail.
 
 ==========================================================
- 0.1) What is new in 1.7.12
+ 0.1) What is new in 1.7.13
+==========================================================
+
+  1. The Log tab now has two pages in the sidebar:
+     - Network logs: device incidents, internet line events and the hourly
+       readings log. Everything network in one page.
+     - Program log: the program and service log on its own.
+     Each page is its own card with its own title, and the unread incident
+     badge stays on the Log tab.
+
+  2. The sidebar section called WAN is now "خطوط الإنترنت" in Arabic, and
+     stays WAN in English.
+
+  3. No automatic pruning of logs any more. There were three caps that
+     deleted on their own: 500 incidents, 200 line events, and 90 days of
+     readings. All three are gone, and the logs stay until you delete them.
+
+  4. Long logs load page by page with a Show more button under each table.
+     Nothing is deleted to keep the size down.
+
+  5. The line events log now has the same controls as the incident table:
+     refresh now, filter by line, mark as read, select all, delete selected,
+     the summary, and the duration.
+
+  6. The activity log has a new User column with one name for the tool
+     (typed on first setup with the password, or on the login screen), and
+     the Details column now carries the device or line that changed, the
+     fields that changed and the reason a failure happened, instead of the
+     HTTP code. The Telegram login alert carries the name too.
+
+  7. This file and the Arabic one were updated to 1.7.13.
+
+
+==========================================================
+ 0.2) What is new in 1.7.12
 ==========================================================
 
   1. The update now works over Remote Desktop: the tool tries the console
@@ -59,7 +93,7 @@ Everything below explains each piece in detail.
 
 
 ==========================================================
- 0.2) What is new in 1.7.11
+ 0.3) What is new in 1.7.11
 ==========================================================
 
   1. Check history is kept for 90 days instead of 32: the last 24
@@ -80,7 +114,7 @@ Everything below explains each piece in detail.
 
 
 ==========================================================
- 0.3) What is new in 1.7.10
+ 0.4) What is new in 1.7.10
 ==========================================================
 
   1. The sidebar section called Lines is now called WAN in both
@@ -106,7 +140,7 @@ Everything below explains each piece in detail.
 
 
 ==========================================================
- 0.4) What is new in 1.7.9
+ 0.5) What is new in 1.7.9
 ==========================================================
 
   1. The sidebar section called Devices is now called Network, and the
@@ -118,7 +152,7 @@ Everything below explains each piece in detail.
 
 
 ==========================================================
- 0.5) What is new in 1.7.8
+ 0.6) What is new in 1.7.8
 ==========================================================
 
   1. Every log in one place: the program log card moved from the
@@ -146,7 +180,7 @@ Everything below explains each piece in detail.
 
 
 ==========================================================
- 0.6) What is new in 1.7.7
+ 0.7) What is new in 1.7.7
 ==========================================================
 
   1. A new tab called Activity, next to the log. It lists every
@@ -197,7 +231,7 @@ Everything below explains each piece in detail.
 
 
 ==========================================================
- 0.7) What is new in 1.7.6
+ 0.8) What is new in 1.7.6
 ==========================================================
 
   1. The dashboard is served over HTTPS. On its first run the app
@@ -246,7 +280,7 @@ Everything below explains each piece in detail.
 
 
 ==========================================================
- 0.8) What is new in 1.7.5
+ 0.9) What is new in 1.7.5
 ==========================================================
 
   1. There is a Reports tab. One page answers "how was the
@@ -282,7 +316,7 @@ Everything below explains each piece in detail.
   6. This file and the Arabic one are updated to 1.7.6.
 
 ==========================================================
- 0.9) What is new in 1.7.4
+ 0.10) What is new in 1.7.4
 ==========================================================
 
   1. The interface list in "Add internet line" speaks the
@@ -1845,11 +1879,10 @@ Anything that goes wrong with the icon is written to
   In the UI itself, the "Devices" tab shows a red bar "Checks
   stopped since ..." with a "Restart checks" button.
 
-  The Log tab is one card called Log with three sections in order:
-  Network log (device incidents with their filter row), WAN log (line
-  events), and Program log (the last 200 lines with a Refresh log
-  button). Interface diagnostics holds the interfaces and the syslog
-  messages only.
+  The Log tab has two pages in the sidebar: Network logs (device
+  incidents, internet line events and the hourly readings log) and Program
+  log (the log lines with a Refresh log button). Interface diagnostics
+  holds the interfaces and the syslog messages only.
 
   The log and the Activity tab are two different things: the log is
   for technical problems (check and connection errors), and the
