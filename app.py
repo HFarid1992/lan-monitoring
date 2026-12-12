@@ -277,6 +277,20 @@ _I18N_EN = {
     'اتعلم %d حدث خط كمقروء': '%d line events marked read',
     'اتمسح %d حدث خط': '%d line events deleted',
     'باسورد غلط': 'Wrong password',
+    'خروج': 'Signed out',
+    'اتضاف حساب: %s': 'Account added: %s',
+    'اتعدل حساب: %s': 'Account edited: %s',
+    'اتمسح حساب: %s': 'Account deleted: %s',
+    'اسم المستخدم أو الباسورد غلط': 'Wrong username or password',
+    'الصفحة دي مش مسموحة للحساب ده': 'This page is not allowed for this account',
+    'الحساب ده للقراءة بس': 'This account is read-only',
+    'الإعدادات الحساسة مش مسموحة للحساب ده': 'Sensitive settings are not allowed for this account',
+    'اكتب اسم المستخدم': 'Type a username',
+    'الباسورد لازم 8 حروف على الأقل': 'The password must be at least 8 characters',
+    'الاسم ده مستخدم بالفعل': 'That username is already taken',
+    'الحساب مش موجود': 'That account does not exist',
+    'لازم يفضل حساب واحد على الأقل عنده إعدادات حساسة وحق التعديل': 'At least one account must keep sensitive settings and edit rights',
+    'مينفعش تمسح آخر حساب عنده إعدادات حساسة وحق التعديل': 'You cannot delete the last account with sensitive settings and edit rights',
     'اتربط بواجهة تانية: ifIndex %d (%s) بدل %s': 'Linked to a different interface: ifIndex %d (%s) instead of %s',
     'اتعاد التشغيل': 'restarted',
     'اختار واجهة من القائمة الأول': 'Pick an interface from the list first',
@@ -728,6 +742,51 @@ TG_API_BASE = (os.environ.get("LANMONITORING_TELEGRAM_API") or os.environ.get("N
                or "https://api.telegram.org").rstrip("/")
 
 # ---- تسجيل الدخول ----
+# v1.7.13: حسابات المستخدمين. كل حساب ليه صفحات مسموحة، وحق التعديل، وحق
+# الإعدادات الحساسة. الصلاحيات بتتفرض على السيرفر في كل مسار، مش في الواجهة بس.
+USER_PAGES = ("home", "devices", "lines", "log", "activity", "reports", "settings")
+# (بادئة المسار، الصفحة، محتاج «إعدادات حساسة»)
+API_PERMISSIONS = (
+    ("/api/state", None, False),
+    ("/api/hosts", "devices", False),
+    ("/api/discover", "devices", False),
+    ("/api/wan", "lines", False),
+    ("/api/net", "lines", False),
+    ("/api/syslog", "lines", False),
+    ("/api/incidents", "log", False),
+    ("/api/history", "log", False),
+    ("/api/reports", "reports", False),
+    ("/api/activity", "activity", False),
+    ("/api/users", "settings", True),
+    ("/api/settings", "settings", False),
+    ("/api/backup", "settings", True),
+    ("/api/factory", "settings", True),
+    ("/api/tls", "settings", True),
+    ("/api/telegram", "settings", True),
+    ("/api/autobackup", "settings", True),
+    ("/api/update", "settings", True),
+    ("/api/pick-folder", "settings", True),
+    ("/api/logo", "settings", True),
+    ("/api/brand", "settings", True),
+    ("/api/monitor", "settings", False),
+)
+PUBLIC_API = ("/api/login", "/api/logout", "/api/setup", "/api/auth-state")
+
+
+def permission_for(method, path):
+    """(الصفحة، كتابة؟، إعدادات حساسة؟) للمسار ده، أو None لو مسار مفتوح."""
+    if not path.startswith("/api/"):
+        return None
+    if path in PUBLIC_API or path.startswith("/api/recover"):
+        return None
+    write = str(method or "GET").upper() not in ("GET", "HEAD")
+    for prefix, page, sensitive in API_PERMISSIONS:
+        if path == prefix or path.startswith(prefix + "/"):
+            return (page, write, sensitive)
+    # أي مسار تاني: إعدادات، وأي كتابة عليه محتاجة حق التعديل
+    return ("settings", write, False)
+
+
 SESSION_COOKIE = "nw_session"
 SESSION_TTL = 7 * 24 * 3600          # الجلسة بتفضل 7 أيام
 SESSION_CAP = 50                     # أقصى عدد جلسات محفوظة
@@ -2885,6 +2944,7 @@ class Store:
         self.seed_path = os.path.join(base_dir, "seed.json")
         self.incidents_path = os.path.join(data_dir, "incidents.json")
         self.sessions_path = os.path.join(data_dir, "sessions.json")
+        self.users_path = os.path.join(data_dir, "users.json")
         self.wan_path = os.path.join(data_dir, "wan.json")
         # v1.6.4: حالة الملخص اليومي والنسخة الأسبوعية على الديسك، عشان تفضل بعد إعادة التشغيل
         self.digest_path = os.path.join(data_dir, "digest.json")
@@ -2908,6 +2968,7 @@ class Store:
         self.hosts = []
         self.incidents = []
         self.sessions = {}
+        self.users = []
         self.wan = {"lines": [], "events": [], "poll": {"at": None, "ok": None, "error": None},
                     "net": {}, "syslog_seen": [], "syslog_raw": [], "syslog_stats": {},
                     "active_share": {},
@@ -2985,6 +3046,7 @@ class Store:
         self._ensure_order()
         self._load_incidents()
         self._load_sessions()
+        self._load_users()
         self._load_wan()
         self._load_schedules()
         self._load_history()
@@ -5326,10 +5388,167 @@ class Store:
             return False, t("مفيش bot token — اكتبه في الخانة الأول، أو احفظه"), []
         return telegram_list_chats(use)
 
-    # ---- الباسورد والجلسات ----
+    # ---- المستخدمون والجلسات ----
+    def _load_users(self):
+        """users.json: حسابات المستخدمين. الترقية من نسخة قديمة بتعمل admin بالباسورد القديم."""
+        self.users = []
+        if os.path.exists(self.users_path):
+            try:
+                with open(self.users_path, encoding="utf-8") as fh:
+                    raw = json.load(fh)
+            except Exception as exc:
+                safe_print("[warn] users.json has a problem: %s" % exc)
+                raw = None
+            items = raw.get("users") if isinstance(raw, dict) else None
+            if isinstance(items, list):
+                for item in items:
+                    if not isinstance(item, dict):
+                        continue
+                    username = str(item.get("username") or "").strip()
+                    record = item.get("hash")
+                    if not username or not isinstance(record, dict):
+                        continue
+                    pages = [p for p in (item.get("pages") or []) if p in USER_PAGES]
+                    self.users.append({
+                        "id": str(item.get("id") or ("u-" + uuid.uuid4().hex[:8])),
+                        "username": username[:60],
+                        "name": str(item.get("name") or username)[:60],
+                        "hash": record,
+                        "pages": pages,
+                        "edit": bool(item.get("edit")),
+                        "sensitive": bool(item.get("sensitive")),
+                        "created": float(item.get("created") or now_ts()),
+                        "updated": float(item.get("updated") or now_ts()),
+                    })
+        if not self.users:
+            legacy = self.settings.get("auth")
+            if isinstance(legacy, dict) and legacy.get("hash"):
+                # v1.7.13: الباسورد اللي كان موجود بقى حساب admin بكل الصلاحيات
+                self.users = [self._new_user("admin", record=legacy, pages=list(USER_PAGES),
+                                             edit=True, sensitive=True)]
+                self.settings.pop("auth", None)
+                self.save_settings()
+                self.save_users()
+                safe_print("[users] the existing password became the admin account")
+
+    def _new_user(self, username, password=None, record=None, pages=None, edit=True,
+                  sensitive=True, name=None):
+        now = now_ts()
+        return {
+            "id": "u-" + uuid.uuid4().hex[:8],
+            "username": str(username or "").strip()[:60],
+            "name": str(name or username or "").strip()[:60],
+            "hash": record if isinstance(record, dict) else hash_password(password or ""),
+            "pages": [p for p in (pages if pages is not None else USER_PAGES) if p in USER_PAGES],
+            "edit": bool(edit),
+            "sensitive": bool(sensitive),
+            "created": now,
+            "updated": now,
+        }
+
+    def save_users(self):
+        with self.lock:
+            atomic_write_json(self.users_path, {"version": 1, "users": self.users})
+
+    def users_public(self):
+        with self.lock:
+            return [{"id": u["id"], "username": u["username"], "name": u["name"],
+                     "pages": list(u["pages"]), "edit": bool(u["edit"]),
+                     "sensitive": bool(u["sensitive"]), "created": u["created"]}
+                    for u in self.users]
+
+    def user_by_id(self, user_id):
+        with self.lock:
+            for user in self.users:
+                if user["id"] == str(user_id):
+                    return dict(user)
+        return None
+
+    def user_by_username(self, username):
+        wanted = str(username or "").strip().lower()
+        if not wanted:
+            return None
+        with self.lock:
+            for user in self.users:
+                if user["username"].strip().lower() == wanted:
+                    return dict(user)
+        return None
+
+    def verify_login(self, username, password):
+        """بيرجع الحساب لو اسم المستخدم والباسورد صح، وإلا None."""
+        user = self.user_by_username(username)
+        if not user:
+            return None
+        return user if verify_password(password, user.get("hash")) else None
+
+    def add_user(self, username, password, pages, edit, sensitive, name=""):
+        username = str(username or "").strip()
+        if not username:
+            return None, t("اكتب اسم المستخدم")
+        if len(str(password or "")) < 8:
+            return None, t("الباسورد لازم 8 حروف على الأقل")
+        if self.user_by_username(username):
+            return None, t("الاسم ده مستخدم بالفعل")
+        user = self._new_user(username, password=password, pages=pages, edit=edit,
+                              sensitive=sensitive, name=name or username)
+        with self.lock:
+            self.users.append(user)
+            self.save_users()
+        return user, None
+
+    def update_user(self, user_id, username=None, password=None, pages=None,
+                    edit=None, sensitive=None, name=None):
+        with self.lock:
+            for user in self.users:
+                if user["id"] != str(user_id):
+                    continue
+                if username is not None:
+                    new_name = str(username).strip()
+                    if not new_name:
+                        return None, t("اكتب اسم المستخدم")
+                    other = [u for u in self.users
+                             if u["id"] != user["id"] and u["username"].strip().lower() == new_name.lower()]
+                    if other:
+                        return None, t("الاسم ده مستخدم بالفعل")
+                    user["username"] = new_name[:60]
+                if name is not None:
+                    user["name"] = str(name or user["username"])[:60]
+                if pages is not None:
+                    user["pages"] = [p for p in pages if p in USER_PAGES]
+                if edit is not None:
+                    user["edit"] = bool(edit)
+                if sensitive is not None:
+                    user["sensitive"] = bool(sensitive)
+                if password:
+                    if len(str(password)) < 8:
+                        return None, t("الباسورد لازم 8 حروف على الأقل")
+                    user["hash"] = hash_password(str(password))
+                user["updated"] = now_ts()
+                # مينفعش تفضل من غير حساب واحد عنده إعدادات حساسة وتعديل
+                if not any(u.get("sensitive") and u.get("edit") for u in self.users):
+                    return None, t("لازم يفضل حساب واحد على الأقل عنده إعدادات حساسة وحق التعديل")
+                self.save_users()
+                return dict(user), None
+        return None, t("الحساب مش موجود")
+
+    def delete_user(self, user_id):
+        with self.lock:
+            user = next((u for u in self.users if u["id"] == str(user_id)), None)
+            if not user:
+                return None, t("الحساب مش موجود")
+            left = [u for u in self.users if u["id"] != user["id"]]
+            if not any(u.get("sensitive") and u.get("edit") for u in left):
+                return None, t("مينفعش تمسح آخر حساب عنده إعدادات حساسة وحق التعديل")
+            self.users = left
+            self.save_users()
+            for sid in [k for k, v in self.sessions.items() if v.get("user") == user["id"]]:
+                self.sessions.pop(sid, None)
+            self.save_sessions()
+            return user, None
+
     def has_password(self):
         with self.lock:
-            return bool(self.settings.get("auth"))
+            return bool(self.users)
 
     def wipe(self, scopes):
         """v1.7.2: بيمسح اللي المستخدم اختاره بالظبط، ومش بيمس أي حاجة تانية.
@@ -5383,14 +5602,20 @@ class Store:
         return self.settings["user_name"]
 
     def set_password(self, password):
+        """v1.7.13: بيغيّر باسورد حساب admin (شاشة الاسترجاع والاستخدام القديم)."""
         with self.lock:
-            self.settings["auth"] = hash_password(password)
-            self.save_settings()
+            admin = next((u for u in self.users if u.get("sensitive") and u.get("edit")), None) \
+                or (self.users[0] if self.users else None)
+            if admin is None:
+                return
+            admin["hash"] = hash_password(password)
+            admin["updated"] = now_ts()
+            self.save_users()
 
     def check_password(self, password):
         with self.lock:
-            record = self.settings.get("auth")
-        return verify_password(password, record)
+            records = [u.get("hash") for u in self.users]
+        return any(verify_password(password, record) for record in records)
 
     def _load_sessions(self):
         self.sessions = {}
@@ -5415,12 +5640,14 @@ class Store:
             except (TypeError, ValueError):
                 continue
             if sid and expires > now:
-                self.sessions[sid] = {"created": created, "expires": expires}
+                self.sessions[sid] = {"created": created, "expires": expires,
+                                      "user": str(item.get("user") or "")}
 
     def save_sessions(self):
         with self.lock:
             payload = {"version": 1, "sessions": [
-                {"id": sid, "created": val["created"], "expires": val["expires"]}
+                {"id": sid, "created": val["created"], "expires": val["expires"],
+                 "user": val.get("user") or ""}
                 for sid, val in self.sessions.items()
             ]}
             atomic_write_json(self.sessions_path, payload)
@@ -5433,15 +5660,35 @@ class Store:
             keep = sorted(self.sessions.items(), key=lambda kv: kv[1]["created"], reverse=True)[:SESSION_CAP]
             self.sessions = dict(keep)
 
-    def create_session(self):
+    def create_session(self, user_id=""):
         """بيرجع الـ token الخام (بيتحفظ في الكوكي بس). على الديسك بنحفظ الـ hash بتاعه."""
         token = secrets.token_urlsafe(32)
         now = now_ts()
         with self.lock:
-            self.sessions[sha256_hex(token)] = {"created": now, "expires": now + SESSION_TTL}
+            self.sessions[sha256_hex(token)] = {"created": now, "expires": now + SESSION_TTL,
+                                                "user": str(user_id or "")}
             self.purge_sessions()
             self.save_sessions()
         return token
+
+    def session_user(self, token):
+        """الحساب اللي الجلسة دي بتاعته، أو None لو الجلسة مش صالحة أو الحساب اتمسح."""
+        if not token:
+            return None
+        sid = sha256_hex(token)
+        with self.lock:
+            entry = self.sessions.get(sid)
+            if not entry:
+                return None
+            if entry["expires"] <= now_ts():
+                self.sessions.pop(sid, None)
+                self.save_sessions()
+                return None
+            user_id = entry.get("user") or ""
+            for user in self.users:
+                if user["id"] == user_id:
+                    return dict(user)
+        return None
 
     def session_valid(self, token):
         if not token:
@@ -7097,8 +7344,10 @@ class Handler(BaseHTTPRequestHandler):
                 if api_path.startswith("/api/") and api_path not in ("/api/login", "/api/activity"):
                     # v1.7.13: الهوك ده fallback بس. المسارات بتسجل تفاصيلها بنفسها،
                     # وكود الـHTTP مكانه سجل البرنامج مش سجل النشاط.
+                    user = getattr(self, "user", None) or {}
                     activity_append(activity_action(api_path), self.client_address[0],
-                                    "ok" if code < 400 else "failed", "")
+                                    "ok" if code < 400 else "failed", "",
+                                    user=user.get("username") or "")
             except Exception:
                 pass
         if isinstance(body, str):
@@ -7126,7 +7375,9 @@ class Handler(BaseHTTPRequestHandler):
         """
         try:
             self._activity_logged = True
-            activity_append(action, self.client_address[0], result, detail)
+            user = getattr(self, "user", None) or {}
+            activity_append(action, self.client_address[0], result, detail,
+                            user=user.get("username") or "")
         except Exception:
             pass
 
@@ -7143,14 +7394,35 @@ class Handler(BaseHTTPRequestHandler):
                     return value.strip()
         return None
 
+    def _current_user(self):
+        return STORE.session_user(self._cookie_token())
+
     def _is_authed(self):
-        return STORE.session_valid(self._cookie_token())
+        return bool(self._current_user())
 
     def _require_auth(self):
-        if self._is_authed():
-            return True
-        self._json(401, {"error": t("محتاج تسجيل دخول"), "login": True})
-        return False
+        """v1.7.13: بيسجل الحساب على الطلب، وبيفرض صلاحياته على المسار نفسه."""
+        user = self._current_user()
+        if not user:
+            self._json(401, {"error": t("محتاج تسجيل دخول"), "login": True})
+            return False
+        self.user = user
+        need = permission_for(getattr(self, "command", "GET"), urlparse(self.path).path)
+        if need:
+            page, write, sensitive = need
+            pages = user.get("pages") or []
+            if page and page not in pages:
+                self._json(403, {"error": t("الصفحة دي مش مسموحة للحساب ده"),
+                                 "denied": "page", "page": page})
+                return False
+            if write and not user.get("edit"):
+                self._json(403, {"error": t("الحساب ده للقراءة بس"), "denied": "write"})
+                return False
+            if sensitive and not user.get("sensitive"):
+                self._json(403, {"error": t("الإعدادات الحساسة مش مسموحة للحساب ده"),
+                                 "denied": "sensitive"})
+                return False
+        return True
 
     def _session_cookie_header(self, token):
         return (
@@ -7280,6 +7552,13 @@ class Handler(BaseHTTPRequestHandler):
                 return
             query = parse_qs(urlparse(self.path).query)
             self._json(200, fs_list((query.get("path") or [""])[0]))
+        elif path == "/api/users":
+            if not self._require_auth():
+                return
+            me = getattr(self, "user", None) or {}
+            self._json(200, {"users": STORE.users_public(),
+                             "me": me.get("id") or "",
+                             "pages": list(USER_PAGES)})
         elif path == "/api/incidents":
             if not self._require_auth():
                 return
@@ -7474,11 +7753,12 @@ class Handler(BaseHTTPRequestHandler):
         if password != confirm:
             self._json(400, {"error": t("الباسوردين مش زي بعض")})
             return
-        STORE.set_password(password)
-        name = str((payload or {}).get("name") or "").strip()[:60]
-        if name:
-            STORE.set_user_name(name)
-        token = STORE.create_session()
+        username = str((payload or {}).get("username") or (payload or {}).get("name") or "admin").strip()[:60]
+        user, error = STORE.add_user(username, password, list(USER_PAGES), True, True, name=username)
+        if error:
+            self._json(400, {"error": error})
+            return
+        token = STORE.create_session(user["id"])
         safe_print(t("[Lan Monitoring] اتعمل باسورد الأدمن ✓"))
         self._json(200, {"ok": True}, headers=[self._session_cookie_header(token)])
 
@@ -7492,23 +7772,35 @@ class Handler(BaseHTTPRequestHandler):
             self._json(400, {"error": t("لسه مفيش باسورد متظبط"), "needs_setup": True})
             return
         password = str((payload or {}).get("password") or "").strip()
-        if not STORE.check_password(password):
+        username = str((payload or {}).get("username") or (payload or {}).get("name") or "").strip()
+        if not username:
+            known = STORE.users_public()
+            if len(known) == 1:
+                username = known[0]["username"]
+        user = STORE.verify_login(username, password) if username else None
+        if not user:
             note_login_failure(ip)
             safe_print(t("[Lan Monitoring] محاولة دخول غلط من %s") % ip)
-            activity_append("act.login_failed", ip, "failed", t("باسورد غلط"))
-            alert_login(ip, False)
-            self._json(401, {"error": t("الباسورد غلط")})
+            activity_append("act.login_failed", ip, "failed",
+                            t("باسورد غلط") + ((" · " + username) if username else ""),
+                            user=username)
+            alert_login(ip, False, username)
+            self._json(401, {"error": t("اسم المستخدم أو الباسورد غلط")})
             return
         clear_login_failures(ip)
-        name = str((payload or {}).get("name") or "").strip()[:60]
-        if name and name != str(STORE.settings.get("user_name") or ""):
-            STORE.set_user_name(name)
-        token = STORE.create_session()
-        activity_append("act.login_ok", ip, "ok", t("دخول ناجح"))
-        alert_login(ip, True, name)
-        self._json(200, {"ok": True}, headers=[self._session_cookie_header(token)])
+        token = STORE.create_session(user["id"])
+        activity_append("act.login_ok", ip, "ok", t("دخول ناجح"), user=user["username"])
+        alert_login(ip, True, user["username"])
+        self._json(200, {"ok": True, "user": {"username": user["username"], "pages": user["pages"],
+                                              "edit": bool(user["edit"]),
+                                              "sensitive": bool(user["sensitive"])}},
+                   headers=[self._session_cookie_header(token)])
 
     def _handle_logout(self):
+        user = self._current_user() or {}
+        if user:
+            activity_append("act.logout", self.client_address[0], "ok", t("خروج"),
+                            user=user.get("username") or "")
         STORE.drop_session(self._cookie_token())
         self._json(200, {"ok": True}, headers=[self._clear_cookie_header()])
 
@@ -7625,6 +7917,49 @@ class Handler(BaseHTTPRequestHandler):
             STORE.save_settings()
             app_log("branding", "logo updated (%s, %d bytes)" % (mime, len(blob)))
             self._json(200, {"ok": True, "has_logo": True, "mime": mime, "bytes": len(blob)})
+            return
+        if path == "/api/users":
+            username = str(payload.get("username") or "").strip()
+            password = str(payload.get("password") or "")
+            pages = payload.get("pages") if isinstance(payload.get("pages"), list) else []
+            user, error = STORE.add_user(username, password, pages,
+                                         bool(payload.get("edit")),
+                                         bool(payload.get("sensitive")),
+                                         name=str(payload.get("name") or ""))
+            if error:
+                self._log_activity("act.user_add", "failed", "%s: %s" % (username, error))
+                self._json(400, {"error": error})
+                return
+            self._log_activity("act.user_add", "ok", t("اتضاف حساب: %s") % username)
+            self._json(201, {"user": {"id": user["id"], "username": user["username"]},
+                             "users": STORE.users_public()})
+            return
+        if path.startswith("/api/users/"):
+            rest = path[len("/api/users/"):].strip("/")
+            user_id = rest.split("/")[0]
+            action = rest.split("/")[1] if "/" in rest else ""
+            if action == "password":
+                new_password = str(payload.get("password") or "")
+                if len(new_password) < 8:
+                    self._json(400, {"error": t("الباسورد لازم 8 حروف على الأقل")})
+                    return
+                user, error = STORE.update_user(user_id, password=new_password)
+            else:
+                user, error = STORE.update_user(
+                    user_id,
+                    username=payload.get("username"),
+                    pages=payload.get("pages") if isinstance(payload.get("pages"), list) else None,
+                    edit=bool(payload["edit"]) if "edit" in payload else None,
+                    sensitive=bool(payload["sensitive"]) if "sensitive" in payload else None,
+                    name=payload.get("name"))
+            if error:
+                self._log_activity("act.user_edit", "failed", str(error))
+                self._json(400, {"error": error})
+                return
+            self._log_activity("act.user_edit", "ok",
+                               t("اتعدل حساب: %s") % (user.get("username") or ""))
+            self._json(200, {"user": {"id": user["id"], "username": user["username"]},
+                             "users": STORE.users_public()})
             return
         if path == "/api/update/apply":
             result = update_apply()
@@ -8039,6 +8374,17 @@ class Handler(BaseHTTPRequestHandler):
     def do_DELETE(self):
         path = urlparse(self.path).path
         if not self._require_auth():
+            return
+        if path.startswith("/api/users/"):
+            user_id = path[len("/api/users/"):].strip("/")
+            user, error = STORE.delete_user(user_id)
+            if error:
+                self._log_activity("act.user_delete", "failed", str(error))
+                self._json(400, {"error": error})
+                return
+            self._log_activity("act.user_delete", "ok",
+                               t("اتمسح حساب: %s") % (user.get("username") or ""))
+            self._json(200, {"deleted": user["id"], "users": STORE.users_public()})
             return
         if path.startswith("/api/wan/lines/"):
             line_id = path[len("/api/wan/lines/"):].strip("/")
