@@ -9378,17 +9378,63 @@ def current_session_id():
 
 
 def active_console_session():
-    """جلسة المستخدم اللي على الشاشة دلوقتي، أو None لو مفيش حد داخل."""
+    """جلسة المستخدم اللي على الشاشة دلوقتي، أو None لو مفيش حد داخل.
+
+    v1.7.7: WTSGetActiveConsoleSessionId بترجع 0xFFFFFFFF لما مفيش جلسة على
+    الكونسول نفسه — وده بيحصل كتير لما المستخدم داخل عن طريق RDP أو Remote
+    Desktop. في الحالة دي بنلف على الجلسات كلها وناخد أول جلسة عليها مستخدم
+    داخل فعلًا، بدل ما نقول مفيش حد داخل والزرار ما يشتغلش.
+    """
     if os.name != "nt":
         return None
     try:
         import ctypes
-        sid = int(ctypes.windll.kernel32.WTSGetActiveConsoleSessionId())
+        from ctypes import wintypes
     except Exception:
         return None
-    if sid <= 0 or sid == 0xFFFFFFFF:
+    try:
+        sid = int(ctypes.windll.kernel32.WTSGetActiveConsoleSessionId())
+    except Exception:
+        sid = 0
+    if sid > 0 and sid != 0xFFFFFFFF:
+        return sid
+    try:
+        wtsapi = ctypes.WinDLL("wtsapi32", use_last_error=True)
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+
+        class WTS_SESSION_INFO(ctypes.Structure):
+            _fields_ = [("SessionId", wintypes.DWORD),
+                        ("pWinStationName", wintypes.LPWSTR),
+                        ("State", wintypes.DWORD)]
+
+        WTS_ACTIVE = 0
+        sessions = ctypes.POINTER(WTS_SESSION_INFO)()
+        count = wintypes.DWORD(0)
+        if not wtsapi.WTSEnumerateSessionsW(wintypes.HANDLE(0), 0, 1,
+                                            ctypes.byref(sessions), ctypes.byref(count)):
+            return None
+        try:
+            fallback = None
+            for index in range(count.value):
+                info = sessions[index]
+                session = int(info.SessionId)
+                if int(info.State) != WTS_ACTIVE or session <= 0:
+                    continue
+                token = wintypes.HANDLE()
+                if wtsapi.WTSQueryUserToken(wintypes.ULONG(session), ctypes.byref(token)):
+                    kernel32.CloseHandle(token)
+                    return session
+                if fallback is None:
+                    fallback = session
+            return fallback
+        finally:
+            try:
+                wtsapi.WTSFreeMemory(ctypes.cast(sessions, ctypes.c_void_p))
+            except Exception:
+                pass
+    except Exception as exc:
+        app_log("update", "session lookup failed: %s: %s" % (type(exc).__name__, exc))
         return None
-    return sid
 
 
 def _token_user_sid():
@@ -9864,12 +9910,14 @@ def update_apply():
                         "setup": setup_path, "latest": latest, "size": size,
                         "install": install, "args": cmdline, "detail": detail,
                         "note": _lang_pick(
-                            "تسطيبة الإصدار %s اتفتحت على شاشة المستخدم اللي داخل على ويندوز. كمّل الخطوات من هناك." % latest,
+                            "تسطيبة الإصدار %s اتفتحت على شاشة ويندوز اللي عليها حد داخل. كمّل الخطوات من هناك." % latest,
                             "The setup for version %s is open on the signed-in user's screen. Finish it there." % latest)}
 
     # 3) مفيش شاشة نقدر نفتح عليها الويزارد: التسطيبة نفسها تتقدّم كتنزيل من اللوحة
     token = register_setup_offer(setup_path, setup_name, latest)
-    app_log("update", "release %s: no interactive session - the verified setup is offered as a download" % latest)
+    app_log("update", "release %s: no interactive session found (own session %s, console %s) - "
+                      "the verified setup is offered as a download"
+            % (latest, here, active_console_session()))
     # الأوامر اللي الخدمة كانت هتستخدمها لو كان فيه جلسة: من غير /CURRENTUSER، لأن
     # اللي بيبعت العملية SYSTEM. المستخدم بيفتح التسطيبة بنفسه بعد التنزيل.
     quiet_args = _setup_cmdline(_setup_args(install, include_current_user=False))
