@@ -7968,7 +7968,8 @@ class Handler(BaseHTTPRequestHandler):
                 self._log_activity("act.user_add", "failed", "%s: %s" % (username, error))
                 self._json(400, {"error": error})
                 return
-            self._log_activity("act.user_add", "ok", t("اتضاف حساب: %s") % username)
+            self._log_activity("act.user_add", "ok", t("اتضاف حساب: %s") % username,
+                               target=username)
             self._json(201, {"user": {"id": user["id"], "username": user["username"]},
                              "users": STORE.users_public()})
             return
@@ -8119,7 +8120,8 @@ class Handler(BaseHTTPRequestHandler):
             # فحص فوري عشان الكارت يبان فيه حاجة على طول
             threading.Thread(target=MONITOR.check_now, args=(host["id"],), daemon=True).start()
             self._log_activity("act.host_add", "ok",
-                               t("جهاز جديد: %s (%s)") % (host.get("name") or "?", host.get("target") or "?"))
+                               t("جهاز جديد: %s (%s)") % (host.get("name") or "?", host.get("target") or "?"),
+                               target=host.get("name") or "")
             self._json(201, {"host": host})
 
         elif path == "/api/hosts/bulk":
@@ -8221,7 +8223,8 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(400, {"error": error})
                 return
             self._log_activity("act.line_add", "ok",
-                               t("خط جديد: %s (%s)") % (line.get("name") or "?", line.get("ifname") or "?"))
+                               t("خط جديد: %s (%s)") % (line.get("name") or "?", line.get("ifname") or "?"),
+                               target=line.get("name") or "")
             self._json(201, {"line": line})
 
         elif path == "/api/net/check":
@@ -8382,7 +8385,8 @@ class Handler(BaseHTTPRequestHandler):
             fields = sorted(str(k) for k in (payload or {}).keys()) if isinstance(payload, dict) else []
             self._log_activity("act.host_edit", "ok",
                                t("اتعدل جهاز: %s") % (host.get("name") or "?") +
-                               (t(" · الخانات: %s") % ", ".join(fields) if fields else ""))
+                               (t(" · الخانات: %s") % ", ".join(fields) if fields else ""),
+                               target=host.get("name") or "")
             self._json(200, {"host": host})
         else:
             self._json(404, {"error": t("مش موجود")})
@@ -8409,7 +8413,8 @@ class Handler(BaseHTTPRequestHandler):
             if error:
                 self._json(404, {"error": error})
                 return
-            self._log_activity("act.line_delete", "ok", t("اتمسح خط: %s") % (line.get("name") or "?"))
+            self._log_activity("act.line_delete", "ok", t("اتمسح خط: %s") % (line.get("name") or "?"),
+                               target=line.get("name") or "")
             self._json(200, {"deleted": line["id"]})
         elif path.startswith("/api/hosts/"):
             host_id = path[len("/api/hosts/"):].strip("/")
@@ -8417,7 +8422,8 @@ class Handler(BaseHTTPRequestHandler):
             if error:
                 self._json(404, {"error": error})
                 return
-            self._log_activity("act.host_delete", "ok", t("اتمسح جهاز: %s") % (host.get("name") or "?"))
+            self._log_activity("act.host_delete", "ok", t("اتمسح جهاز: %s") % (host.get("name") or "?"),
+                               target=host.get("name") or "")
             self._json(200, {"deleted": host["id"]})
         else:
             self._json(404, {"error": t("مش موجود")})

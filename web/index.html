@@ -669,6 +669,16 @@
   .snav .tab.active .ticon{filter:none}
   .snav .tlabel{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .snav .tcnt{margin-inline-start:auto}
+  /* v1.8.1: سجل النشاط — نتيجة بلون وسطر تفاصيل بيتفتح */
+  .act-ok{color:var(--up-text);font-weight:700}
+  .act-fail{color:#e5484d;font-weight:700}
+  .act-row{cursor:pointer}
+  .act-row:hover td{background:var(--hover)}
+  .act-row .act-detail-cell{max-width:420px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .act-more{font-size:10.5px;color:var(--muted2);margin-inline-start:6px}
+  .act-open td{border-top:0;padding:4px 10px 12px}
+  .act-open .act-full{white-space:pre-wrap;word-break:break-word;background:var(--panel3);
+    border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:12px}
   /* v1.8.0: إدارة المستخدمين */
   .users-list{display:flex;flex-direction:column;gap:8px;margin:10px 0 14px}
   .u-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;border:1px solid var(--line);
@@ -1572,6 +1582,10 @@ setTimeout(function(){
         <select id="actKind" class="filter" aria-label="فلتر بالنوع">
           <option value="all">كل الأنواع</option>
         </select>
+        <select id="actUser" class="filter" aria-label="فلتر بالحساب">
+          <option value="all">كل الحسابات</option>
+        </select>
+        <input id="actSearch" class="filter" type="search" placeholder="بحث في التفاصيل" aria-label="بحث في التفاصيل">
         <button class="btn small" id="actRefresh" type="button"><span aria-hidden="true">↻</span> <span>تحديث الآن</span></button>
         <button class="btn ghost small" id="actCsv" type="button">تصدير CSV</button>
       </div>
@@ -1579,7 +1593,7 @@ setTimeout(function(){
     <div class="table-wrap">
       <table class="log">
         <thead>
-          <tr><th>الوقت</th><th>اليوزر</th><th>النوع</th><th>العنوان</th><th>النتيجة</th><th>التفاصيل</th></tr>
+          <tr><th>الوقت</th><th>اليوزر</th><th>العملية</th><th>على إيه</th><th>النتيجة</th><th>التفاصيل</th></tr>
         </thead>
         <tbody id="actBody"></tbody>
       </table>
@@ -3104,10 +3118,11 @@ setTimeout(function(){
 
   // ---------- v1.7.7: سجل النشاط ----------
   // كل عملية بالوقت والـIP، وفلتر بالتاريخ والنوع، وتصدير CSV من نفس السطور.
-  var actState = { rows: [], kinds: [], busy: false };
+  var actState = { rows: [], kinds: [], users: [], busy: false, open: {} };
 
   function actResult(ok){
-    return '<span class="' + (ok ? "mono" : "open-tag") + '">' + esc(T(ok ? "act.ok" : "act.failed")) + '</span>';
+    // v1.8.1: النتيجة بلون — نجحت أخضر، فشلت أحمر
+    return '<span class="' + (ok ? "act-ok" : "act-fail") + '">' + esc(T(ok ? "act.ok" : "act.failed")) + '</span>';
   }
 
   function actQuery(){
@@ -3116,6 +3131,10 @@ setTimeout(function(){
     if($("actTo").value) params.push("to=" + encodeURIComponent($("actTo").value));
     var kind = $("actKind").value;
     if(kind && kind !== "all") params.push("kind=" + encodeURIComponent(kind));
+    var who = $("actUser") ? $("actUser").value : "all";
+    if(who && who !== "all") params.push("user=" + encodeURIComponent(who));
+    var needle = $("actSearch") ? String($("actSearch").value || "").trim() : "";
+    if(needle) params.push("q=" + encodeURIComponent(needle));
     return params.length ? "?" + params.join("&") : "";
   }
 
@@ -3128,6 +3147,7 @@ setTimeout(function(){
         actState.busy = false;
         actState.rows = (data && data.rows) || [];
         actState.kinds = (data && data.kinds) || [];
+        actState.users = (data && data.users) || [];
         renderActivity();
       })
       .catch(function(){
@@ -3148,16 +3168,38 @@ setTimeout(function(){
       sel.value = current;
       sel.setAttribute("data-built", opts);
     }
+    // v1.8.1: فلتر بالحساب — القايمة بتتبني من الحسابات اللي في السجل
+    var usel = $("actUser");
+    if(usel){
+      var keep = usel.value || "all";
+      var uopts = '<option value="all">' + esc(T("act.allUsers")) + '</option>';
+      (actState.users || []).forEach(function(name){
+        uopts += '<option value="' + esc(name) + '">' + esc(name) + '</option>';
+      });
+      if(usel.getAttribute("data-built") !== uopts){
+        usel.innerHTML = uopts;
+        usel.value = (actState.users || []).indexOf(keep) >= 0 || keep === "all" ? keep : "all";
+        usel.setAttribute("data-built", uopts);
+      }
+    }
     var body = "";
-    actState.rows.forEach(function(row){
-      body += '<tr>' +
+    actState.rows.forEach(function(row, index){
+      var detail = String(row.detail || "");
+      var long = detail.length > 90;
+      var open = !!actState.open[index];
+      body += '<tr class="act-row" data-i="' + index + '">' +
         '<td class="mono">' + esc(stamp(row.ts)) + '</td>' +
         '<td><span class="h-name" data-nt="1">' + esc(row.user || "—") + '</span></td>' +
         '<td>' + esc(T(row.action || "act.other")) + '</td>' +
-        '<td class="mono">' + esc(row.ip || "—") + '</td>' +
+        '<td><span class="h-name" data-nt="1">' + esc(row.target || "—") + '</span></td>' +
         '<td>' + actResult(row.result === "ok") + '</td>' +
-        '<td class="mono">' + esc(row.detail || "") + '</td>' +
+        '<td class="mono act-detail-cell">' + esc(detail || "—") +
+          (long ? '<span class="act-more">' + esc(T(open ? "act.less" : "act.more")) + '</span>' : '') +
+        '</td>' +
         '</tr>';
+      if(open && long){
+        body += '<tr class="act-open"><td colspan="6"><div class="act-full">' + esc(detail) + '</div></td></tr>';
+      }
     });
     $("actBody").innerHTML = body;
     $("actEmpty").classList.toggle("hidden", actState.rows.length > 0);
@@ -3168,11 +3210,12 @@ setTimeout(function(){
     var rows = actState.rows;
     if(!rows.length){ toast(T("act.nothingToExport"), false); return; }
     var cell = function(value){ return '"' + String(value == null ? "" : value).replace(/"/g, '""') + '"'; };
-    var lines = [[T("act.colTime"), T("act.colUser"), T("act.colKind"), T("act.colIp"), T("act.colResult"), T("act.colDetail")]
-      .map(cell).join(",")];
+    var lines = [[T("act.colTime"), T("act.colUser"), T("act.colKind"), T("act.colTarget"),
+                  T("act.colResult"), T("act.colDetail"), T("act.colIp")].map(cell).join(",")];
     rows.forEach(function(row){
-      lines.push([stamp(row.ts), T(row.action || "act.other"), row.ip || "",
-                  T(row.result === "ok" ? "act.ok" : "act.failed"), row.detail || ""].map(cell).join(","));
+      lines.push([stamp(row.ts), row.user || "", T(row.action || "act.other"), row.target || "",
+                  T(row.result === "ok" ? "act.ok" : "act.failed"), row.detail || "",
+                  row.ip || ""].map(cell).join(","));
     });
     var blob = new Blob(["\ufeff" + lines.join("\r\n") + "\r\n"], {type: "text/csv;charset=utf-8"});
     var link = document.createElement("a");
@@ -3185,9 +3228,23 @@ setTimeout(function(){
     setTimeout(function(){ URL.revokeObjectURL(link.href); }, 2000);
   }
 
-  ["actFrom", "actTo", "actKind"].forEach(function(id){
+  ["actFrom", "actTo", "actKind", "actUser"].forEach(function(id){
     var el = $(id);
     if(el) el.addEventListener("change", loadActivity);
+  });
+  if($("actSearch")){
+    var actSearchTimer = null;
+    $("actSearch").addEventListener("input", function(){
+      if(actSearchTimer) clearTimeout(actSearchTimer);
+      actSearchTimer = setTimeout(loadActivity, 350);
+    });
+  }
+  if($("actBody")) $("actBody").addEventListener("click", function(e){
+    var tr = e.target.closest(".act-row");
+    if(!tr) return;
+    var i = tr.getAttribute("data-i");
+    actState.open[i] = !actState.open[i];
+    renderActivity();
   });
 
   // v1.8.0: السجل صفحتين، والقايمة الجانبية بتختار بينهم
@@ -4553,6 +4610,7 @@ setTimeout(function(){
   function applyHash(){
     var hash = (location.hash || "").replace("#", "");
     if(hash === "log") switchTab("log");
+    else if(hash === "activity") switchTab("activity");
     else if(hash === "reports") switchTab("reports");
     else if(hash === "lines") switchTab("lines");
     else if(hash === "devices") switchTab("devices");
