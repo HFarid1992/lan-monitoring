@@ -1,6 +1,6 @@
 ﻿==========================================================
  Lan Monitoring - network and server monitoring
- Version 1.7.10
+ Version 1.7.11
 ==========================================================
 
 This file explains the tool from the first install (or the first
@@ -35,7 +35,28 @@ field is written with the exact name you see on screen.
 Everything below explains each piece in detail.
 
 ==========================================================
- 0.1) What is new in 1.7.10
+ 0.1) What is new in 1.7.11
+==========================================================
+
+  1. Check history is kept for 90 days instead of 32: the last 24
+     hours keep their full detail, and every older hour is rolled up
+     into one summary line per hour, kept for 90 days. The week,
+     month and custom periods on the Reports page now have real data
+     behind them, so periods can be compared.
+
+  2. Files: detail stays in history.json, and the rollup is a new
+     file called history-rollup.json. The rollup is written when an
+     hour closes, not on every cycle, so the tool stays light.
+
+  3. An install upgrading from 1.7.10 keeps its history: anything
+     older than 24 hours moves into the rollup the first time the app
+     starts.
+
+  4. This file and the Arabic one were updated to 1.7.11.
+
+
+==========================================================
+ 0.2) What is new in 1.7.10
 ==========================================================
 
   1. The sidebar section called Lines is now called WAN in both
@@ -61,7 +82,7 @@ Everything below explains each piece in detail.
 
 
 ==========================================================
- 0.2) What is new in 1.7.9
+ 0.3) What is new in 1.7.9
 ==========================================================
 
   1. The sidebar section called Devices is now called Network, and the
@@ -73,7 +94,7 @@ Everything below explains each piece in detail.
 
 
 ==========================================================
- 0.3) What is new in 1.7.8
+ 0.4) What is new in 1.7.8
 ==========================================================
 
   1. Every log in one place: the program log card moved from the
@@ -101,7 +122,7 @@ Everything below explains each piece in detail.
 
 
 ==========================================================
- 0.4) What is new in 1.7.7
+ 0.5) What is new in 1.7.7
 ==========================================================
 
   1. A new tab called Activity, next to the log. It lists every
@@ -152,7 +173,7 @@ Everything below explains each piece in detail.
 
 
 ==========================================================
- 0.5) What is new in 1.7.6
+ 0.6) What is new in 1.7.6
 ==========================================================
 
   1. The dashboard is served over HTTPS. On its first run the app
@@ -201,7 +222,7 @@ Everything below explains each piece in detail.
 
 
 ==========================================================
- 0.6) What is new in 1.7.5
+ 0.7) What is new in 1.7.5
 ==========================================================
 
   1. There is a Reports tab. One page answers "how was the
@@ -237,7 +258,7 @@ Everything below explains each piece in detail.
   6. This file and the Arabic one are updated to 1.7.6.
 
 ==========================================================
- 0.7) What is new in 1.7.4
+ 0.8) What is new in 1.7.4
 ==========================================================
 
   1. The interface list in "Add internet line" speaks the
@@ -273,7 +294,7 @@ Everything below explains each piece in detail.
   4. This file and the Arabic one are updated to 1.7.4.
 
 ==========================================================
- 0.8) What is new in 1.7.3
+ 0.9) What is new in 1.7.3
 ==========================================================
 
   1. The automatic backup can be password protected. In Settings
@@ -302,7 +323,7 @@ Everything below explains each piece in detail.
   3. This file and the Arabic one are updated to 1.7.3.
 
 ==========================================================
- 0.9) What is new in 1.7.2
+ 0.10) What is new in 1.7.2
 ==========================================================
 
   1. "Start with Windows" no longer fails when the app runs as the
@@ -885,6 +906,8 @@ data folder.
   |                       password hash (never the password itself)
   |- wan.json          <- internet lines, their events and counters
   |- incidents.json    <- the incident log
+  |- history.json      <- the last 24 hours of checks, in full detail
+  |- history-rollup.json <- one summary line per older hour, kept 90 days
   |- sessions.json     <- login sessions (hashes only)
   |- logs\
      |- lanmonitoring.log  <- everything the tool does, and errors

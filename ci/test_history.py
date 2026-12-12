@@ -8,7 +8,8 @@ What it proves (كل الحساب على الديسك، مش في الذاكرة
   * شريط الكارت بيرجّع ٣٠ عمود للـ24 ساعة، والأعمدة اللي مفيش فيها قراية
     بترجع فاضية (None) مش صفر، عشان الرسم ما يكدبش.
   * التقارير: يوم ٢٤ نقطة، أسبوع ٢٨، شهر ٣٠، والفترة الغلط بترجع يوم.
-  * الأقدم من ٣٢ يوم بيتشال، فـ history.json ما بيكبرش على الفاضي.
+  * الأقدم من ٢٤ ساعة بيتلخص سطر لكل ساعة في history-rollup.json، والأقدم
+    من ٩٠ يوم بيتشال، فـ history.json ما بيكبرش على الفاضي.
   * الملف بيتقرا تاني بعد إعادة التشغيل بنفس الأرقام.
 """
 import importlib.util
@@ -123,18 +124,22 @@ check(len(public.get("spark24") or []) == app.HISTORY_CARD_BUCKETS, "/api/state 
 check(public.get("uptime_24h") is not None, "/api/state carries the 24h uptime")
 check("down24" in public, "/api/state carries the downtime per bar")
 
-# ---- التقليم: الأقدم من ٣٢ يوم بيتشال أول ما يدخل فحص جديد
-old_ts = now - (app.HISTORY_KEEP_HOURS + 48) * 3600
+# ---- v1.7.11: الأقدم من ٢٤ ساعة بيتلخص في ملف تاني، والأقدم من ٩٠ يوم بيتشال
+old_ts = now - 40 * 3600
 store._history_add(hid, old_ts, True, 12.0)
 store.flush_history()
 old_hour = int(old_ts // 3600) * 3600
-rows = store.history.get(str(hid)) or {}
-check(old_hour in rows, "an old reading is kept until a newer one arrives")
-store._history_add(hid, app.now_ts(), True, 12.0)
+hot_rows = store.history.get(str(hid)) or {}
+rollup_rows = store.rollup.get(str(hid)) or {}
+check(old_hour not in hot_rows, "a reading older than 24 hours leaves the detail file")
+check(old_hour in rollup_rows, "it is kept as one hourly summary in the rollup")
+check(len(hot_rows) <= app.HISTORY_RAW_HOURS + 2,
+      "the detail file stays inside the last 24 hours (%d hours)" % len(hot_rows))
+too_old = now - (app.HISTORY_KEEP_HOURS + 48) * 3600
+store._history_add(hid, too_old, True, 12.0)
 store.flush_history()
-rows = store.history.get(str(hid)) or {}
-check(old_hour not in rows, "a reading older than the keep window is pruned")
-check(len(rows) <= app.HISTORY_KEEP_HOURS + 2, "the stored hours stay inside the keep window (%d)" % len(rows))
+check(int(too_old // 3600) * 3600 not in (store.rollup.get(str(hid)) or {}),
+      "a summary older than the 90 day window is dropped")
 
 # ---- إعادة التشغيل: نفس الأرقام من الديسك
 before_bars, before_downs, before_up = store.spark24(hid, now)

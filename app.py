@@ -150,7 +150,7 @@ def _peek_setting(key, default=None):
         pass
     return default
 
-APP_VERSION = "1.7.10"
+APP_VERSION = "1.7.11"
 
 # --------------------------------------------------------------------------
 # الترجمة — عربي (افتراضي) وإنجليزي
@@ -685,7 +685,11 @@ DEFAULT_SETTINGS = {
 HISTORY_LEN = 20
 INCIDENT_CAP = 500
 # v1.6.5: سجل بالساعة لكل جهاز، بيفضل 32 يوم — منه بيتبني شريط الـ24 ساعة والتقارير
-HISTORY_KEEP_HOURS = 24 * 32
+# v1.7.11: آخر 24 ساعة بتفضل بتفاصيلها زي ما هي (history.json)، والأقدم بيتلخص
+# سطر واحد لكل ساعة في history-rollup.json ويتحفظ 90 يوم، عشان تقارير الأسبوع
+# والشهر والفترات المخصصة تلاقي بيانات وراها.
+HISTORY_RAW_HOURS = 24
+HISTORY_KEEP_HOURS = 24 * 90
 HISTORY_CARD_BUCKETS = 30
 HISTORY_PERIODS = {"day": (86400, 24), "week": (7 * 86400, 28), "month": (30 * 86400, 30)}
 WAN_EVENT_CAP = 200
@@ -2807,6 +2811,26 @@ def validate_host(payload, partial=False):
     return data, None
 
 
+def _history_hour(value):
+    """مفتاح الساعة من نص أو رقم؛ بيرجع None لو مش رقم."""
+    try:
+        return int(float(value))
+    except (TypeError, ValueError):
+        return None
+
+
+def _history_row(row):
+    """سطر ساعة واحد: [نجح، فشل، مجموع المللي، عدد القراءات، ثواني الوقوع، أعلى تأخير]."""
+    if not isinstance(row, list) or len(row) < 4:
+        return None
+    try:
+        top = float(row[5]) if len(row) > 5 and row[5] is not None else None
+        return [int(row[0]), int(row[1]), float(row[2]), int(row[3]),
+                float(row[4]) if len(row) > 4 else 0.0, top]
+    except (TypeError, ValueError):
+        return None
+
+
 class Store:
     """كل حاجة بتتخزن في hosts.json و settings.json."""
 
@@ -2825,8 +2849,14 @@ class Store:
         self.autobackup_path = os.path.join(data_dir, "autobackup.json")
         # v1.6.5: سجل القراءات بالساعة (ملف لوحده، مش جوه hosts.json)
         self.history_path = os.path.join(data_dir, "history.json")
+        # v1.7.11: تلخيص الساعات الأقدم من 24 ساعة، سطر لكل ساعة، في ملف تاني
+        # عشان الملف السخن يفضل صغير وميتكتبش 90 يوم مع كل دورة.
+        self.rollup_path = os.path.join(data_dir, "history-rollup.json")
         self.history = {}
+        self.rollup = {}
         self._history_dirty = False
+        self._rollup_dirty = False
+        self._folded_hour = None
         self.digest = {"last_sent": None, "attempts": 0, "attempt_date": None,
                        "last_attempt_at": None, "last_error": None}
         self.autobackup = {"last_run": None, "attempts": 0, "attempt_date": None,
@@ -2942,83 +2972,168 @@ class Store:
             atomic_write_json(self.autobackup_path, self.autobackup)
 
     # ---- v1.6.5: سجل القراءات بالساعة ----
-    def _load_history(self):
-        """history.json: لكل جهاز قاموس {بداية الساعة: [نجح، فشل، مجموع المللي، عدد القراءات، ثواني الوقوع]}."""
-        if not os.path.exists(self.history_path):
-            return
+    def _read_hour_map(self, path, label):
+        """بيقرا ملف سطور الساعات ويرجع {host_id: {hour: row}} نضيف."""
+        if not os.path.exists(path):
+            return {}
         try:
-            with open(self.history_path, encoding="utf-8") as handle:
+            with open(path, encoding="utf-8") as handle:
                 raw = json.load(handle)
         except Exception as exc:
-            safe_print("[warn] history.json has a problem, starting a new one: %s" % exc)
-            return
+            safe_print("[warn] %s has a problem, starting a new one: %s" % (label, exc))
+            return {}
         items = raw.get("hosts") if isinstance(raw, dict) else None
         if not isinstance(items, dict):
-            return
+            return {}
         clean = {}
         for host_id, rows in items.items():
             if not isinstance(rows, dict):
                 continue
             per_host = {}
             for hour, row in rows.items():
-                try:
-                    key = int(float(hour))
-                except (TypeError, ValueError):
+                key = _history_hour(hour)
+                clean_row = _history_row(row)
+                if key is None or clean_row is None:
                     continue
-                if not isinstance(row, list) or len(row) < 4:
-                    continue
-                try:
-                    top = float(row[5]) if len(row) > 5 and row[5] is not None else None
-                except (TypeError, ValueError):
-                    top = None
-                try:
-                    per_host[key] = [int(row[0]), int(row[1]), float(row[2]), int(row[3]),
-                                     float(row[4]) if len(row) > 4 else 0.0, top]
-                except (TypeError, ValueError):
-                    continue
+                per_host[key] = clean_row
             if per_host:
                 clean[str(host_id)] = per_host
-        self.history = clean
+        return clean
+
+    def _load_history(self):
+        """history.json: لكل جهاز قاموس {بداية الساعة: [نجح، فشل، مجموع المللي، عدد القراءات، ثواني الوقوع، أعلى تأخير]}.
+
+        v1.7.11: الملف ده بقى للـ24 ساعة الأخيرة بس، وتلخيص كل ساعة أقدم في
+        history-rollup.json. أي ملف قديم فيه أكتر من 24 ساعة بيتنقل منه اللي
+        عدّى على التلخيص أول ما يتحمّل، فالتسطيبة اللي بتحدّث مابتخسرش سجلها.
+        """
+        self.history = self._read_hour_map(self.history_path, "history.json")
+        self.rollup = self._read_hour_map(self.rollup_path, "history-rollup.json")
+        with self.lock:
+            moved = self._fold_hot()
+            if moved:
+                # بنكتب التلخيص فورًا، عشان لو العملية وقعت قبل أول دورة
+                # السطور القديمة تبقى محفوظة في مكانها الجديد
+                self.save_rollup()
+                self.save_history()
+        if moved:
+            safe_print("[history] %d hourly rows older than %d h moved into the rollup"
+                       % (moved, HISTORY_RAW_HOURS))
 
     def save_history(self):
         with self.lock:
             self._history_dirty = False
-            atomic_write_json(self.history_path, {"version": 1, "hosts": self.history})
+            atomic_write_json(self.history_path, {"version": 2, "hosts": self.history})
+
+    def save_rollup(self):
+        with self.lock:
+            self._rollup_dirty = False
+            atomic_write_json(self.rollup_path, {"version": 2, "hosts": self.rollup})
+
+    def _fold_hot(self, now=None):
+        """بينقل اللي عدّى 24 ساعة من التفاصيل للتلخيص، وبيرمي اللي عدّى 90 يوم.
+
+        لازم يتنادى والـlock متمسك.
+        """
+        now = now_ts() if now is None else now
+        hot_edge = int((now - HISTORY_RAW_HOURS * 3600) // 3600) * 3600
+        keep_edge = int((now - HISTORY_KEEP_HOURS * 3600) // 3600) * 3600
+        moved = 0
+        for host_id, per_host in list(self.history.items()):
+            for hour in [key for key in per_host if key < hot_edge]:
+                row = per_host.pop(hour)
+                if hour >= keep_edge:
+                    self.rollup.setdefault(str(host_id), {})[hour] = row
+                    moved += 1
+        for host_id in list(self.rollup):
+            per_host = self.rollup[host_id]
+            for hour in [key for key in per_host if key < keep_edge]:
+                per_host.pop(hour, None)
+            if not per_host:
+                self.rollup.pop(host_id, None)
+        if moved:
+            self._rollup_dirty = True
+        self._folded_hour = int(now // 3600) * 3600
+        return moved
+
+    def _rollup_put(self, host_id, hour, row, now=None):
+        """بيحط سطر ساعة في التلخيص لو لسه جوه الـ90 يوم."""
+        now = now_ts() if now is None else now
+        keep_edge = int((now - HISTORY_KEEP_HOURS * 3600) // 3600) * 3600
+        if hour < keep_edge:
+            return False
+        self.rollup.setdefault(str(host_id), {})[hour] = row
+        self._rollup_dirty = True
+        return True
+
+    def _rollup_bump(self, host_id, hour, ok, ms, down_s, now=None):
+        """بيضيف فحص على سطر ساعة في التلخيص، وبيرمي السطر لو عدّى 90 يوم."""
+        now = now_ts() if now is None else now
+        keep_edge = int((now - HISTORY_KEEP_HOURS * 3600) // 3600) * 3600
+        if hour < keep_edge:
+            return False
+        per_host = self.rollup.setdefault(str(host_id), {})
+        row = per_host.get(hour)
+        if row is None:
+            row = [0, 0, 0.0, 0, 0.0, None]
+            per_host[hour] = row
+        self._bump_row(row, ok, ms, down_s)
+        self._rollup_dirty = True
+        return True
+
+    @staticmethod
+    def _bump_row(row, ok, ms, down_s):
+        """بيضيف فحص واحد على سطر ساعة: نجاح أو فشل، وأعلى تأخير في الساعة."""
+        while len(row) < 6:
+            row.append(None)
+        if ok:
+            row[0] += 1
+            if ms is not None:
+                row[2] += float(ms)
+                row[3] += 1
+                # v1.7.5: أعلى تأخير في الساعة — عمود «أقصى تأخير» في التقرير
+                top = row[5]
+                row[5] = float(ms) if top is None else max(float(top), float(ms))
+        else:
+            row[1] += 1
+            row[4] += float(down_s or 0)
+        return row
 
     def _history_add(self, host_id, ts, ok, ms, down_s=0.0):
         hour = int(float(ts) // 3600) * 3600
+        now = now_ts()
+        hot_edge = int((now - HISTORY_RAW_HOURS * 3600) // 3600) * 3600
         with self.lock:
+            if hour < hot_edge:
+                # v1.7.11: سطر أقدم من 24 ساعة مكانه التلخيص على طول، والفحص
+                # بيتضاف على سطر الساعة اللي هناك — مش سطر جديد في التفاصيل.
+                self._rollup_bump(host_id, hour, ok, ms, down_s, now)
+                return
             per_host = self.history.setdefault(str(host_id), {})
             row = per_host.get(hour)
             if row is None:
                 row = [0, 0, 0.0, 0, 0.0, None]
                 per_host[hour] = row
-            while len(row) < 6:
-                row.append(None)
-            if ok:
-                row[0] += 1
-                if ms is not None:
-                    row[2] += float(ms)
-                    row[3] += 1
-                    # v1.7.5: أعلى تأخير في الساعة — عمود «أقصى تأخير» في التقرير
-                    top = row[5]
-                    row[5] = float(ms) if top is None else max(float(top), float(ms))
-            else:
-                row[1] += 1
-                row[4] += float(down_s or 0)
-            # تقليم: مفيش داعي نحتفظ بأكتر من 32 يوم
-            oldest = hour - HISTORY_KEEP_HOURS * 3600
-            for key in [k for k in per_host if k < oldest]:
-                per_host.pop(key, None)
+            self._bump_row(row, ok, ms, down_s)
+            # اللي أقدم من 24 ساعة بيتنقل للتلخيص لما الساعة تقلب
+            if int(now // 3600) * 3600 != self._folded_hour:
+                self._fold_hot(now)
             self._history_dirty = True
 
     def flush_history(self):
-        """بيكتب السجل مرة واحدة في الدورة، مش مع كل فحص."""
+        """بيكتب السجل مرة واحدة في الدورة، مش مع كل فحص.
+
+        v1.7.11: التلخيص بيتكتب لما يتغير بس (مرة كل ساعة)، عشان الملف الكبير
+        ميتكتبش مع كل دورة.
+        """
         with self.lock:
             dirty = self._history_dirty
+            rollup_dirty = self._rollup_dirty
+        if rollup_dirty:
+            self.save_rollup()
         if dirty:
             self.save_history()
-        return dirty
+        return dirty or rollup_dirty
 
     def _window_stats(self, rows, start, end, now=None):
         """إحصاء نافذة زمنية من سطور الساعات: (نجح، فشل، مجموع المللي، عدد، ثواني الوقوع).
@@ -3052,6 +3167,25 @@ class Store:
             hour += 3600
         return ok, fail, ms_sum, ms_n, down
 
+    def _rows_for(self, host_id, rollup=None, hot=None, start=None):
+        """سطور الساعة من التلخيص والتفاصيل مع بعض؛ التفاصيل تكسب لو الساعة في الاتنين.
+
+        start اختياري: بيرمي سطور التلخيص اللي خلصت قبل الوقت ده، عشان نوافذ
+        قصيرة زي شريط الـ24 ساعة متمسكش 90 يوم في الذاكرة كل دورة.
+        """
+        if rollup is None:
+            with self.lock:
+                rollup = dict(self.rollup.get(str(host_id)) or {})
+                hot = dict(self.history.get(str(host_id)) or {})
+        else:
+            hot = hot or {}
+        if start is not None:
+            edge = float(start) - 3600.0
+            rollup = {key: row for key, row in rollup.items() if float(key) + 3600.0 > edge}
+        rows = dict(rollup)
+        rows.update(hot)
+        return rows
+
     def history_series(self, host_id, period="day", now=None):
         """سلسلة للتقارير: كل نقطة فيها التأخير والتوفر وثواني الوقوع."""
         now = now_ts() if now is None else now
@@ -3059,8 +3193,7 @@ class Store:
         span, count = HISTORY_PERIODS[period]
         start = now - span
         width = float(span) / count
-        with self.lock:
-            rows = dict(self.history.get(str(host_id)) or {})
+        rows = self._rows_for(host_id)
         points = []
         for index in range(count):
             b_start = start + index * width
@@ -3213,7 +3346,8 @@ class Store:
         width = 3600.0 if span <= 48 * 3600.0 else 86400.0
         with self.lock:
             hosts = [{"id": h["id"], "name": h.get("name") or ""} for h in self.hosts]
-            history = dict(self.history)
+            rollup_rows = dict(self.rollup)
+            hot_rows = dict(self.history)
             incidents = [dict(item) for item in self.incidents]
         if host not in ("", "all", None):
             hosts = [h for h in hosts if str(h["id"]) == str(host)]
@@ -3237,7 +3371,8 @@ class Store:
         hour_counts = [0] * 24
         devices = []
         for item in hosts:
-            rows = history.get(str(item["id"])) or {}
+            rows = self._rows_for(item["id"], rollup_rows.get(str(item["id"])) or {},
+                                  hot_rows.get(str(item["id"])) or {})
             ok, fail, ms_sum, ms_n, down = self._window_stats(rows, start, end, now)
             total = ok + fail
             mine = []
@@ -3348,8 +3483,7 @@ class Store:
         now = now_ts() if now is None else now
         start = now - 86400.0
         width = 86400.0 / HISTORY_CARD_BUCKETS
-        with self.lock:
-            rows = self.history.get(str(host_id)) or {}
+        rows = self._rows_for(host_id, start=start)
         bars = []
         downs = []
         for index in range(HISTORY_CARD_BUCKETS):
@@ -5071,6 +5205,8 @@ class Store:
             if "logs" in scopes:
                 self.incidents = []
                 self.history = {}
+                self.rollup = {}
+                self._rollup_dirty = True
             if "settings" in scopes:
                 auth = self.settings.get("auth")
                 self.settings = dict(DEFAULT_SETTINGS)
@@ -5089,6 +5225,7 @@ class Store:
             if "logs" in scopes:
                 self.save_incidents()
                 self.save_history()
+                self.save_rollup()
             if "settings" in scopes:
                 self.save_settings()
                 self.save_digest()
