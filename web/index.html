@@ -850,6 +850,18 @@
 
   /* ---------- جدول الانقطاعات ---------- */
   .dlog{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden}
+  /* v1.7.10: تاب السجل بقى كارت واحد فيه تلات أقسام: الشبكة والـWAN والبرنامج */
+  #logsCard .logsec{padding:12px}
+  #logsCard .logsec + .logsec{border-top:1px solid var(--line)}
+  #logsCard .logsec-hd{display:flex;align-items:center;justify-content:space-between;
+    gap:9px;flex-wrap:wrap;margin-bottom:9px}
+  #logsCard .logsec-hd h4{margin:0;font-size:13.5px;font-weight:700;color:var(--txt)}
+  #logsCard .log-head{margin:0 0 10px}
+  #logsCard .table-wrap{border:0;border-radius:0;box-shadow:none;background:transparent}
+  #logsCard table.log th{background:transparent}
+  #logsCard .diag{margin:0;border:0;border-radius:0;padding:12px;background:transparent}
+  #logsCard .diag + .logsec{border-top:1px solid var(--line)}
+  #logsCard .empty{margin:0}
   .dlog-hd{display:flex;align-items:center;justify-content:space-between;gap:10px;
     padding:7px 12px;border-bottom:1px solid var(--line);min-height:34px}
   .dlog-ttl{display:flex;align-items:baseline;gap:8px;min-width:0}
@@ -1256,18 +1268,6 @@ setTimeout(function(){
     <section class="cards" id="grid"></section>
 
 
-    <section class="dlog">
-      <div class="dlog-hd">
-        <div class="dlog-ttl"><h3>سجل الانقطاعات</h3><span class="dlog-meta" id="dashLogMeta"></span></div>
-      </div>
-      <table class="tbl">
-        <colgroup><col style="width:26%"><col style="width:20%"><col style="width:20%"><col style="width:18%"><col style="width:16%"></colgroup>
-        <thead>
-          <tr><th>الجهاز</th><th>وقت الوقوع</th><th>وقت الرجوع</th><th>المدة</th><th>الحالة</th></tr>
-        </thead>
-        <tbody id="dashLogBody"></tbody>
-      </table>
-    </section>
   </div>
 
   <div id="reportsView" class="hidden">
@@ -1438,33 +1438,63 @@ setTimeout(function(){
   </div>
 
   <div id="logView" class="hidden">
-    <div class="log-head">
-      <div class="log-summary" id="logSummary"></div>
-      <div class="log-tools">
-        <button class="btn small" id="logPollBtn" type="button"><span aria-hidden="true">↻</span> <span>تحديث الآن</span></button>
-        <span class="hmeta" id="logMeta"></span>
-        <select id="logFilter" class="filter" aria-label="فلتر بالجهاز">
-          <option value="">كل الأجهزة</option>
-        </select>
-        <button class="btn ghost small" id="logMarkRead" type="button">تعليم كمقروء</button>
-        <button class="btn ghost small" id="logSelAll" type="button">تحديد الكل</button>
-        <button class="btn danger small" id="logDelSel" type="button">حذف المحدد</button>
+    <section class="dlog" id="logsCard">
+      <div class="dlog-hd">
+        <div class="dlog-ttl"><h3>السجل</h3></div>
       </div>
-    </div>
-    <div class="table-wrap">
-      <table class="log">
-        <thead>
-          <tr><th class="ckcol"><input type="checkbox" id="logAll" aria-label="تحديد الكل"></th><th>الجهاز</th><th>وقت الوقوع</th><th>وقت الرجوع</th><th>مدة الانقطاع</th></tr>
-        </thead>
-        <tbody id="logBody"></tbody>
-      </table>
-    </div>
-    <div class="empty hidden" id="logEmpty">
-      <h3>مفيش انقطاعات مسجلة</h3>
-      <p>أول ما جهاز يقع ويتسجل في الفحوصات، الحادثة هتظهر هنا بوقت الوقوع ووقت الرجوع والمدة.</p>
-    </div>
 
-    <section class="diag" id="appLogSection" style="margin-top:16px">
+      <div class="logsec">
+        <div class="logsec-hd">
+          <h4>سجل الشبكة</h4>
+          <span class="dlog-meta" id="dashLogMeta"></span>
+        </div>
+        <div class="log-head">
+          <div class="log-summary" id="logSummary"></div>
+          <div class="log-tools">
+            <button class="btn small" id="logPollBtn" type="button"><span aria-hidden="true">↻</span> <span>تحديث الآن</span></button>
+            <span class="hmeta" id="logMeta"></span>
+            <select id="logFilter" class="filter" aria-label="فلتر بالجهاز">
+              <option value="">كل الأجهزة</option>
+            </select>
+            <button class="btn ghost small" id="logMarkRead" type="button">تعليم كمقروء</button>
+            <button class="btn ghost small" id="logSelAll" type="button">تحديد الكل</button>
+            <button class="btn danger small" id="logDelSel" type="button">حذف المحدد</button>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table class="log">
+            <thead>
+              <tr><th class="ckcol"><input type="checkbox" id="logAll" aria-label="تحديد الكل"></th><th>الجهاز</th><th>وقت الوقوع</th><th>وقت الرجوع</th><th>مدة الانقطاع</th></tr>
+            </thead>
+            <tbody id="logBody"></tbody>
+          </table>
+        </div>
+        <div class="empty hidden" id="logEmpty">
+          <h3>مفيش انقطاعات مسجلة</h3>
+          <p>أول ما جهاز يقع ويتسجل في الفحوصات، الحادثة هتظهر هنا بوقت الوقوع ووقت الرجوع والمدة.</p>
+        </div>
+      </div>
+
+      <div class="logsec">
+        <div class="logsec-hd">
+          <h4>سجل الـWAN</h4>
+          <button class="btn danger small" id="wanEvClearBtn" type="button" title="امسح جدول أحداث الخطوط">مسح الأحداث</button>
+        </div>
+        <div class="table-wrap" id="wanEventsWrap">
+          <table class="log">
+            <thead>
+              <tr><th>الخط</th><th>الحدث</th><th>السبب</th><th>الوقت</th><th>المصدر</th><th>تفاصيل</th></tr>
+            </thead>
+            <tbody id="wanEvBody"></tbody>
+          </table>
+        </div>
+        <div class="empty hidden" id="wanEvEmpty">
+          <h3>مفيش أحداث لسه</h3>
+          <p>أول ما خط يقع أو يرجع، أو الفايروول يبعت رسالة تحويل، الحدث هيظهر هنا.</p>
+        </div>
+      </div>
+
+      <section class="diag" id="appLogSection">
       <h3>سجل البرنامج</h3>
       <div class="diag-sub"><span>ده آخر اللي اتكتب في سجل البرنامج والخدمة نفسه:</span> <span class="mono">logs/lanmonitoring.log</span><span>. لو حاجة فشلت، السبب الحقيقي بيبقى هنا.</span></div>
       <div class="diag-top">
@@ -1529,25 +1559,6 @@ setTimeout(function(){
         <li><b>حط عنوان الفايروول والـ community</b> في الإعدادات.</li>
         <li><b>اضغط «+ إضافة خط»</b> واختار واجهة الـWAN من الفايروول.</li>
       </ol>
-    </div>
-
-    <div id="wanEventsWrap">
-      <div class="wan-ev-head">
-        <h3 class="wan-ev-title">آخر أحداث الخطوط</h3>
-        <button class="btn danger small" id="wanEvClearBtn" type="button" title="امسح جدول أحداث الخطوط">مسح الأحداث</button>
-      </div>
-      <div class="table-wrap">
-        <table class="log">
-          <thead>
-            <tr><th>الخط</th><th>الحدث</th><th>السبب</th><th>الوقت</th><th>المصدر</th><th>تفاصيل</th></tr>
-          </thead>
-          <tbody id="wanEvBody"></tbody>
-        </table>
-      </div>
-      <div class="empty hidden" id="wanEvEmpty">
-        <h3>مفيش أحداث لسه</h3>
-        <p>أول ما خط يقع أو يرجع، أو الفايروول يبعت رسالة تحويل، الحدث هيظهر هنا.</p>
-      </div>
     </div>
 
     <div id="diagBack"><a href="/">→ رجوع للداشبورد</a><span class="muted">صفحة التشخيص</span></div>
@@ -2722,35 +2733,17 @@ setTimeout(function(){
     '</article>';
   }
 
-  // ---------- جدول الانقطاعات في الداشبورد ----------
+  // ---------- سجل الانقطاعات في صفحة الشبكة ----------
+  // v1.7.10: الكارت ده بقى فيه السجل الكامل بفلتره وأزراره، فمفضل فيه سطر
+  // آخر 24 ساعة في العنوان بس.
   function renderDashLog(){
-    var body = $("dashLogBody");
-    if(!body) return;
+    var meta = $("dashLogMeta");
+    if(!meta) return;
     var now = Date.now() / 1000;
     var recent = (incidents.incidents || []).filter(function(i){
       return (i.started_at || 0) >= now - 86400;
     });
-    var rows = recent.slice(0, 8);
-    if(!rows.length){
-      body.innerHTML = '<tr><td colspan="5" class="t-empty">' +
-        esc(T("k61")) + '</td></tr>';
-    } else {
-      body.innerHTML = rows.map(function(i){
-        var open = !!i.open;
-        return '<tr>' +
-          '<td class="t-dev" data-nt="1" title="' + esc(i.host_name) + '">' + esc(i.host_name) + '</td>' +
-          '<td class="t-num">' + clock(i.started_at) + '</td>' +
-          '<td class="t-num">' + (open ? "—" : clock(i.ended_at)) + '</td>' +
-          '<td class="t-dur">' + esc(compactDur(i.duration_s)) + '</td>' +
-          '<td><span class="chip-st ' + (open ? "down" : "up") + '">' +
-            esc(open ? T("k62") : T("k63")) + '</span></td>' +
-        '</tr>';
-      }).join("");
-    }
-    var meta = $("dashLogMeta");
-    if(meta){
-      meta.textContent = T(recent.length === 1 ? "inc.last24.one" : "inc.last24", {n: recent.length});
-    }
+    meta.textContent = T(recent.length === 1 ? "inc.last24.one" : "inc.last24", {n: recent.length});
   }
 
   // ---------- v1.5.8: تاب الرئيسية ----------
@@ -3006,12 +2999,12 @@ setTimeout(function(){
       }
     });
 
-    guard("dashlog", "dashLogBody", function(){ renderDashLog(); });
+    guard("dashlog", "dashLogMeta", function(){ renderDashLog(); });
     guard("loopline", "loopLine", function(){ renderLoopLine(); });
     guard("diaghealth", null, function(){ renderDiagHealth(); });
 
     detectChanges(hosts);
-    guard("logtab", null, function(){ renderLog(); });
+    guard("logtab", null, function(){ renderLog(); renderWanEvents(); });
     if(activeTab === "lines") guard("lines", null, function(){ renderWan(); });
     setLive(true);
   }
@@ -3393,9 +3386,13 @@ setTimeout(function(){
     var lines = wan.lines || [];
     $("wanGrid").innerHTML = lines.map(wanCardHtml).join("");
     $("wanEmpty").classList.toggle("hidden", lines.length > 0);
-    // من غير خطوط مفيش معنى لجدول الأحداث — نخفيه عشان الشاشة تبقى واضحة
-    $("wanEventsWrap").classList.toggle("hidden", !lines.length);
+    renderWanEvents();
 
+    setSideBadge($("wanBadge"), countStatus(lines, "down"), countStatus(lines, "slow"));
+  }
+
+  // v1.7.10: جدول أحداث الخطوط بقى في تاب السجل، فبينرسم لوحده مش جوه صفحة WAN.
+  function renderWanEvents(){
     var rows = "";
     (wan.events || []).forEach(function(ev){
       var k = WAN_KIND[ev.kind] || WAN_KIND.note;
@@ -3417,8 +3414,6 @@ setTimeout(function(){
     });
     $("wanEvBody").innerHTML = rows;
     $("wanEvEmpty").classList.toggle("hidden", (wan.events || []).length > 0);
-
-    setSideBadge($("wanBadge"), countStatus(lines, "down"), countStatus(lines, "slow"));
   }
 
   var navCollapsed = false;
@@ -3596,7 +3591,7 @@ setTimeout(function(){
     $("activityView").classList.toggle("hidden", tab !== "activity");
     $("reportsView").classList.toggle("hidden", tab !== "reports");
     $("linesView").classList.toggle("hidden", tab !== "lines");
-    if(tab === "log"){ renderLog(); markLogRead(); loadAppLog(); }
+    if(tab === "log"){ renderLog(); renderWanEvents(); markLogRead(); loadAppLog(); }
     if(tab === "activity"){ loadActivity(); }
     if(tab === "reports") loadReports();
     if(tab === "lines") renderWan();
@@ -4905,6 +4900,7 @@ setTimeout(function(){
     lb.classList.toggle("hidden", n <= 0);
     lb.classList.remove("zero");
     lb.classList.toggle("red", n > 0);
+    lb.title = n > 0 ? T("inc.unread", {n: n}) : "";
   }
 
   function setChip(key, text, cls){

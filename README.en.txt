@@ -48,10 +48,16 @@ Everything below explains each piece in detail.
      - Under Network in the sidebar: Add device.
      - On the network page: Discover devices.
 
-  3. The Telegram alerts are off message is shown in the page's
-     language instead of one fixed language.
+  3. The Log tab is one card with three sections in order: Network
+     log (device incidents with their filter row), WAN log (the line
+     events that used to sit on the WAN page), and Program log. The
+     WAN page and the Network page show current state only, and every
+     log lives in the Log tab.
 
-  4. This file and the Arabic one were updated to 1.7.10.
+  4. The Telegram alerts are off message is shown in the page's
+     language and is no longer stored in one fixed language.
+
+  5. This file and the Arabic one were updated to 1.7.10.
 
 
 ==========================================================
@@ -1217,8 +1223,8 @@ lines. If you do not have one, skip the whole section.
        ago it was.
      - "Check internet": runs the internet check immediately.
      - "Read now": reads the firewall counters immediately.
-     - "Clear events": empties the line events table only. Line
-       settings and counters are untouched.
+     - The line events table itself is not here: it lives in the Log
+       tab, under WAN log (see the next section).
 
   h) Prepaid lines and exhausted credit
 
@@ -1275,7 +1281,11 @@ next counter read.
      Port2,WAN2
      The line whose word appears first in the message gets it.
 
-  d) What the "Last line events" table shows
+  d) What the line events table shows
+
+     It lives in the Log tab, under WAN log, with a Clear events
+     button next to it that empties the table only (line settings and
+     counters are untouched).
 
      - Line, event (down, back, switch).
      - Reason: internet cut (from Sophos) or link loss (the
@@ -1788,10 +1798,11 @@ Anything that goes wrong with the icon is written to
   In the UI itself, the "Devices" tab shows a red bar "Checks
   stopped since ..." with a "Restart checks" button.
 
-  The program log is readable without opening a folder: the Log tab
-  has a Program log card under the incidents table with the last 200
-  lines and a Refresh log button. Interface diagnostics holds the
-  interfaces and the syslog messages only.
+  The Log tab is one card called Log with three sections in order:
+  Network log (device incidents with their filter row), WAN log (line
+  events), and Program log (the last 200 lines with a Refresh log
+  button). Interface diagnostics holds the interfaces and the syslog
+  messages only.
 
   The log and the Activity tab are two different things: the log is
   for technical problems (check and connection errors), and the
