@@ -126,6 +126,10 @@ check(store0.history == {} and store0.rollup == {}, "both the readings and the r
 check(store0.hosts is not None, "the devices are still there after clearing the readings")
 
 # ---- الهجرة: أرشفة وتفريغ مرة واحدة ----
+# التسطيب اللي بيترقّى ليه حسابات أو باسورد قديم — ده اللي الهجرة بتشتغل عليه
+with io.open(os.path.join(data, "users.json"), "w", encoding="utf-8") as fh:
+    fh.write(json.dumps({"version": 1, "users": [{"id": "u1", "username": "admin",
+                                                  "salt": "00", "hash": "00", "perms": {}}]}))
 store = app.Store(app.BASE_DIR, data)
 app.STORE = store
 store.hosts = [{"id": "h1", "name": "core-sw", "target": "192.0.2.10", "kind": "ping",
@@ -180,6 +184,19 @@ check(again.get("done") is False and again.get("reason") == "already",
 check(os.path.isfile(app.ACTIVITY_PATH), "the new activity log is still there")
 check(any("a fresh line after the upgrade" in line for line in app.log_read(0, 20)["lines"]),
       "the new program log is still there")
+
+# ---- تسطيبة جديدة (مفيش باسورد ولا حسابات): مفيش تفريغ ----
+fresh_dir = os.path.join(work, "fresh")
+os.makedirs(os.path.join(fresh_dir, "logs"), exist_ok=True)
+os.environ["LANMONITORING_DATA_DIR"] = fresh_dir
+fresh_app = load_app(fresh_dir, "lanmon_app_logs_fresh")
+fresh_store = fresh_app.Store(fresh_app.BASE_DIR, fresh_dir)
+fresh_store.incidents = [{"id": "old", "host_id": "h1", "started_at": 1, "ended_at": 2, "down_s": 1}]
+fresh_store.save_incidents()
+fresh_result = fresh_app.archive_and_clear_logs(fresh_store)
+check(fresh_result.get("reason") == "fresh",
+      "a brand new install is not treated as an upgrade (%s)" % fresh_result)
+check(len(fresh_store.incidents) == 1, "a fresh install keeps the incidents it was given")
 
 print("")
 if FAILS:

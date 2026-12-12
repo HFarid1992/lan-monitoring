@@ -1798,6 +1798,21 @@ def archive_and_clear_logs(store=None):
         return {"done": False, "reason": "no store"}
     if os.path.exists(LOGS_CLEARED_MARK):
         return {"done": False, "reason": "already"}
+    # التفريغ ده للترقية بس: الفولدر اللي فيه باسورد أو حسابات أصلًا هو تسطيب
+    # شغال، أما فولدر جديد فمفيش فيه سجلات قديمة تتأرشف. العلامة بتتكتب في
+    # الحالتين عشان ما يتحاولش تاني.
+    try:
+        had_accounts = os.path.isfile(store.users_path) or bool((store.settings or {}).get("auth"))
+    except Exception:
+        had_accounts = False
+    if not had_accounts:
+        try:
+            atomic_write_json(LOGS_CLEARED_MARK, {"version": LOGS_CLEAR_VERSION,
+                                                  "at": int(now_ts()),
+                                                  "reason": "fresh install, nothing to archive"})
+        except Exception:
+            pass
+        return {"done": False, "reason": "fresh"}
     items = _archive_log_sources(store)
     archived = []
     if items:
