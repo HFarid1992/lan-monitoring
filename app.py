@@ -632,6 +632,41 @@ def t(text):
         return text
     return _I18N_EN.get(text, text)
 
+# v1.8.2: تفاصيل سجل النشاط كانت بتتخزن بالنص المترجم وقت العملية، فالسطر
+# اللي بيتكتب والواجهة إنجليزي كان بيفضل إنجليزي لما المستخدم يحول عربي
+# (والعكس). بقت تتخزن في اللغتين مع بعض، والعرض بيختار لغة الواجهة الحالية.
+_I18N_AR = {}
+for _ar_key, _en_value in _I18N_EN.items():
+    if not isinstance(_en_value, str) or not _en_value:
+        continue
+    if _en_value in _I18N_AR:
+        _I18N_AR[_en_value] = None      # أكتر من مفتاح بنفس الإنجليزي: مش واضح
+    else:
+        _I18N_AR[_en_value] = _ar_key
+
+
+def act_pair(text, args=()):
+    """(عربي، إنجليزي) لأي نص تفاصيل في سجل النشاط.
+
+    النص ممكن يكون مفتاح عربي في القاموس، أو نص إنجليزي جاي من t() قبل
+    كده، أو نص حر (اسم جهاز، رسالة خطأ). القالب اللي فيه %s بيتحول للغتين
+    قبل ما يتحط فيه الوسيط، عشان الترتيب يفضل صح في اللغتين.
+    """
+    text = str(text or "")
+    if text in _I18N_EN:
+        ar, en = text, _I18N_EN[text]
+    elif _I18N_AR.get(text):
+        ar, en = _I18N_AR[text], text
+    else:
+        ar, en = text, text
+    if args:
+        try:
+            ar = ar % args
+            en = en % args
+        except (TypeError, ValueError):
+            pass
+    return ar[:300], en[:300]
+
 
 # v1.7.10: آخر محاولة تنبيه كانت بتتخزن نص كامل بلغة ثابتة، فالواجهة التانية
 # كانت بتعرضها بلغة غلط. بقت تتخزن كود، والنص القديم المتخزن بيتحوّل لكود
@@ -1737,7 +1772,7 @@ def activity_user():
         return ""
 
 
-def activity_append(action, ip, result="ok", detail="", user=None, target=""):
+def activity_append(action, ip, result="ok", detail="", user=None, target="", detail_en=""):
     """بيضيف سطر للسجل. أي استثناء هنا مش بيوقف العملية نفسها.
 
     v1.8.0: كل سطر بياخد اسم المستخدم، والتفاصيل بقت تتحسب من مسار العملية
@@ -1753,6 +1788,9 @@ def activity_append(action, ip, result="ok", detail="", user=None, target=""):
         "target": str(target or "")[:120],
         "detail": str(detail or "")[:300],
     }
+    # v1.8.2: نفس التفاصيل بالإنجليزي — بيتخزن بس لو مختلف عن العربي.
+    if detail_en and str(detail_en) != entry["detail"]:
+        entry["detail_en"] = str(detail_en)[:300]
     try:
         line = json.dumps(entry, ensure_ascii=False) + "\n"
         with ACTIVITY_LOCK:
@@ -1769,6 +1807,20 @@ def activity_append(action, ip, result="ok", detail="", user=None, target=""):
                 fh.write(line)
     except Exception:
         pass
+
+
+def activity_localize(rows):
+    """v1.8.2: التفاصيل بتتعرض بلغة الواجهة الحالية من النسختين المتخزنتين.
+
+    قبل كده كانت بتتخزن بلغة الوقت اللي العملية اتعملت فيه، فالسطر اللي
+    بيتكتب والواجهة إنجليزي كان بيفضل إنجليزي لما تتحول عربي.
+    """
+    english = get_lang() == "en"
+    for row in rows or []:
+        other = row.pop("detail_en", "")
+        if english and other:
+            row["detail"] = other
+    return rows
 
 
 def activity_read(since=None, until=None, action=None, limit=2000, user=None, text=None):
@@ -1797,7 +1849,7 @@ def activity_read(since=None, until=None, action=None, limit=2000, user=None, te
                     if text:
                         needle = str(text).strip().lower()
                         hay = " ".join(str(row.get(key) or "") for key in
-                                       ("detail", "target", "user", "action")).lower()
+                                       ("detail", "detail_en", "target", "user", "action")).lower()
                         if needle not in hay:
                             continue
                     rows.append(row)
@@ -7590,7 +7642,7 @@ class Handler(BaseHTTPRequestHandler):
         except (BrokenPipeError, ConnectionResetError):
             pass
 
-    def _log_activity(self, action, result="ok", detail="", target=""):
+    def _log_activity(self, action, result="ok", detail="", target="", args=(), detail_en=None):
         """v1.8.0: سطر سجل نشاط بتفاصيل حقيقية من العملية نفسها.
 
         بيتنادى من مسار العملية، وبيعلّم الطلب إنه اتسجل عشان الهوك العام
@@ -7599,8 +7651,12 @@ class Handler(BaseHTTPRequestHandler):
         try:
             self._activity_logged = True
             user = getattr(self, "user", None) or {}
-            activity_append(action, self.client_address[0], result, detail,
-                            user=user.get("username") or "", target=target)
+            ar, en = act_pair(detail, args)
+            if detail_en is not None:
+                en = str(detail_en)[:300]
+            activity_append(action, self.client_address[0], result, ar,
+                            user=user.get("username") or "", target=target,
+                            detail_en=en)
         except Exception:
             pass
 
@@ -7719,6 +7775,7 @@ class Handler(BaseHTTPRequestHandler):
             needle = _arg("q")
             rows = activity_read(since, until, kind, _arg("limit", "2000"),
                                  user=who, text=needle)
+            activity_localize(rows)
             present, accounts = [], []
             for row in activity_read(None, None, "all", 5000):
                 key = row.get("action")
@@ -8034,23 +8091,28 @@ class Handler(BaseHTTPRequestHandler):
         if not user:
             if why == "disabled":
                 # v1.8.1: الحساب الموقوف رسالته واضحة، مش «باسورد غلط»
-                activity_append("act.login_disabled", ip, "failed",
-                                t("محاولة دخول على حساب متوقف") + ((" · " + username) if username else ""),
-                                user=username)
+                d_ar, d_en = act_pair("محاولة دخول على حساب متوقف")
+                if username:
+                    d_ar, d_en = d_ar + " · " + username, d_en + " · " + username
+                activity_append("act.login_disabled", ip, "failed", d_ar,
+                                user=username, detail_en=d_en)
                 self._json(403, {"error": t("الحساب ده متوقف، رجع للأدمن"), "disabled": True})
                 return
             note_login_failure(ip)
             safe_print(t("[Lan Monitoring] محاولة دخول غلط من %s") % ip)
-            activity_append("act.login_failed", ip, "failed",
-                            t("باسورد غلط") + ((" · " + username) if username else ""),
-                            user=username)
+            d_ar, d_en = act_pair("باسورد غلط")
+            if username:
+                d_ar, d_en = d_ar + " · " + username, d_en + " · " + username
+            activity_append("act.login_failed", ip, "failed", d_ar,
+                            user=username, detail_en=d_en)
             alert_login(ip, False, username)
             self._json(401, {"error": t("اسم المستخدم أو الباسورد غلط")})
             return
         clear_login_failures(ip)
         token = STORE.create_session(user["id"])
         STORE.touch_login(user["id"], ip)
-        activity_append("act.login_ok", ip, "ok", t("دخول ناجح"), user=user["username"])
+        d_ar, d_en = act_pair("دخول ناجح")
+        activity_append("act.login_ok", ip, "ok", d_ar, user=user["username"], detail_en=d_en)
         alert_login(ip, True, user["username"])
         self._json(200, {"ok": True, "user": {"username": user["username"],
                                               "perms": dict(user.get("perms") or {})}},
@@ -8059,8 +8121,9 @@ class Handler(BaseHTTPRequestHandler):
     def _handle_logout(self):
         user = self._current_user() or {}
         if user:
-            activity_append("act.logout", self.client_address[0], "ok", t("خروج"),
-                            user=user.get("username") or "")
+            d_ar, d_en = act_pair("خروج")
+            activity_append("act.logout", self.client_address[0], "ok", d_ar,
+                            user=user.get("username") or "", detail_en=d_en)
         STORE.drop_session(self._cookie_token())
         self._json(200, {"ok": True}, headers=[self._clear_cookie_header()])
 
@@ -8186,11 +8249,11 @@ class Handler(BaseHTTPRequestHandler):
                                          name=str(payload.get("name") or ""),
                                          disabled=bool(payload.get("disabled")))
             if error:
-                self._log_activity("act.user_add", "failed", "%s: %s" % (username, error))
+                self._log_activity("act.user_add", "failed", error, target=username)
                 self._json(400, {"error": error})
                 return
-            self._log_activity("act.user_add", "ok", t("اتضاف حساب: %s") % username,
-                               target=username)
+            self._log_activity("act.user_add", "ok", "اتضاف حساب: %s",
+                               target=username, args=(username,))
             notify_user_change("add", username, ((self.user or {}).get("username") or ""))
             self._json(201, {"user": {"id": user["id"], "username": user["username"]},
                              "users": STORE.users_public()})
@@ -8225,8 +8288,9 @@ class Handler(BaseHTTPRequestHandler):
                     return
                 gone = STORE.drop_user_sessions(user_id)
                 self._log_activity("act.user_signout", "ok",
-                                   t("اتقفلت جلسات %s (%d)") % (user.get("username") or "", gone),
-                                   target=user.get("username") or "")
+                                   "اتقفلت جلسات %s (%d)",
+                                   target=user.get("username") or "",
+                                   args=(user.get("username") or "", gone))
                 self._json(200, {"ok": True, "closed": gone, "users": STORE.users_public()})
                 return
             else:
@@ -8245,16 +8309,20 @@ class Handler(BaseHTTPRequestHandler):
             name = user.get("username") or ""
             if what == "disabled":
                 STORE.drop_user_sessions(user_id)
-                self._log_activity("act.user_disable", "ok", t("اتوقف حساب: %s") % name, target=name)
+                self._log_activity("act.user_disable", "ok", "اتوقف حساب: %s",
+                                   target=name, args=(name,))
                 notify_user_change("disable", name, ((self.user or {}).get("username") or ""))
             elif what == "enabled":
-                self._log_activity("act.user_enable", "ok", t("اتفعل حساب: %s") % name, target=name)
+                self._log_activity("act.user_enable", "ok", "اتفعل حساب: %s",
+                                   target=name, args=(name,))
                 notify_user_change("enable", name, ((self.user or {}).get("username") or ""))
             elif what == "password":
-                self._log_activity("act.user_edit", "ok", t("اتغير باسورد: %s") % name, target=name)
+                self._log_activity("act.user_edit", "ok", "اتغير باسورد: %s",
+                                   target=name, args=(name,))
                 notify_user_change("password", name, ((self.user or {}).get("username") or ""))
             else:
-                self._log_activity("act.user_edit", "ok", t("اتعدل حساب: %s") % name, target=name)
+                self._log_activity("act.user_edit", "ok", "اتعدل حساب: %s",
+                                   target=name, args=(name,))
                 notify_user_change("edit", name, ((self.user or {}).get("username") or ""))
             self._json(200, {"user": {"id": user["id"], "username": user["username"]},
                              "users": STORE.users_public()})
@@ -8318,8 +8386,8 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(400, {"error": "ids required"})
                 return
             res = STORE.mark_incidents_read(ids if isinstance(ids, list) else [], everything)
-            self._log_activity("act.incidents_read", "ok",
-                               t("اتعلم %d حادثة كمقروءة") % int((res or {}).get("changed") or 0))
+            self._log_activity("act.incidents_read", "ok", "اتعلم %d حادثة كمقروءة",
+                               args=(int((res or {}).get("changed") or 0),))
             self._json(200, res)
             return
         if path == "/api/incidents/delete":
@@ -8328,17 +8396,17 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(400, {"error": "ids required"})
                 return
             res = STORE.delete_incidents(ids)
-            self._log_activity("act.incident_delete", "ok",
-                               t("اتمسح %d حادثة") % len(ids))
+            self._log_activity("act.incident_delete", "ok", "اتمسح %d حادثة",
+                               args=(len(ids),))
             self._json(200, res)
             return
         if path == "/api/incidents/clear":
             self._json(200, STORE.clear_incidents())
-            self._log_activity("act.incidents_clear", "ok", t("اتمسح سجل الانقطاعات"))
+            self._log_activity("act.incidents_clear", "ok", "اتمسح سجل الانقطاعات")
             return
         if path == "/api/wan/events/clear":
             self._json(200, STORE.clear_wan_events())
-            self._log_activity("act.wan_events_clear", "ok", t("اتمسح سجل أحداث الخطوط"))
+            self._log_activity("act.wan_events_clear", "ok", "اتمسح سجل أحداث الخطوط")
             return
         if path == "/api/wan/events/read":
             ids = payload.get("ids") if isinstance(payload, dict) else None
@@ -8347,8 +8415,8 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(400, {"error": "ids required"})
                 return
             res = STORE.wan_events_mark_read(ids if isinstance(ids, list) else [], everything)
-            self._log_activity("act.wan_events_read", "ok",
-                               t("اتعلم %d حدث خط كمقروء") % int((res or {}).get("changed") or 0))
+            self._log_activity("act.wan_events_read", "ok", "اتعلم %d حدث خط كمقروء",
+                               args=(int((res or {}).get("changed") or 0),))
             self._json(200, res)
             return
         if path == "/api/wan/events/delete":
@@ -8357,7 +8425,8 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(400, {"error": "ids required"})
                 return
             res = STORE.wan_events_delete(ids)
-            self._log_activity("act.wan_events_delete", "ok", t("اتمسح %d حدث خط") % len(ids))
+            self._log_activity("act.wan_events_delete", "ok", "اتمسح %d حدث خط",
+                               args=(len(ids),))
             self._json(200, res)
             return
         if path == "/api/hosts/reorder":
@@ -8378,9 +8447,9 @@ class Handler(BaseHTTPRequestHandler):
                 return
             # فحص فوري عشان الكارت يبان فيه حاجة على طول
             threading.Thread(target=MONITOR.check_now, args=(host["id"],), daemon=True).start()
-            self._log_activity("act.host_add", "ok",
-                               t("جهاز جديد: %s (%s)") % (host.get("name") or "?", host.get("target") or "?"),
-                               target=host.get("name") or "")
+            self._log_activity("act.host_add", "ok", "جهاز جديد: %s (%s)",
+                               target=host.get("name") or "",
+                               args=(host.get("name") or "?", host.get("target") or "?"))
             self._json(201, {"host": host})
 
         elif path == "/api/hosts/bulk":
@@ -8405,8 +8474,8 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(400, {"error": first, "errors": errors})
                 return
             safe_print(t("[Lan Monitoring] اتضاف %d جهاز من الاكتشاف") % len(added))
-            self._log_activity("act.host_bulk", "ok",
-                               t("اتضاف %d جهاز من الاكتشاف") % len(added))
+            self._log_activity("act.host_bulk", "ok", "اتضاف %d جهاز من الاكتشاف",
+                               args=(len(added),))
             self._json(201, {"added": added, "errors": errors})
 
         elif path == "/api/discover":
@@ -8481,9 +8550,9 @@ class Handler(BaseHTTPRequestHandler):
                 self._log_activity("act.line_add", "failed", str(error))
                 self._json(400, {"error": error})
                 return
-            self._log_activity("act.line_add", "ok",
-                               t("خط جديد: %s (%s)") % (line.get("name") or "?", line.get("ifname") or "?"),
-                               target=line.get("name") or "")
+            self._log_activity("act.line_add", "ok", "خط جديد: %s (%s)",
+                               target=line.get("name") or "",
+                               args=(line.get("name") or "?", line.get("ifname") or "?"))
             self._json(201, {"line": line})
 
         elif path == "/api/net/check":
@@ -8541,7 +8610,8 @@ class Handler(BaseHTTPRequestHandler):
                 for key in payload:
                     item = SETTING_ITEM.get(str(key), None)
                     if item and not perm_allows(me, "settings", item, True):
-                        self._log_activity("act.settings", "failed", t("مش مسموح بتغيير: %s") % key)
+                        self._log_activity("act.settings", "failed", "مش مسموح بتغيير: %s",
+                                           args=(key,))
                         self._json(403, {"error": t("الحساب ده مش مسموح له بتغيير الإعداد ده"),
                                          "denied": "write", "setting": key})
                         return
@@ -8551,9 +8621,11 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(400, {"error": error})
                 return
             changed = sorted(str(k) for k in (payload or {}).keys()) if isinstance(payload, dict) else []
-            self._log_activity("act.settings", "ok",
-                               (t("اتغيرت إعدادات: %s") % ", ".join(changed)) if changed
-                               else t("اتحفظت الإعدادات"))
+            if changed:
+                d_ar, d_en = act_pair("اتغيرت إعدادات: %s", (", ".join(changed),))
+            else:
+                d_ar, d_en = act_pair("اتحفظت الإعدادات")
+            self._log_activity("act.settings", "ok", d_ar, detail_en=d_en)
             if isinstance(payload, dict) and "allow_lan" in payload:
                 # v1.7.6: الخيار بيسري على طول — بنعيد ربط الاستقبال بعد ما الرد يطلع.
                 allow = bool(STORE.settings.get("allow_lan"))
@@ -8652,10 +8724,12 @@ class Handler(BaseHTTPRequestHandler):
                 return
             threading.Thread(target=MONITOR.check_now, args=(host_id,), daemon=True).start()
             fields = sorted(str(k) for k in (payload or {}).keys()) if isinstance(payload, dict) else []
-            self._log_activity("act.host_edit", "ok",
-                               t("اتعدل جهاز: %s") % (host.get("name") or "?") +
-                               (t(" · الخانات: %s") % ", ".join(fields) if fields else ""),
-                               target=host.get("name") or "")
+            d_ar, d_en = act_pair("اتعدل جهاز: %s", (host.get("name") or "?",))
+            if fields:
+                f_ar, f_en = act_pair(" · الخانات: %s", (", ".join(fields),))
+                d_ar, d_en = d_ar + f_ar, d_en + f_en
+            self._log_activity("act.host_edit", "ok", d_ar,
+                               target=host.get("name") or "", detail_en=d_en)
             self._json(200, {"host": host})
         else:
             self._json(404, {"error": t("مش موجود")})
@@ -8672,9 +8746,9 @@ class Handler(BaseHTTPRequestHandler):
                 self._log_activity("act.user_delete", "failed", str(error))
                 self._json(400, {"error": error})
                 return
-            self._log_activity("act.user_delete", "ok",
-                               t("اتمسح حساب: %s") % (user.get("username") or ""),
-                               target=user.get("username") or "")
+            self._log_activity("act.user_delete", "ok", "اتمسح حساب: %s",
+                               target=user.get("username") or "",
+                               args=(user.get("username") or "",))
             notify_user_change("delete", user.get("username") or "", ((self.user or {}).get("username") or ""))
             self._json(200, {"deleted": user["id"], "users": STORE.users_public()})
             return
@@ -8684,8 +8758,9 @@ class Handler(BaseHTTPRequestHandler):
             if error:
                 self._json(404, {"error": error})
                 return
-            self._log_activity("act.line_delete", "ok", t("اتمسح خط: %s") % (line.get("name") or "?"),
-                               target=line.get("name") or "")
+            self._log_activity("act.line_delete", "ok", "اتمسح خط: %s",
+                               target=line.get("name") or "",
+                               args=(line.get("name") or "?",))
             self._json(200, {"deleted": line["id"]})
         elif path.startswith("/api/hosts/"):
             host_id = path[len("/api/hosts/"):].strip("/")
@@ -8693,8 +8768,9 @@ class Handler(BaseHTTPRequestHandler):
             if error:
                 self._json(404, {"error": error})
                 return
-            self._log_activity("act.host_delete", "ok", t("اتمسح جهاز: %s") % (host.get("name") or "?"),
-                               target=host.get("name") or "")
+            self._log_activity("act.host_delete", "ok", "اتمسح جهاز: %s",
+                               target=host.get("name") or "",
+                               args=(host.get("name") or "?",))
             self._json(200, {"deleted": host["id"]})
         else:
             self._json(404, {"error": t("مش موجود")})

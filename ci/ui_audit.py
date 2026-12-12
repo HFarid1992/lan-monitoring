@@ -37,8 +37,12 @@ AUDIT_JS = r"""
   var MODE = "__MODE__";
   var ALLOW = __ALLOW__;
   var NEUTRAL = __NEUTRAL__;
+  // v1.8.2: أسماء حقول الإعدادات اللي بتظهر في تفاصيل سجل النشاط (lang, tg_token)
+  // بيانات، مش نص واجهة. بتتشال بحدود الكلمة، مش كجزء من كلمة أكبر.
+  var IDENT = __IDENT__;
   var AR = /[\u0600-\u06FF]/;
   NEUTRAL.sort(function(a, b){ return b.length - a.length; });
+  IDENT.sort(function(a, b){ return b.length - a.length; });
   var LATIN = /[A-Za-z]{3,}/;
   function isData(t){
     for(var i = 0; i < ALLOW.length; i++){ if(ALLOW[i] && t.indexOf(ALLOW[i]) >= 0) return true; }
@@ -50,12 +54,19 @@ AUDIT_JS = r"""
     for(var i = 0; i < NEUTRAL.length; i++){ out = out.split(NEUTRAL[i]).join(" "); }
     return out;
   }
+  function dropIdentifiers(t){
+    for(var i = 0; i < IDENT.length; i++){
+      var re = new RegExp("(^|[^A-Za-z0-9_])" + IDENT[i].replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "($|[^A-Za-z0-9_])", "g");
+      t = t.replace(re, " ");
+    }
+    return t;
+  }
   function wrong(t){
     if(!t) return false;
     if(MODE === "en") return AR.test(t);
     // مسار ملف أو لينك جوه جملة: ده بيانات (فولدر النسخة الاحتياطية، عنوان الفحص)
     if(/(:\/\/|[A-Za-z]:\\|\/[\w.+-]+\/)/.test(t)) return false;
-    return LATIN.test(neutral(t));
+    return LATIN.test(dropIdentifiers(neutral(t)));
   }
   var res = {missing: [], skipped: []};
   function where(node){
@@ -161,8 +172,9 @@ def find_browser(explicit):
 
 
 class Cdp:
-    def __init__(self, ws_url, allow=None, mode="en"):
+    def __init__(self, ws_url, allow=None, mode="en", ident=None):
         self.allow = allow or []
+        self.ident = ident or []
         self.mode = mode
         import websocket  # websocket-client
         self.ws = websocket.create_connection(ws_url, timeout=120)
@@ -181,6 +193,7 @@ class Cdp:
     def audit(self):
         js = (AUDIT_JS
               .replace("__ALLOW__", json.dumps(self.allow, ensure_ascii=False))
+              .replace("__IDENT__", json.dumps(self.ident, ensure_ascii=False))
               .replace("__NEUTRAL__", json.dumps(NEUTRAL_WORDS, ensure_ascii=False))
               .replace("__MODE__", self.mode))
         return self.js(js)
@@ -255,6 +268,17 @@ def data_strings(base, token):
     return names
 
 
+def identifier_strings(base, token):
+    """أسماء حقول الإعدادات — بتظهر في تفاصيل سجل النشاط، وهي بيانات مش نص واجهة."""
+    req = urllib.request.Request(base + "/api/state", headers={"Cookie": "nw_session=" + token})
+    try:
+        state = json.loads(_opener().open(req, timeout=30).read().decode("utf-8"))
+    except Exception:
+        return []
+    keys = [str(key) for key in (state.get("settings") or {}).keys()]
+    return [key for key in keys if key and len(key) > 2]
+
+
 def wait_for(cdp, expression, seconds=30):
     end = time.time() + seconds
     while time.time() < end:
@@ -313,6 +337,7 @@ def main():
     token = login(args.base, args.password)
     set_lang(args.base, token, args.lang)
     # v1.7.6: بيانات الاختبار نفسه (ردود SNMP والاكتشاف المتجاوب عليها تحت) مش نصوص واجهة.
+    identifiers = identifier_strings(args.base, token)
     allow = data_strings(args.base, token) + [
         "read failed", "erp", "erp.company.local", "192.168.1.10", "192.168.1.11",
         "192.168.1.0/24", "aa:bb:cc:dd:ee:01", "Port1", "Port2", "lo", "WAN", "WAN2",
@@ -343,7 +368,7 @@ def main():
         port = int(port_text)
         targets = json.loads(urllib.request.urlopen("http://127.0.0.1:%d/json/list" % port, timeout=10).read().decode())
         page = next(t for t in targets if t.get("type") == "page")
-        cdp = Cdp(page["webSocketDebuggerUrl"], allow, mode=args.lang)
+        cdp = Cdp(page["webSocketDebuggerUrl"], allow, mode=args.lang, ident=identifiers)
         cdp.call("Page.enable")
         cdp.call("Network.enable")
         cdp.call("Emulation.setDeviceMetricsOverride", width=args.width, height=args.height,
