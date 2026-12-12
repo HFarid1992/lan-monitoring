@@ -210,7 +210,7 @@ var LM_AR_EN = {
   "الأجهزة": "Devices",
   "الأجهزة الواقعة، انقطاعات آخر ٢٤ ساعة، متوسط التأخير، وحالة الخطوط.": "Devices down, incidents in the last 24 hours, average latency and the line states.",
   "الأجهزة وإعداداتها مش هتتأثر.": "Devices and their settings are not affected.",
-  "الأداة بتعمل ping للهدف ده كل دورة، عشان تعرف الراوتر نفسه حي ولا لأ (مختلف عن SNMP).": "The tool pings this target every cycle to know whether the router itself is alive (separate from SNMP).",
+  "الأداة بتعمل ping للهدف ده كل دورة، عشان تعرف الراوتر نفسه حي ولا لأ (مختلف عن SNMP). بيتحسب لوحده من عنوان البورت (أول عنوان في شبكته) وتقدر تغيّره، والخانة إجبارية.": "The tool pings this target every cycle, so it knows whether the router itself is alive (this is separate from SNMP). It fills itself from the port's address (the first address in its subnet) and you can change it; the field is required.",
   "الأداة بتفحص من الجهاز اللي شغالة عليه. لو الأجهزة في شبكة الشركة، شغّلها من جهاز جوّه نفس الشبكة.": "The tool checks from the machine it runs on. If the devices are on the company network, run it from a machine inside that network.",
   "الأرقام مش محدّثة:": "The numbers are not fresh:",
   "الإصدار 1.7.8": "Version 1.7.8",
@@ -610,7 +610,7 @@ var LM_AR_EN = {
   "نصيبه من الترافيك": "its share of the traffic",
   "نوع الفحص": "Check type",
   "هدف ping الإنترنت": "Internet ping target",
-  "هدف ping للراوتر (اختياري)": "Router ping target (optional)",
+  "هدف ping للراوتر": "Ping target for the router",
   "هنبعت كود من 6 أرقام على تليجرام الحساب اللي متسجل في إعدادات الأداة.": "We will send a 6-digit code to the Telegram chat saved in the tool's settings.",
   "هوية الشركة": "Company branding",
   "هيتبعت على شات تليجرام المسجل في إعدادات الأداة": "Sent to the Telegram chat saved in the tool's settings",
@@ -663,6 +663,7 @@ var LM_AR_EN = {
 };
 
 var LM_T = {
+  "wan.pingRequired": ["اكتب جيت واي البورت (هدف الـping) — الخانة دي إجبارية", "Type the port's gateway (the ping target) - this field is required"],
   "wan.keywordsRequired": ["اكتب الكلمة اللي بتظهر في رسائل Sophos للخط ده (زي Port3)", "Type the keyword that appears in this line's Sophos messages (for example Port3)"],
   "act.count": ["{n} عملية", "{n} operation(s)"],
   "act.ok": ["نجحت", "ok"],

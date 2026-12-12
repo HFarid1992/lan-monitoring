@@ -151,3 +151,52 @@ data, error = store.wan_interfaces()
 check(error is None, "the diagnostics read works (%s)" % error)
 shown = [row["descr"] for row in (data or {}).get("interfaces", [])]
 check(shown == ["Port1"], "the diagnostics list keeps the port and drops the internals (%s)" % shown)
+
+
+# ---- 6) the gateway comes from the routing table when the device answers ----
+def fake_routes(cidr_rows, old_rows):
+    def walk(host, community, base, port=161, timeout=None, max_rows=None):
+        if base == app.IP_CIDR_ROUTE_DEST:
+            return cidr_rows, None
+        if base == app.IP_ROUTE_DEST:
+            return old_rows, None
+        return [], None
+
+    def request(host, community, oids, pdu_tag=0xA0, port=161, timeout=None):
+        out = []
+        for oid in oids:
+            if oid.startswith(app.IP_CIDR_ROUTE_NEXTHOP + "."):
+                out.append((oid, "ip", "192.0.2.1"))
+            elif oid.startswith(app.IP_CIDR_ROUTE_IFINDEX + "."):
+                out.append((oid, "int", 3))
+            elif oid.startswith(app.IP_ROUTE_NEXTHOP + "."):
+                out.append((oid, "ip", "198.51.100.1"))
+            elif oid.startswith(app.IP_ROUTE_IFINDEX + "."):
+                out.append((oid, "int", 9))
+            else:
+                out.append((oid, "int", 0))
+        return out, None
+
+    app.snmp_walk = walk
+    app.snmp_request = request
+
+
+fake_routes([(app.IP_CIDR_ROUTE_DEST + ".0.0.0.0.0.0.0.0", "ip", "0.0.0.0")], [])
+gateways, source = app.snmp_default_gateways("10.0.0.1", "public")
+check(source == "ipCidrRouteTable", "the modern routing table answers (%s)" % source)
+check(gateways.get(3) == "192.0.2.1", "the default route gives the real next hop (%s)" % gateways)
+
+fake_routes([], [(app.IP_ROUTE_DEST + ".0.0.0.0", "ip", "0.0.0.0")])
+gateways, source = app.snmp_default_gateways("10.0.0.1", "public")
+check(source == "ipRouteTable", "the old routing table is the fallback (%s)" % source)
+check(gateways.get(9) == "198.51.100.1", "the old table gives the next hop (%s)" % gateways)
+
+fake_routes([], [])
+gateways, source = app.snmp_default_gateways("10.0.0.1", "public")
+check(gateways == {} and source == "none", "no route answers none (%s)" % source)
+
+print()
+if FAILS:
+    print("FAILED: %d" % len(FAILS))
+    sys.exit(1)
+print("all routing checks passed")
