@@ -39,6 +39,7 @@ import os
 import re
 import shutil
 import socket
+import ssl
 import subprocess
 import sys
 import tempfile
@@ -157,6 +158,9 @@ class FakeRelease(http.server.BaseHTTPRequestHandler):
         self.wfile.write(data)
 
 
+TLS_PORT = 8443
+
+
 def dashboard_version(port, password):
     """Sign in to the dashboard that came back and read the version it serves.
 
@@ -164,8 +168,11 @@ def dashboard_version(port, password):
     only be read after signing in. This is the same gate smoke.ps1 goes through.
     Returns (version from /api/state, the version labels found in the footer).
     """
-    base = "http://127.0.0.1:%d" % port
-    opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+    # v1.7.6: الخدمة بتشتغل HTTPS بشهادة موقعة ذاتيًا، والبورت الافتراضي 8443.
+    base = "https://127.0.0.1:%d" % TLS_PORT
+    ctx = ssl._create_unverified_context()
+    opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()),
+                                         urllib.request.HTTPSHandler(context=ctx))
     for path, body in (("/api/setup", {"password": password, "password2": password}),
                        ("/api/login", {"password": password})):
         try:

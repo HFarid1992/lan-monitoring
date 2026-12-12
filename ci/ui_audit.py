@@ -17,6 +17,7 @@ import json
 import os
 import re
 import shutil
+import ssl
 import subprocess
 import sys
 import tempfile
@@ -30,14 +31,31 @@ ARABIC = re.compile(r"[\u0600-\u06FF]")
 
 AUDIT_JS = r"""
 (function(){
-  // بعد ما الصفحة تترجم نفسها للإنجليزي، أي نص عربي لسه موجود في الـDOM معناه
-  // نص اتضاف من غير مدخل في جدول الترجمة — وده بالظبط اللي حصل في 1.7.1. بنمشي
-  // على كل الـDOM مش على الظاهر بس، عشان الأقسام المخفية تتحسب كمان.
-  // أسماء الأجهزة اللي المستخدم كاتبها بيانات مش نصوص واجهة
+  // v1.7.6: الفحص في الاتجاهين. عربي في واجهة إنجليزي غلط، وإنجليزي في واجهة
+  // عربي غلط برضه. الاستثناء الوحيد هو اللي المستخدم بيكتبه بنفسه (أسماء الأجهزة
+  // والخطوط) والكلمات المحايدة اللي مبتترجمش (ms, PDF, SNMP, IP, ...).
+  var MODE = "__MODE__";
   var ALLOW = __ALLOW__;
+  var NEUTRAL = __NEUTRAL__;
+  var AR = /[\u0600-\u06FF]/;
+  NEUTRAL.sort(function(a, b){ return b.length - a.length; });
+  var LATIN = /[A-Za-z]{3,}/;
   function isData(t){
     for(var i = 0; i < ALLOW.length; i++){ if(ALLOW[i] && t.indexOf(ALLOW[i]) >= 0) return true; }
     return false;
+  }
+  // الكلمات المحايدة: أسماء البروتوكولات والوحدات والامتدادات — نفسها في اللغتين.
+  function neutral(t){
+    var out = t;
+    for(var i = 0; i < NEUTRAL.length; i++){ out = out.split(NEUTRAL[i]).join(" "); }
+    return out;
+  }
+  function wrong(t){
+    if(!t) return false;
+    if(MODE === "en") return AR.test(t);
+    // مسار ملف أو لينك جوه جملة: ده بيانات (فولدر النسخة الاحتياطية، عنوان الفحص)
+    if(/(:\/\/|[A-Za-z]:\\|\/[\w.+-]+\/)/.test(t)) return false;
+    return LATIN.test(neutral(t));
   }
   var res = {missing: [], skipped: []};
   function where(node){
@@ -50,31 +68,78 @@ AUDIT_JS = r"""
     }
     return bits.join(" < ");
   }
+  function consider(kind, text, node){
+    if(!wrong(text)) return;
+    var el = node.nodeType === 1 ? node : node.parentElement;
+    if(!el) return;
+    if(el.closest("script, style")) return;
+    if(el.closest("[data-nt], #hLang") || isData(text)){ res.skipped.push({text: (text || "").trim().slice(0, 80), where: where(node)}); return; }
+    res.missing.push({kind: kind, text: (text || "").trim().slice(0, 160), where: where(node)});
+  }
   var w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, null, false);
   var n;
-  while((n = w.nextNode())){
-    var t = n.nodeValue || "";
-    if(!/[\u0600-\u06FF]/.test(t)) continue;
-    var p = n.parentElement;
-    if(!p) continue;
-    // [data-nt] بيتكتب من JS بـL()، ومفتاح اللغة وأسماء الأجهزة بيانات مش واجهة
-    if(p.closest("script, style")) continue;
-    if(p.closest("[data-nt], #hLang") || isData(t)){ res.skipped.push({text: t.trim(), where: where(n)}); continue; }
-    res.missing.push({kind: "text", text: t.trim(), where: where(n)});
-  }
+  while((n = w.nextNode())){ consider("text", n.nodeValue || "", n); }
   var els = document.querySelectorAll("[title],[placeholder],[aria-label]");
   for(var i = 0; i < els.length; i++){
     for(var a = 0; a < 3; a++){
       var attr = ["title", "placeholder", "aria-label"][a];
-      var v = els[i].getAttribute(attr);
-      if(!v || !/[\u0600-\u06FF]/.test(v)) continue;
-      if(els[i].closest("[data-nt], #hLang") || isData(v)){ res.skipped.push({kind: attr, text: v, where: where(els[i])}); continue; }
-      res.missing.push({kind: attr, text: v, where: where(els[i])});
+      consider(attr, els[i].getAttribute(attr) || "", els[i]);
     }
   }
   return res;
 })()
 """
+
+
+# كلمات بتفضل زي ما هي في اللغتين: أسماء بروتوكولات ووحدات وامتدادات ملفات.
+NEUTRAL_WORDS = [
+    "Mbps", "Kbps", "Gbps", "ms", "GB", "MB", "KB", "TB", "GHz", "MHz",
+    "CSV", "PDF", "SNMP", "TCP", "UDP", "HTTP", "HTTPS", "ICMP", "DNS", "DHCP",
+    "ARP", "LLDP", "LAN", "WAN", "VLAN", "MAC", "OID", "API", "URL", "ID", "IDs",
+    "IP", "IPs", "ifIndex", "Port", "Ping", "ping", "OK", "JSON", "json", "txt",
+    "APPDATA", "LanMonitoring", "Lan", "Monitoring", "Windows", "Telegram",
+    "GitHub", "Excel", "RESTORE", "EVAS", "PDFs", "CSV,", "ms,",
+    # أسماء منتجات ومصطلحات فنية بتفضل زي ما هي في اللغتين
+    "Sophos", "syslog", "community", "SNMP", "ChaCha20", "Poly1305", "BotFather",
+    "PNG", "JPG", "WEBP", "GIF", "backups", "hosts.json", "incidents.json",
+    "wan.json", "settings.json", "checksums.txt", "seed.json", "lanmonitoring.log",
+    "logs/", "http://", "https://", "www.", "gstatic", "generate_204", "public",
+    "English", "\u0627\u0644\u0639\u0631\u0628\u064a\u0629", "erp.company.local",
+    "AAH", "Mbps", "min", "max", "services.msc", "msc", "Startup", "Chat ID",
+    "crt", "pem", "der", "Backups", "https", "http", "README", "readme",
+    "PowerShell", "Run with PowerShell", "powershell", "ps1",
+]
+
+
+# الأطول الأول: عشان "hosts.json" تتشال قبل "json" و"checksums.txt" قبل "txt".
+NEUTRAL_WORDS.sort(key=len, reverse=True)
+
+
+# v1.7.6: الأداة بتتكلم HTTPS بشهادة موقعة ذاتيًا لكل تسطيب. الفحص بيقبل الشهادة
+# دي بالذات (--cafile) أو بيتجاهل التحقق (--insecure) لو مش معانا.
+SSL_CONTEXT = None
+
+
+def use_tls(base, cafile="", insecure=False):
+    global SSL_CONTEXT
+    if not base.lower().startswith("https"):
+        SSL_CONTEXT = None
+        return
+    if cafile:
+        SSL_CONTEXT = ssl.create_default_context(cafile=cafile)
+    elif insecure:
+        SSL_CONTEXT = ssl._create_unverified_context()
+    else:
+        SSL_CONTEXT = ssl.create_default_context()
+
+
+def _opener(jar=None):
+    handlers = []
+    if jar is not None:
+        handlers.append(urllib.request.HTTPCookieProcessor(jar))
+    if SSL_CONTEXT is not None:
+        handlers.append(urllib.request.HTTPSHandler(context=SSL_CONTEXT))
+    return urllib.request.build_opener(*handlers)
 
 
 def find_browser(explicit):
@@ -96,8 +161,9 @@ def find_browser(explicit):
 
 
 class Cdp:
-    def __init__(self, ws_url, allow=None):
+    def __init__(self, ws_url, allow=None, mode="en"):
         self.allow = allow or []
+        self.mode = mode
         import websocket  # websocket-client
         self.ws = websocket.create_connection(ws_url, timeout=120)
         self.next_id = 0
@@ -113,7 +179,11 @@ class Cdp:
                 return msg.get("result", {})
 
     def audit(self):
-        return self.js(AUDIT_JS.replace("__ALLOW__", json.dumps(self.allow, ensure_ascii=False)))
+        js = (AUDIT_JS
+              .replace("__ALLOW__", json.dumps(self.allow, ensure_ascii=False))
+              .replace("__NEUTRAL__", json.dumps(NEUTRAL_WORDS, ensure_ascii=False))
+              .replace("__MODE__", self.mode))
+        return self.js(js)
 
     def js(self, expression):
         res = self.call("Runtime.evaluate", expression=expression, returnByValue=True, awaitPromise=True)
@@ -131,7 +201,7 @@ class Cdp:
 
 def login(base, password):
     jar = http.cookiejar.CookieJar()
-    op = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
+    op = _opener(jar)
 
     def post(path, body):
         req = urllib.request.Request(base + path, data=json.dumps(body).encode(),
@@ -156,14 +226,14 @@ def set_lang(base, token, lang):
     req = urllib.request.Request(base + "/api/settings", data=body, method="POST",
                                  headers={"Content-Type": "application/json",
                                           "Cookie": "nw_session=" + token})
-    urllib.request.urlopen(req, timeout=30).read()
+    _opener().open(req, timeout=30).read()
 
 
 def data_strings(base, token):
     """The user's own device names, so they are not reported as untranslated copy."""
     req = urllib.request.Request(base + "/api/state", headers={"Cookie": "nw_session=" + token})
     try:
-        state = json.loads(urllib.request.urlopen(req, timeout=30).read().decode("utf-8"))
+        state = json.loads(_opener().open(req, timeout=30).read().decode("utf-8"))
     except Exception:
         return []
     names = []
@@ -172,6 +242,16 @@ def data_strings(base, token):
             value = (host or {}).get(key)
             if isinstance(value, str) and value.strip() and value not in names:
                 names.append(value.strip())
+    # v1.7.6: أسماء خطوط الإنترنت برضه بيانات المستخدم، مش نصوص واجهة.
+    for line in state.get("wan") or state.get("lines") or []:
+        for key in ("name", "label"):
+            value = (line or {}).get(key)
+            if isinstance(value, str) and value.strip() and value not in names:
+                names.append(value.strip())
+    settings = state.get("settings") or {}
+    brand = settings.get("brand_name")
+    if isinstance(brand, str) and brand.strip() and brand not in names:
+        names.append(brand.strip())
     return names
 
 
@@ -216,20 +296,27 @@ def main():
     ap.add_argument("--password", required=True)
     ap.add_argument("--out", required=True)
     ap.add_argument("--browser", default="")
+    ap.add_argument("--cafile", default="", help="the certificate the app generated (for https)")
+    ap.add_argument("--insecure", action="store_true", help="do not verify the certificate")
     ap.add_argument("--lang", choices=["en", "ar"], default="en")
     ap.add_argument("--width", type=int, default=480)
     ap.add_argument("--height", type=int, default=1000)
     args = ap.parse_args()
 
     os.makedirs(args.out, exist_ok=True)
+    use_tls(args.base, args.cafile, args.insecure)
     token = login(args.base, args.password)
     set_lang(args.base, token, args.lang)
-    allow = data_strings(args.base, token)
+    # v1.7.6: بيانات الاختبار نفسه (ردود SNMP والاكتشاف المتجاوب عليها تحت) مش نصوص واجهة.
+    allow = data_strings(args.base, token) + [
+        "read failed", "erp", "erp.company.local", "192.168.1.10", "192.168.1.11",
+        "192.168.1.0/24", "aa:bb:cc:dd:ee:01", "Port1", "Port2", "lo", "WAN", "WAN2",
+    ]
     browser = find_browser(args.browser)
     profile = tempfile.mkdtemp(prefix="uiaudit-")
     proc = subprocess.Popen([browser, "--headless=new", "--remote-debugging-port=0",
                              "--user-data-dir=" + profile, "--no-first-run", "--no-default-browser-check",
-                             "--disable-gpu", "--hide-scrollbars", "about:blank"],
+                             "--disable-gpu", "--hide-scrollbars", "--ignore-certificate-errors", "about:blank"],
                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
         port_file = os.path.join(profile, "DevToolsActivePort")
@@ -241,7 +328,7 @@ def main():
             port = int(fh.readline().strip())
         targets = json.loads(urllib.request.urlopen("http://127.0.0.1:%d/json/list" % port, timeout=10).read().decode())
         page = next(t for t in targets if t.get("type") == "page")
-        cdp = Cdp(page["webSocketDebuggerUrl"], allow)
+        cdp = Cdp(page["webSocketDebuggerUrl"], allow, mode=args.lang)
         cdp.call("Page.enable")
         cdp.call("Network.enable")
         cdp.call("Emulation.setDeviceMetricsOverride", width=args.width, height=args.height,
@@ -591,7 +678,9 @@ def main():
         report["language_persist"]["held"] = bool(held and theme_held)
 
         print(json.dumps(report, ensure_ascii=False, indent=2))
-        bad = len(report["whole_page"]["missing"]) if args.lang == "en" else 0
+        # v1.7.6: الاتجاهين بيفشلوا النشر. قبل كده كان الإنجليزي هو اللي بيتحسب بس،
+        # فالنص الإنجليزي في واجهة عربي كان بيعدي.
+        bad = len(report["whole_page"]["missing"])
         if not report["log_badge"].get("hidden_when_zero"):
             bad += 1
             print("FAIL the Log badge still renders something at zero unread: %s" % report["log_badge"])
@@ -605,27 +694,40 @@ def main():
         if report["external_links"]:
             bad += 1
             print("FAIL a link navigates the page away instead of opening a new tab: %s" % report["external_links"])
+        bad_screens = {k: v.get("missing") for k, v in (report.get("screens") or {}).items() if v.get("missing")}
+        for key in ("host_modal", "wan_modal", "wan_walk", "wan_walk_empty", "wan_walk_error",
+                    "discover_modal", "discover_results", "settings_list", "startup_section",
+                    "backup_section", "folder_browser", "factory_dialog", "update_window",
+                    "download_offer", "auto_backup_pw"):
+            if (report.get(key) or {}).get("missing"):
+                bad_screens[key] = report[key]["missing"]
+        if bad_screens:
+            bad += 1
+            print("FAIL the wrong language is still rendered in the %s UI on: %s"
+                  % (args.lang, json.dumps(bad_screens, ensure_ascii=False)[:1200]))
         if args.lang == "en":
-            bad_screens = {k: v.get("missing") for k, v in (report.get("screens") or {}).items() if v.get("missing")}
-            for key in ("host_modal", "wan_modal", "wan_walk", "wan_walk_empty", "wan_walk_error",
-                        "discover_modal", "discover_results"):
-                if (report.get(key) or {}).get("missing"):
-                    bad_screens[key] = report[key]["missing"]
-            if bad_screens:
-                bad += 1
-                print("FAIL Arabic is still rendered in the English UI on: %s"
-                      % json.dumps(bad_screens, ensure_ascii=False)[:800])
             for key in ("wan_walk_msg", "wan_walk_empty_msg"):
                 val = report.get(key) or ""
                 if ARABIC.search(val):
                     bad += 1
                     print("FAIL %s is still Arabic: %s" % (key, val))
+        else:
+            for key in ("wan_walk_msg", "wan_walk_empty_msg", "settings_list_text",
+                        "startup_section_text", "backup_section_text", "update_modal_text",
+                        "download_offer_text"):
+                val = report.get(key) or ""
+                cleaned = val
+                for word in NEUTRAL_WORDS:
+                    cleaned = cleaned.replace(word, " ")
+                if re.search(r"[A-Za-z]{3,}", cleaned):
+                    bad += 1
+                    print("FAIL %s still has English in the Arabic UI: %s" % (key, cleaned[:300]))
         if not report["language_persist"]["held"]:
             bad += 1
             print("FAIL the %s UI did not hold its language and theme across a reload, a tab switch and a modal: %s"
                   % (args.lang, report["language_persist"]))
-        print("\nLANGUAGE %s / ARABIC LEFT IN THE ENGLISH UI: %d (%d strings allowlisted as data)"
-              % (args.lang, bad, len(report["whole_page"]["skipped"])))
+        print("\nLANGUAGE %s / WRONG-LANGUAGE STRINGS IN THE %s UI: %d (%d strings allowlisted as data)"
+              % (args.lang, args.lang, bad, len(report["whole_page"]["skipped"])))
         return 1 if bad else 0
     finally:
         try:

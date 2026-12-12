@@ -49,6 +49,10 @@ jobs:
         run: python ci/test_backup_schedule.py
       - name: Release files (the boot task and the installer)
         run: python ci/test_release_files.py
+      - name: HTTPS certificate, the redirect and the network access switch
+        run: python ci/test_tls.py
+      - name: The language and the direction are settled before the first paint
+        run: python ci/test_page_boot.py
       - name: Update control, end to end against a fake release
         run: python ci/test_update.py
       - name: How the update reaches the user (handoff, download offer) and the lines report

@@ -22,6 +22,20 @@ AR = r"[\u0600-\u06FF]"
 
 # كل مكان بيوصل فيه نص للمستخدم مباشرة. اللي جوه L("عربي", "English") مش بيتحسب،
 # لأن اللي بعد القوس بيبقى L مش علامة اقتباس.
+# v1.7.6: نفس الأماكن، بس للإنجليزي. بعد ما القاموس بقى ملف واحد، أي نص إنجليزي
+# حرفي في مكان بيوصل للشاشة معناه نص مالوش شكل عربي — وده اللي المستخدم شافه في
+# بلوك الخلاصة.
+LATIN = r"[A-Za-z]{3,}"
+SINKS_LATIN = [
+    ("native dialog (confirm/alert/prompt)",
+     re.compile(r"\b(?:confirm|alert|prompt)\s*\(\s*[\"']([^\"']*" + LATIN + r"[^\"']*)[\"']")),
+    ("toast", re.compile(r"\btoast\(\s*[\"']([^\"']*" + LATIN + r"[^\"']*)[\"']")),
+    ("textContent/innerHTML",
+     re.compile(r"\.(?:textContent|innerText|innerHTML)\s*=\s*[\"']([^\"']*" + LATIN + r"[^\"']*)[\"']")),
+    ("title/placeholder", re.compile(r"\.(?:title|placeholder)\s*=\s*[\"']([^\"']*" + LATIN + r"[^\"']*)[\"']")),
+    ("document.title", re.compile(r"document\.title\s*=\s*[\"']([^\"']*" + LATIN + r"[^\"']*)[\"']")),
+]
+
 SINKS = [
     ("native dialog (confirm/alert/prompt)",
      re.compile(r"\b(?:confirm|alert|prompt)\s*\(\s*[\"']([^\"']*" + AR + r"[^\"']*)")),
@@ -123,7 +137,17 @@ def _tokens(text):
         i += 1
 
 
-def bare_arabic(html):
+def dictionary_keys(path):
+    """مفاتيح القاموس المشترك (web/i18n.js) — بقى هو المصدر بعد v1.7.6."""
+    try:
+        body = io.open(path, encoding="utf-8").read()
+    except OSError:
+        return set()
+    return {m.group(2) for m in
+            re.finditer(r"""(["'])([^"'\n]*""" + AR + r"""[^"'\n]*)\1\s*:""", body)}
+
+
+def bare_arabic(html, extra_keys=None):
     """Arabic string literals in a page script with no English form."""
     n = len(html)
     toks = list(_tokens(html))
@@ -164,7 +188,7 @@ def bare_arabic(html):
     for m in re.finditer(r"(?<![\w.$])L\s*\(", text):
         l_spans.append((m.end(), paren_end(m.end() - 1)))
 
-    map_keys = set()
+    map_keys = set(extra_keys or ())
     for m in re.finditer(r"""(["'])([^"'\n]*""" + AR + r"""[^"'\n]*)\1\s*:""", text):
         map_keys.add(m.group(2))
 
@@ -241,8 +265,23 @@ def main():
     for label, pattern in SINKS:
         hits = sorted({m.group(1).strip()[:80] for m in pattern.finditer(html)})
         total += len(hits)
-        check(not hits, "every %s string goes through L() (%d bare%s)"
+        check(not hits, "every %s string goes through T() (%d bare%s)"
               % (label, len(hits), (": " + " | ".join(hits[:4])) if hits else ""))
+
+    # ---- v1.7.6: ولا نص إنجليزي حرفي كمان (في الصفحتين)
+    for page_name in ("index.html", "login.html"):
+        page_path = os.path.join(os.path.dirname(path), page_name)
+        try:
+            body = io.open(page_path, encoding="utf-8").read()
+        except OSError:
+            continue
+        for label, pattern in SINKS_LATIN:
+            # نص عربي (اتحسب فوق) أو قطعة HTML (<div ...>) مش نص إنجليزي ظاهر
+            hits = sorted({m.group(1).strip()[:80] for m in pattern.finditer(body)
+                           if not re.search(AR, m.group(1)) and not m.group(1).lstrip().startswith("<")})
+            total += len(hits)
+            check(not hits, "%s: every %s string goes through T() (%d bare%s)"
+                  % (page_name, label, len(hits), (": " + " | ".join(hits[:4])) if hits else ""))
 
     # ---- كل لينك خارجي بيفتح في تاب جديد، عشان اللي المستخدم بيكتبه ميضيعش
     anchors = re.findall(r"<a\b[^>]*>", html, re.I)
@@ -267,7 +306,8 @@ def main():
             body = io.open(page, encoding="utf-8").read()
         except OSError:
             continue
-        bare = bare_arabic(body)
+        shared = dictionary_keys(os.path.join(os.path.dirname(page), "i18n.js"))
+        bare = bare_arabic(body, shared)
         total += len(bare)
         check(not bare, "every Arabic literal in %s has an English form (%d bare%s)"
               % (page, len(bare),

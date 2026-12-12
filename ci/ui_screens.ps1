@@ -11,6 +11,7 @@ param(
     [Parameter(Mandatory)][string]$Exe,
     [Parameter(Mandatory)][string]$Version,
     [int]$Port = 8087,
+    [int]$TlsPort = 8447,
     [string]$OutDir = ''
 )
 $ErrorActionPreference = 'Stop'
@@ -21,24 +22,28 @@ Remove-Item -Recurse -Force $data -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force $data | Out-Null
 if (-not (Test-Path $Exe)) { throw "missing exe: $Exe" }
 
-Write-Host "starting $Exe on port $Port"
-$proc = Start-Process -FilePath $Exe -ArgumentList @('--no-browser', '--port', "$Port", '--data-dir', $data) -PassThru -WindowStyle Hidden
+Write-Host "starting $Exe (HTTPS on $TlsPort, HTTP $Port redirects)"
+# v1.7.6: البرنامج بقى بيتكلم HTTPS بشهادة بيولّدها لكل تسطيب، فالفحص بيمشي على
+# HTTPS بشهادة الفولدر ده بالذات. لو الشهادة مش موجودة أو الـTLS مش شغال، الفحص يفشل.
+$proc = Start-Process -FilePath $Exe -ArgumentList @('--no-browser', '--port', "$Port", '--tls-port', "$TlsPort", '--data-dir', $data) -PassThru -WindowStyle Hidden
+$cert = Join-Path $data 'tls\cert.pem'
 $up = $false
 for ($i = 0; $i -lt 120; $i++) {
-    try {
-        Invoke-WebRequest -Uri "http://127.0.0.1:$Port/api/auth-state" -TimeoutSec 3 -UseBasicParsing | Out-Null
-        $up = $true
-        break
-    } catch { Start-Sleep -Milliseconds 700 }
+    if (Test-Path $cert) {
+        curl.exe -sk --max-time 3 "https://127.0.0.1:$TlsPort/api/auth-state" | Out-Null
+        if ($LASTEXITCODE -eq 0) { $up = $true; break }
+    }
+    Start-Sleep -Milliseconds 700
 }
-if (-not $up) { throw "the app did not answer on port $Port" }
+if (-not $up) { throw "the app did not answer on https://127.0.0.1:$TlsPort (certificate: $cert)" }
+Write-Host ("certificate: " + (Get-Item $cert).Length + " bytes")
 
 $fail = 0
 try {
     foreach ($lang in @('en', 'ar')) {
         $dir = Join-Path $OutDir $lang
         Write-Host "--- $lang"
-        python ci/ui_audit.py --base "http://127.0.0.1:$Port" --password "ui-audit-pass-1" --lang $lang --out $dir
+        python ci/ui_audit.py --base "https://127.0.0.1:$TlsPort" --cafile "$cert" --password "ui-audit-pass-1" --lang $lang --out $dir
         if ($LASTEXITCODE -ne 0) {
             Write-Host "FAIL the $lang UI audit (a string stayed in the wrong language)"
             $fail++

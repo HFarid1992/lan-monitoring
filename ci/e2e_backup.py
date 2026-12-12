@@ -36,7 +36,7 @@ proc = None
 def start():
     global proc
     env = dict(os.environ, LANMONITORING_DATA_DIR=DATA)
-    proc = subprocess.Popen([EXE, "--server", "--no-browser"], env=env)
+    proc = subprocess.Popen([EXE, "--server", "--no-browser", "--no-tls"], env=env)
     for _ in range(60):
         time.sleep(1)
         try:
