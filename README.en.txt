@@ -39,11 +39,19 @@ Everything below explains each piece in detail.
 ==========================================================
 
   1. The sidebar section called Lines is now called WAN in both
-     languages. Everything under it is unchanged: add line, read now,
-     check the internet, interface diagnostics, the line cards and the
-     settings group names.
+     languages. The line cards and the settings group names are
+     unchanged.
 
-  2. This file and the Arabic one were updated to 1.7.10.
+  2. Every button now sits in one place, with nothing repeated:
+     - Under WAN in the sidebar: Add line and Interface diagnostics.
+     - On the WAN page: Read now and Check internet.
+     - Under Network in the sidebar: Add device.
+     - On the network page: Discover devices.
+
+  3. The Telegram alerts are off message is shown in the page's
+     language instead of one fixed language.
+
+  4. This file and the Arabic one were updated to 1.7.10.
 
 
 ==========================================================
@@ -953,8 +961,8 @@ data folder.
  5) Adding a device: every field explained
 ==========================================================
 
-From the dashboard: click the card with  + Add device
-(or "or discover devices on the network" below it, see section 6).
+From the sidebar: under Network, click "Add device".
+To let the tool look for the devices itself, see section 6.
 
 Fields:
 
@@ -1138,8 +1146,8 @@ lines. If you do not have one, skip the whole section.
 
   c) Add the lines
 
-     1. Open the "Lines" tab.
-     2. Click "+ Add line".
+     1. Open the WAN tab.
+     2. Click "Add line" under WAN in the sidebar.
      3. Click "Read firewall interfaces (SNMP)": every interface the
         firewall reports appears.
      4. Click the interface carrying the internet line, give it a
@@ -1189,7 +1197,8 @@ lines. If you do not have one, skip the whole section.
 
   f) Interface diagnostics (when the numbers do not move)
 
-     1. "Lines" tab -> "Interface diagnostics".
+     1. WAN tab -> "Interface diagnostics", under the section in the
+        sidebar.
      2. A table lists every interface: ifIndex, description, state,
         speed, download and upload counters, and which line it is
         bound to.
@@ -1202,7 +1211,7 @@ lines. If you do not have one, skip the whole section.
         means the firewall is not sending gateway/interface
         messages at all.
 
-  g) Also on the "Lines" tab
+  g) Also on the WAN page
 
      - A line showing the last successful firewall read and how long
        ago it was.
@@ -2027,7 +2036,7 @@ Anything that goes wrong with the icon is written to
       2. If there is no bar: tray icon -> Restart.
       3. Still nothing: open the log and read the last ERROR.
 
-  (7) The "Lines" tab is empty or every number shows a dash
+  (7) The WAN tab is empty or every number shows a dash
 
       1. Check SNMP is enabled in the settings and the firewall
          address and community are correct.

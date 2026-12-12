@@ -586,6 +586,22 @@ def t(text):
     return _I18N_EN.get(text, text)
 
 
+# v1.7.10: آخر محاولة تنبيه كانت بتتخزن نص كامل بلغة ثابتة، فالواجهة التانية
+# كانت بتعرضها بلغة غلط. بقت تتخزن كود، والنص القديم المتخزن بيتحوّل لكود
+# وقت العرض، عشان التسطيبات اللي عندها بيانات قديمة تبان صح كمان.
+TG_OFF_TEXTS = (
+    "تنبيهات تليجرام مقفولة أو التوكن/الـchat ناقص",
+    "تنبيهات تليجرام مقفولة أو التوكن أو معرّف المحادثة ناقص",
+    "Telegram alerts are off, or the token/chat is missing",
+)
+
+
+def tg_detail_code(value):
+    """بتحوّل نص تليجرام القديم لكود، وأي نص تاني بترجعه زي ما هو."""
+    text = "" if value is None else str(value)
+    return "tg_off" if text in TG_OFF_TEXTS else text
+
+
 # فحص الإنترنت الحقيقي: عناوين معروفة بترد رد معيّن، فلو المشغّل حاطط
 # صفحة «الرصيد خلص» بدل الرد الأصلي، الفحص يفشل ويعرف إن الإنترنت مش شغال.
 NET_DEFAULT_TARGETS = (
@@ -3391,7 +3407,7 @@ class Store:
                 "enabled": bool(settings.get("digest_enabled", True)),
                 "time": settings.get("digest_time") or "08:00",
                 "last_sent": digest.get("last_sent"),
-                "last_error": digest.get("last_error"),
+                "last_error": tg_detail_code(digest.get("last_error")),
                 "next_at": _next_daily_at(now_dt, settings.get("digest_time") or "08:00").isoformat(timespec="minutes"),
             },
             "autobackup": {
@@ -4989,7 +5005,8 @@ class Store:
             settings["tg_has_token"] = bool(token)
             settings["snmp_has_community"] = bool(community)
             settings["auth_set"] = bool(self.settings.get("auth"))
-            settings["tg_last"] = self.tg_last
+            settings["tg_last"] = (dict(self.tg_last, detail=tg_detail_code(self.tg_last.get("detail")))
+                                    if self.tg_last else None)
             settings["brand_name"] = _clean_brand_name(settings.get("brand_name")) or TOOL_TAGLINE
             settings["brand_has_logo"] = bool(_brand_logo_parts(settings.get("brand_logo"))[1])
             settings.pop("brand_logo", None)
@@ -6407,8 +6424,8 @@ class DigestScheduler(threading.Thread):
         chat = (settings.get("tg_chat") or "").strip()
         if not settings.get("tg_enabled") or not token or not chat:
             # مفيش تليجرام مظبوط: بنسجل المحاولة عشان ما نفضلش نحاول كل 30 ثانية
-            self.store.mark_digest(today, ok=False,
-                                   detail=t("تنبيهات تليجرام مقفولة أو التوكن أو معرّف المحادثة ناقص"))
+            # v1.7.10: بيتخزن كود مش نص، عشان الواجهة تعرضه بلغتها هي.
+            self.store.mark_digest(today, ok=False, detail="tg_off")
             return False
         text = build_digest_text(self.store)
         ok, detail = send_telegram(token, chat, text)

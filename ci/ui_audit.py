@@ -267,6 +267,11 @@ def wait_for(cdp, expression, seconds=30):
     return False
 
 
+def click_action(cdp, ident):
+    """الزرار ممكن يكون في القائمة الجانبية (data-act) أو على الصفحة (id)."""
+    cdp.js("""(function(){var b=document.querySelector('[data-act="%s"]')||document.getElementById('%s'); if(b) b.click();})()""" % (ident, ident))
+
+
 def shot(cdp, path, selector=None, pad=8):
     clip = None
     if selector:
@@ -554,7 +559,7 @@ def main():
         # ---- مودال الجهاز: فاضي، وبعدين كل نوع فحص عشان شرحه يترسم
         cdp.js("""(function(){var b=document.querySelector('[data-tab="devices"]'); if(b) b.click();})()""")
         time.sleep(1.0)
-        cdp.js("""(function(){var b=document.querySelector('[data-act="addDeviceBtn"]'); if(b) b.click();})()""")
+        click_action(cdp, "addDeviceBtn")
         wait_for(cdp, "!document.querySelector('#hostModal').classList.contains('hidden')", 15)
         time.sleep(0.8)
         report["host_modal"] = cdp.audit()
@@ -569,7 +574,7 @@ def main():
         time.sleep(0.4)
 
         # ---- مودال خط الإنترنت، مع قراءة SNMP متجاوب عليها من الاختبار نفسه
-        cdp.js("""(function(){var b=document.querySelector('[data-act="wanAddBtn"]'); if(b) b.click();})()""")
+        click_action(cdp, "wanAddBtn")
         wait_for(cdp, "!document.querySelector('#wanModal').classList.contains('hidden')", 15)
         time.sleep(0.8)
         report["wan_modal"] = cdp.audit()
@@ -623,7 +628,7 @@ def main():
         time.sleep(0.4)
 
         # ---- مودال الاكتشاف، مع نتيجة متجاوب عليها عشان صفوفه وأزراره تترسم
-        cdp.js("""(function(){var b=document.querySelector('[data-act="discBtn"]'); if(b) b.click();})()""")
+        click_action(cdp, "discBtn")
         wait_for(cdp, "!document.querySelector('#discModal').classList.contains('hidden')", 15)
         time.sleep(0.6)
         report["discover_modal"] = cdp.audit()

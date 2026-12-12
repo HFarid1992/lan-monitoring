@@ -1198,9 +1198,14 @@ setTimeout(function(){
       <nav class="snav" id="tabs">
         <button class="tab active" data-tab="home" type="button"><span class="ticon">🏠</span><span class="tlabel">الرئيسية</span></button>
         <button class="tab" data-tab="devices" data-sub="devices" type="button"><span class="ticon">🖥</span><span class="tlabel">الشبكة</span><b class="tcnt hidden" id="hostBadge"></b></button>
-        <div class="subnav hidden" data-sub="devices"></div>
+        <div class="subnav hidden" data-sub="devices">
+          <button class="setrow" type="button" id="addDeviceBtn"><span class="sicon">＋</span><span class="sname">إضافة جهاز</span></button>
+        </div>
         <button class="tab" data-tab="lines" data-sub="lines" type="button"><span class="ticon">🛰</span><span class="tlabel">WAN</span><b class="tcnt hidden" id="wanBadge"></b></button>
-        <div class="subnav hidden" data-sub="lines"></div>
+        <div class="subnav hidden" data-sub="lines">
+          <button class="setrow" type="button" id="wanAddBtn"><span class="sicon">＋</span><span class="sname">إضافة خط</span></button>
+          <button class="setrow" type="button" id="diagBtn"><span class="sicon">🩺</span><span class="sname">تشخيص الواجهات</span></button>
+        </div>
         <button class="tab" data-tab="log" type="button"><span class="ticon">📋</span><span class="tlabel">السجل</span><b class="tcnt hidden" id="logBadge"></b></button>
         <button class="tab" data-tab="activity" type="button"><span class="ticon">🧾</span><span class="tlabel">النشاط</span></button>
         <button class="tab" data-tab="reports" type="button"><span class="ticon">📈</span><span class="tlabel" id="repTabLabel">التقارير</span></button>
@@ -1245,7 +1250,6 @@ setTimeout(function(){
     </div>
 
     <div class="actrow" id="devActions">
-      <button class="btn primary small" id="addDeviceBtn" type="button">+ إضافة جهاز</button>
       <button class="btn small" id="discBtn" type="button" title="اكتشاف الأجهزة على الشبكة">اكتشاف الأجهزة</button>
     </div>
 
@@ -1511,10 +1515,8 @@ setTimeout(function(){
     <div class="net-banner hidden" id="netBanner"></div>
     <div class="net-signals hidden" id="netSignals"></div>
     <div class="actrow" id="wanActions">
-      <button class="btn primary small" id="wanAddBtn" type="button">+ إضافة خط</button>
       <button class="btn small" id="wanPollBtn" type="button">قراءة الآن</button>
       <button class="btn small" id="netCheckBtn" type="button">افحص الإنترنت</button>
-      <button class="btn small" id="diagBtn" type="button">تشخيص الواجهات</button>
     </div>
 
     <section class="wan-grid" id="wanGrid"></section>
