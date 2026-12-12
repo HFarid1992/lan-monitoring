@@ -54,9 +54,10 @@ Everything below explains each piece in detail.
      interface, is left out.
 
   4. The router ping target is required now, and it fills itself from
-     the default route the firewall returns (or from the port's subnet
-     when no route is available); you can still change it. When it
-     cannot be worked out the field stays empty and you type it.
+     the default route the firewall returns for the port you picked.
+     When the firewall answers no routing table, or has no default
+     route, the field stays empty and you type it; nothing is guessed.
+     You can still change it.
 
   5. This file and the Arabic one were updated to 1.7.8.
 
