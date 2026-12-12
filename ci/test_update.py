@@ -69,7 +69,11 @@ def free_port():
 # fake release server
 # --------------------------------------------------------------------------
 class FakeRelease:
-    """Serves /repos/<repo>/releases/latest and /assets/<name> from a folder."""
+    """Serves the release API, the releases/latest redirect and /assets/<name>.
+
+    v1.7.13: الفحص بقى بيقرا التحويل بتاع releases/latest مش الـAPI، فالمخدم
+    بيرد 302 على مسار التحويل وبيرد JSON على مسار الـAPI اللي تحت /api/.
+    """
 
     def __init__(self, assets_dir):
         self.assets_dir = assets_dir
@@ -83,7 +87,16 @@ class FakeRelease:
 
             def do_GET(self):
                 path = self.path.split("?")[0]
-                if path.startswith("/repos/") and path.endswith("/releases/latest"):
+                if path.endswith("/releases/latest") and not path.startswith("/api/"):
+                    # نفس سلوك GitHub: تحويل على صفحة التاج
+                    tag = str((outer.payload or {}).get("tag_name") or "v0.0.0")
+                    target = outer.base + path[:-len("/releases/latest")] + "/releases/tag/" + tag
+                    self.send_response(302)
+                    self.send_header("Location", target)
+                    self.send_header("Content-Length", "0")
+                    self.end_headers()
+                    return
+                if path.startswith("/api/repos/") and path.endswith("/releases/latest"):
                     if outer.status != 200:
                         self.send_response(outer.status)
                         self.end_headers()
@@ -249,7 +262,7 @@ class App:
         self.base = "http://127.0.0.1:%d" % self.port
         env = dict(os.environ)
         env["LANMONITORING_DATA_DIR"] = data_dir
-        env["LANMON_UPDATE_API_BASE"] = api_base
+        env["LANMON_UPDATE_API_BASE"] = api_base + "/api"
         env["LANMON_UPDATE_WEB_BASE"] = api_base
         env["LANMON_UPDATE_INSTALL_DIR"] = install_dir
         env["LANMON_UPDATE_NO_SWAP"] = "1"

@@ -7524,6 +7524,8 @@ class Handler(BaseHTTPRequestHandler):
         elif path == "/api/auth-state":
             self._json(200, {
                 "needs_setup": not STORE.has_password(),
+                # v1.7.13: أكتر من حساب = لازم اسم مستخدم في الدخول
+                "multi_user": len(STORE.users_public()) > 1,
                 "user_name": str(STORE.settings.get("user_name") or ""),
                 "authenticated": self._is_authed(),
                 "has_logo": bool(brand_logo_bytes()[1]),

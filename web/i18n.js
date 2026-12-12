@@ -1196,6 +1196,8 @@ var LM_T = {
   "tab.lines": ["خطوط الإنترنت", "WAN"],
   "اليوزر": "User",
   "اسمك": "Your name",
+  "اسم المستخدم": "Username",
+  "اكتب اسم المستخدم": "Type your username",
   "الاسم": "Name",
   "اكتب اسمك": "Type your name",
   "act.colUser": ["اليوزر", "User"],

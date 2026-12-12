@@ -315,6 +315,8 @@ setTimeout(function(){
     }, 1000);
   }
 
+  var multiUser = false;
+
   function applyState(info){
     if(info.authenticated){ location.replace("/"); return; }
     mode = info.needs_setup ? "setup" : "login";
@@ -329,8 +331,16 @@ setTimeout(function(){
     }
     if(info.tagline) $("tagline").textContent = info.tagline;
     forgotOk = !!info.forgot_available;
-    // v1.7.13: اسم واحد للبرنامج — بيتسجل في أول تشغيل أو من شاشة الدخول
-    if(info.user_name) $("uname").value = info.user_name;
+    // v1.7.13: مع أكتر من حساب، الخانة بتبقى «اسم المستخدم» وبتتطلب.
+    // على حساب واحد بس، الاسم بيفضل زي ما كان للتوضيح ومش شرط.
+    multiUser = !!info.multi_user;
+    if(multiUser){
+      $("userLabel").textContent = "اسم المستخدم";
+      $("uname").value = "";
+      $("uname").setAttribute("autocomplete", "username");
+    } else if(info.user_name){
+      $("uname").value = info.user_name;
+    }
 
     if(mode === "setup"){
       $("userLabel").textContent = "اسمك";
@@ -368,6 +378,7 @@ setTimeout(function(){
     if(!password){ showError("اكتب الباسورد"); return; }
     var name = ($("uname").value || "").trim();
     if(mode === "setup" && !name){ showError("اكتب اسمك"); return; }
+    if(mode !== "setup" && multiUser && !name){ showError("اكتب اسم المستخدم"); return; }
     var payload = {password: password, name: name};
     var url = "/api/login";
     if(mode === "setup"){
