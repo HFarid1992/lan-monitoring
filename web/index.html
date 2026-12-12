@@ -899,17 +899,22 @@
 
   /* ---------- جدول الانقطاعات ---------- */
   .dlog{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden}
-  /* v1.8.0: السجل بقى صفحتين، كل واحدة كارت لوحدها: سجلات الشبكة وسجل البرنامج */
-  #logsNetCard .logsec,#logsAppCard .logsec{padding:12px}
-  #logsNetCard .logsec + .logsec{border-top:1px solid var(--line)}
-  #logsNetCard .logsec-hd{display:flex;align-items:center;justify-content:space-between;
-    gap:9px;flex-wrap:wrap;margin-bottom:9px}
-  #logsNetCard .logsec-hd h4{margin:0;font-size:13.5px;font-weight:700;color:var(--txt)}
-  #logsNetCard .log-head{margin:0 0 10px}
-  #logsNetCard .table-wrap,#logsAppCard .table-wrap{border:0;border-radius:0;box-shadow:none;background:transparent}
-  #logsNetCard table.log th{background:transparent}
+  /* v1.8.2: السجل أربع صفحات، كل واحدة كارت لوحدها */
+  #logsIncCard .logsec,#logsWanCard .logsec,#logsHistCard .logsec,#logsAppCard .logsec{padding:12px}
+  #logsIncCard .log-head,#logsWanCard .log-head{margin:0 0 10px}
+  #logsIncCard .table-wrap,#logsWanCard .table-wrap,#logsHistCard .table-wrap{border:0;border-radius:0;box-shadow:none;background:transparent}
+  #logsIncCard table.log th,#logsWanCard table.log th,#logsHistCard table.log th{background:transparent}
   #logsAppCard .diag{margin:0;border:0;border-radius:0;padding:12px;background:transparent}
-  #logsNetCard .empty{margin:0}
+  #logsIncCard .empty,#logsWanCard .empty,#logsHistCard .empty{margin:0}
+  #logsAppCard .log-more{padding:0 12px 12px}
+  /* v1.8.2: «كل الأحداث محفوظة» + قايمة التصدير في كل صفحة سجل */
+  .log-kept{font-size:11px;color:var(--muted2);border:1px solid var(--line);border-radius:999px;
+    padding:1px 8px;white-space:nowrap}
+  .exp-wrap{position:relative;display:inline-block}
+  .exp-menu{position:absolute;inset-inline-end:0;top:calc(100% + 4px);z-index:40;display:flex;
+    flex-direction:column;gap:4px;padding:6px;background:var(--panel);border:1px solid var(--line);
+    border-radius:10px;box-shadow:0 10px 26px rgba(0,0,0,.25)}
+  .exp-menu .btn{justify-content:flex-start}
   /* الاختيار الحالي في القايمة الجانبية */
   #tabs .subnav .setrow[data-logs].active{color:var(--txt);font-weight:700;background:var(--hover)}
   /* v1.8.0: التحميل التدريجي في السجلات */
@@ -1190,6 +1195,8 @@
     .dlog{break-inside:avoid;box-shadow:none}
     table.tbl th .sarrow{display:none}
     .rp-foot{padding-top:6px;border-top:1px solid var(--line)}
+    /* v1.8.2: تصدير PDF لصفحات السجل — من غير أزرار ولا «عرض المزيد» */
+    .log-tools,.log-more,.exp-menu,.log-kept,.diag-top{display:none !important}
   }
 </style>
 <script src="/i18n.js"></script>
@@ -1274,7 +1281,9 @@ setTimeout(function(){
         </div>
         <button class="tab" data-tab="log" data-sub="log" type="button"><span class="ticon">📋</span><span class="tlabel">السجل</span><b class="tcnt hidden" id="logBadge"></b></button>
         <div class="subnav hidden" data-sub="log">
-          <button class="setrow active" type="button" data-logs="net"><span class="sicon">🗂</span><span class="sname">سجلات الشبكة</span></button>
+          <button class="setrow active" type="button" data-logs="incidents"><span class="sicon">🚨</span><span class="sname">سجل الانقطاعات</span></button>
+          <button class="setrow" type="button" data-logs="wan"><span class="sicon">🛰</span><span class="sname">سجل خطوط الإنترنت</span></button>
+          <button class="setrow" type="button" data-logs="hist"><span class="sicon">⏱</span><span class="sname">سجل القراءات</span></button>
           <button class="setrow" type="button" data-logs="app"><span class="sicon">📄</span><span class="sname">سجل البرنامج</span></button>
         </div>
         <button class="tab" data-tab="activity" type="button"><span class="ticon">🧾</span><span class="tlabel">النشاط</span></button>
@@ -1286,7 +1295,7 @@ setTimeout(function(){
         <nav class="snav">
           <button class="tab" id="updBtn" type="button" title="التحديث">
             <span class="ticon">⬇</span>
-            <span class="tlabel" id="updLabel" data-nt="1">الإصدار 1.8.1</span>
+            <span class="tlabel" id="updLabel" data-nt="1">الإصدار 1.8.2</span>
             <b class="tcnt upd-new hidden" id="updBadge" data-nt="1">1.5.6</b>
           </button>
         </nav>
@@ -1355,8 +1364,13 @@ setTimeout(function(){
       </span>
       <span class="hspacer"></span>
       <select id="repHost" class="filter" aria-label="الجهاز"></select>
-      <button class="btn small" type="button" id="repCsv"><span aria-hidden="true">⤓</span> <span id="repCsvLbl">CSV</span></button>
-      <button class="btn primary small" type="button" id="repPdf"><span aria-hidden="true">⤓</span> <span id="repPdfLbl">PDF</span></button>
+      <span class="exp-wrap">
+        <button class="btn primary small" id="repExport" type="button" aria-haspopup="true" aria-expanded="false"><span aria-hidden="true">⤓</span> <span>تصدير</span></button>
+        <span class="exp-menu hidden" id="repExportMenu">
+          <button class="btn ghost small" type="button" data-exp="pdf">PDF</button>
+          <button class="btn ghost small" type="button" data-exp="csv">CSV</button>
+        </span>
+      </span>
     </div>
 
     <section class="strip" id="repKpi">
@@ -1492,14 +1506,14 @@ setTimeout(function(){
   </div>
 
   <div id="logView" class="hidden">
-    <section class="dlog" id="logsNetCard">
+    <!-- v1.8.2: السجل أربع صفحات، كل واحدة كارت لوحدها -->
+    <section class="dlog" id="logsIncCard">
       <div class="dlog-hd">
-        <div class="dlog-ttl"><h3>سجلات الشبكة</h3><span class="dlog-meta" id="dashLogMeta"></span></div>
+        <div class="dlog-ttl"><h3>سجل الانقطاعات</h3><span class="dlog-meta" id="dashLogMeta"></span></div>
       </div>
-
-      <div class="logsec">
+<div class="logsec">
         <div class="log-head">
-          <div class="log-summary" id="logSummary"></div>
+          <div class="log-summary" id="logSummary"></div><span class="log-kept">كل الأحداث محفوظة</span>
           <div class="log-tools">
             <button class="btn small" id="logPollBtn" type="button"><span aria-hidden="true">↻</span> <span>تحديث الآن</span></button>
             <span class="hmeta" id="logMeta"></span>
@@ -1509,6 +1523,14 @@ setTimeout(function(){
             <button class="btn ghost small" id="logMarkRead" type="button">تعليم كمقروء</button>
             <button class="btn ghost small" id="logSelAll" type="button">تحديد الكل</button>
             <button class="btn danger small" id="logDelSel" type="button">حذف المحدد</button>
+            <button class="btn danger small" id="logClearBtn" type="button" title="امسح جدول الانقطاعات">مسح</button>
+            <span class="exp-wrap">
+              <button class="btn small" id="logExport" type="button" aria-haspopup="true" aria-expanded="false"><span aria-hidden="true">⤓</span> <span>تصدير</span></button>
+              <span class="exp-menu hidden" id="logExportMenu">
+                <button class="btn ghost small" type="button" data-exp="pdf">PDF</button>
+                <button class="btn ghost small" type="button" data-exp="csv">CSV</button>
+              </span>
+            </span>
           </div>
         </div>
         <div class="table-wrap">
@@ -1525,14 +1547,15 @@ setTimeout(function(){
         </div>
         <div class="log-more hidden" id="logMoreWrap"><button class="btn small" id="logMore" type="button">عرض المزيد</button></div>
       </div>
+    </section>
 
-      <div class="logsec" id="wanEvSec">
-        <div class="logsec-hd">
-          <h4>سجل خطوط الإنترنت</h4>
-          <span class="dlog-meta" id="wanEvMeta"></span>
-        </div>
+    <section class="dlog hidden" id="logsWanCard">
+      <div class="dlog-hd">
+        <div class="dlog-ttl"><h3>سجل خطوط الإنترنت</h3><span class="dlog-meta" id="wanEvMeta"></span></div>
+      </div>
+<div class="logsec" id="wanEvSec">
         <div class="log-head">
-          <div class="log-summary" id="wanEvSummary"></div>
+          <div class="log-summary" id="wanEvSummary"></div><span class="log-kept">كل الأحداث محفوظة</span>
           <div class="log-tools">
             <button class="btn small" id="wanEvPollBtn" type="button"><span aria-hidden="true">↻</span> <span>تحديث الآن</span></button>
             <span class="hmeta" id="wanEvTime"></span>
@@ -1542,7 +1565,14 @@ setTimeout(function(){
             <button class="btn ghost small" id="wanEvMarkRead" type="button">تعليم كمقروء</button>
             <button class="btn ghost small" id="wanEvSelAll" type="button">تحديد الكل</button>
             <button class="btn danger small" id="wanEvDelSel" type="button">حذف المحدد</button>
-            <button class="btn danger small" id="wanEvClearBtn" type="button" title="امسح جدول أحداث الخطوط">مسح الأحداث</button>
+            <button class="btn danger small" id="wanEvClearBtn" type="button" title="امسح جدول أحداث الخطوط">مسح</button>
+            <span class="exp-wrap">
+              <button class="btn small" id="wanEvExport" type="button" aria-haspopup="true" aria-expanded="false"><span aria-hidden="true">⤓</span> <span>تصدير</span></button>
+              <span class="exp-menu hidden" id="wanEvExportMenu">
+                <button class="btn ghost small" type="button" data-exp="pdf">PDF</button>
+                <button class="btn ghost small" type="button" data-exp="csv">CSV</button>
+              </span>
+            </span>
           </div>
         </div>
         <div class="table-wrap" id="wanEventsWrap">
@@ -1559,11 +1589,30 @@ setTimeout(function(){
         </div>
         <div class="log-more hidden" id="wanEvMoreWrap"><button class="btn small" id="wanEvMore" type="button">عرض المزيد</button></div>
       </div>
+    </section>
 
-      <div class="logsec" id="histSec">
-        <div class="logsec-hd">
-          <h4>سجل القراءات</h4>
-          <span class="dlog-meta" id="histMeta"></span>
+    <section class="dlog hidden" id="logsHistCard">
+      <div class="dlog-hd">
+        <div class="dlog-ttl"><h3>سجل القراءات</h3><span class="dlog-meta" id="histMeta"></span></div>
+      </div>
+<div class="logsec" id="histSec">
+        <div class="log-head">
+          <div class="log-summary" id="histSummary"></div><span class="log-kept">كل الأحداث محفوظة</span>
+          <div class="log-tools">
+            <button class="btn small" id="histPollBtn" type="button"><span aria-hidden="true">↻</span> <span>تحديث الآن</span></button>
+            <span class="hmeta" id="histTime"></span>
+            <select id="histFilter" class="filter" aria-label="فلتر بالجهاز">
+              <option value="">كل الأجهزة</option>
+            </select>
+            <button class="btn danger small" id="histClearBtn" type="button" title="امسح سجل القراءات">مسح</button>
+            <span class="exp-wrap">
+              <button class="btn small" id="histExport" type="button" aria-haspopup="true" aria-expanded="false"><span aria-hidden="true">⤓</span> <span>تصدير</span></button>
+              <span class="exp-menu hidden" id="histExportMenu">
+                <button class="btn ghost small" type="button" data-exp="pdf">PDF</button>
+                <button class="btn ghost small" type="button" data-exp="csv">CSV</button>
+              </span>
+            </span>
+          </div>
         </div>
         <div class="table-wrap">
           <table class="log">
@@ -1586,12 +1635,21 @@ setTimeout(function(){
         <div class="dlog-ttl"><h3>سجل البرنامج</h3></div>
       </div>
       <section class="diag" id="appLogSection">
-        <div class="diag-sub"><span>ده آخر اللي اتكتب في سجل البرنامج والخدمة نفسه:</span> <span class="mono">logs/lanmonitoring.log</span><span>. لو حاجة فشلت، السبب الحقيقي بيبقى هنا.</span></div>
+        <div class="diag-sub"><span>ده اللي اتكتب في سجل البرنامج والخدمة نفسه، من الأحدث للأقدم، ومعه الملفات المدوّرة:</span> <span class="mono">logs/</span><span class="mono" id="appLogFiles">lanmonitoring.log</span><span>. لو حاجة فشلت، السبب الحقيقي بيبقى هنا.</span></div>
         <div class="diag-top">
-          <button class="btn" id="appLogRefresh" type="button">تحديث السجل</button>
+          <button class="btn small" id="appLogRefresh" type="button"><span aria-hidden="true">↻</span> <span>تحديث الآن</span></button>
           <span class="diag-sub" id="appLogNote"></span>
+          <span class="log-kept">كل الأحداث محفوظة</span>
+          <span class="exp-wrap">
+            <button class="btn small" id="appLogExport" type="button" aria-haspopup="true" aria-expanded="false"><span aria-hidden="true">⤓</span> <span>تصدير</span></button>
+            <span class="exp-menu hidden" id="appLogExportMenu">
+              <button class="btn ghost small" type="button" data-exp="pdf">PDF</button>
+              <button class="btn ghost small" type="button" data-exp="csv">CSV</button>
+            </span>
+          </span>
         </div>
         <pre class="applog" id="appLogBody"></pre>
+        <div class="log-more hidden" id="appLogMoreWrap"><button class="btn small" id="appLogMore" type="button">عرض المزيد</button></div>
       </section>
     </section>
   </div>
@@ -1612,7 +1670,13 @@ setTimeout(function(){
         </select>
         <input id="actSearch" class="filter" type="search" placeholder="بحث في التفاصيل" aria-label="بحث في التفاصيل">
         <button class="btn small" id="actRefresh" type="button"><span aria-hidden="true">↻</span> <span>تحديث الآن</span></button>
-        <button class="btn ghost small" id="actCsv" type="button">تصدير CSV</button>
+        <span class="exp-wrap">
+          <button class="btn small" id="actExport" type="button" aria-haspopup="true" aria-expanded="false"><span aria-hidden="true">⤓</span> <span>تصدير</span></button>
+          <span class="exp-menu hidden" id="actExportMenu">
+            <button class="btn ghost small" type="button" data-exp="pdf">PDF</button>
+            <button class="btn ghost small" type="button" data-exp="csv">CSV</button>
+          </span>
+        </span>
       </div>
     </div>
     <div class="table-wrap">
@@ -1707,7 +1771,7 @@ setTimeout(function(){
 
   <footer class="foot">
     الأداة بتفحص من الجهاز اللي شغالة عليه. لو الأجهزة في شبكة الشركة، شغّلها من جهاز جوّه نفس الشبكة.<br>
-    الإصدار 1.8.1<br>
+    الإصدار 1.8.2<br>
     البيانات محفوظة في <span class="mono">hosts.json</span> وسجل الانقطاعات في <span class="mono">incidents.json</span> وخطوط الإنترنت في <span class="mono">wan.json</span> — الصفحة بتحدّث نفسها كل 5 ثواني.
   </footer>
     </main>
@@ -3252,26 +3316,62 @@ setTimeout(function(){
     $("actSummary").innerHTML = T("act.count", {n: actState.rows.length});
   }
 
-  function exportActivityCsv(){
-    var rows = actState.rows;
-    if(!rows.length){ toast(T("act.nothingToExport"), false); return; }
+  // ---------- v1.8.2: تصدير موحّد لصفحات السجل والنشاط ----------
+  // PDF = نفس طريقة صفحة التقارير (طباعة الصفحة الحالية، والـCSS بيخفي الأزرار)،
+  // وCSV بيتعمل من السطور المعروضة دلوقتي بالفلتر الحالي.
+  var EXP_CSV = {};
+  function csvDownload(name, lines){
     var cell = function(value){ return '"' + String(value == null ? "" : value).replace(/"/g, '""') + '"'; };
-    var lines = [[T("act.colTime"), T("act.colUser"), T("act.colKind"), T("act.colTarget"),
-                  T("act.colResult"), T("act.colDetail"), T("act.colIp")].map(cell).join(",")];
-    rows.forEach(function(row){
-      lines.push([stamp(row.ts), row.user || "", T(row.action || "act.other"), row.target || "",
-                  T(row.result === "ok" ? "act.ok" : "act.failed"), row.detail || "",
-                  row.ip || ""].map(cell).join(","));
-    });
-    var blob = new Blob(["\ufeff" + lines.join("\r\n") + "\r\n"], {type: "text/csv;charset=utf-8"});
+    var body = lines.map(function(row){ return row.map(cell).join(","); });
+    var blob = new Blob(["\ufeff" + body.join("\r\n") + "\r\n"], {type: "text/csv;charset=utf-8"});
     var link = document.createElement("a");
     var d = new Date();
     link.href = URL.createObjectURL(blob);
-    link.download = "activity-" + d.getFullYear() + two(d.getMonth() + 1) + two(d.getDate()) + ".csv";
+    link.download = name + "-" + d.getFullYear() + two(d.getMonth() + 1) + two(d.getDate()) + ".csv";
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
     setTimeout(function(){ URL.revokeObjectURL(link.href); }, 2000);
+  }
+
+  function expMenu(btnId, menuId, csvFn){
+    var btn = $(btnId), menu = $(menuId);
+    if(!btn || !menu) return;
+    EXP_CSV[menuId] = csvFn;
+    btn.addEventListener("click", function(e){
+      e.stopPropagation();
+      var opening = menu.classList.contains("hidden");
+      closeExpMenus();
+      menu.classList.toggle("hidden", !opening);
+      btn.setAttribute("aria-expanded", opening ? "true" : "false");
+    });
+    Array.prototype.forEach.call(menu.querySelectorAll("[data-exp]"), function(item){
+      item.addEventListener("click", function(e){
+        e.stopPropagation();
+        closeExpMenus();
+        if(item.getAttribute("data-exp") === "pdf") window.print();
+        else if(EXP_CSV[menuId]) EXP_CSV[menuId]();
+      });
+    });
+  }
+
+  function closeExpMenus(){
+    Array.prototype.forEach.call(document.querySelectorAll(".exp-menu"), function(m){ m.classList.add("hidden"); });
+    Array.prototype.forEach.call(document.querySelectorAll("[aria-haspopup]"), function(b){ b.setAttribute("aria-expanded", "false"); });
+  }
+  document.addEventListener("click", closeExpMenus);
+
+  function exportActivityCsv(){
+    var rows = actState.rows;
+    if(!rows.length){ toast(T("act.nothingToExport"), false); return; }
+    var lines = [[T("act.colTime"), T("act.colUser"), T("act.colKind"), T("act.colTarget"),
+                  T("act.colResult"), T("act.colDetail"), T("act.colIp")]];
+    rows.forEach(function(row){
+      lines.push([stamp(row.ts), row.user || "", T(row.action || "act.other"), row.target || "",
+                  T(row.result === "ok" ? "act.ok" : "act.failed"), row.detail || "",
+                  row.ip || ""]);
+    });
+    csvDownload("activity", lines);
   }
 
   ["actFrom", "actTo", "actKind", "actUser"].forEach(function(id){
@@ -3293,21 +3393,42 @@ setTimeout(function(){
     renderActivity();
   });
 
-  // v1.8.0: السجل صفحتين، والقايمة الجانبية بتختار بينهم
-  var logPane = "net";
+  // v1.8.2: السجل أربع صفحات، كل واحدة بندها في الصلاحيات: الانقطاعات،
+  // أحداث الخطوط، القراءات، وسجل البرنامج.
+  var LOG_PANES = [
+    {key: "incidents", card: "logsIncCard", item: "incidents"},
+    {key: "wan", card: "logsWanCard", item: "wan"},
+    {key: "hist", card: "logsHistCard", item: "hist"},
+    {key: "app", card: "logsAppCard", item: "app"}
+  ];
+  var logPane = "incidents";
+  function logPaneDef(which){
+    for(var i = 0; i < LOG_PANES.length; i++){ if(LOG_PANES[i].key === which) return LOG_PANES[i]; }
+    return null;
+  }
+  function logPaneAllowed(which){
+    var def = logPaneDef(which);
+    return !!def && canItem("log", def.item);
+  }
+  function firstLogPane(){
+    for(var i = 0; i < LOG_PANES.length; i++){ if(logPaneAllowed(LOG_PANES[i].key)) return LOG_PANES[i].key; }
+    return "incidents";
+  }
   function showLogPane(which){
-    logPane = (which === "app") ? "app" : "net";
-    var netCard = $("logsNetCard"), appCard = $("logsAppCard");
-    if(netCard) netCard.classList.toggle("hidden", logPane !== "net");
-    if(appCard) appCard.classList.toggle("hidden", logPane !== "app");
-    Array.prototype.forEach.call(document.querySelectorAll("#tabs .subnav .setrow[data-logs]"), function(b){
-      b.classList.toggle("active", b.getAttribute("data-logs") === logPane);
+    if(!logPaneAllowed(which)) which = firstLogPane();
+    logPane = which;
+    LOG_PANES.forEach(function(def){
+      var card = $(def.card);
+      if(card) card.classList.toggle("hidden", def.key !== which);
     });
-    if(logPane === "net"){
-      renderLog(); renderWanEvents(); markLogRead();
-      if(!histLoaded) histLoad(true);
-    }
-    else if(typeof loadAppLog === "function") loadAppLog();
+    Array.prototype.forEach.call(document.querySelectorAll("#tabs .subnav .setrow[data-logs]"), function(b){
+      b.classList.toggle("active", b.getAttribute("data-logs") === which);
+    });
+    if(which === "incidents"){ renderLog(); markLogRead(); }
+    else if(which === "wan"){ renderWanEvents(); }
+    else if(which === "hist"){ if(!histLoaded) histLoad(true); }
+    else if(which === "app" && typeof loadAppLog === "function") loadAppLog(true);
+    setLogHash(which);
   }
 
   function renderLog(){
@@ -3399,13 +3520,18 @@ setTimeout(function(){
   }
 
   // ---------- تبويب الخطوط ----------
+  // v1.8.2: اسم الحدث بيتترجم وقت الرسم، عشان الجدول والتصدير يطلعوا بلغة الواجهة.
   var WAN_KIND = {
-    down:       {cls:"wk-down", label:"واقع"},
-    up:         {cls:"wk-up",   label:"رجع"},
-    failover:   {cls:"wk-warn", label:"تحويل"},
-    error_rate: {cls:"wk-warn", label:"أخطاء عالية"},
-    note:       {cls:"wk-note", label:"ملاحظة"}
+    down:       {cls:"wk-down", key:"wanEv.down"},
+    up:         {cls:"wk-up",   key:"wanEv.up"},
+    failover:   {cls:"wk-warn", key:"wanEv.failover"},
+    error_rate: {cls:"wk-warn", key:"wanEv.errorRate"},
+    note:       {cls:"wk-note", key:"wanEv.note"}
   };
+  function wanKindText(ev){
+    var k = WAN_KIND[ev.kind] || WAN_KIND.note;
+    return T(k.key);
+  }
 
   function mbps(v){
     if(v == null || isNaN(v)) return "—";
@@ -3669,7 +3795,7 @@ setTimeout(function(){
       rows += '<tr class="' + cls + '">' +
         '<td class="ckcol"><input type="checkbox" class="wevck" data-id="' + esc(ev.id || "") + '"></td>' +
         '<td><span class="h-name" data-nt="1">' + esc(ev.line || "—") + '</span></td>' +
-        '<td><span class="' + k.cls + '">' + k.label + '</span></td>' +
+        '<td><span class="' + k.cls + '">' + esc(T(k.key)) + '</span></td>' +
         '<td>' + esc(causeTxt) + '</td>' +
         '<td class="mono">' + stamp(ev.at) + '</td>' +
         '<td class="dur">' + esc(durTxt) + '</td>' +
@@ -3731,6 +3857,21 @@ setTimeout(function(){
   var histLoaded = false;
 
   function renderHistory(){
+    var sel = $("histFilter");
+    if(sel){
+      var keep = sel.value;
+      var opts = '<option value="">' + esc(T("k98")) + '</option>';
+      (state.hosts || []).forEach(function(h){
+        opts += '<option value="' + esc(h.id) + '" data-nt="1">' + esc(h.name) + '</option>';
+      });
+      if(sel.getAttribute("data-built") !== opts){
+        sel.innerHTML = opts;
+        sel.value = keep;
+        sel.setAttribute("data-built", opts);
+      }
+    }
+    if($("histSummary")) $("histSummary").innerHTML = T("hist.total", {total: histTotal});
+    if($("histTime") && lastRefreshAt) $("histTime").textContent = refreshTimeText();
     var body = "";
     histRows.forEach(function(row){
       body += '<tr>' +
@@ -3754,8 +3895,9 @@ setTimeout(function(){
     if(histLoading) return;
     histLoading = true;
     if(reset){ histRows = []; histTotal = 0; }
+    var hostFilter = ($("histFilter") && $("histFilter").value) || "";
     var q = "/api/history?offset=" + histRows.length + "&limit=200" +
-            (logFilter ? "&host_id=" + encodeURIComponent(logFilter) : "");
+            (hostFilter ? "&host_id=" + encodeURIComponent(hostFilter) : "");
     fetch(q, {cache: "no-store"})
       .then(function(r){ return r.json(); })
       .then(function(d){
@@ -3798,6 +3940,15 @@ setTimeout(function(){
     if(!LM_ME) return true;
     var secs = LM_ME.sections || {};
     if(secs[page] === "read" || secs[page] === "write") return true;
+    // v1.8.2: السجل بيفتح كمان لو الحساب مسموح له بصفحة واحدة جواه
+    // (مثال: سجل القراءات بس)
+    if(page === "log"){
+      var logItems = LM_ME.items || {};
+      var anyLog = ["incidents", "wan", "hist", "app"].some(function(item){
+        return logItems["log." + item] && logItems["log." + item] !== "none";
+      });
+      if(anyLog) return true;
+    }
     // v1.8.1: صفحة الإعدادات بتفتح كمان لو الحساب مسموح له ببند واحد جواها
     // (مثال: «تغيير الباسورد» لوحده)
     if(page === "settings"){
@@ -3858,6 +4009,11 @@ setTimeout(function(){
     });
     var sub = document.querySelector('.subnav[data-sub="settings"]');
     if(sub && !canPage("settings")) sub.classList.add("hidden");
+    // v1.8.2: كل صفحة سجل ليها بندها، فالصف بيظهر بس لو الحساب مسموح له بيها
+    Array.prototype.forEach.call(document.querySelectorAll("#tabs .subnav .setrow[data-logs]"), function(row){
+      var key = row.getAttribute("data-logs");
+      row.classList.toggle("hidden", !logPaneAllowed(key));
+    });
     var cur = activeTab || "home";
     var firstPage = null;
     Object.keys(me.sections || {}).forEach(function(sec){
@@ -4648,21 +4804,7 @@ setTimeout(function(){
       "",
       ""
     ]);
-    var csv = rows.map(function(row){
-      return row.map(function(cell){
-        var text = String(cell == null ? "" : cell);
-        return /[",;\n]/.test(text) ? '"' + text.replace(/"/g, '""') + '"' : text;
-      }).join(",");
-    }).join("\r\n");
-    var blob = new Blob(["\ufeff" + csv], {type: "text/csv;charset=utf-8"});
-    var url = URL.createObjectURL(blob);
-    var a = document.createElement("a");
-    a.href = url;
-    a.download = "lan-monitoring-report-" + (data.range ? data.range.from_date : "") + ".csv";
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    setTimeout(function(){ URL.revokeObjectURL(url); }, 1500);
+    csvDownload("report", rows);
     toast(T("k229"), true);
   }
 
@@ -4697,9 +4839,22 @@ setTimeout(function(){
     return d.getFullYear() + "-" + two(d.getMonth() + 1) + "-" + two(d.getDate());
   }
 
+  function setLogHash(which){
+    // اللينك المباشر بيحمل الصفحة نفسها: #log/wan مثلًا
+    try{
+      var want = "#log/" + which;
+      if(location.hash !== want && history.replaceState) history.replaceState(null, "", want);
+    }catch(e){}
+  }
+
   function applyHash(){
     var hash = (location.hash || "").replace("#", "");
     if(hash === "log") switchTab("log");
+    else if(hash.indexOf("log/") === 0){
+      var want = hash.split("/")[1] || "incidents";
+      if(logPaneDef(want)) logPane = want;
+      switchTab("log");
+    }
     else if(hash === "activity") switchTab("activity");
     else if(hash === "reports") switchTab("reports");
     else if(hash === "lines") switchTab("lines");
@@ -6846,22 +7001,42 @@ setTimeout(function(){
     setTimeout(function(){ loadDiag(); loadSysRaw(); }, 60);
   })();
 
-  function loadAppLog(){
+  // v1.8.2: سجل البرنامج كله، من الأحدث للأقدم، بالصفحات — الملف الحالي
+  // وكل الملفات المدوّرة معاه، مش آخر عدد سطور بس.
+  var appLogOffset = 0, appLogTotal = 0, appLogBusy = false;
+  function loadAppLog(reset){
     var body = $("appLogBody"), note = $("appLogNote");
-    if(!body) return;
+    if(!body || appLogBusy) return;
+    appLogBusy = true;
+    if(reset !== false) appLogOffset = 0;
     note.textContent = T("k393");
-    fetch("/api/applog?lines=200", {cache:"no-store"})
+    fetch("/api/applog?offset=" + appLogOffset + "&limit=200", {cache:"no-store"})
       .then(function(r){ return r.json(); })
       .then(function(d){
-        body.textContent = (d && d.lines && d.lines.length) ? d.lines.join("\n") : T("k394");
-        note.textContent = d && d.exists ? (d.lines || []).length + T("k395") + (d.path || "") : T("k396");
-        body.scrollTop = body.scrollHeight;
+        var lines = (d && d.lines) || [];
+        if(appLogOffset === 0) body.textContent = "";
+        if(lines.length){
+          body.textContent = (body.textContent ? body.textContent + "\n" : "") + lines.join("\n");
+        }
+        appLogOffset += lines.length;
+        appLogTotal = (d && d.total) || 0;
+        if($("appLogFiles")){
+          var files = (d && d.files && d.files.length) ? d.files : ["lanmonitoring.log"];
+          $("appLogFiles").textContent = files.join(", ");
+        }
+        if(!appLogOffset && d && !d.exists) body.textContent = T("k396");
+        else if(!appLogOffset) body.textContent = T("k394");
+        note.textContent = d && d.exists ? T("k398x", {n: appLogOffset, total: appLogTotal}) : T("k396");
+        var more = $("appLogMoreWrap");
+        if(more) more.classList.toggle("hidden", !(d && d.has_more));
       })
-      .catch(function(){ note.textContent = T("k397"); });
+      .catch(function(){ note.textContent = T("k397"); })
+      .then(function(){ appLogBusy = false; });
   }
 
   $("diagRefresh").addEventListener("click", function(){ loadDiag(); loadSysRaw(); });
-  if($("appLogRefresh")) $("appLogRefresh").addEventListener("click", loadAppLog);
+  if($("appLogRefresh")) $("appLogRefresh").addEventListener("click", function(){ loadAppLog(true); });
+  if($("appLogMore")) $("appLogMore").addEventListener("click", function(){ loadAppLog(false); });
   if($("sysRawLimit")){ $("sysRawLimit").addEventListener("change", loadSysRaw); }
 
   $("selfTestBtn").addEventListener("click", function(){
@@ -7375,9 +7550,115 @@ setTimeout(function(){
     });
   })();
 
+  // ---------- v1.8.2: أزرار صفحات السجل — تصدير ومسح وتحديث وفلتر ----------
+  function logShownRows(){
+    return (logRows || []).filter(function(row){ return !logFilter || row.host_id === logFilter; });
+  }
+
+  function exportIncidentsCsv(){
+    var rows = logShownRows();
+    if(!rows.length){ toast(T("log.noExport"), false); return; }
+    var out = [[T("log.colDevice"), T("log.colDownAt"), T("log.colBackAt"), T("log.colDownFor")]];
+    rows.forEach(function(row){
+      out.push([row.host_name || "", stamp(row.started_at),
+                row.open ? T("k62") : stamp(row.ended_at),
+                row.open ? "" : fmtDur(row.down_s || 0)]);
+    });
+    csvDownload("incidents-log", out);
+  }
+
+  function exportWanCsv(){
+    var rows = (wanEvRows || []).filter(function(ev){ return !wanEvLine || String(ev.line || "") === wanEvLine; });
+    if(!rows.length){ toast(T("log.noExport"), false); return; }
+    var out = [[T("log.colLine"), T("log.colEvent"), T("log.colCause"), T("log.colTime"),
+                T("log.colDur"), T("log.colSource"), T("log.colDetails")]];
+    rows.forEach(function(ev){
+      var k = WAN_KIND[ev.kind] || WAN_KIND.note;
+      var detail = ev.text || "";
+      if(ev.err_pct != null) detail += (detail ? " · " : "") + T("k140") + Number(ev.err_pct).toFixed(2) + "%";
+      var causeTxt = ev.cause === "internet" ? T("k141")
+                    : (ev.cause === "link" ? T("k142")
+                    : (ev.cause === "global" ? T("k143")
+                    : (ev.cause === "traffic" ? T("k144") : "")));
+      out.push([ev.line || "", wanKindText(ev), causeTxt, stamp(ev.at),
+                ev.duration_s ? fmtDur(ev.duration_s) : "",
+                ev.source === "syslog" ? "Sophos" : (ev.source === "snmp" ? "SNMP" : (ev.source || "")),
+                detail]);
+    });
+    csvDownload("lines-log", out);
+  }
+
+  function exportHistCsv(){
+    var rows = histRows || [];
+    if(!rows.length){ toast(T("log.noExport"), false); return; }
+    var out = [[T("log.colTime"), T("log.colDevice"), T("log.colChecks"), T("log.colFails"),
+                T("log.colAvg"), T("log.colMax"), T("log.colDown")]];
+    rows.forEach(function(row){
+      out.push([stamp(row.t), row.host_name || "", row.checks || 0, row.fails || 0,
+                row.ms == null ? "" : row.ms, row.max_ms == null ? "" : Number(row.max_ms).toFixed(1),
+                row.down_s ? fmtDur(row.down_s) : ""]);
+    });
+    csvDownload("readings-log", out);
+  }
+
+  function exportAppLogCsv(){
+    var body = $("appLogBody");
+    var text = body ? String(body.textContent || "") : "";
+    var lines = text ? text.split("\n") : [];
+    if(!lines.length || (lines.length === 1 && !lines[0])){ toast(T("log.noExport"), false); return; }
+    var out = [[T("log.colText")]];
+    lines.forEach(function(line){ out.push([line]); });
+    csvDownload("program-log", out);
+  }
+
+  function clearIncidents(){
+    if(!window.confirm(T("log.confirmIncidents"))) return;
+    fetch("/api/incidents/clear", {method: "POST", headers: {"Content-Type": "application/json"},
+                                   body: JSON.stringify({})})
+      .then(function(r){ return r.json(); })
+      .then(function(d){
+        if(!d){ return; }
+        logRows = [];
+        incidents.incidents = (incidents.incidents || []).filter(function(item){ return item.open; });
+        incidents.total = incidents.incidents.length;
+        incidents.unread_count = 0;
+        setLogBadge(0);
+        renderLog();
+        toast(T("log.cleared"), true);
+      })
+      .catch(function(){ toast(T("k417"), false); });
+  }
+
+  function clearHistory(){
+    if(!window.confirm(T("log.confirmHist"))) return;
+    fetch("/api/history/clear", {method: "POST", headers: {"Content-Type": "application/json"},
+                                 body: JSON.stringify({})})
+      .then(function(r){ return r.json(); })
+      .then(function(d){
+        if(!d || !d.ok) return;
+        histRows = [];
+        histTotal = 0;
+        histLoaded = true;
+        renderHistory();
+        toast(T("log.cleared"), true);
+      })
+      .catch(function(){ toast(T("k417"), false); });
+  }
+
+  expMenu("logExport", "logExportMenu", exportIncidentsCsv);
+  expMenu("wanEvExport", "wanEvExportMenu", exportWanCsv);
+  expMenu("histExport", "histExportMenu", exportHistCsv);
+  expMenu("appLogExport", "appLogExportMenu", exportAppLogCsv);
+  expMenu("actExport", "actExportMenu", exportActivityCsv);
+  expMenu("repExport", "repExportMenu", repCsv);
+  if($("logClearBtn")) $("logClearBtn").addEventListener("click", clearIncidents);
+  if($("histClearBtn")) $("histClearBtn").addEventListener("click", clearHistory);
+  if($("histPollBtn")) $("histPollBtn").addEventListener("click", function(){ histLoaded = false; histLoad(true); });
+  if($("histFilter")) $("histFilter").addEventListener("change", function(){ histLoaded = false; histLoad(true); });
+
   $("tabs").addEventListener("click", function(e){
     if(e.target.closest("#actRefresh")){ loadActivity(); return; }
-    if(e.target.closest("#actCsv")){ exportActivityCsv(); return; }
+
     var btn = e.target.closest("[data-tab]");
     if(btn) switchTab(btn.getAttribute("data-tab"));
   });
@@ -7385,7 +7666,6 @@ setTimeout(function(){
   $("logFilter").addEventListener("change", function(){
     logFilter = this.value;
     logRows = [];
-    histLoad(true);
     renderLog();
   });
 

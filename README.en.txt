@@ -1,6 +1,6 @@
 ﻿==========================================================
  Lan Monitoring - network and server monitoring
- Version 1.8.1
+ Version 1.8.2
 ==========================================================
 
 This file explains the tool from the first install (or the first
@@ -33,6 +33,42 @@ field is written with the exact name you see on screen.
      machine, and for the factory default action.
 
 Everything below explains each piece in detail.
+
+==========================================================
+ 0.1) What is new in 1.8.2
+==========================================================
+
+  1. The log is four pages in the sidebar: incident log, internet
+     lines log, readings log and program log. The combined network
+     logs page is gone, and the red badge stays on the log entry.
+
+  2. The program log shows the whole file newest first, with the
+     rotated files, and show more continues to the oldest stored
+     line. Five rotated files of five megabytes each, so about
+     30 MB of history.
+
+  3. Every log page has the same header (title, total and unread,
+     the last update, every event is kept) and the same toolbar:
+     refresh now, filter, mark read, select all, delete selected,
+     clear and export.
+
+  4. One export across the program: the export button opens PDF and
+     CSV, carries what the current filter shows, and uses the same
+     file names and header row. That covers the four logs, the
+     activity page and the reports page.
+
+  5. The first run after the upgrade writes one archive named
+     logs-old.zip into the data folder, then clears the old logs
+     (incidents, line events, readings, the hourly rollup, the
+     activity log and the program log files). Devices, lines,
+     settings, accounts and the old backups are untouched, and the
+     reports page starts from zero. It happens once only.
+
+  6. Activity details read in the current interface language
+     whatever language the operation was done in.
+
+  7. This file and the Arabic one were updated to 1.8.2.
+
 
 ==========================================================
  0.1) What is new in 1.8.1

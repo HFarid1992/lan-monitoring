@@ -61,7 +61,9 @@ app.STORE = store
 
 host = store.add({"name": "Router WE", "target": "192.0.2.1", "kind": "ping", "port": ""})[0]
 hid = host["id"]
-now = app.now_ts()
+# v1.8.2: الساعة بتتثبت على نص اليوم. كانت بتاخد الوقت الحقيقي، فقرب نص الليل
+# حدود اليوم في التقرير والسلسلة كانوا بيتزحزحوا والفحص يفشل من غير عيب في الكود.
+now = int(app.now_ts() // 86400) * 86400 + 12 * 3600
 hour_now = int(now // 3600) * 3600
 
 check(app.HISTORY_RAW_HOURS == 24, "the detail window is 24 hours (%s)" % app.HISTORY_RAW_HOURS)
@@ -113,7 +115,7 @@ check(any(point["uptime"] is not None for point in week),
       "the week series has uptime points from the rollup")
 check(any(point["down_s"] > 0 for point in week), "the week series carries downtime from the rollup")
 
-payload = store.reports_payload(hid, "week")
+payload = store.reports_payload(hid, "week", now=now)
 series = payload.get("series") or []
 check((payload.get("range") or {}).get("bucket_s") == 86400,
       "a week report is bucketed by day (%s)" % (payload.get("range") or {}).get("bucket_s"))

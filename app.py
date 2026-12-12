@@ -150,7 +150,7 @@ def _peek_setting(key, default=None):
         pass
     return default
 
-APP_VERSION = "1.8.1"
+APP_VERSION = "1.8.2"
 
 # --------------------------------------------------------------------------
 # الترجمة — عربي (افتراضي) وإنجليزي
@@ -274,6 +274,7 @@ _I18N_EN = {
     'اتمسح %d حادثة': '%d incidents deleted',
     'اتمسح سجل الانقطاعات': 'The incident log was cleared',
     'اتمسح سجل أحداث الخطوط': 'The line events log was cleared',
+    'اتمسح سجل القراءات': 'The readings log was cleared',
     'اتعلم %d حدث خط كمقروء': '%d line events marked read',
     'اتمسح %d حدث خط': '%d line events deleted',
     'باسورد غلط': 'Wrong password',
@@ -803,7 +804,8 @@ SECTION_ITEMS = {
     "home": (),
     "devices": ("add", "discover"),
     "lines": ("add", "diag"),
-    "log": ("net", "app"),
+    # v1.8.2: السجل بقى أربع صفحات، فكل واحدة بند في شجرة الصلاحيات.
+    "log": ("incidents", "wan", "hist", "app"),
     "activity": (),
     "reports": (),
     "settings": ("branding", "appearance", "monitoring", "telegram", "lines", "syslog",
@@ -820,11 +822,13 @@ API_PERMISSIONS = (
     ("/api/wan/selftest", "lines", "diag", "diag"),
     ("/api/wan/interfaces", "lines", "diag", "diag"),
     ("/api/wan/walk", "lines", "diag", "diag"),
+    # v1.8.2: جدول أحداث الخطوط بقى صفحة في السجل، فبنده تحت السجل مش تحت الخطوط
+    ("/api/wan/events", "log", "wan", "wan"),
     ("/api/wan", "lines", None, None),
     ("/api/net", "lines", None, None),
     ("/api/syslog", "lines", None, None),
-    ("/api/incidents", "log", "net", "net"),
-    ("/api/history", "log", "net", "net"),
+    ("/api/incidents", "log", "incidents", "incidents"),
+    ("/api/history", "log", "hist", "hist"),
     ("/api/applog", "log", "app", "app"),
     ("/api/reports", "reports", None, None),
     ("/api/activity", "activity", None, None),
@@ -1593,8 +1597,14 @@ def safe_print(text=""):
 
 LOG_DIR = os.path.join(DATA_DIR, "logs")
 LOG_PATH = os.path.join(LOG_DIR, "lanmonitoring.log")
-LOG_MAX_BYTES = 1_000_000
+# v1.8.2: سجل البرنامج كان ملف واحد ميجا + نسخة واحدة مدوّرة (٢ ميجا تاريخ).
+# بقى 5 ميجا للملف و5 نسخ مدوّرة = 30 ميجا تاريخ محفوظ، ومفيش حاجة بتتمسح
+# غير أقدم ملف لما الأحدث يعدّي الحد.
+LOG_MAX_BYTES = 5_000_000
+LOG_BACKUPS = 5
 LOG_LOCK = threading.Lock()
+# آخر قراءة للسجل كامل، عشان «عرض المزيد» ما يعيدش قراءة الملفات كل مرة.
+LOG_CACHE = {"sig": None, "lines": []}
 
 
 def log_write(kind, text):
@@ -1611,7 +1621,7 @@ def log_write(kind, text):
                 pass
             try:
                 if os.path.exists(LOG_PATH) and os.path.getsize(LOG_PATH) > LOG_MAX_BYTES:
-                    os.replace(LOG_PATH, LOG_PATH + ".1")
+                    _rotate_log_files()
             except Exception:
                 pass
             with open(LOG_PATH, "a", encoding="utf-8") as f:
@@ -1682,26 +1692,179 @@ def install_log_streams():
         pass
 
 
-def log_tail(lines=200):
-    """آخر سطور logs/lanmonitoring.log — عشان الواجهة تعرضها من غير ما حد يفتح الفولدر."""
-    try:
-        lines = max(1, min(2000, int(lines)))
-    except (TypeError, ValueError):
-        lines = 200
-    for path in (LOG_PATH, LOG_PATH + ".1"):
+def _rotate_log_files():
+    """بيدوّر ملف السجل: الأقدم بيتمسح، والباقي بيتزحزح خطوة.
+
+    v1.8.2: 5 نسخ مدوّرة بدل واحدة، فالتاريخ المحفوظ بقى 6 ملفات × 5 ميجا.
+    """
+    for index in range(LOG_BACKUPS - 1, 0, -1):
+        older = "%s.%d" % (LOG_PATH, index)
+        newer = "%s.%d" % (LOG_PATH, index + 1)
         try:
-            if not os.path.isfile(path):
+            if os.path.exists(older):
+                os.replace(older, newer)
+        except Exception:
+            pass
+    try:
+        os.replace(LOG_PATH, LOG_PATH + ".1")
+    except Exception:
+        pass
+
+
+def log_files():
+    """ملفات سجل البرنامج من الأحدث للأقدم (الملف الحالي ثم النسخ المدوّرة)."""
+    paths = [LOG_PATH]
+    for index in range(1, LOG_BACKUPS + 1):
+        paths.append("%s.%d" % (LOG_PATH, index))
+    return [path for path in paths if os.path.isfile(path)]
+
+
+def log_read(offset=0, limit=200):
+    """سجل البرنامج كله، الأحدث الأول، بالصفحات — مش آخر عدد سطور بس.
+
+    v1.8.2: بيقرا الملف الحالي وكل النسخ المدوّرة، ويرجّع صفحة منها مع
+    العدد الكلي، عشان «عرض المزيد» يوصل لآخر التاريخ المحفوظ.
+    """
+    try:
+        offset = max(0, int(offset or 0))
+    except (TypeError, ValueError):
+        offset = 0
+    try:
+        limit = max(1, min(2000, int(limit or 200)))
+    except (TypeError, ValueError):
+        limit = 200
+    files = log_files()
+    sig = tuple((path, os.path.getsize(path), int(os.path.getmtime(path))) for path in files)
+    if LOG_CACHE.get("sig") != sig:
+        lines = []
+        for path in files:
+            try:
+                with open(path, "r", encoding="utf-8", errors="replace") as fh:
+                    chunk = fh.read()
+            except OSError:
                 continue
-            with open(path, "rb") as fh:
-                fh.seek(0, os.SEEK_END)
-                size = fh.tell()
-                back = min(size, 400 * 1024)
-                fh.seek(size - back)
-                chunk = fh.read().decode("utf-8", "replace")
-            return {"path": path, "exists": True, "lines": chunk.splitlines()[-lines:]}
+            lines.extend(reversed(chunk.splitlines()))
+        LOG_CACHE["sig"] = sig
+        LOG_CACHE["lines"] = lines
+    lines = LOG_CACHE["lines"]
+    page = lines[offset:offset + limit]
+    return {"path": LOG_PATH, "exists": bool(files), "files": [os.path.basename(f) for f in files],
+            "lines": page, "total": len(lines), "offset": offset, "limit": limit,
+            "has_more": offset + len(page) < len(lines)}
+
+
+def log_tail(lines=200):
+    """آخر سطور سجل البرنامج (الأحدث الأول) — متوافق مع اللي كان قبل 1.8.2."""
+    data = log_read(0, lines)
+    data["lines"] = list(reversed(data["lines"]))
+    return data
+
+
+# ---- v1.8.2: أرشفة السجلات القديمة مرة واحدة بعد الترقية ----
+LOGS_ARCHIVE_PATH = os.path.join(DATA_DIR, "logs-old.zip")
+LOGS_CLEARED_MARK = os.path.join(DATA_DIR, "logs-cleared.json")
+LOGS_CLEAR_VERSION = "1.8.2"
+
+
+def _archive_log_sources(store):
+    """(الملف، الاسم جوه الأرشيف) لكل حاجة هتتأرشف وتتفضّي."""
+    items = []
+    for path in (store.incidents_path, store.history_path, store.rollup_path,
+                 ACTIVITY_PATH, ACTIVITY_PATH + ".1"):
+        try:
+            if os.path.isfile(path) and os.path.getsize(path) > 0:
+                items.append((path, os.path.basename(path)))
+        except OSError:
+            continue
+    for path in log_files():
+        items.append((path, "logs/" + os.path.basename(path)))
+    return items
+
+
+def archive_and_clear_logs(store=None):
+    """v1.8.2: أول تشغيل بعد الترقية — السجلات القديمة تتأرشف في logs-old.zip وتتفضّي.
+
+    مرة واحدة بس: بعد النجاح بيتكتب logs-cleared.json في فولدر البيانات، ووجود
+    الملف ده معناه إن الهجرة اتعملت، فمفيش أي سجل جديد بيتلمس بعد كده.
+
+    اللي بيتفضّى: الانقطاعات المقفولة، أحداث الخطوط، سجل القراءات، المجمّع
+    بالساعة، سجل النشاط، وملفات سجل البرنامج (كل المدوّرة).
+    اللي بيفضل زي ما هو: الأجهزة، الخطوط وإعداداتها، الإعدادات، الحسابات،
+    والنسخ الاحتياطية القديمة. الحوادث المفتوحة بتفضل لأنها حالة الأجهزة
+    دلوقتي مش تاريخ.
+    """
+    store = store if store is not None else globals().get("STORE")
+    if store is None:
+        return {"done": False, "reason": "no store"}
+    if os.path.exists(LOGS_CLEARED_MARK):
+        return {"done": False, "reason": "already"}
+    items = _archive_log_sources(store)
+    archived = []
+    if items:
+        try:
+            with zipfile.ZipFile(LOGS_ARCHIVE_PATH, "w", zipfile.ZIP_DEFLATED) as zf:
+                for path, name in items:
+                    try:
+                        zf.write(path, name)
+                        archived.append(name)
+                    except OSError:
+                        continue
         except Exception as exc:
-            return {"path": path, "exists": False, "error": str(exc)[:200], "lines": []}
-    return {"path": LOG_PATH, "exists": False, "lines": []}
+            # الأرشيف فشل: منمسحش حاجة ومنعلّمش، عشان نحاول تاني التشغيل اللي بعده
+            log_write("logs", "v%s: archiving the old logs failed, nothing was cleared: %s"
+                      % (LOGS_CLEAR_VERSION, exc))
+            return {"done": False, "error": str(exc)[:200]}
+    cleared = []
+    try:
+        with store.lock:
+            before = len(store.incidents)
+            store.incidents = [inc for inc in store.incidents if inc.get("ended_at") is None]
+            if len(store.incidents) != before:
+                store.save_incidents()
+                cleared.append("incidents")
+            if store.wan.get("events"):
+                store.wan["events"] = []
+                store.save_wan()
+                cleared.append("wan events")
+            if store.history:
+                store.history = {}
+                store.save_history()
+                cleared.append("readings")
+            if store.rollup:
+                store.rollup = {}
+                store.save_rollup()
+                cleared.append("readings rollup")
+    except Exception as exc:
+        log_write("logs", "v%s: clearing the old logs failed: %s" % (LOGS_CLEAR_VERSION, exc))
+        return {"done": False, "error": str(exc)[:200]}
+    for path in (ACTIVITY_PATH, ACTIVITY_PATH + ".1"):
+        try:
+            if os.path.isfile(path):
+                os.remove(path)
+                if "activity" not in cleared:
+                    cleared.append("activity")
+        except OSError:
+            pass
+    for path in log_files():
+        try:
+            os.remove(path)
+        except OSError:
+            pass
+    LOG_CACHE["sig"] = None
+    LOG_CACHE["lines"] = []
+    stamp = local_str(now_ts())
+    payload = {"version": LOGS_CLEAR_VERSION, "at": int(now_ts()), "when": stamp,
+               "archive": os.path.basename(LOGS_ARCHIVE_PATH) if items else "",
+               "archived": archived, "cleared": cleared}
+    try:
+        atomic_write_json(LOGS_CLEARED_MARK, payload)
+    except Exception:
+        pass
+    # السطر ده بيتكتب بعد التفريغ، فبيلاقي مكانه في السجل الجديد
+    log_write("logs", "v%s: old logs archived to %s (%d files) and cleared once: %s"
+              % (LOGS_CLEAR_VERSION, os.path.basename(LOGS_ARCHIVE_PATH) if items else "(nothing to archive)",
+                 len(archived), ", ".join(cleared) or "nothing"))
+    return {"done": True, "archived": archived, "cleared": cleared, "when": stamp}
 
 
 # ---- سجل النشاط (v1.7.7) ----
@@ -1733,6 +1896,7 @@ ACTIVITY_ACTIONS = {
     "/api/tls/regenerate": "act.tls_regenerate",
     "/api/update/apply": "act.update_apply",
     "/api/wan/events/clear": "act.wan_events_clear",
+    "/api/history/clear": "act.hist_clear",
     "/api/wan/lines/reorder": "act.lines_reorder",
     "/api/wan/poll": "act.wan_poll",
     "/api/wan/walk": "act.wan_walk",
@@ -3157,8 +3321,21 @@ def _history_row(row):
         return None
 
 
+# v1.8.2: بندي السجل القديمين (net / app) بيتحولوا لأربع بنود عند التحميل،
+# عشان الحسابات اللي اتظبطت على 1.8.1 ما تفقدش وصولها للسجلات.
+LEGACY_LOG_ITEMS = {"net": ("incidents", "wan", "hist"), "app": ("app",)}
+
+
 def _clean_perms(perms):
     """بياخد الصلاحيات ويرجّع نسخة نضيفة: أقسام وبنود معروفة بمستويات معروفة."""
+    perms = dict(perms or {})
+    for old, items in LEGACY_LOG_ITEMS.items():
+        value = str(perms.pop("log." + old, "") or "")
+        if value in PERM_LEVELS and value != PERM_NONE:
+            for item in items:
+                key = "log." + item
+                if str(perms.get(key) or PERM_NONE) == PERM_NONE:
+                    perms[key] = value
     clean = {}
     for section, items in SECTION_ITEMS.items():
         value = str((perms or {}).get(section) or PERM_NONE)
@@ -6601,6 +6778,21 @@ class Store:
                 self.save_incidents()
             return {"removed": removed, "kept_open": len(self.incidents)}
 
+    def clear_history(self):
+        """v1.8.2: مسح سجل القراءات والمجمّع بالساعة اللي التقارير بتقرا منه.
+
+        زي التفريغ اللي بيعمل نفسه مرة واحدة بعد الترقية: القراءات القديمة
+        بتروح، والتقارير بتبدأ من دلوقتي. الأجهزة والإعدادات والحوادث مش بتتلمس.
+        """
+        with self.lock:
+            hot = sum(len(rows or {}) for rows in (self.history or {}).values())
+            cold = sum(len(rows or {}) for rows in (self.rollup or {}).values())
+            self.history = {}
+            self.rollup = {}
+            self.save_history()
+            self.save_rollup()
+            return {"removed": hot + cold, "readings": hot, "rollup": cold}
+
     def clear_wan_events(self):
         """بيمسح جدول أحداث الخطوط بس.
 
@@ -7843,11 +8035,16 @@ class Handler(BaseHTTPRequestHandler):
             if not self._require_auth():
                 return
             query = parse_qs(urlparse(self.path).query)
+            # v1.8.2: السجل كله بالصفحات (الملف الحالي + النسخ المدوّرة).
             try:
-                want = int((query.get("lines") or ["200"])[0])
+                want = int((query.get("limit") or query.get("lines") or ["200"])[0])
             except (TypeError, ValueError):
                 want = 200
-            self._json(200, log_tail(want))
+            try:
+                start = int((query.get("offset") or ["0"])[0])
+            except (TypeError, ValueError):
+                start = 0
+            self._json(200, log_read(start, want))
         elif path == "/api/fs/list":
             # v1.7.2: تصفح الفولدرات جوّه الداشبورد. GET، ومحتاج جلسة، وبيرجع
             # فولدرات بس — النافذة الأصلية مش بتظهر من الخدمة (جلسة من غير شاشة).
@@ -7914,6 +8111,13 @@ class Handler(BaseHTTPRequestHandler):
                 offset = 0
             host_id = (query.get("host_id") or [None])[0] or None
             self._json(200, STORE.history_page(host_id=host_id, offset=offset, limit=limit))
+        elif path == "/api/history/clear":
+            # v1.8.2: «مسح» في صفحة سجل القراءات
+            if not self._require_auth():
+                return
+            res = STORE.clear_history()
+            self._log_activity("act.hist_clear", "ok", "اتمسح سجل القراءات", args=())
+            self._json(200, dict(res, ok=True))
         elif path == "/api/reports":
             # v1.7.5: صفحة التقارير — كل الأجهزة أو جهاز واحد، وفترة جاهزة أو من تاريخ لتاريخ
             if not self._require_auth():
@@ -11579,6 +11783,12 @@ def serve(args):
                       % (_src, ", ".join(_names)))
             safe_print(t("[نقل بيانات] فولدر البيانات الجديد فيه بيانات بالفعل — هنشتغل بيه، والقديم في %s زي ما هو.")
                        % _src)
+    # v1.8.2: مرة واحدة بعد الترقية — أرشفة السجلات القديمة وتفريغها قبل ما
+    # المراقبة تبدأ تكتب سجلات جديدة.
+    try:
+        archive_and_clear_logs(STORE)
+    except Exception as exc:
+        log_write("logs", "v%s: the one-time log clear did not run: %s" % (LOGS_CLEAR_VERSION, exc))
     MONITOR = Monitor(STORE)
     NOTIFIER = Notifier(STORE)
     WANMON = WanMonitor(STORE)

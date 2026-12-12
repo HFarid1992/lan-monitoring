@@ -574,6 +574,15 @@ def main():
             screens["tab_" + tab] = cdp.audit()
             shot(cdp, os.path.join(args.out, "tab-%s.png" % tab))
 
+        # ---- v1.8.2: السجل أربع صفحات، فبنفحص كل واحدة لوحدها
+        cdp.js("""(function(){var b=document.querySelector('[data-tab="log"]'); if(b) b.click();})()""")
+        time.sleep(1.2)
+        for pane in ("incidents", "wan", "hist", "app"):
+            cdp.js("""(function(){var b=document.querySelector('#tabs .subnav .setrow[data-logs="%s"]'); if(b) b.click();})()""" % pane)
+            time.sleep(1.6)
+            screens["tab_log_" + pane] = cdp.audit()
+            shot(cdp, os.path.join(args.out, "tab-log-%s.png" % pane))
+
         # ---- مودال الجهاز: فاضي، وبعدين كل نوع فحص عشان شرحه يترسم
         cdp.js("""(function(){var b=document.querySelector('[data-tab="devices"]'); if(b) b.click();})()""")
         time.sleep(1.0)
