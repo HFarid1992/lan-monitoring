@@ -1626,7 +1626,7 @@ def activity_user():
         return ""
 
 
-def activity_append(action, ip, result="ok", detail="", user=None):
+def activity_append(action, ip, result="ok", detail="", user=None, target=""):
     """بيضيف سطر للسجل. أي استثناء هنا مش بيوقف العملية نفسها.
 
     v1.8.0: كل سطر بياخد اسم المستخدم، والتفاصيل بقت تتحسب من مسار العملية
@@ -1638,6 +1638,8 @@ def activity_append(action, ip, result="ok", detail="", user=None):
         "ip": str(ip or ""),
         "user": (activity_user() if user is None else str(user or ""))[:60],
         "result": str(result or "ok"),
+        # v1.7.14: «على إيه» — اسم الجهاز أو الخط اللي العملية عليه
+        "target": str(target or "")[:120],
         "detail": str(detail or "")[:300],
     }
     try:
@@ -1658,8 +1660,8 @@ def activity_append(action, ip, result="ok", detail="", user=None):
         pass
 
 
-def activity_read(since=None, until=None, action=None, limit=2000):
-    """سطور السجل من الأحدث للأقدم، مع فلتر بالتاريخ والنوع."""
+def activity_read(since=None, until=None, action=None, limit=2000, user=None, text=None):
+    """سطور السجل من الأحدث للأقدم، مع فلتر بالتاريخ والنوع والحساب والتفاصيل."""
     rows = []
     for path in (ACTIVITY_PATH + ".1", ACTIVITY_PATH):
         try:
@@ -1679,6 +1681,14 @@ def activity_read(since=None, until=None, action=None, limit=2000):
                         continue
                     if action and action != "all" and row.get("action") != action:
                         continue
+                    if user and user != "all" and str(row.get("user") or "") != user:
+                        continue
+                    if text:
+                        needle = str(text).strip().lower()
+                        hay = " ".join(str(row.get(key) or "") for key in
+                                       ("detail", "target", "user", "action")).lower()
+                        if needle not in hay:
+                            continue
                     rows.append(row)
         except OSError:
             continue
@@ -7377,7 +7387,7 @@ class Handler(BaseHTTPRequestHandler):
         except (BrokenPipeError, ConnectionResetError):
             pass
 
-    def _log_activity(self, action, result="ok", detail=""):
+    def _log_activity(self, action, result="ok", detail="", target=""):
         """v1.8.0: سطر سجل نشاط بتفاصيل حقيقية من العملية نفسها.
 
         بيتنادى من مسار العملية، وبيعلّم الطلب إنه اتسجل عشان الهوك العام
@@ -7387,7 +7397,7 @@ class Handler(BaseHTTPRequestHandler):
             self._activity_logged = True
             user = getattr(self, "user", None) or {}
             activity_append(action, self.client_address[0], result, detail,
-                            user=user.get("username") or "")
+                            user=user.get("username") or "", target=target)
         except Exception:
             pass
 
@@ -7502,13 +7512,20 @@ class Handler(BaseHTTPRequestHandler):
             until_start = _day_start(_arg("to"))
             until = (until_start + 86399) if until_start else None
             kind = _arg("kind", "all")
-            rows = activity_read(since, until, kind, _arg("limit", "2000"))
-            present = []
+            who = _arg("user", "all")
+            needle = _arg("q")
+            rows = activity_read(since, until, kind, _arg("limit", "2000"),
+                                 user=who, text=needle)
+            present, accounts = [], []
             for row in activity_read(None, None, "all", 5000):
                 key = row.get("action")
                 if key and key not in present:
                     present.append(key)
+                name = str(row.get("user") or "")
+                if name and name not in accounts:
+                    accounts.append(name)
             self._json(200, {"rows": rows, "kinds": sorted(present),
+                             "users": sorted(accounts),
                              "source": ACTIVITY_PATH, "count": len(rows)})
 
         elif path == "/api/tls":
