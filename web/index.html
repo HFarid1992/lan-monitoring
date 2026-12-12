@@ -1219,7 +1219,7 @@ setTimeout(function(){
         <nav class="snav">
           <button class="tab" id="updBtn" type="button" title="التحديث">
             <span class="ticon">⬇</span>
-            <span class="tlabel" id="updLabel" data-nt="1">الإصدار 1.7.6</span>
+            <span class="tlabel" id="updLabel" data-nt="1">الإصدار 1.7.7</span>
             <b class="tcnt upd-new hidden" id="updBadge" data-nt="1">1.5.6</b>
           </button>
         </nav>
@@ -1602,7 +1602,7 @@ setTimeout(function(){
 
   <footer class="foot">
     الأداة بتفحص من الجهاز اللي شغالة عليه. لو الأجهزة في شبكة الشركة، شغّلها من جهاز جوّه نفس الشبكة.<br>
-    الإصدار 1.7.6<br>
+    الإصدار 1.7.7<br>
     البيانات محفوظة في <span class="mono">hosts.json</span> وسجل الانقطاعات في <span class="mono">incidents.json</span> وخطوط الإنترنت في <span class="mono">wan.json</span> — الصفحة بتحدّث نفسها كل 5 ثواني.
   </footer>
     </main>
@@ -2261,8 +2261,8 @@ setTimeout(function(){
         <div class="help">الأداة بتعمل ping للهدف ده كل دورة، عشان تعرف الراوتر نفسه حي ولا لأ (مختلف عن SNMP).</div>
       </div>
       <div class="field">
-        <label for="wKeywords">كلمات من رسائل Sophos (اختياري)</label>
-        <input id="wKeywords" dir="ltr" maxlength="200" placeholder="Port1,WAN1">
+        <label for="wKeywords">كلمات من رسائل Sophos</label>
+        <input id="wKeywords" dir="ltr" maxlength="200" placeholder="Port3" required>
         <div class="help">مفصولة بفاصلة. الخط اللي كلمته بتظهر الأول في رسالة الـsyslog هو اللي الرسالة بتتسجل عليه.</div>
       </div>
       <div class="modal-foot">
@@ -5708,7 +5708,9 @@ setTimeout(function(){
     var label = tr.getAttribute("data-label");
     var keywords = tr.getAttribute("data-keywords");
     if(!$("wName").value.trim()) $("wName").value = label;
-    $("wKeywords").value = keywords;
+    // v1.7.7: خانة الكلمات مش اختيارية. أول ما الواجهة تتختار بتتملى باسم
+    // البورت (Port3) لو المستخدم مكنش كتب فيها حاجة بإيده.
+    if(!$("wKeywords").value.trim()) $("wKeywords").value = keywords || label;
     tr.setAttribute("data-picked", "1");
   }
 
@@ -5766,6 +5768,11 @@ setTimeout(function(){
     $("wanErr").classList.add("hidden");
     var name = $("wName").value.trim();
     if(!name){ wanErr("اكتب اسم للخط"); return; }
+    if(!$("wKeywords").value.trim()){
+      wanErr(T("wan.keywordsRequired"));
+      $("wKeywords").focus();
+      return;
+    }
     var payload = {name: name, keywords: $("wKeywords").value.trim(),
                    ping_target: $("wPing").value.trim()};
     var url = "/api/wan/lines";

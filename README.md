@@ -2,7 +2,7 @@
 
 Network and server monitoring: ping/port checks, incident log, WAN lines over SNMP, syslog, Telegram alerts, device discovery, a reports page. Web dashboard on port 8080.
 
-Current version: 1.7.6.
+Current version: 1.7.7.
 
 There are two ways to run it. Pick one; everything after that is the same.
 
@@ -30,10 +30,11 @@ A fresh install starts in English with the light theme. Change both in Settings 
 
 ## Using it
 
-- Dashboard on `http://127.0.0.1:8080`, reachable from the LAN on the machine's address.
+- Dashboard on `https://127.0.0.1:8443` (the old `http://127.0.0.1:8080` link still answers and redirects). Access from other devices is off by default; turn it on in Settings -> "Access and certificate", and install the certificate on those devices once.
 - Updates happen inside the app: the version chip opens the update window, which downloads the setup, checks it against `checksums.txt`, and hands it to your own desktop session. If nobody is signed in, it gives you the verified setup as a download instead. Nothing is replaced until the checksum matches.
 - Settings -> "Backup & Restore": export a backup (devices, settings, internet lines, incidents; the Telegram token and SNMP settings are opt-in, password protection on by default), restore one from a file, and below a divider the factory default action.
 - The automatic backup can be password protected (1.7.3): tick "Protect the automatic backup with a password", and every run writes an encrypted file. The password is saved in the settings file, like the Telegram token, because the run has no one at the keyboard; a run that cannot encrypt fails and says why instead of writing a plain file.
+- The Activity tab lists every operation with its time, the address of the device that did it and the result, filtered by date and type, with a CSV export. Passwords are never recorded. Every sign-in attempt also sends a Telegram message when Telegram alerts are on.
 - Factory default deletes whichever of devices, logs, internet lines and settings you tick, or all of them with "Delete all data". It offers a backup first (yes preselected, and if you skip it you get a warning that the data cannot be recovered), and deleting all data requires typing RESTORE. The dashboard password is never deleted.
 
 ## Run from source

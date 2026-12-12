@@ -1,6 +1,6 @@
 ﻿==========================================================
  Lan Monitoring - network and server monitoring
- Version 1.7.6
+ Version 1.7.7
 ==========================================================
 
 This file explains the tool from the first install (or the first
@@ -35,7 +35,57 @@ field is written with the exact name you see on screen.
 Everything below explains each piece in detail.
 
 ==========================================================
- 0.1) What is new in 1.7.6
+ 0.1) What is new in 1.7.7
+==========================================================
+
+  1. A new tab called Activity, next to the log. It lists every
+     operation on the app: the time, the operation, the address of
+     the device that did it, and the result. Recorded operations
+     include sign-in and failed sign-in attempts, adding or editing
+     a device, changing settings, reading the lines, backups,
+     erasing data, and updates.
+     - Filter by date with From date and To date.
+     - Filter by type from the list beside them.
+     - Export CSV downloads the rows on screen and opens correctly
+       in Excel.
+     Passwords and passcodes are never recorded here; only the
+     operation name is stored.
+
+  2. Every sign-in attempt now sends a Telegram message: succeeded
+     or failed, with the time and the address it came from. It uses
+     the Telegram settings you already have; if alerts are off or
+     the token is missing, nothing is sent.
+
+  3. The read interfaces list shows physical ports only
+     (Port1..PortN). Internal interfaces such as lo, dummy, ipsec,
+     sit, gre, gretap and erspan are not listed. A line already
+     linked to an internal interface stays visible, so it never
+     disappears from under you.
+
+  4. Every port in that list now shows its IP addresses, and an
+     alias address appears as an additional address on the same
+     port. For example Port3 carrying 197.44.48.78/29,
+     197.44.48.77/29 and 192.172.2.250/24 shows all three.
+     Addresses come from ipAddrTable, with ipAddressTable as a
+     fallback, and a small line under the list names the table that
+     answered.
+
+  5. The Keywords from Sophos messages field in the add or edit
+     line window is no longer optional. Choosing the interface
+     fills it with the port name (Port3 for example), you can still
+     edit it by hand, and if you clear it you have to type a
+     keyword before saving.
+
+  6. The settings row called checks and alerts is now called device
+     alerts, so it is clear it covers devices and matches the
+     Telegram alerts row below it. The settings themselves are
+     unchanged.
+
+  7. This file and the Arabic one were updated to 1.7.7.
+
+
+==========================================================
+ 0.2) What is new in 1.7.6
 ==========================================================
 
   1. The dashboard is served over HTTPS. On its first run the app
@@ -84,7 +134,7 @@ Everything below explains each piece in detail.
 
 
 ==========================================================
- 0.2) What is new in 1.7.5
+ 0.3) What is new in 1.7.5
 ==========================================================
 
   1. There is a Reports tab. One page answers "how was the
@@ -120,7 +170,7 @@ Everything below explains each piece in detail.
   6. This file and the Arabic one are updated to 1.7.6.
 
 ==========================================================
- 0.2) What is new in 1.7.4
+ 0.4) What is new in 1.7.4
 ==========================================================
 
   1. The interface list in "Add internet line" speaks the
@@ -156,7 +206,7 @@ Everything below explains each piece in detail.
   4. This file and the Arabic one are updated to 1.7.4.
 
 ==========================================================
- 0.3) What is new in 1.7.3
+ 0.5) What is new in 1.7.3
 ==========================================================
 
   1. The automatic backup can be password protected. In Settings
@@ -185,7 +235,7 @@ Everything below explains each piece in detail.
   3. This file and the Arabic one are updated to 1.7.3.
 
 ==========================================================
- 0.4) What is new in 1.7.2
+ 0.6) What is new in 1.7.2
 ==========================================================
 
   1. "Start with Windows" no longer fails when the app runs as the
@@ -244,7 +294,7 @@ Everything below explains each piece in detail.
   9. This file and the Arabic one are updated to 1.7.2.
 
 ==========================================================
- 0.5) What is new in 1.7.1
+ 0.7) What is new in 1.7.1
 ==========================================================
 
   1. The update now reaches you even when the tool runs as a
@@ -283,7 +333,7 @@ Everything below explains each piece in detail.
   7. This file and the Arabic one are updated to 1.7.1.
 
 ==========================================================
- 0.6) What is new in 1.7.0
+ 0.8) What is new in 1.7.0
 ==========================================================
 
   1. The tool can now run as a real Windows service, named
@@ -311,7 +361,7 @@ Everything below explains each piece in detail.
   5. This file and the Arabic one are updated to 1.7.0.
 
 ==========================================================
- 0.7) What is new in 1.6.9
+ 0.9) What is new in 1.6.9
 ==========================================================
 
   1. A stalled name lookup can no longer stall a check. A device that is
@@ -334,7 +384,7 @@ Everything below explains each piece in detail.
   3. This file and the Arabic one are updated to 1.6.9.
 
 ==========================================================
- 0.8) What is new in 1.6.8
+ 0.10) What is new in 1.6.8
 ==========================================================
 
   1. English mode is clean on the diagnostics page. These lines still
@@ -352,7 +402,7 @@ Everything below explains each piece in detail.
   3. This file and the Arabic one are updated to 1.6.8.
 
 ==========================================================
- 0.9) What is new in 1.6.7
+ 0.11) What is new in 1.6.7
 ==========================================================
 
   1. A one-click install: LanMonitoring-<version>-setup.exe. It installs
@@ -1042,9 +1092,16 @@ lines. If you do not have one, skip the whole section.
      4. Click the interface carrying the internet line, give it a
         name you recognise, and save.
      5. The field "Words from Sophos messages" links syslog messages
-        to this line. Write the port name and the line name
-        separated by a comma, for example:  Port2,WAN2
-     6. There is also a gateway ping target. If you leave it empty,
+        to this line. It fills itself with the port name once you
+        pick the interface (Port3, for example); you can edit it by
+        hand or add a second word after a comma (Port2,WAN2). The
+        field is not optional: it needs at least one word before you
+        can save.
+     6. The list shows physical ports only, and each port shows its
+        IP addresses (an alias address appears as an additional
+        address on the same port). A small line under the list names
+        the table on the firewall the addresses came from.
+     7. There is also a gateway ping target. If you leave it empty,
         the firewall address is used.
 
   d) What ifIndex means
@@ -1665,6 +1722,12 @@ Anything that goes wrong with the icon is written to
   First thing to open when something looks broken: the log.
   In the UI itself, the "Devices" tab shows a red bar "Checks
   stopped since ..." with a "Restart checks" button.
+
+  The log and the Activity tab are two different things: the log is
+  for technical problems (check and connection errors), and the
+  Activity tab is for what people did - every operation with its
+  time, the address of the device that did it and the result, with
+  a date and type filter and a CSV export.
 
 
 ==========================================================

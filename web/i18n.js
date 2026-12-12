@@ -497,7 +497,7 @@ var LM_AR_EN = {
   "كل كام ثانية نقرأ": "Read every (seconds)",
   "كل كام دقيقة": "Every how many minutes",
   "كل يوم": "Every day",
-  "كلمات من رسائل Sophos (اختياري)": "Keywords from Sophos messages (optional)",
+  "كلمات من رسائل Sophos": "Keywords from Sophos messages",
   "كمبيوتر": "Computer",
   "لأ": "No",
   "لسه": "pending",
@@ -663,6 +663,7 @@ var LM_AR_EN = {
 };
 
 var LM_T = {
+  "wan.keywordsRequired": ["اكتب الكلمة اللي بتظهر في رسائل Sophos للخط ده (زي Port3)", "Type the keyword that appears in this line's Sophos messages (for example Port3)"],
   "act.count": ["{n} عملية", "{n} operation(s)"],
   "act.ok": ["نجحت", "ok"],
   "act.failed": ["فشلت", "failed"],
