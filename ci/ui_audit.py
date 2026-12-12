@@ -1,4 +1,4 @@
-"""English UI audit: every visible string in the settings list, the startup
+"""English UI audit: every visible string in the settings list, the network
 section and the update window, plus a screenshot of each one.
 
 The dashboard translates Arabic source text through the I18N table when the UI
@@ -352,7 +352,7 @@ def main():
         cdp.call("Page.navigate", url=args.base + "/")
         if not wait_for(cdp, "!!document.querySelector('#setBtn')", 45):
             raise SystemExit("the dashboard did not load")
-        wait_for(cdp, "(function(){var s=document.querySelector('.sstate[data-for=\"startup\"]'); return s && s.textContent.trim().length>0;})()", 20)
+        wait_for(cdp, "(function(){var s=document.querySelector('.sstate[data-for=\"network\"]'); return s && s.textContent.trim().length>0;})()", 20)
         time.sleep(1.5)
 
         report = {}
@@ -366,13 +366,6 @@ def main():
         report["settings_list"] = cdp.audit()
         shot(cdp, os.path.join(args.out, "settings-list.png"), "#setList")
         report["settings_list_text"] = cdp.js("document.querySelector('#setList').innerText")
-
-        # ---- the startup section
-        cdp.js("document.querySelector('[data-set=\"startup\"]').click()")
-        time.sleep(0.8)
-        report["startup_section"] = cdp.audit()
-        report["startup_section_text"] = cdp.js("document.querySelector('[data-sec=\"startup\"]').innerText")
-        shot(cdp, os.path.join(args.out, "settings-startup.png"), "[data-sec=\"startup\"]")
 
         # ---- Backup & Restore, and the factory default action inside it
         cdp.js("document.querySelector('#setBack').click()")
@@ -711,7 +704,7 @@ def main():
             print("FAIL a link navigates the page away instead of opening a new tab: %s" % report["external_links"])
         bad_screens = {k: v.get("missing") for k, v in (report.get("screens") or {}).items() if v.get("missing")}
         for key in ("host_modal", "wan_modal", "wan_walk", "wan_walk_empty", "wan_walk_error",
-                    "discover_modal", "discover_results", "settings_list", "startup_section",
+                    "discover_modal", "discover_results", "settings_list", "network_section",
                     "backup_section", "folder_browser", "factory_dialog", "update_window",
                     "download_offer", "auto_backup_pw"):
             if (report.get(key) or {}).get("missing"):
@@ -728,7 +721,7 @@ def main():
                     print("FAIL %s is still Arabic: %s" % (key, val))
         else:
             for key in ("wan_walk_msg", "wan_walk_empty_msg", "settings_list_text",
-                        "startup_section_text", "backup_section_text", "update_modal_text",
+                        "network_section_text", "backup_section_text", "update_modal_text",
                         "download_offer_text"):
                 val = report.get(key) or ""
                 cleaned = val

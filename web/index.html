@@ -1766,10 +1766,6 @@ setTimeout(function(){
         <span class="sicon">🌍</span><span class="sname">فحص الإنترنت</span>
         <b class="sstate" data-for="net" data-nt="1"></b><span class="sarrow">›</span>
       </button>
-      <button class="setrow" type="button" data-set="startup">
-        <span class="sicon">🪟</span><span class="sname">البدء مع ويندوز</span>
-        <b class="sstate" data-for="startup" data-nt="1"></b><span class="sarrow">›</span>
-      </button>
       <button class="setrow" type="button" data-set="network">
         <span class="sicon">🔒</span><span class="sname">الوصول والشهادة</span>
         <b class="sstate" data-for="network" data-nt="1"></b><span class="sarrow">›</span>
@@ -2023,17 +2019,6 @@ setTimeout(function(){
         </div>
       </div>
 
-      <div class="tg-box" data-sec="startup">
-        <div class="tg-title">🪟 البدء مع ويندوز</div>
-        <div class="field" id="startupSwitchField">
-          <label class="switch"><input type="checkbox" id="sStartup"><span>البدء مع ويندوز</span></label>
-          <div class="help" id="startupHelp">لما يكون شغال، الأداة بتبدأ لوحدها مع ويندوز وبتفتح صفحة المراقبة في المتصفح. بيتغيّر فورًا من غير «حفظ الإعدادات»، ولو مسحت الاختصار من فولدر Startup بيتقفل لوحده.</div>
-        </div>
-        <!-- v1.7.2: لما الخدمة هي اللي شغالة مفيش اختصار نضيفه، بنقول السبب بدل مفتاح بيفشل -->
-        <div class="field hidden" id="startupServiceField">
-          <div class="help" id="startupServiceHelp"></div>
-        </div>
-      </div>
       <!-- v1.7.6: الوصول من الشبكة وشهادة HTTPS -->
       <div class="tg-box" data-sec="network">
         <div class="tg-title">🔒 الوصول والشهادة</div>
@@ -4727,85 +4712,6 @@ setTimeout(function(){
 
   // ---------- مودال الإعدادات ----------
 
-  // ---------------- البدء مع ويندوز ----------------
-  var startupSupported = false;
-  var startupEnabled = false;
-  var startupManaged = false;
-  function startupHelpDefault(){
-    return T("k235");
-  }
-
-  // v1.7.2: البرنامج لما يشتغل كخدمة، الخدمة نفسها هي اللي بتقوم مع ويندوز
-  // (Automatic، وقبل أي تسجيل دخول)، فمفيش اختصار Startup مطلوب ولا ممكن.
-  function renderStartupMode(){
-    var sw = $("startupSwitchField"), note = $("startupServiceField");
-    if(sw) sw.classList.toggle("hidden", startupManaged);
-    if(note) note.classList.toggle("hidden", !startupManaged);
-    if(startupManaged && $("startupServiceHelp")){
-      $("startupServiceHelp").textContent = T("k236");
-    }
-  }
-
-  function loadStartupState(){
-    var box = $("sStartup"), help = $("startupHelp");
-    if(!box) return;
-    box.disabled = true;
-    help.textContent = T("k237");
-    fetch("/api/startup", {cache:"no-store"})
-      .then(function(r){ return r.json().then(function(d){ return {ok:r.ok, d:d}; }); })
-      .then(function(res){
-        var d = res.d || {};
-        startupSupported = !!(res.ok && d.supported);
-        startupEnabled = !!d.enabled;
-        startupManaged = !!d.managed_by_service;
-        box.checked = !!d.enabled;
-        box.disabled = !startupSupported;
-        renderStartupMode();
-        if(startupManaged){
-          // v1.7.2: مفيش مفتاح هنا؛ الشرح اللي في renderStartupMode هو الرسالة
-        } else if(!startupSupported){
-          help.textContent = T("k238");
-        } else if(d.stale){
-          help.textContent = T("k239");
-        } else {
-          help.textContent = startupHelpDefault();
-        }
-        refreshSettingsStates();
-      })
-      .catch(function(){
-        box.disabled = true;
-        help.textContent = T("k240");
-      });
-  }
-
-  function toggleStartup(){
-    var box = $("sStartup");
-    if(!box || !startupSupported || startupManaged) return;
-    var want = box.checked;
-    box.disabled = true;
-    fetch("/api/startup", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({enabled: want})})
-      .then(function(r){ return r.json().then(function(d){ return {ok:r.ok, d:d}; }); })
-      .then(function(res){
-        box.disabled = !startupSupported;
-        if(!res.ok){
-          box.checked = !want;
-          toast(res.d.error || T("k241"), false);
-          return;
-        }
-        box.checked = !!res.d.enabled;
-        startupEnabled = !!res.d.enabled;
-        refreshSettingsStates();
-        toast(res.d.enabled
-          ? T("k242")
-          : T("k243"), true);
-      })
-      .catch(function(){
-        box.checked = !want;
-        box.disabled = false;
-        toast(T("k234"), false);
-      });
-  }
-
   // ---------------- تصدير نسخة احتياطية ----------------
   // ---------- v1.7.2: استرجاع إعدادات المصنع ----------
   var FACTORY_WORD = "RESTORE";
@@ -5212,12 +5118,10 @@ setTimeout(function(){
     setChip("branding", name, (s.brand_has_logo || name !== "EVAS") ? "on" : "");
     setChip("appearance", s.theme === "light" ? T("k286") : T("k287"), "");
     setChip("monitoring", T("check.every", {n: s.interval || 30}), "");
-    setChip("telegram", s.tg_enabled ? T("k288") : T("k289"), s.tg_enabled ? "on" : "off");    setChip("lines", s.snmp_enabled ? T("k288") : T("k289"), s.snmp_enabled ? "on" : "off");
+    setChip("telegram", s.tg_enabled ? T("k288") : T("k289"), s.tg_enabled ? "on" : "off");
+    setChip("lines", s.snmp_enabled ? T("k288") : T("k289"), s.snmp_enabled ? "on" : "off");
     setChip("syslog", s.syslog_enabled ? T("k288") : T("k289"), s.syslog_enabled ? "on" : "off");
     setChip("net", s.net_check_enabled !== false ? T("k288") : T("k289"), s.net_check_enabled !== false ? "on" : "off");
-    if(startupManaged) setChip("startup", T("k290"), "on");
-    else if(startupSupported) setChip("startup", startupEnabled ? T("k288") : T("k289"), startupEnabled ? "on" : "off");
-    else setChip("startup", T("k291"), "");
     setChip("backup", s.auto_backup ? T("k292") : T("k293"), s.auto_backup ? "on" : "");
   }
 
@@ -5470,7 +5374,6 @@ setTimeout(function(){
 
     $("setErr").classList.add("hidden");
     showSetList();
-    loadStartupState();
     $("setModal").classList.remove("hidden");
   }
 
@@ -5815,7 +5718,6 @@ setTimeout(function(){
   if($("updCancel")) $("updCancel").addEventListener("click", function(){ $("updModal").classList.add("hidden"); });
   $("cancelBtn").addEventListener("click", closeHostModal);
   $("setCancel").addEventListener("click", function(){ $("setModal").classList.add("hidden"); });
-  $("sStartup").addEventListener("change", toggleStartup);
   // v1.6.4: النسخة الأسبوعية — اختيار فولدر، وتشغيلها مرة دلوقتي
   if($("sAutoBackupPick")) $("sAutoBackupPick").addEventListener("click", pickBackupFolder);
   if($("sAutoBackupPw")) $("sAutoBackupPw").addEventListener("change", abPwRefresh);

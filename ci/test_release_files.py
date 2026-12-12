@@ -82,8 +82,11 @@ check("{userappdata}" not in touches and "{appdata}" not in touches,
       "no install or uninstall step points at the user's data folder")
 check("{userappdata}" not in section("[UninstallDelete]"),
       "the uninstaller deletes nothing from the data folder")
-check("--enable-startup" not in iss and "--disable-startup" in iss,
-      "the start-with-Windows choice uses the app's own switch, and is undone on uninstall")
+# v1.8.1: الخيار اتشال — الخدمة هي اللي بتقوم مع ويندوز، ومفيش أي مفتاح ولا أمر ليه
+check("--enable-startup" not in iss and "--disable-startup" not in iss,
+      "the setup carries no start-with-Windows switch any more")
+check("startup-enable" not in iss and "startup-disable" not in iss,
+      "the setup references none of the removed startup scripts")
 # v1.7.0: the setup always registers the service, with no choice offered, and
 # removes it again on uninstall. The app does the work; the setup only elevates.
 check("Name: \"service\"" not in iss, "the setup offers no service checkbox: the service is not a task")

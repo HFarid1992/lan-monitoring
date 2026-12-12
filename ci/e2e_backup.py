@@ -106,30 +106,10 @@ PW_A = "dashboard-pass-A1"
 check(A.j("/api/setup", {"password": PW_A, "password2": PW_A})[0] == 200, "A: dashboard password set")
 st, page, _ = A.call("/")
 check(VERSION.encode() in page, "A: served page carries version %s" % VERSION)
-st, state = A.j("/api/startup")
-check(st == 200 and "supported" in state, "A: /api/startup answers %s" % state)
-# ---- Start with Windows: the switch and the CLI flags must agree
-def lnk_exists():
-    r = subprocess.run(["powershell", "-NoProfile", "-Command",
-                        "$p=Join-Path ([Environment]::GetFolderPath('Startup')) 'LanMonitoring.lnk'; if(Test-Path -LiteralPath $p){'yes'}else{'no'}"],
-                       capture_output=True, text=True)
-    return "yes" in (r.stdout or "")
-
-
-st, r = A.j("/api/startup", {"enabled": True})
-check(st == 200 and r.get("enabled") is True, "switch on: /api/startup reports enabled (%s)" % r)
-check(lnk_exists(), "switch on: the Startup shortcut really exists")
-st, r = A.j("/api/startup")
-check(st == 200 and r.get("enabled") is True, "state survives a re-read (persisted, not just in memory)")
-st, r = A.j("/api/startup", {"enabled": False})
-check(st == 200 and r.get("enabled") is False, "switch off: /api/startup reports disabled (%s)" % r)
-check(not lnk_exists(), "switch off: the Startup shortcut is gone")
-subprocess.run([EXE, "--enable-startup"], timeout=90)
-st, r = A.j("/api/startup")
-check(st == 200 and r.get("enabled") is True and lnk_exists(), "--enable-startup shows as ON in the switch (same mechanism)")
-subprocess.run([EXE, "--disable-startup"], timeout=90)
-st, r = A.j("/api/startup")
-check(st == 200 and r.get("enabled") is False and not lnk_exists(), "--disable-startup shows as OFF in the switch")
+# v1.8.1: البدء مع ويندوز اتشال من البرنامج؛ الخدمة هي اللي بتقوم مع ويندوز.
+# بنتأكد إن المسار والأوامر اختفت فعلًا.
+st, _body = A.j("/api/startup")
+check(st in (404, 400), "the start-with-Windows endpoint is gone (%s)" % st)
 
 def tiny_png(rgb):
     """1x1 PNG بالألوان المطلوبة، عشان نتأكد إن اللوجو اللي رجع هو نفسه اللي اترفع."""

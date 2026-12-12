@@ -1582,7 +1582,6 @@ ACTIVITY_ACTIONS = {
     "/api/pick-folder": "act.pick_folder",
     "/api/reset/factory": "act.factory_reset",
     "/api/setup": "act.setup",
-    "/api/startup": "act.startup",
     "/api/telegram/test": "act.telegram_test",
     "/api/telegram/chats": "act.telegram_chats",
     "/api/tls/regenerate": "act.tls_regenerate",
@@ -7706,10 +7705,6 @@ class Handler(BaseHTTPRequestHandler):
                 "local_ip": local_ipv4(),
                 "subnet": str(net) if net else None,
             })
-        elif path == "/api/startup":
-            if not self._require_auth():
-                return
-            self._json(200, startup_status())
         elif path == "/api/ping":
             self._json(200, {"ok": True, "time": now_ts()})
         elif path == "/favicon.ico":
@@ -7990,27 +7985,6 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/update/apply":
             result = update_apply()
             self._json(200 if result.get("ok") else 400, result)
-            return
-        if path == "/api/startup":
-            want = bool((payload or {}).get("enabled"))
-            status = set_startup(want)
-            if status.get("managed_by_service"):
-                # v1.7.2: الواجهة بتخفي المفتاح في الحالة دي، ولو حد لسه فاتح
-                # صفحة قديمة وضغطه، بياخد سبب واضح بدل 500.
-                self._json(409, {"error": _lang_pick(
-                    "البرنامج شغال كخدمة ويندوز، والخدمة بتبدأ مع ويندوز لوحدها قبل أي تسجيل دخول. "
-                    "مفيش حاجة تتغير هنا؛ التحكم في الخدمة من services.msc.",
-                    "The app runs as the Windows service, and the service already starts with Windows "
-                    "before anyone logs in. Nothing to change here; manage the service in services.msc."),
-                    **status})
-                return
-            if not status.get("supported"):
-                self._json(400, {"error": _lang_pick("الخاصية دي شغالة في نسخة الـexe بس.", "This works in the exe version only."), **status})
-                return
-            if status.get("enabled") != want:
-                self._json(500, {"error": _lang_pick("معرفتش أغيّر البدء مع ويندوز.", "Could not change Start with Windows."), **status})
-                return
-            self._json(200, status)
             return
         if path == "/api/reset/factory":
             # v1.7.2: مسح كامل ورجوع لأول تشغيل. الكلمة المكتوبة بالإيد هي التأكيد،
@@ -8520,10 +8494,8 @@ class Supervisor(threading.Thread):
             self.stop_event.wait(5.0)
 
 
-# --------------------------------------------------------------------------
-# بدء مع ويندوز (نفس الآلية للمفتاح في الإعدادات وللأمر --enable-startup)
-# --------------------------------------------------------------------------
-STARTUP_LNK = "LanMonitoring.lnk"
+# v1.8.1: البدء مع ويندوز بقى الخدمة بس. الخدمة مسجلة Auto وبتقوم مع ويندوز قبل
+# أي تسجيل دخول، فاختصار فولدر Startup اتشال من البرنامج والإعدادات.
 # v1.7.2: العملية دي هي الخدمة نفسها؟ الخدمة مسجلة Auto وبتقوم مع ويندوز قبل أي
 # تسجيل دخول، فالبدء مع ويندوز مضمون من غير أي اختصار. والاختصار اللي كان بيتكتب
 # من هنا كان بيتكتب في بروفايل SYSTEM، اللي [Environment]::GetFolderPath('Startup')
@@ -8537,20 +8509,6 @@ def _ps_env():
     for _k in ("_PYI_APPLICATION_HOME_DIR", "_PYI_ARCHIVE_FILE", "_PYI_PARENT_PROCESS_LEVEL", "_MEIPASS2"):
         env.pop(_k, None)
     return env
-
-
-def _run_ps(cmd, capture=False):
-    # v1.7.2: لما بنمسك الخرج بنمسك الخطأ كمان، عشان سبب الفشل يتكتب في اللوج
-    # بدل ما يضيع (ده اللي كان مخلي عطل «البدء مع ويندوز» مش باين في أي مكان).
-    return subprocess.run(
-        ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-Command", cmd],
-        stdin=subprocess.DEVNULL, stdout=subprocess.PIPE if capture else subprocess.DEVNULL,
-        stderr=subprocess.PIPE if capture else subprocess.DEVNULL,
-        creationflags=CREATE_NO_WINDOW, timeout=60, env=_ps_env())
-
-
-def _same_path(a, b):
-    return os.path.normcase(os.path.abspath(a)) == os.path.normcase(os.path.abspath(b))
 
 
 def pick_folder():
@@ -8628,52 +8586,6 @@ def fs_list(path=""):
     if os.name == "nt" and len(path.rstrip("\\/")) <= 2:
         parent = ""
     return {"path": path, "parent": parent, "roots": fs_roots(), "dirs": dirs}
-
-
-def startup_status():
-    """الحالة الحقيقية: الاختصار موجود في فولدر Startup ويشاور على الـexe الحالي."""
-    if SERVICE_RUNTIME["running"]:
-        # v1.7.2: الطلب جاي من الخدمة نفسها. الخدمة مسجلة Auto، فالويندوز بيقومها
-        # قبل أي تسجيل دخول — يعني «البدء مع ويندوز» شغال فعلًا من غير اختصار.
-        return {"supported": True, "enabled": True, "stale": False,
-                "managed_by_service": True, "service": SERVICE_NAME}
-    if not (FROZEN and os.name == "nt"):
-        return {"supported": False, "enabled": False, "stale": False}
-    try:
-        proc = _run_ps("$p=Join-Path ([Environment]::GetFolderPath('Startup')) '%s'; "
-                       "if(Test-Path -LiteralPath $p){(New-Object -ComObject WScript.Shell).CreateShortcut($p).TargetPath}" % STARTUP_LNK,
-                       capture=True)
-        target = (proc.stdout or b"").decode("utf-8", "replace").strip()
-    except Exception:
-        return {"supported": True, "enabled": False, "stale": False, "error": True}
-    if not target:
-        return {"supported": True, "enabled": False, "stale": False}
-    same = _same_path(target, sys.executable)
-    return {"supported": True, "enabled": same, "stale": not same}
-
-
-def set_startup(enabled):
-    """بيشغّل/بيطفّي البدء مع ويندوز. بيرجّع الحالة بعد التنفيذ."""
-    if SERVICE_RUNTIME["running"]:
-        # v1.7.2: الخدمة هي المسؤولة، ومفيش فولدر Startup نكتب فيه من SYSTEM.
-        # بنرجّع الحالة زي ما هي بدل ما نلمس بروفايل تاني ونقول إننا غيرنا حاجة.
-        return startup_status()
-    if not (FROZEN and os.name == "nt"):
-        return startup_status()
-    exe = os.path.abspath(sys.executable)
-    lnk = "$([Environment]::GetFolderPath('Startup'))\\%s" % STARTUP_LNK
-    if enabled:
-        proc = _run_ps("$s=(New-Object -ComObject WScript.Shell).CreateShortcut(\"%s\"); $s.TargetPath='%s'; "
-                       "$s.WorkingDirectory='%s'; $s.WindowStyle=7; $s.Description='Lan Monitoring'; $s.Save()"
-                       % (lnk, exe.replace("'", "''"), os.path.dirname(exe).replace("'", "''")),
-                       capture=True)
-    else:
-        proc = _run_ps("Remove-Item -LiteralPath \"%s\" -ErrorAction SilentlyContinue" % lnk, capture=True)
-    if getattr(proc, "returncode", 0):
-        err = (getattr(proc, "stderr", b"") or b"").decode("utf-8", "replace").strip()
-        app_log("startup", "could not %s the Startup shortcut (exit %s): %s"
-                % ("write" if enabled else "remove", proc.returncode, err[:400] or "no message"))
-    return startup_status()
 
 
 # --------------------------------------------------------------------------
@@ -9807,9 +9719,6 @@ def _frozen_launcher_command(argv):
             except Exception as exc:
                 _launcher_log("task: cannot write the report %r: %s" % (report_path, exc))
         return 0 if payload.get("ok") else 6
-    if arg in ("--enable-startup", "--disable-startup"):
-        set_startup(arg == "--enable-startup")
-        return 0
     if arg == "--stop":
         ps("Get-CimInstance Win32_Process -Filter \"Name='powershell.exe'\" | Where-Object { $_.CommandLine -like '*tray.ps1*' } "
            "| ForEach-Object { Stop-Process -Id $_.ProcessId -Force }; "
