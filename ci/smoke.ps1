@@ -1,4 +1,4 @@
-# Smoke test for a built Lan Monitoring exe. Used on the runner and inside a clean Windows container.
+﻿# Smoke test for a built Lan Monitoring exe. Used on the runner and inside a clean Windows container.
 param(
   [Parameter(Mandatory)][string]$Exe,
   [ValidateSet('server','launcher','autostart')][string]$Mode = 'server',
@@ -66,7 +66,13 @@ try {
   if ($null -eq $state) { throw '/api/state returned nothing' }
   Write-Host ("/api/state OK, keys: " + (($state | Get-Member -MemberType NoteProperty | Select-Object -First 8 -ExpandProperty Name) -join ','))
   $homePage = Invoke-WebRequest -Uri "$base/" -WebSession $sess -UseBasicParsing -TimeoutSec 10 -MaximumRedirection 5
-  $labels = @([regex]::Matches($homePage.Content, '(?:الإصدار|Version)\s+(\d+\.\d+\.\d+)') | ForEach-Object { $_.Groups[1].Value } | Select-Object -Unique)
+  # v1.7.6: النسخة الإنجليزية بقت جاية من القاموس (web/i18n.js)، فالصفحة المخدومة
+  # فيها التسمية العربية بس. بنقراها من العنصر نفسه بنمط ASCII عشان ما نعتمدش على
+  # ترميز الملف (Windows PowerShell بيقرا السكربت ANSI لو مفيش BOM).
+  $labels = @([regex]::Matches($homePage.Content, 'id="updLabel"[^>]*>[^<]*?(\d+\.\d+\.\d+)') | ForEach-Object { $_.Groups[1].Value } | Select-Object -Unique)
+  if ($labels.Count -eq 0) {
+    $labels = @([regex]::Matches($homePage.Content, '(\d+\.\d+\.\d+)') | ForEach-Object { $_.Groups[1].Value } | Select-Object -Unique)
+  }
   Write-Host ("footer version served by the running exe: " + ($labels -join ','))
   if ($labels.Count -ne 1) { throw 'footer version missing or inconsistent in the served page' }
   if ($ExpectVersion -and @($labels)[0] -ne $ExpectVersion) { throw "served footer $(@($labels)[0]) != expected $ExpectVersion" }
