@@ -569,7 +569,7 @@ var LM_AR_EN = {
   "مضاف": "Added",
   "معروض ": "Showing ",
   "مفتوح دلوقتي:": "open now:",
-  "مفصولة بفاصلة. الخط اللي كلمته بتظهر الأول في رسالة الـsyslog هو اللي الرسالة بتتسجل عليه.": "Comma separated. The line whose keyword appears first in the syslog message is the one the message is recorded on.",
+  "بتتملى لوحدها باسم البورت اللي تختاره، وبتتقفل. لو غيّرت البورت بتتغير معاه. الخط اللي كلمته بتظهر الأول في رسالة الـsyslog هو اللي الرسالة بتتسجل عليه.": "It fills itself with the port you pick and stays locked. Change the port and it changes with it. The line whose keyword appears first in the syslog message is the one the message is recorded on.",
   "مفيش": "None",
   "مفيش أجهزة حية في الشبكة دي. جرّب شبكة تانية، أو تأكد إنك على نفس الشبكة.": "No live devices on this network. Try another network, or make sure you are on the same one.",
   "مفيش أجهزة لسه": "No devices yet",
