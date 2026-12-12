@@ -44,7 +44,11 @@ elseif ($Mode -eq 'autostart') { $p = Start-Process -FilePath $Exe -ArgumentList
 else { $p = Start-Process -FilePath $Exe -PassThru }
 $isLauncher = $Mode -in 'launcher','autostart'
 
-$base = 'http://127.0.0.1:8080'
+# v1.7.6: البرنامج بقى HTTPS بشهادة موقعة ذاتيًا لكل تسطيب. في وضع الخدمة/الترايّ
+# بنكلمه على بورت TLS مباشرة ونقبل شهادته (ده فحص محلي على نفس الجهاز).
+[System.Net.ServicePointManager]::ServerCertificateValidationCallback = { $true }
+[System.Net.ServicePointManager]::SecurityProtocol = [System.Net.SecurityProtocolType]::Tls12
+$base = if ($Mode -eq 'server') { 'http://127.0.0.1:8080' } else { 'https://127.0.0.1:8443' }
 $up = $false
 for ($i = 0; $i -lt 60; $i++) {
   Start-Sleep -Seconds 2
@@ -53,7 +57,7 @@ for ($i = 0; $i -lt 60; $i++) {
 $fail = $null
 try {
   if (-not $up) { throw 'server did not answer on 8080 within 120s' }
-  $page = Invoke-WebRequest -Uri "$base/" -UseBasicParsing -TimeoutSec 10
+  $page = Invoke-WebRequest -Uri "$base/" -UseBasicParsing -TimeoutSec 10 -MaximumRedirection 5
   if ($page.Content.Length -lt 1000) { throw 'login/setup page is too small' }
   $pw = 'CiTest-Passw0rd-123'
   $body = @{ password = $pw; password2 = $pw } | ConvertTo-Json
@@ -61,7 +65,7 @@ try {
   $state = Invoke-RestMethod -Uri "$base/api/state" -WebSession $sess -TimeoutSec 10
   if ($null -eq $state) { throw '/api/state returned nothing' }
   Write-Host ("/api/state OK, keys: " + (($state | Get-Member -MemberType NoteProperty | Select-Object -First 8 -ExpandProperty Name) -join ','))
-  $homePage = Invoke-WebRequest -Uri "$base/" -WebSession $sess -UseBasicParsing -TimeoutSec 10
+  $homePage = Invoke-WebRequest -Uri "$base/" -WebSession $sess -UseBasicParsing -TimeoutSec 10 -MaximumRedirection 5
   $labels = @([regex]::Matches($homePage.Content, '(?:الإصدار|Version)\s+(\d+\.\d+\.\d+)') | ForEach-Object { $_.Groups[1].Value } | Select-Object -Unique)
   Write-Host ("footer version served by the running exe: " + ($labels -join ','))
   if ($labels.Count -ne 1) { throw 'footer version missing or inconsistent in the served page' }
