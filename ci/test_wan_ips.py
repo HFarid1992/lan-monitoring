@@ -103,9 +103,20 @@ check(app.is_physical_iface({"descr": "Port3", "name": "Port3", "alias": "WAN-2"
       "Port3 counts as a physical port")
 check(app.is_physical_iface({"descr": "Port1:1", "name": "Port1", "alias": ""}),
       "an alias port of Port1 counts as physical")
-for internal in ("lo", "lo0", "dummy0", "ipsec0", "sit0", "ip6tnl0", "gre0", "gretap0", "erspan0"):
+check(app.is_physical_iface({"descr": "Port4.4", "name": "Port4.4", "alias": ""}),
+      "a VLAN under Port4 counts as physical")
+check(app.is_physical_iface({"descr": "PortA1", "name": "PortA1", "alias": ""}),
+      "a lettered port counts as physical")
+# v1.7.7: القاعدة قائمة مسموحة. الواجهات الداخلية على السوفوس بأسماء مختلفة،
+# وأي قائمة استبعاد هتفضل ناقصة، فكل اللي مش PortN بيتشال.
+for internal in ("lo", "lo0", "dummy0", "ipsec0", "sit0", "ip6tnl0", "gre0", "gretap0", "erspan0",
+                 "host0", "host1", "dfq", "crypto_0", "vfp_xfrmveth0", "spq", "tun0", "GuestAP"):
     check(not app.is_physical_iface({"descr": internal, "name": internal, "alias": ""}),
           "%s is not a physical port" % internal)
+# ولو الجهاز مش مسمّي بورتاته PortN خالص، بنستبعد الداخلي المعروف بدل ما القايمة تفضى.
+check(app.is_internal_iface({"descr": "lo", "name": "lo", "alias": ""}), "lo is internal")
+check(not app.is_internal_iface({"descr": "eth0", "name": "eth0", "alias": ""}),
+      "eth0 is not a known internal interface")
 
 print()
 if FAILS:

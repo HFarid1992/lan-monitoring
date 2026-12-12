@@ -2350,6 +2350,9 @@ IP_ADENT_IFINDEX = "1.3.6.1.2.1.4.20.1.2"
 IP_ADENT_NETMASK = "1.3.6.1.2.1.4.20.1.3"
 IP_ADDRESS_IFINDEX = "1.3.6.1.2.1.4.34.1.3"
 
+# أسماء البورتات الفيزيائية على السوفوس: Port1, PortA1, Port4.4 ...
+PHYSICAL_IFACE_RE = re.compile(r"^port[a-z]?\d+", re.I)
+
 # الواجهات الداخلية اللي مالهاش لازمة في القائمة (loopback وأنفاق وdummy).
 INTERNAL_IFACE_RE = re.compile(
     r"^(lo|lo0|dummy\d*|ipsec\d*|sit\d*|ip6tnl\d*|ip6gre\d*|gre\d*|gretap\d*|"
@@ -2427,14 +2430,28 @@ def snmp_interface_ips(host, community, port=161):
 
 
 def is_physical_iface(item):
-    """الواجهة دي بورت حقيقي ولا واجهة داخلية (loopback/نفق/dummy)؟"""
+    """بورت فيزيائي على السوفوس: اسمه Port1..PortN أو PortA1 أو Port4.4.
+
+    v1.7.7: القاعدة بقت قائمة مسموحة، مش قائمة مستبعدة. السوفوس عنده واجهات
+    داخلية كتير بأسماء مختلفة (host0, host1, dfq, crypto_0, vfp_xfrmveth0, spq)
+    وأي قائمة استبعاد هتفضل ناقصة. اللي بيتعرض هو البورتات بس.
+    """
+    for key in ("descr", "name"):
+        value = str(item.get(key) or "").strip()
+        if PHYSICAL_IFACE_RE.match(value):
+            return True
+    return False
+
+
+def is_internal_iface(item):
+    """واجهة داخلية معروفة (loopback أو نفق أو dummy) — للاستخدام كخطة بديلة."""
     names = " ".join(str(item.get(key) or "") for key in ("descr", "name", "alias")).strip()
     if not names:
         return False
     for token in names.replace(":", " ").split():
         if INTERNAL_IFACE_RE.match(token):
-            return False
-    return True
+            return True
+    return False
 
 
 def snmp_interfaces(cfg):
@@ -2527,10 +2544,13 @@ def snmp_interfaces(cfg):
         )
     result.sort(key=lambda item: item["ifindex"])
     addresses, ip_source = snmp_interface_ips(host, community, port)
+    # لو الجهاز مش مسمّي بورتاته Port1..PortN خالص، بنرجع لاستبعاد الداخلي
+    # المعروف بدل ما القايمة تطلع فاضية.
+    has_ports = any(is_physical_iface(item) for item in result)
     for item in result:
         item["ips"] = addresses.get(item["ifindex"], [])
         item["ip_source"] = ip_source
-        item["physical"] = is_physical_iface(item)
+        item["physical"] = is_physical_iface(item) if has_ports else not is_internal_iface(item)
     return result, None
 
 
