@@ -3827,7 +3827,12 @@ setTimeout(function(){
   function canChangeOwnPassword(){ return canItem("settings", "users.change"); }
   var SETTINGS_ITEM = {branding:"branding", appearance:"appearance", monitoring:"monitoring",
     telegram:"telegram", lines:"lines", syslog:"syslog", net:"net", network:"network",
-    cert:"cert", backup:"backup", users:"users"};
+    cert:"cert", backup:"backup", users:"users.change"};
+  // v1.8.1: صف «المستخدمون» بيظهر لو الحساب يقدر يغيّر باسوره أو يدير المستخدمين
+  function canSettingsRow(item){
+    if(item === "users.change") return canItem("settings", "users.change") || canItem("settings", "users.manage");
+    return canItem("settings", item);
+  }
 
   function applyPermissions(me){
     if(!me) return;
@@ -3844,11 +3849,12 @@ setTimeout(function(){
       if(btn) btn.classList.toggle("hidden", !canEdit());
     });
     var usersRow = $("setUsersRow");
-    if(usersRow) usersRow.classList.toggle("hidden", !canSensitive());
+    // v1.8.1: الصف بيظهر لو الحساب يقدر يغيّر باسوره أو يدير المستخدمين
+    if(usersRow) usersRow.classList.toggle("hidden", !canSettingsRow("users.change"));
     // v1.8.1: كل بند في الإعدادات بيظهر بس لو الحساب مسموح له بيه
     Array.prototype.forEach.call(document.querySelectorAll("#setList .setrow[data-set]"), function(row){
       var item = SETTINGS_ITEM[row.getAttribute("data-set")];
-      if(item && !canItem("settings", item)) row.classList.add("hidden");
+      if(item && !canSettingsRow(item)) row.classList.add("hidden");
     });
     var sub = document.querySelector('.subnav[data-sub="settings"]');
     if(sub && !canPage("settings")) sub.classList.add("hidden");
@@ -5649,7 +5655,7 @@ setTimeout(function(){
 
   function openSettings(){
     if(!canPage("settings")){ toast(T("perm.page"), false, "info"); return; }
-    if($("setUsersRow")) $("setUsersRow").classList.toggle("hidden", !canSensitive());
+    if($("setUsersRow")) $("setUsersRow").classList.toggle("hidden", !canSettingsRow("users.change"));
     syncToggles();
     if($("sBrandName")) $("sBrandName").value = state.settings.brand_name || "";
     brandMsg("");
