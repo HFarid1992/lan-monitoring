@@ -1801,9 +1801,14 @@ setTimeout(function(){
     <form id="setForm" class="hidden" autocomplete="off">
       <div class="tg-box" data-sec="users">
         <div class="tg-title">👥 المستخدمون</div>
-        <div class="help">كل حساب له اسم مستخدم وباسورد وصلاحيات. الصلاحيات بتتحقق على السيرفر نفسه: الصفحة اللي مش مسموحة بترجع مرفوضة حتى لو اتفتحت من لينك مباشر، والحساب اللي من غير «يعدّل» ميقدرش يحفظ أي تغيير.</div>
-        <div class="users-list" id="uList"></div>
-        <div class="users-add">
+        <div class="help">كل حساب له اسم مستخدم وباسورد وصلاحيات. الصلاحيات بتتحقق على السيرفر نفسه: البند اللي مش مسموح بترجع مرفوضة حتى لو اتفتحت من لينك مباشر، والحساب اللي مستواه «قراءة فقط» ميقدرش يحفظ أي تغيير.</div>
+        <div class="users-actions">
+          <button class="btn small" type="button" id="uAddOpen">إضافة حساب</button>
+          <button class="btn ghost small" type="button" id="uEditOpen">تعديل حساب</button>
+        </div>
+        <div class="formerr hidden" id="uErr"></div>
+
+        <div class="u-pane hidden" id="uAddPane">
           <div class="field">
             <label for="uName">اسم المستخدم</label>
             <input id="uName" maxlength="60" autocomplete="off">
@@ -1814,21 +1819,37 @@ setTimeout(function(){
             <div class="help">8 حروف على الأقل. بيتخزن مشفّر، ومش بيرجع للواجهة تاني.</div>
           </div>
           <div class="field">
-            <label>الصفحات المسموحة</label>
-            <div class="u-pages" id="uPages">
-              <label><input type="checkbox" class="uPage" value="home" checked> الرئيسية</label>
-              <label><input type="checkbox" class="uPage" value="devices" checked> الشبكة</label>
-              <label><input type="checkbox" class="uPage" value="lines" checked> خطوط الإنترنت</label>
-              <label><input type="checkbox" class="uPage" value="log" checked> السجل</label>
-              <label><input type="checkbox" class="uPage" value="activity" checked> النشاط</label>
-              <label><input type="checkbox" class="uPage" value="reports" checked> التقارير</label>
-              <label><input type="checkbox" class="uPage" value="settings" checked> الإعدادات</label>
+            <label>الصلاحيات</label>
+            <div class="help">علّم القسم اللي الحساب يشوفه، وبعدين اختار لكل بند «قراءة فقط» أو «قراءة وكتابة». من غير علامة = ممنوع.</div>
+            <div class="u-tree" id="uAddTree"></div>
+          </div>
+          <button class="btn small" type="button" id="uAddBtn">حفظ الحساب</button>
+        </div>
+
+        <div class="u-pane hidden" id="uEditPane">
+          <div class="field">
+            <label for="uPick">اختار الحساب</label>
+            <select id="uPick"></select>
+            <div class="help" id="uPickHelp"></div>
+          </div>
+          <div class="users-list" id="uList"></div>
+          <div class="u-edit-actions hidden" id="uEditActions">
+            <div class="field">
+              <label>الصلاحيات</label>
+              <div class="u-tree" id="uEditTree"></div>
+              <button class="btn small" type="button" id="uPermsSave">حفظ الصلاحيات</button>
+            </div>
+            <div class="field">
+              <label for="uNewPass">باسورد جديد</label>
+              <input id="uNewPass" type="password" maxlength="128" autocomplete="new-password">
+              <button class="btn small" type="button" id="uPassSave">تغيير الباسورد</button>
+            </div>
+            <div class="u-row-actions">
+              <button class="btn small" type="button" id="uToggleBtn">إيقاف الحساب</button>
+              <button class="btn ghost small" type="button" id="uSessionsBtn">اطلع من كل الأجهزة</button>
+              <button class="btn ghost small" type="button" id="uDeleteBtn">حذف الحساب</button>
             </div>
           </div>
-          <label class="u-flag"><input type="checkbox" id="uEdit" checked> يعدّل</label>
-          <label class="u-flag"><input type="checkbox" id="uSensitive"> إعدادات حساسة</label>
-          <button class="btn small" type="button" id="uAddBtn">إضافة حساب</button>
-          <div class="formerr hidden" id="uErr"></div>
         </div>
       </div>
       <div class="tg-box" data-sec="branding">
@@ -3750,10 +3771,28 @@ setTimeout(function(){
   var LM_ME = null;
   function canPage(page){
     if(!LM_ME) return true;
-    return (LM_ME.pages || []).indexOf(page) >= 0;
+    var secs = LM_ME.sections || {};
+    return secs[page] === "read" || secs[page] === "write";
   }
-  function canEdit(){ return !LM_ME || !!LM_ME.edit; }
-  function canSensitive(){ return !LM_ME || !!LM_ME.sensitive; }
+  // v1.8.1: مستوى الحساب على قسم أو بند — "none" / "read" / "write"
+  function permLevel(section, item){
+    if(!LM_ME) return "write";
+    var items = LM_ME.items || {};
+    if(item){
+      var key = section + "." + item;
+      if(items[key] != null) return items[key];
+    }
+    var secs = LM_ME.sections || {};
+    return secs[section] || "none";
+  }
+  function canItem(section, item){ return permLevel(section, item) !== "none"; }
+  function canWrite(section, item){ return permLevel(section, item) === "write"; }
+  function canEdit(){ return canWrite("devices", "add"); }
+  function canSensitive(){ return canWrite("settings", "users"); }
+  var SETTINGS_ITEM = {branding:"branding", appearance:"appearance", monitoring:"monitoring",
+    telegram:"telegram", lines:"lines", syslog:"syslog", net:"net", network:"network",
+    cert:"cert", backup:"backup", users:"users"};
+
   function applyPermissions(me){
     if(!me) return;
     LM_ME = me;
@@ -3770,10 +3809,19 @@ setTimeout(function(){
     });
     var usersRow = $("setUsersRow");
     if(usersRow) usersRow.classList.toggle("hidden", !canSensitive());
+    // v1.8.1: كل بند في الإعدادات بيظهر بس لو الحساب مسموح له بيه
+    Array.prototype.forEach.call(document.querySelectorAll("#setList .setrow[data-set]"), function(row){
+      var item = SETTINGS_ITEM[row.getAttribute("data-set")];
+      if(item && !canItem("settings", item)) row.classList.add("hidden");
+    });
     var sub = document.querySelector('.subnav[data-sub="settings"]');
     if(sub && !canPage("settings")) sub.classList.add("hidden");
     var cur = activeTab || "home";
-    if(!canPage(cur) && $("homeView")) switchTab(canPage("home") ? "home" : (me.pages || [])[0] || "home");
+    var firstPage = null;
+    Object.keys(me.sections || {}).forEach(function(sec){
+      if(!firstPage && (me.sections[sec] === "read" || me.sections[sec] === "write")) firstPage = sec;
+    });
+    if(!canPage(cur) && $("homeView")) switchTab(canPage("home") ? "home" : (firstPage || "home"));
   }
 
   var updState = {ok:false, current:"", latest:"", has_update:false, busy:false,
@@ -5194,8 +5242,11 @@ setTimeout(function(){
     setChip("backup", s.auto_backup ? T("k292") : T("k293"), s.auto_backup ? "on" : "");
   }
 
-  // ---------- v1.8.0: إدارة المستخدمين ----------
+  // ---------- v1.8.1: إدارة المستخدمين — شجرة صلاحيات لكل قسم وبند ----------
   var PAGE_KEYS = ["home", "devices", "lines", "log", "activity", "reports", "settings"];
+  var U_TREE = {};
+  var U_USERS = [];
+  var U_PICK = "";
 
   function uMsg(text, bad){
     var box = $("uErr");
@@ -5205,80 +5256,192 @@ setTimeout(function(){
     box.classList.toggle("bad", !!bad);
   }
 
-  function uPagesText(pages){
-    var list = (pages || []).map(function(p){ return T("page." + p); });
-    return list.length ? list.join(T("u.sep")) : T("u.nopages");
+  function uLevelName(level){
+    return level === "write" ? T("u.write") : (level === "read" ? T("u.read") : T("u.none"));
+  }
+
+  // شجرة الصلاحيات: تشيك بوكس لكل قسم + اختيار المستوى، وبنود القسم تحته
+  function uTreeBuild(box, perms){
+    if(!box) return;
+    box.innerHTML = "";
+    PAGE_KEYS.forEach(function(section){
+      var row = document.createElement("div");
+      row.className = "u-tree-sec";
+      var tick = document.createElement("input");
+      tick.type = "checkbox";
+      tick.className = "uSecTick";
+      tick.setAttribute("data-sec", section);
+      tick.checked = perms[section] && perms[section] !== "none";
+      row.appendChild(tick);
+      var name = document.createElement("span");
+      name.className = "u-tree-name";
+      name.textContent = T("page." + section);
+      row.appendChild(name);
+      var sel = document.createElement("select");
+      sel.className = "uSecLevel filter";
+      sel.setAttribute("data-sec", section);
+      ["read", "write"].forEach(function(level){
+        var opt = document.createElement("option");
+        opt.value = level; opt.textContent = uLevelName(level);
+        sel.appendChild(opt);
+      });
+      sel.value = perms[section] === "write" ? "write" : "read";
+      sel.disabled = !tick.checked;
+      row.appendChild(sel);
+      box.appendChild(row);
+
+      var items = U_TREE[section] || [];
+      if(!items.length) return;
+      var wrap = document.createElement("div");
+      wrap.className = "u-tree-items";
+      wrap.setAttribute("data-sec", section);
+      wrap.classList.toggle("hidden", !tick.checked);
+      items.forEach(function(item){
+        var key = section + "." + item;
+        var line = document.createElement("div");
+        line.className = "u-tree-item";
+        var t2 = document.createElement("input");
+        t2.type = "checkbox";
+        t2.className = "uItemTick";
+        t2.setAttribute("data-key", key);
+        t2.checked = perms[key] && perms[key] !== "none";
+        line.appendChild(t2);
+        var n2 = document.createElement("span");
+        n2.className = "u-tree-name";
+        n2.textContent = T("item." + key);
+        line.appendChild(n2);
+        var s2 = document.createElement("select");
+        s2.className = "uItemLevel filter";
+        s2.setAttribute("data-key", key);
+        ["read", "write"].forEach(function(level){
+          var opt = document.createElement("option");
+          opt.value = level; opt.textContent = uLevelName(level);
+          s2.appendChild(opt);
+        });
+        s2.value = perms[key] === "write" ? "write" : "read";
+        s2.disabled = !t2.checked;
+        line.appendChild(s2);
+        wrap.appendChild(line);
+      });
+      box.appendChild(wrap);
+      tick.addEventListener("change", function(){
+        wrap.classList.toggle("hidden", !tick.checked);
+        sel.disabled = !tick.checked;
+      });
+      Array.prototype.forEach.call(wrap.querySelectorAll(".uItemTick"), function(t3){
+        var sel3 = wrap.querySelector('.uItemLevel[data-key="' + t3.getAttribute("data-key") + '"]');
+        t3.addEventListener("change", function(){ if(sel3) sel3.disabled = !t3.checked; });
+      });
+    });
+  }
+
+  function uTreeRead(box){
+    var perms = {};
+    if(!box) return perms;
+    Array.prototype.forEach.call(box.querySelectorAll(".uSecTick"), function(tick){
+      var section = tick.getAttribute("data-sec");
+      var sel = box.querySelector('.uSecLevel[data-sec="' + section + '"]');
+      perms[section] = tick.checked ? (sel && sel.value === "write" ? "write" : "read") : "none";
+    });
+    Array.prototype.forEach.call(box.querySelectorAll(".uItemTick"), function(tick){
+      var key = tick.getAttribute("data-key");
+      var sel = box.querySelector('.uItemLevel[data-key="' + key + '"]');
+      perms[key] = tick.checked ? (sel && sel.value === "write" ? "write" : "read") : "none";
+    });
+    return perms;
+  }
+
+  function uDefaults(){
+    var perms = {};
+    PAGE_KEYS.forEach(function(section){
+      perms[section] = "read";
+      (U_TREE[section] || []).forEach(function(item){ perms[section + "." + item] = "read"; });
+    });
+    return perms;
+  }
+
+  function uWhen(entry){
+    if(!entry || !entry.ts) return T("u.never");
+    var ip = entry.ip ? (" · " + entry.ip) : "";
+    return stamp(entry.ts) + ip;
+  }
+
+  function uUserRow(user){
+    var row = document.createElement("div");
+    row.className = "u-row";
+    var name = document.createElement("span");
+    name.className = "uname";
+    name.textContent = user.username;
+    row.appendChild(name);
+    var state = document.createElement("span");
+    state.className = "utag" + (user.disabled ? "" : " on");
+    state.textContent = user.disabled ? T("u.disabled") : T("u.active");
+    row.appendChild(state);
+    var last = document.createElement("span");
+    last.className = "upages";
+    last.textContent = T("u.lastLogin") + " " + uWhen(user.last_login);
+    row.appendChild(last);
+    return row;
   }
 
   function renderUsers(users){
-    var box = $("uList");
-    if(!box) return;
-    box.innerHTML = "";
-    (users || []).forEach(function(u){
-      var row = document.createElement("div");
-      row.className = "u-row";
-      var name = document.createElement("span");
-      name.className = "uname";
-      name.textContent = u.username;
-      row.appendChild(name);
-      if(LM_ME && LM_ME.username === u.username){
-        var you = document.createElement("span");
-        you.className = "utag on";
-        you.textContent = T("u.you");
-        row.appendChild(you);
-      }
-      var edit = document.createElement("span");
-      edit.className = "utag" + (u.edit ? " on" : "");
-      edit.textContent = u.edit ? T("u.edit") : T("u.readonly");
-      row.appendChild(edit);
-      if(u.sensitive){
-        var sens = document.createElement("span");
-        sens.className = "utag on";
-        sens.textContent = T("u.sensitive");
-        row.appendChild(sens);
-      }
-      var pages = document.createElement("span");
-      pages.className = "upages";
-      pages.textContent = uPagesText(u.pages);
-      row.appendChild(pages);
-      var acts = document.createElement("span");
-      acts.className = "uacts";
-      var pw = document.createElement("button");
-      pw.type = "button";
-      pw.className = "btn ghost small";
-      pw.textContent = T("u.password");
-      pw.addEventListener("click", function(){ uChangePassword(u); });
-      acts.appendChild(pw);
-      if(!(LM_ME && LM_ME.username === u.username)){
-        var del = document.createElement("button");
-        del.type = "button";
-        del.className = "btn ghost small";
-        del.textContent = T("u.delete");
-        del.addEventListener("click", function(){ uDelete(u); });
-        acts.appendChild(del);
-      }
-      row.appendChild(acts);
-      box.appendChild(row);
-    });
+    U_USERS = users || [];
+    var list = $("uList");
+    if(list){
+      list.innerHTML = "";
+      U_USERS.forEach(function(u){ list.appendChild(uUserRow(u)); });
+    }
+    var pick = $("uPick");
+    if(pick){
+      var keep = U_PICK || pick.value || "";
+      pick.innerHTML = "";
+      var first = document.createElement("option");
+      first.value = ""; first.textContent = T("u.pick");
+      pick.appendChild(first);
+      U_USERS.forEach(function(u){
+        var opt = document.createElement("option");
+        opt.value = u.id;
+        opt.textContent = u.username + (u.disabled ? (" (" + T("u.disabled") + ")") : "");
+        pick.appendChild(opt);
+      });
+      pick.value = U_USERS.some(function(u){ return u.id === keep; }) ? keep : "";
+      U_PICK = pick.value;
+      uShowPick();
+    }
   }
 
-  function loadUsers(){
+  function uSelected(){
+    return U_USERS.filter(function(u){ return u.id === U_PICK; })[0] || null;
+  }
+
+  function uShowPick(){
+    var user = uSelected();
+    var actions = $("uEditActions");
+    if(actions) actions.classList.toggle("hidden", !user);
+    var help = $("uPickHelp");
+    if(help) help.textContent = user ? (T("u.selected") + " " + user.username) : T("u.pickHint");
+    if(!user) return;
+    uTreeBuild($("uEditTree"), user.perms || {});
+    if($("uNewPass")) $("uNewPass").value = "";
+    var toggle = $("uToggleBtn");
+    if(toggle) toggle.textContent = user.disabled ? T("u.enable") : T("u.disable");
+  }
+
+  function uLoad(){
     if(!canSensitive()) return Promise.resolve();
     return fetch("/api/users", {cache:"no-store"})
       .then(function(r){ return r.json(); })
-      .then(function(d){ if(d && d.users) renderUsers(d.users); })
+      .then(function(d){
+        if(d && d.tree) U_TREE = d.tree;
+        if(d && d.users) renderUsers(d.users);
+      })
       .catch(function(){});
   }
 
-  function uBody(extra){
-    var pages = [];
-    Array.prototype.forEach.call(document.querySelectorAll(".uPage"), function(box){
-      if(box.checked) pages.push(box.value);
-    });
-    var body = {pages: pages, edit: !!($("uEdit") && $("uEdit").checked),
-                sensitive: !!($("uSensitive") && $("uSensitive").checked)};
-    for(var k in (extra || {})) body[k] = extra[k];
-    return body;
+  function uPost(url, body, method){
+    return fetch(url, {method: method || "POST", headers:{"Content-Type":"application/json"},
+                       body: JSON.stringify(body || {})})
+      .then(function(r){ return r.json().then(function(d){ return {ok: r.ok, d: d}; }); });
   }
 
   function uAdd(){
@@ -5287,44 +5450,78 @@ setTimeout(function(){
     if(!username){ uMsg(T("u.needname"), true); return; }
     if(password.length < 8){ uMsg(T("u.needpass"), true); return; }
     uMsg("");
-    var body = uBody({username: username, password: password});
-    fetch("/api/users", {method:"POST", headers:{"Content-Type":"application/json"},
-                         body: JSON.stringify(body)})
-      .then(function(r){ return r.json().then(function(d){ return {ok: r.ok, d: d}; }); })
+    uPost("/api/users", {username: username, password: password, perms: uTreeRead($("uAddTree"))})
       .then(function(res){
-        if(!res.ok){ uMsg(res.d && res.d.error ? res.d.error : T("u.failed"), true); return; }
-        if($("uName")) $("uName").value = "";
-        if($("uPass")) $("uPass").value = "";
-        if(res.d && res.d.users) renderUsers(res.d.users);
+        if(!res.ok){ uMsg((res.d && res.d.error) || T("u.failed"), true); return; }
+        $("uName").value = ""; $("uPass").value = "";
+        uTreeBuild($("uAddTree"), uDefaults());
+        renderUsers((res.d && res.d.users) || []);
         toast(T("u.added", {name: username}), true);
       })
       .catch(function(){ uMsg(T("u.failed"), true); });
   }
 
-  function uDelete(u){
-    if(!confirm(T("u.confirm", {name: u.username}))) return;
-    fetch("/api/users/" + encodeURIComponent(u.id), {method:"DELETE"})
-      .then(function(r){ return r.json().then(function(d){ return {ok: r.ok, d: d}; }); })
+  function uSavePerms(){
+    var user = uSelected();
+    if(!user) return;
+    uPost("/api/users/" + encodeURIComponent(user.id), {perms: uTreeRead($("uEditTree"))})
       .then(function(res){
-        if(!res.ok){ uMsg(res.d && res.d.error ? res.d.error : T("u.failed"), true); return; }
-        if(res.d && res.d.users) renderUsers(res.d.users);
-        toast(T("u.deleted", {name: u.username}), true);
+        if(!res.ok){ uMsg((res.d && res.d.error) || T("u.failed"), true); return; }
+        renderUsers((res.d && res.d.users) || []);
+        toast(T("u.permsSaved", {name: user.username}), true);
       })
       .catch(function(){ uMsg(T("u.failed"), true); });
   }
 
-  function uChangePassword(u){
-    var value = prompt(T("u.newpass", {name: u.username}));
-    if(value === null) return;
-    value = String(value);
+  function uSavePass(){
+    var user = uSelected();
+    if(!user) return;
+    var value = ($("uNewPass") && $("uNewPass").value) || "";
     if(value.length < 8){ uMsg(T("u.needpass"), true); return; }
-    fetch("/api/users/" + encodeURIComponent(u.id) + "/password",
-          {method:"POST", headers:{"Content-Type":"application/json"},
-           body: JSON.stringify({password: value})})
-      .then(function(r){ return r.json().then(function(d){ return {ok: r.ok, d: d}; }); })
+    uPost("/api/users/" + encodeURIComponent(user.id) + "/password", {password: value})
       .then(function(res){
-        if(!res.ok){ uMsg(res.d && res.d.error ? res.d.error : T("u.failed"), true); return; }
-        toast(T("u.passok", {name: u.username}), true);
+        if(!res.ok){ uMsg((res.d && res.d.error) || T("u.failed"), true); return; }
+        $("uNewPass").value = "";
+        toast(T("u.passok", {name: user.username}), true);
+      })
+      .catch(function(){ uMsg(T("u.failed"), true); });
+  }
+
+  function uToggle(){
+    var user = uSelected();
+    if(!user) return;
+    var want = !user.disabled;
+    if(want && !confirm(T("u.confirmDisable", {name: user.username}))) return;
+    uPost("/api/users/" + encodeURIComponent(user.id), {disabled: want})
+      .then(function(res){
+        if(!res.ok){ uMsg((res.d && res.d.error) || T("u.failed"), true); return; }
+        renderUsers((res.d && res.d.users) || []);
+        toast(want ? T("u.disabledDone", {name: user.username}) : T("u.enabledDone", {name: user.username}), true);
+      })
+      .catch(function(){ uMsg(T("u.failed"), true); });
+  }
+
+  function uSignOut(){
+    var user = uSelected();
+    if(!user) return;
+    uPost("/api/users/" + encodeURIComponent(user.id) + "/sessions", {})
+      .then(function(res){
+        if(!res.ok){ uMsg((res.d && res.d.error) || T("u.failed"), true); return; }
+        toast(T("u.sessionsDone", {name: user.username, n: (res.d && res.d.closed) || 0}), true);
+      })
+      .catch(function(){ uMsg(T("u.failed"), true); });
+  }
+
+  function uDelete(){
+    var user = uSelected();
+    if(!user) return;
+    if(!confirm(T("u.confirm", {name: user.username}))) return;
+    uPost("/api/users/" + encodeURIComponent(user.id), {}, "DELETE")
+      .then(function(res){
+        if(!res.ok){ uMsg((res.d && res.d.error) || T("u.failed"), true); return; }
+        U_PICK = "";
+        renderUsers((res.d && res.d.users) || []);
+        toast(T("u.deleted", {name: user.username}), true);
       })
       .catch(function(){ uMsg(T("u.failed"), true); });
   }
@@ -5346,7 +5543,10 @@ setTimeout(function(){
     if($("setFoot")) $("setFoot").classList.toggle("hidden", key === "users");
     if(key === "users"){
       if(!canSensitive()) return;
-      loadUsers();
+      // v1.8.1: القسم بيفتح على زرارين، مفيش نافذة إضافة مفتوحة من الأول
+      if($("uAddPane")) $("uAddPane").classList.add("hidden");
+      if($("uEditPane")) $("uEditPane").classList.add("hidden");
+      uLoad();
     }
     if(SAVED_TIMER){ clearTimeout(SAVED_TIMER); SAVED_TIMER = null; }
     if($("setSaved")) $("setSaved").classList.add("hidden");

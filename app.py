@@ -291,6 +291,19 @@ _I18N_EN = {
     'الحساب مش موجود': 'That account does not exist',
     'لازم يفضل حساب واحد على الأقل عنده إعدادات حساسة وحق التعديل': 'At least one account must keep sensitive settings and edit rights',
     'مينفعش تمسح آخر حساب عنده إعدادات حساسة وحق التعديل': 'You cannot delete the last account with sensitive settings and edit rights',
+    'لازم يفضل حساب شغال عنده صلاحية إدارة المستخدمين': 'At least one enabled account must keep the user management right',
+    'مينفعش تمسح آخر حساب شغال عنده صلاحية إدارة المستخدمين': 'You cannot delete the last enabled account with the user management right',
+    'الحساب ده متوقف، رجع للأدمن': 'This account is disabled, contact the admin',
+    'الحساب ده مش مسموح له بالحاجة دي': 'This account is not allowed to do that',
+    'الحساب ده للقراءة بس في الحاجة دي': 'This account is read-only for that',
+    'محاولة دخول على حساب متوقف': 'sign-in attempt on a disabled account',
+    'اتوقف حساب: %s': 'Account disabled: %s',
+    'اتفعل حساب: %s': 'Account enabled: %s',
+    'اتغير باسورد: %s': 'Password changed: %s',
+    'اتقفلت جلسات %s (%d)': 'Closed sessions for %s: %d',
+    'مش مسموح بتغيير: %s': 'Not allowed to change: %s',
+    'الحساب ده مش مسموح له بتغيير الإعداد ده': 'This account cannot change that setting',
+    'غير معروف': 'unknown',
     'اتربط بواجهة تانية: ifIndex %d (%s) بدل %s': 'Linked to a different interface: ifIndex %d (%s) instead of %s',
     'اتعاد التشغيل': 'restarted',
     'اختار واجهة من القائمة الأول': 'Pick an interface from the list first',
@@ -742,52 +755,142 @@ TG_API_BASE = (os.environ.get("LANMONITORING_TELEGRAM_API") or os.environ.get("N
                or "https://api.telegram.org").rstrip("/")
 
 # ---- تسجيل الدخول ----
-# v1.8.0: حسابات المستخدمين. كل حساب ليه صفحات مسموحة، وحق التعديل، وحق
-# الإعدادات الحساسة. الصلاحيات بتتفرض على السيرفر في كل مسار، مش في الواجهة بس.
+# v1.8.1: الصلاحيات بقت لكل قسم ولكل بند جواه، وكل واحدة بمستوى:
+# "none" (مفيش)، "read" (قراءة بس)، "write" (قراءة وكتابة).
+PERM_NONE, PERM_READ, PERM_WRITE = "none", "read", "write"
+PERM_LEVELS = (PERM_NONE, PERM_READ, PERM_WRITE)
+
+# الأقسام وبنودها. القسم نفسه صلاحية، وكل بند تحته صلاحية لوحده.
 USER_PAGES = ("home", "devices", "lines", "log", "activity", "reports", "settings")
-# (بادئة المسار، الصفحة، محتاج «إعدادات حساسة»)
+SECTION_ITEMS = {
+    "home": (),
+    "devices": ("add", "discover"),
+    "lines": ("add", "diag"),
+    "log": ("net", "app"),
+    "activity": (),
+    "reports": (),
+    "settings": ("branding", "appearance", "monitoring", "telegram", "lines", "syslog",
+                 "net", "network", "cert", "backup", "users"),
+}
+
+# (بادئة المسار، القسم، بند القراءة، بند الكتابة) — None معناه القسم نفسه.
+# مثال: /api/hosts بيقرا بقسم «الشبكة» وبيعمل POST ببند «إضافة جهاز».
 API_PERMISSIONS = (
-    ("/api/state", None, False),
-    ("/api/hosts", "devices", False),
-    ("/api/discover", "devices", False),
-    ("/api/wan", "lines", False),
-    ("/api/net", "lines", False),
-    ("/api/syslog", "lines", False),
-    ("/api/incidents", "log", False),
-    ("/api/history", "log", False),
-    ("/api/reports", "reports", False),
-    ("/api/activity", "activity", False),
-    ("/api/users", "settings", True),
-    ("/api/settings", "settings", False),
-    ("/api/backup", "settings", True),
-    ("/api/factory", "settings", True),
-    ("/api/tls", "settings", True),
-    ("/api/telegram", "settings", True),
-    ("/api/autobackup", "settings", True),
-    ("/api/update", "settings", True),
-    ("/api/pick-folder", "settings", True),
-    ("/api/logo", "settings", True),
-    ("/api/brand", "settings", True),
-    ("/api/monitor", "settings", False),
+    ("/api/state", None, None, None),
+    ("/api/hosts", "devices", None, "add"),
+    ("/api/discover", "devices", "discover", "discover"),
+    ("/api/wan/lines", "lines", None, "add"),
+    ("/api/wan/selftest", "lines", "diag", "diag"),
+    ("/api/wan/interfaces", "lines", "diag", "diag"),
+    ("/api/wan/walk", "lines", "diag", "diag"),
+    ("/api/wan", "lines", None, None),
+    ("/api/net", "lines", None, None),
+    ("/api/syslog", "lines", None, None),
+    ("/api/incidents", "log", "net", "net"),
+    ("/api/history", "log", "net", "net"),
+    ("/api/applog", "log", "app", "app"),
+    ("/api/reports", "reports", None, None),
+    ("/api/activity", "activity", None, None),
+    ("/api/users", "settings", "users", "users"),
+    ("/api/settings", "settings", None, None),
+    ("/api/backup", "settings", "backup", "backup"),
+    ("/api/autobackup", "settings", "backup", "backup"),
+    ("/api/fs/list", "settings", "backup", "backup"),
+    ("/api/pick-folder", "settings", "backup", "backup"),
+    ("/api/reset/factory", "settings", None, None),
+    ("/api/tls", "settings", "cert", "cert"),
+    ("/api/telegram", "settings", "telegram", "telegram"),
+    ("/api/update", "settings", "monitoring", "monitoring"),
+    ("/api/monitor", "settings", "monitoring", "monitoring"),
+    ("/api/network", "settings", "network", "network"),
+    ("/api/logo", "settings", "branding", "branding"),
+    ("/api/brand", "settings", "branding", "branding"),
+    ("/api/branding", "settings", "branding", "branding"),
 )
 PUBLIC_API = ("/api/login", "/api/logout", "/api/setup", "/api/auth-state")
 
-# إعدادات بتتشال من الرد بالكامل لحساب مش عنده «إعدادات حساسة»
+# مفتاح الإعداد → بند الإعدادات اللي بيحكمه. أي مفتاح مش هنا بيتحكم بالقسم.
+SETTING_ITEM = {
+    "brand_name": "branding", "brand_logo": "branding", "logo": "branding",
+    "theme": "appearance", "lang": "appearance", "card_size": "appearance",
+    "nav_collapsed": "appearance", "user_name": "appearance",
+    "interval": "monitoring", "slow_ms": "monitoring", "alerts": "monitoring",
+    "alert_repeat": "monitoring", "alert_repeat_min": "monitoring",
+    "digest_enabled": "monitoring", "digest_time": "monitoring",
+    "allow_lan": "network", "net_check_enabled": "net", "net_check_targets": "net",
+    "net_check_interval": "net", "net_check_fails": "net", "net_check_min_down": "net",
+    "net_ping_enabled": "net", "net_ping_target": "net", "net_ping_interval": "net",
+    "auto_backup": "backup", "auto_backup_dir": "backup", "auto_backup_freq": "backup",
+    "auto_backup_day": "backup", "auto_backup_time": "backup",
+}
+
+# إعدادات بتتشال من الرد بالكامل لحساب مش عنده كتابة على بندها
 SENSITIVE_SETTING_PREFIXES = ("tg_", "snmp_", "auto_backup", "backup", "tls", "update_")
 
 
 def permission_for(method, path):
-    """(الصفحة، كتابة؟، إعدادات حساسة؟) للمسار ده، أو None لو مسار مفتوح."""
+    """(القسم، البند، كتابة؟) للمسار ده، أو None لو مسار مفتوح."""
     if not path.startswith("/api/"):
         return None
-    if path in PUBLIC_API or path.startswith("/api/recover"):
+    if path in PUBLIC_API or path.startswith("/api/recover") or path.startswith("/api/forgot"):
         return None
     write = str(method or "GET").upper() not in ("GET", "HEAD")
-    for prefix, page, sensitive in API_PERMISSIONS:
+    for prefix, section, read_item, write_item in API_PERMISSIONS:
         if path == prefix or path.startswith(prefix + "/"):
-            return (page, write, sensitive)
-    # أي مسار تاني: إعدادات، وأي كتابة عليه محتاجة حق التعديل
-    return ("settings", write, False)
+            return (section, write_item if write else read_item, write)
+    return ("settings", None, write)
+
+
+def perm_level(user, section, item=None):
+    """مستوى الحساب على قسم أو بند: البند الأول، وبعده القسم، وإلا ممنوع."""
+    perms = (user or {}).get("perms") or {}
+    if item:
+        value = perms.get("%s.%s" % (section, item))
+        if value in PERM_LEVELS:
+            return value
+    value = perms.get(section)
+    if value in PERM_LEVELS:
+        return value
+    return PERM_NONE
+
+
+def perm_allows(user, section, item, write):
+    level = perm_level(user, section, item)
+    if write:
+        return level == PERM_WRITE
+    return level in (PERM_READ, PERM_WRITE)
+
+
+def default_perms(level=PERM_NONE):
+    """كل قسم وبنوده على نفس المستوى — بيستخدمها الأدمن الجديد."""
+    perms = {}
+    for section, items in SECTION_ITEMS.items():
+        perms[section] = level
+        for item in items:
+            perms["%s.%s" % (section, item)] = level
+    return perms
+
+
+def upgrade_perms(pages=None, edit=False, sensitive=False):
+    """ترقية حساب من النموذج القديم (سبع صفحات + يعدّل + إعدادات حساسة)."""
+    perms = default_perms(PERM_NONE)
+    for section in (pages or []):
+        if section in USER_PAGES:
+            perms[section] = PERM_READ
+    if edit:
+        for section in (pages or []):
+            for item in SECTION_ITEMS.get(section, ()):
+                if section != "settings":
+                    perms["%s.%s" % (section, item)] = PERM_WRITE
+    if sensitive:
+        for item in SECTION_ITEMS["settings"]:
+            perms["settings.%s" % item] = PERM_WRITE
+    if edit:
+        for section in (pages or []):
+            if section == "settings":
+                for item in SECTION_ITEMS["settings"]:
+                    perms["settings.%s" % item] = PERM_WRITE
+    return perms
 
 
 SESSION_COOKIE = "nw_session"
@@ -1700,6 +1803,14 @@ def activity_read(since=None, until=None, action=None, limit=2000, user=None, te
     return rows[:limit]
 
 
+def notify_user_change(action, username, actor=""):
+    """v1.8.1: تنبيه تليجرام عند أي تغيير في الحسابات، فيه اللي عملها والحساب المستهدف."""
+    try:
+        alert_user_change(action, username, actor)
+    except Exception as exc:
+        app_log("telegram", "user change alert failed: %s: %s" % (type(exc).__name__, exc))
+
+
 def alert_login(ip, ok, username=""):
     """تنبيه تليجرام على كل محاولة دخول — نجحت أو فشلت."""
     try:
@@ -1733,6 +1844,48 @@ def alert_login(ip, ok, username=""):
 
     try:
         threading.Thread(target=_run, daemon=True, name="lanmonitoring-login-alert").start()
+    except Exception:
+        pass
+
+
+USER_CHANGE_KEYS = {
+    "add": "act.tg_user_add",
+    "edit": "act.tg_user_edit",
+    "password": "act.tg_user_password",
+    "disable": "act.tg_user_disable",
+    "enable": "act.tg_user_enable",
+    "delete": "act.tg_user_delete",
+}
+
+
+def alert_user_change(action, username, actor=""):
+    """تنبيه تليجرام عند تغيير حساب: مين عملها ومين الحساب المستهدف."""
+    try:
+        with STORE.lock:
+            settings = dict(STORE.settings)
+    except Exception:
+        settings = {}
+    if not settings.get("tg_enabled") or not settings.get("tg_user_changes", True):
+        return
+    token = (settings.get("tg_token") or "").strip()
+    chat = (settings.get("tg_chat") or "").strip()
+    if not token or not chat:
+        return
+    key = USER_CHANGE_KEYS.get(action)
+    if not key:
+        return
+    text = t(key) % (username or "?", actor or t("غير معروف"), local_str(now_ts()))
+
+    def _run():
+        try:
+            sent, detail = send_telegram(token, chat, text)
+            if not sent:
+                safe_print(t("[تنبيه] تليجرام: %s") % detail)
+        except Exception as exc:
+            safe_print(t("[تنبيه] مشكلة في تنبيه تليجرام: %s") % exc)
+
+    try:
+        threading.Thread(target=_run, daemon=True, name="lanmonitoring-user-alert").start()
     except Exception:
         pass
 
@@ -2942,6 +3095,19 @@ def _history_row(row):
                 float(row[4]) if len(row) > 4 else 0.0, top]
     except (TypeError, ValueError):
         return None
+
+
+def _clean_perms(perms):
+    """بياخد الصلاحيات ويرجّع نسخة نضيفة: أقسام وبنود معروفة بمستويات معروفة."""
+    clean = {}
+    for section, items in SECTION_ITEMS.items():
+        value = str((perms or {}).get(section) or PERM_NONE)
+        clean[section] = value if value in PERM_LEVELS else PERM_NONE
+        for item in items:
+            key = "%s.%s" % (section, item)
+            value = str((perms or {}).get(key) or PERM_NONE)
+            clean[key] = value if value in PERM_LEVELS else PERM_NONE
+    return clean
 
 
 class Store:
@@ -5420,15 +5586,21 @@ class Store:
                     record = item.get("hash")
                     if not username or not isinstance(record, dict):
                         continue
-                    pages = [p for p in (item.get("pages") or []) if p in USER_PAGES]
+                    perms = item.get("perms")
+                    if not isinstance(perms, dict):
+                        # حساب من 1.8.0 أو أقدم: سبع صفحات + يعدّل + إعدادات حساسة
+                        perms = upgrade_perms([p for p in (item.get("pages") or []) if p in USER_PAGES],
+                                              bool(item.get("edit")), bool(item.get("sensitive")))
+                    else:
+                        perms = _clean_perms(perms)
                     self.users.append({
                         "id": str(item.get("id") or ("u-" + uuid.uuid4().hex[:8])),
                         "username": username[:60],
                         "name": str(item.get("name") or username)[:60],
                         "hash": record,
-                        "pages": pages,
-                        "edit": bool(item.get("edit")),
-                        "sensitive": bool(item.get("sensitive")),
+                        "perms": perms,
+                        "disabled": bool(item.get("disabled")),
+                        "last_login": item.get("last_login") if isinstance(item.get("last_login"), dict) else None,
                         "created": float(item.get("created") or now_ts()),
                         "updated": float(item.get("updated") or now_ts()),
                     })
@@ -5436,24 +5608,24 @@ class Store:
             legacy = self.settings.get("auth")
             if isinstance(legacy, dict) and legacy.get("hash"):
                 # v1.8.0: الباسورد اللي كان موجود بقى حساب admin بكل الصلاحيات
-                self.users = [self._new_user("admin", record=legacy, pages=list(USER_PAGES),
-                                             edit=True, sensitive=True)]
+                self.users = [self._new_user("admin", record=legacy,
+                                             perms=default_perms(PERM_WRITE))]
                 self.settings.pop("auth", None)
                 self.save_settings()
                 self.save_users()
                 safe_print("[users] the existing password became the admin account")
 
-    def _new_user(self, username, password=None, record=None, pages=None, edit=True,
-                  sensitive=True, name=None):
+    def _new_user(self, username, password=None, record=None, perms=None, name=None,
+                  disabled=False):
         now = now_ts()
         return {
             "id": "u-" + uuid.uuid4().hex[:8],
             "username": str(username or "").strip()[:60],
             "name": str(name or username or "").strip()[:60],
             "hash": record if isinstance(record, dict) else hash_password(password or ""),
-            "pages": [p for p in (pages if pages is not None else USER_PAGES) if p in USER_PAGES],
-            "edit": bool(edit),
-            "sensitive": bool(sensitive),
+            "perms": _clean_perms(perms) if isinstance(perms, dict) else default_perms(PERM_NONE),
+            "disabled": bool(disabled),
+            "last_login": None,
             "created": now,
             "updated": now,
         }
@@ -5465,8 +5637,9 @@ class Store:
     def users_public(self):
         with self.lock:
             return [{"id": u["id"], "username": u["username"], "name": u["name"],
-                     "pages": list(u["pages"]), "edit": bool(u["edit"]),
-                     "sensitive": bool(u["sensitive"]), "created": u["created"]}
+                     "perms": dict(u.get("perms") or {}), "disabled": bool(u.get("disabled")),
+                     "last_login": dict(u.get("last_login") or {}) or None,
+                     "created": u["created"]}
                     for u in self.users]
 
     def user_by_id(self, user_id):
@@ -5487,13 +5660,36 @@ class Store:
         return None
 
     def verify_login(self, username, password):
-        """بيرجع الحساب لو اسم المستخدم والباسورد صح، وإلا None."""
+        """(الحساب، سبب الرفض). الحساب الموقوف بيرجع سبب واضح مش باسورد غلط."""
         user = self.user_by_username(username)
         if not user:
-            return None
-        return user if verify_password(password, user.get("hash")) else None
+            return None, "unknown"
+        if not verify_password(password, user.get("hash")):
+            return None, "password"
+        if user.get("disabled"):
+            return None, "disabled"
+        return user, None
 
-    def add_user(self, username, password, pages, edit, sensitive, name=""):
+    def touch_login(self, user_id, ip=""):
+        """آخر دخول ناجح: الوقت والعنوان."""
+        with self.lock:
+            for user in self.users:
+                if user["id"] == str(user_id):
+                    user["last_login"] = {"ts": int(now_ts()), "ip": str(ip or "")[:60]}
+                    self.save_users()
+                    return
+
+    def drop_user_sessions(self, user_id):
+        """بيقفل كل جلسات الحساب — «اطلع من كل الأجهزة»."""
+        with self.lock:
+            gone = [sid for sid, item in self.sessions.items() if item.get("user") == str(user_id)]
+            for sid in gone:
+                self.sessions.pop(sid, None)
+            if gone:
+                self.save_sessions()
+            return len(gone)
+
+    def add_user(self, username, password, perms, name="", disabled=False):
         username = str(username or "").strip()
         if not username:
             return None, t("اكتب اسم المستخدم")
@@ -5501,25 +5697,27 @@ class Store:
             return None, t("الباسورد لازم 8 حروف على الأقل")
         if self.user_by_username(username):
             return None, t("الاسم ده مستخدم بالفعل")
-        user = self._new_user(username, password=password, pages=pages, edit=edit,
-                              sensitive=sensitive, name=name or username)
+        user = self._new_user(username, password=password, perms=perms,
+                              name=name or username, disabled=disabled)
         with self.lock:
             self.users.append(user)
             self.save_users()
         return user, None
 
-    def update_user(self, user_id, username=None, password=None, pages=None,
-                    edit=None, sensitive=None, name=None):
+    def update_user(self, user_id, username=None, password=None, perms=None,
+                    name=None, disabled=None):
         with self.lock:
             for user in self.users:
                 if user["id"] != str(user_id):
                     continue
-                # v1.8.0: أي رفض بيرجّع الحساب زي ما كان. من غير كده الطلب
-                # المرفوض بيسيب تعديله في الذاكرة ويعطّل الحساب اللي بعده.
+                # v1.8.0: أي رفض بيرجّع الحساب زي ما كان.
                 before = dict(user)
+                before["perms"] = dict(user.get("perms") or {})
+
                 def rollback():
                     user.clear()
                     user.update(before)
+
                 if username is not None:
                     new_name = str(username).strip()
                     if not new_name:
@@ -5531,22 +5729,21 @@ class Store:
                     user["username"] = new_name[:60]
                 if name is not None:
                     user["name"] = str(name or user["username"])[:60]
-                if pages is not None:
-                    user["pages"] = [p for p in pages if p in USER_PAGES]
-                if edit is not None:
-                    user["edit"] = bool(edit)
-                if sensitive is not None:
-                    user["sensitive"] = bool(sensitive)
+                if perms is not None:
+                    user["perms"] = _clean_perms(perms)
+                if disabled is not None:
+                    user["disabled"] = bool(disabled)
                 if password:
                     if len(str(password)) < 8:
                         rollback()
                         return None, t("الباسورد لازم 8 حروف على الأقل")
                     user["hash"] = hash_password(str(password))
                 user["updated"] = now_ts()
-                # مينفعش تفضل من غير حساب واحد عنده إعدادات حساسة وتعديل
-                if not any(u.get("sensitive") and u.get("edit") for u in self.users):
+                # لازم يفضل حساب واحد شغال عنده كتابة على «المستخدمون»
+                if not any((not u.get("disabled")) and perm_allows(u, "settings", "users", True)
+                           for u in self.users):
                     rollback()
-                    return None, t("لازم يفضل حساب واحد على الأقل عنده إعدادات حساسة وحق التعديل")
+                    return None, t("لازم يفضل حساب شغال عنده صلاحية إدارة المستخدمين")
                 self.save_users()
                 return dict(user), None
         return None, t("الحساب مش موجود")
@@ -5557,13 +5754,11 @@ class Store:
             if not user:
                 return None, t("الحساب مش موجود")
             left = [u for u in self.users if u["id"] != user["id"]]
-            if not any(u.get("sensitive") and u.get("edit") for u in left):
-                return None, t("مينفعش تمسح آخر حساب عنده إعدادات حساسة وحق التعديل")
+            if not any((not u.get("disabled")) and perm_allows(u, "settings", "users", True) for u in left):
+                return None, t("مينفعش تمسح آخر حساب شغال عنده صلاحية إدارة المستخدمين")
             self.users = left
             self.save_users()
-            for sid in [k for k, v in self.sessions.items() if v.get("user") == user["id"]]:
-                self.sessions.pop(sid, None)
-            self.save_sessions()
+            self.drop_user_sessions(user["id"])
             return user, None
 
     def has_password(self):
@@ -7427,20 +7622,20 @@ class Handler(BaseHTTPRequestHandler):
             self._json(401, {"error": t("محتاج تسجيل دخول"), "login": True})
             return False
         self.user = user
+        if user.get("disabled"):
+            self._json(403, {"error": t("الحساب ده متوقف، رجع للأدمن"), "denied": "disabled"})
+            return False
         need = permission_for(getattr(self, "command", "GET"), urlparse(self.path).path)
         if need:
-            page, write, sensitive = need
-            pages = user.get("pages") or []
-            if page and page not in pages:
-                self._json(403, {"error": t("الصفحة دي مش مسموحة للحساب ده"),
-                                 "denied": "page", "page": page})
-                return False
-            if write and not user.get("edit"):
-                self._json(403, {"error": t("الحساب ده للقراءة بس"), "denied": "write"})
-                return False
-            if sensitive and not user.get("sensitive"):
-                self._json(403, {"error": t("الإعدادات الحساسة مش مسموحة للحساب ده"),
-                                 "denied": "sensitive"})
+            section, item, write = need
+            if section and not perm_allows(user, section, item, write):
+                level = perm_level(user, section, item)
+                if level == PERM_NONE:
+                    self._json(403, {"error": t("الحساب ده مش مسموح له بالحاجة دي"),
+                                     "denied": "none", "section": section, "item": item or ""})
+                else:
+                    self._json(403, {"error": t("الحساب ده للقراءة بس في الحاجة دي"),
+                                     "denied": "read", "section": section, "item": item or ""})
                 return False
         return True
 
@@ -7557,16 +7752,17 @@ class Handler(BaseHTTPRequestHandler):
             snap = STORE.snapshot()
             me = getattr(self, "user", None) or {}
             snap["user"] = {"username": me.get("username") or "",
-                            "pages": list(me.get("pages") or []),
-                            "edit": bool(me.get("edit")),
-                            "sensitive": bool(me.get("sensitive"))}
-            if not me.get("sensitive"):
-                # v1.8.0: الحساب اللي مش عنده «إعدادات حساسة» مبيوصلهوش أي قيمة
-                # من دول، مش بس مبيشوفش الصفحة.
-                settings = snap.get("settings") or {}
-                for key in list(settings):
-                    if key == "data_dir" or key.startswith(SENSITIVE_SETTING_PREFIXES):
-                        settings.pop(key, None)
+                            "perms": dict(me.get("perms") or {}),
+                            "sections": {sec: perm_level(me, sec) for sec in USER_PAGES},
+                            "items": {"%s.%s" % (sec, item): perm_level(me, sec, item)
+                                      for sec, items in SECTION_ITEMS.items() for item in items}}
+            # v1.8.1: قيم الإعدادات الحساسة بتوصل بس لحساب عنده كتابة على بندها
+            settings = snap.get("settings") or {}
+            for key in list(settings):
+                item = SETTING_ITEM.get(key)
+                if key == "data_dir" or (key.startswith(SENSITIVE_SETTING_PREFIXES)
+                                         and not perm_allows(me, "settings", item or key.split("_")[0], True)):
+                    settings.pop(key, None)
             self._json(200, snap)
         elif path == "/api/update/setup":
             if not self._require_auth():
@@ -7600,7 +7796,9 @@ class Handler(BaseHTTPRequestHandler):
             me = getattr(self, "user", None) or {}
             self._json(200, {"users": STORE.users_public(),
                              "me": me.get("id") or "",
-                             "pages": list(USER_PAGES)})
+                             "pages": list(USER_PAGES),
+                             "tree": {sec: list(items) for sec, items in SECTION_ITEMS.items()},
+                             "levels": list(PERM_LEVELS)})
         elif path == "/api/incidents":
             if not self._require_auth():
                 return
@@ -7792,7 +7990,7 @@ class Handler(BaseHTTPRequestHandler):
             self._json(400, {"error": t("الباسوردين مش زي بعض")})
             return
         username = str((payload or {}).get("username") or (payload or {}).get("name") or "admin").strip()[:60]
-        user, error = STORE.add_user(username, password, list(USER_PAGES), True, True, name=username)
+        user, error = STORE.add_user(username, password, default_perms(PERM_WRITE), name=username)
         if error:
             self._json(400, {"error": error})
             return
@@ -7815,8 +8013,15 @@ class Handler(BaseHTTPRequestHandler):
             known = STORE.users_public()
             if len(known) == 1:
                 username = known[0]["username"]
-        user = STORE.verify_login(username, password) if username else None
+        user, why = STORE.verify_login(username, password) if username else (None, "unknown")
         if not user:
+            if why == "disabled":
+                # v1.8.1: الحساب الموقوف رسالته واضحة، مش «باسورد غلط»
+                activity_append("act.login_disabled", ip, "failed",
+                                t("محاولة دخول على حساب متوقف") + ((" · " + username) if username else ""),
+                                user=username)
+                self._json(403, {"error": t("الحساب ده متوقف، رجع للأدمن"), "disabled": True})
+                return
             note_login_failure(ip)
             safe_print(t("[Lan Monitoring] محاولة دخول غلط من %s") % ip)
             activity_append("act.login_failed", ip, "failed",
@@ -7827,11 +8032,11 @@ class Handler(BaseHTTPRequestHandler):
             return
         clear_login_failures(ip)
         token = STORE.create_session(user["id"])
+        STORE.touch_login(user["id"], ip)
         activity_append("act.login_ok", ip, "ok", t("دخول ناجح"), user=user["username"])
         alert_login(ip, True, user["username"])
-        self._json(200, {"ok": True, "user": {"username": user["username"], "pages": user["pages"],
-                                              "edit": bool(user["edit"]),
-                                              "sensitive": bool(user["sensitive"])}},
+        self._json(200, {"ok": True, "user": {"username": user["username"],
+                                              "perms": dict(user.get("perms") or {})}},
                    headers=[self._session_cookie_header(token)])
 
     def _handle_logout(self):
@@ -7959,17 +8164,17 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/users":
             username = str(payload.get("username") or "").strip()
             password = str(payload.get("password") or "")
-            pages = payload.get("pages") if isinstance(payload.get("pages"), list) else []
-            user, error = STORE.add_user(username, password, pages,
-                                         bool(payload.get("edit")),
-                                         bool(payload.get("sensitive")),
-                                         name=str(payload.get("name") or ""))
+            perms = payload.get("perms") if isinstance(payload.get("perms"), dict) else {}
+            user, error = STORE.add_user(username, password, perms,
+                                         name=str(payload.get("name") or ""),
+                                         disabled=bool(payload.get("disabled")))
             if error:
                 self._log_activity("act.user_add", "failed", "%s: %s" % (username, error))
                 self._json(400, {"error": error})
                 return
             self._log_activity("act.user_add", "ok", t("اتضاف حساب: %s") % username,
                                target=username)
+            notify_user_change("add", username, ((self.user or {}).get("username") or ""))
             self._json(201, {"user": {"id": user["id"], "username": user["username"]},
                              "users": STORE.users_public()})
             return
@@ -7983,20 +8188,46 @@ class Handler(BaseHTTPRequestHandler):
                     self._json(400, {"error": t("الباسورد لازم 8 حروف على الأقل")})
                     return
                 user, error = STORE.update_user(user_id, password=new_password)
+                what = "password"
+            elif action == "sessions":
+                # v1.8.1: «اطلع من كل الأجهزة»
+                user = STORE.user_by_id(user_id)
+                if not user:
+                    self._json(404, {"error": t("الحساب مش موجود")})
+                    return
+                gone = STORE.drop_user_sessions(user_id)
+                self._log_activity("act.user_signout", "ok",
+                                   t("اتقفلت جلسات %s (%d)") % (user.get("username") or "", gone),
+                                   target=user.get("username") or "")
+                self._json(200, {"ok": True, "closed": gone, "users": STORE.users_public()})
+                return
             else:
                 user, error = STORE.update_user(
                     user_id,
                     username=payload.get("username"),
-                    pages=payload.get("pages") if isinstance(payload.get("pages"), list) else None,
-                    edit=bool(payload["edit"]) if "edit" in payload else None,
-                    sensitive=bool(payload["sensitive"]) if "sensitive" in payload else None,
-                    name=payload.get("name"))
+                    perms=payload.get("perms") if isinstance(payload.get("perms"), dict) else None,
+                    name=payload.get("name"),
+                    disabled=bool(payload["disabled"]) if "disabled" in payload else None)
+                what = "disabled" if payload.get("disabled") is True else (
+                    "enabled" if payload.get("disabled") is False else "edit")
             if error:
                 self._log_activity("act.user_edit", "failed", str(error))
                 self._json(400, {"error": error})
                 return
-            self._log_activity("act.user_edit", "ok",
-                               t("اتعدل حساب: %s") % (user.get("username") or ""))
+            name = user.get("username") or ""
+            if what == "disabled":
+                STORE.drop_user_sessions(user_id)
+                self._log_activity("act.user_disable", "ok", t("اتوقف حساب: %s") % name, target=name)
+                notify_user_change("disable", name, ((self.user or {}).get("username") or ""))
+            elif what == "enabled":
+                self._log_activity("act.user_enable", "ok", t("اتفعل حساب: %s") % name, target=name)
+                notify_user_change("enable", name, ((self.user or {}).get("username") or ""))
+            elif what == "password":
+                self._log_activity("act.user_edit", "ok", t("اتغير باسورد: %s") % name, target=name)
+                notify_user_change("password", name, ((self.user or {}).get("username") or ""))
+            else:
+                self._log_activity("act.user_edit", "ok", t("اتعدل حساب: %s") % name, target=name)
+                notify_user_change("edit", name, ((self.user or {}).get("username") or ""))
             self._json(200, {"user": {"id": user["id"], "username": user["username"]},
                              "users": STORE.users_public()})
             return
@@ -8276,6 +8507,16 @@ class Handler(BaseHTTPRequestHandler):
             self._json(200, tls_status())
             return
         elif path == "/api/settings":
+            # v1.8.1: كل مفتاح في الطلب بيتحاكم على بند الإعدادات بتاعه
+            me = getattr(self, "user", None) or {}
+            if isinstance(payload, dict):
+                for key in payload:
+                    item = SETTING_ITEM.get(str(key), None)
+                    if item and not perm_allows(me, "settings", item, True):
+                        self._log_activity("act.settings", "failed", t("مش مسموح بتغيير: %s") % key)
+                        self._json(403, {"error": t("الحساب ده مش مسموح له بتغيير الإعداد ده"),
+                                         "denied": "write", "setting": key})
+                        return
             settings, error = STORE.set_settings(payload)
             if error:
                 self._log_activity("act.settings", "failed", str(error))
@@ -8404,7 +8645,9 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(400, {"error": error})
                 return
             self._log_activity("act.user_delete", "ok",
-                               t("اتمسح حساب: %s") % (user.get("username") or ""))
+                               t("اتمسح حساب: %s") % (user.get("username") or ""),
+                               target=user.get("username") or "")
+            notify_user_change("delete", user.get("username") or "", ((self.user or {}).get("username") or ""))
             self._json(200, {"deleted": user["id"], "users": STORE.users_public()})
             return
         if path.startswith("/api/wan/lines/"):
@@ -9434,8 +9677,7 @@ def backup_check_payload(obj):
             if not (isinstance(u, dict) and isinstance(u.get("id"), str) and u["id"]
                     and isinstance(u.get("username"), str) and u["username"].strip()
                     and isinstance(u.get("hash"), dict) and u["hash"].get("hash") and u["hash"].get("salt")
-                    and isinstance(u.get("pages"), list)
-                    and all(isinstance(p, str) for p in u["pages"])):
+                    and isinstance(u.get("perms"), dict)):
                 raise bad("فيه حساب في الملف بياناته مش صحيحة.", "An account in the file has invalid data.")
             clean_users.append({
                 "id": u["id"][:40], "username": u["username"].strip()[:60],
@@ -9443,13 +9685,14 @@ def backup_check_payload(obj):
                 "hash": {"algo": str(u["hash"].get("algo") or "pbkdf2_sha256"),
                          "salt": str(u["hash"]["salt"]), "hash": str(u["hash"]["hash"]),
                          "rounds": int(u["hash"].get("rounds") or PBKDF2_ROUNDS)},
-                "pages": [p for p in u["pages"] if p in USER_PAGES],
-                "edit": bool(u.get("edit")), "sensitive": bool(u.get("sensitive")),
+                "perms": _clean_perms(u["perms"]),
+                "disabled": bool(u.get("disabled")),
+                "last_login": u.get("last_login") if isinstance(u.get("last_login"), dict) else None,
                 "created": u.get("created") or now_ts(), "updated": u.get("updated") or now_ts(),
             })
-        if not any(u["sensitive"] and u["edit"] for u in clean_users):
-            raise bad("الملف مفيهوش حساب واحد عنده إعدادات حساسة وحق التعديل.",
-                      "The file has no account with the sensitive and edit rights.")
+        if not any((not u["disabled"]) and perm_allows(u, "settings", "users", True) for u in clean_users):
+            raise bad("الملف مفيهوش حساب شغال عنده صلاحية إدارة المستخدمين.",
+                      "The file has no enabled account with the user management right.")
     hosts, settings, wan, incidents = data["hosts"], data["settings"], data["wan"], data["incidents"]
     if not isinstance(hosts, list) or len(hosts) > BACKUP_MAX_HOSTS:
         raise bad("قائمة الأجهزة مش صحيحة.", "The device list is not valid.")

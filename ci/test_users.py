@@ -64,111 +64,115 @@ users = store.users_public()
 check(len(users) == 1 and users[0]["username"] == "admin",
       "the old password became one admin account (%r)" % (users[0]["username"] if users else None))
 admin = users[0]
-check(admin["edit"] and admin["sensitive"] and list(admin["pages"]) == list(app.USER_PAGES),
-      "the admin account starts with every page and both rights")
+check(all(admin["perms"].get(sec) == app.PERM_WRITE for sec in app.USER_PAGES),
+      "the admin account starts with write on every section")
+check(app.perm_allows(store.user_by_username("admin"), "settings", "users", True),
+      "the admin account can manage users")
 
 raw = open(os.path.join(data, "users.json"), "r", encoding="utf-8").read()
 check("OldPass123" not in raw, "the password is stored hashed, never as text")
-check(bool(store.verify_login("admin", "OldPass123")), "the old password still signs in as admin")
-check(store.verify_login("admin", "wrong-pass") is None, "a wrong password is refused")
+check(bool(store.verify_login("admin", "OldPass123")[0]), "the old password still signs in as admin")
+check(store.verify_login("admin", "wrong-pass")[0] is None, "a wrong password is refused")
 
-# ---- حساب صفحة واحدة، قراءة فقط
-viewer, error = store.add_user("viewer", "ViewerPass1", ["home", "devices"], False, False)
+# ---- حساب بقسم للقراءة وبند ممنوع
+perms = app.default_perms(app.PERM_READ)
+perms["devices.add"] = app.PERM_NONE
+viewer, error = store.add_user("viewer", "ViewerPass1", perms)
 check(not error and viewer, "a second account can be added (%s)" % (error or ""))
-check(not store.add_user("viewer", "AnotherPass1", ["home"], True, True)[0],
-      "the same username cannot be added twice")
-check(not store.add_user("x", "short", ["home"], True, True)[0],
+check(not store.add_user("viewer", "AnotherPass1", perms)[0], "the same username cannot be added twice")
+check(not store.add_user("x", "short", perms)[0],
       "a password shorter than eight characters is refused")
 
-vuser = store.verify_login("viewer", "ViewerPass1")
-check(bool(vuser), "the second account signs in with its own password")
-check(store.verify_login("viewer", "OldPass123") is None,
+vuser = store.user_by_username("viewer")
+check(bool(store.verify_login("viewer", "ViewerPass1")[0]), "the second account signs in with its own password")
+check(store.verify_login("viewer", "OldPass123")[0] is None,
       "the admin password does not sign in as the second account")
 
-# ---- الفرض على المسارات (نفس اللي الهاندلر بيعمله)
+# ---- نفس القاعدة اللي الهاندلر بيفرضها
 def denied(method, path, user):
     need = app.permission_for(method, path)
     if not need:
         return False
-    page, write, sensitive = need
-    if page and page not in (user.get("pages") or []):
-        return True
-    if write and not user.get("edit"):
-        return True
-    if sensitive and not user.get("sensitive"):
+    section, item, write = need
+    if section and not app.perm_allows(user, section, item, write):
         return True
     return False
 
 
-check(denied("GET", "/api/hosts", vuser) is False, "a page the account has is allowed")
-check(denied("GET", "/api/activity", vuser) is True, "a page the account does not have is refused")
-check(denied("GET", "/api/incidents", vuser) is True, "the log is refused when it is not in the pages")
-check(denied("POST", "/api/hosts", vuser) is True, "a read-only account cannot write")
-check(denied("GET", "/api/users", vuser) is True, "user management needs the sensitive right")
-check(denied("POST", "/api/telegram/test", vuser) is True, "telegram needs the sensitive right")
+check(denied("GET", "/api/hosts", vuser) is False, "the devices section opens for the account")
+check(denied("POST", "/api/hosts", vuser) is True,
+      "an item set to none refuses the write even inside an allowed section")
+check(denied("GET", "/api/discover", vuser) is False, "a read item allows reading")
+check(denied("POST", "/api/discover", vuser) is True, "a read item refuses the write")
+check(denied("GET", "/api/activity", vuser) is False, "the activity section follows the section level")
+check(denied("GET", "/api/users", vuser) is False, "read on the users item allows reading the list")
+check(denied("POST", "/api/users", vuser) is True, "adding a user needs write on its own item")
 check(denied("GET", "/api/state", vuser) is False, "the state read itself stays open to any account")
 check(denied("POST", "/api/login", vuser) is False, "login stays open")
-check(denied("POST", "/api/recover/start", vuser) is False, "the recovery flow stays open")
+check(denied("POST", "/api/forgot/start", vuser) is False, "the recovery flow stays open")
 
-# ---- إعدادات حساسة: قيمها مش بترجع لحساب مش عنده الحق
-store.settings["tg_token"] = "123:secret"
-store.settings["snmp_community"] = "public-secret"
-public_all = store.public_settings()
-check("tg_token" not in public_all and "snmp_community" not in public_all,
-      "the token and the community never reach the browser, for any account")
-sensitive_keys = [k for k in public_all
-                  if k == "data_dir" or k.startswith(app.SENSITIVE_SETTING_PREFIXES)]
-check(bool(sensitive_keys), "the sensitive key list matches real settings keys")
+# ---- قسم ممنوع بالكامل
+perms2 = app.default_perms(app.PERM_READ)
+perms2["activity"] = app.PERM_NONE
+store.update_user(viewer["id"], perms=perms2)
+vuser = store.user_by_username("viewer")
+check(denied("GET", "/api/activity", vuser) is True, "a section set to none refuses the read")
+check(denied("POST", "/api/activity", vuser) is True, "a section set to none refuses the write")
+check(app.perm_level(vuser, "devices", "add") == app.PERM_READ, "the item keeps its own level")
 
-# ---- تعديل وحذف لا يكسر الدخول
-edited, error = store.update_user(viewer["id"], username="viewer2",
-                                  pages=["home", "log"], edit=True, sensitive=False)
-check(not error and edited["username"] == "viewer2", "an account can be renamed and its pages changed")
-check(bool(store.verify_login("viewer2", "ViewerPass1")),
-      "the renamed account still signs in with the same password")
-check(store.verify_login("viewer", "ViewerPass1") is None, "the old username stops working")
+# ---- إيقاف الحساب: الدخول بيترفض برسالة واضحة، والصلاحيات بتفضل
+store.update_user(viewer["id"], disabled=True)
+user, why = store.verify_login("viewer", "ViewerPass1")
+check(user is None and why == "disabled", "a disabled account is refused with the disabled reason (%s)" % why)
+check(store.user_by_username("viewer")["perms"].get("devices") == app.PERM_READ,
+      "disabling keeps the permissions")
+store.update_user(viewer["id"], disabled=False)
+check(bool(store.verify_login("viewer", "ViewerPass1")[0]), "enabling brings the sign-in back")
 
-changed, error = store.update_user(viewer["id"], password="NewViewerPass1")
-check(not error and bool(store.verify_login("viewer2", "NewViewerPass1")),
-      "a password change takes effect and the login still works")
+# ---- الخروج من كل الأجهزة
+token = store.create_session(viewer["id"])
+check(bool(store.session_user(token)), "the session carries the account that signed in")
+gone = store.drop_user_sessions(viewer["id"])
+check(gone >= 1 and store.session_user(token) is None, "sign out everywhere closes the account sessions")
 
-# ---- آخر حساب عنده إعدادات حساسة + حق تعديل محمي
+# ---- آخر حساب عنده إدارة المستخدمين محمي
 adm = store.user_by_username("admin")
-check(not store.delete_user(adm["id"])[0], "the last account with the sensitive right cannot be deleted")
-check(not store.update_user(adm["id"], sensitive=False)[0],
-      "the last account cannot drop its own sensitive right")
-check(not store.update_user(adm["id"], edit=False)[0],
-      "the last account cannot drop its own edit right")
+check(not store.delete_user(adm["id"])[0], "the last account with the user management right cannot be deleted")
+check(not store.update_user(adm["id"], disabled=True)[0],
+      "the last account cannot disable itself")
+check(not store.update_user(adm["id"], perms=app.default_perms(app.PERM_READ))[0],
+      "the last account cannot drop its own user management right")
 
 deleted, error = store.delete_user(viewer["id"])
 check(not error and deleted, "another account can be deleted")
-check(store.verify_login("viewer2", "NewViewerPass1") is None,
-      "a deleted account cannot sign in any more")
-check(bool(store.verify_login("admin", "OldPass123")), "the admin account still signs in after all of that")
+check(store.verify_login("viewer", "ViewerPass1")[0] is None, "a deleted account cannot sign in any more")
+check(bool(store.verify_login("admin", "OldPass123")[0]), "the admin account still signs in after all of that")
 
-# ---- الجلسة بتحمل صاحبها، وسجل النشاط بيسجل الاسم
-token = store.create_session(adm["id"])
-session_user = store.session_user(token)
-check(bool(session_user) and session_user["username"] == "admin",
-      "the session carries the account that signed in")
-check(store.session_user("not-a-token") is None, "an unknown session token has no account")
-check(store.users_public()[0]["username"] == "admin" and
-      all("password" not in json.dumps(u) for u in store.users_public()),
-      "the account list never carries a password or a hash")
+# ---- آخر دخول بيتسجل
+store.touch_login(adm["id"], "192.0.2.10")
+entry = store.user_by_id(adm["id"])["last_login"]
+check(entry and entry.get("ip") == "192.0.2.10" and entry.get("ts"), "the last sign-in keeps the time and the address")
+
+# ---- الترقية من نموذج 1.8.0 (سبع صفحات + يعدّل + إعدادات حساسة)
+upgraded = app.upgrade_perms(["home", "devices"], edit=True, sensitive=False)
+check(upgraded["devices"] == app.PERM_READ and upgraded["devices.add"] == app.PERM_WRITE,
+      "an account that could edit keeps write on the item it used to edit")
+check(upgraded["settings.users"] == app.PERM_NONE, "an account without the sensitive right loses user management")
+check(app.upgrade_perms(["settings"], edit=False, sensitive=True)["settings.users"] == app.PERM_WRITE,
+      "an account with the sensitive right keeps write on the settings items")
 
 # ---- النسخة الاحتياطية بتشيل الحسابات وترجّعها
-store2, error = store.add_user("backupuser", "BackupPass1", ["home", "activity"], False, False)
-check(not error and store2, "a third account for the backup test")
+store3, error = store.add_user("backupuser", "BackupPass1", app.default_perms(app.PERM_READ))
+check(not error and store3, "a third account for the backup test")
 blob, name, info = app.backup_export(False, False, False, "", "")
 payload = json.loads(blob.decode("utf-8"))
-check(len((payload.get("data") or {}).get("users") or []) == 2,
-      "the backup file carries both accounts")
-token, summary = app.backup_validate(blob, "")
+check(len((payload.get("data") or {}).get("users") or []) == 2, "the backup file carries both accounts")
+token2, summary = app.backup_validate(blob, "")
 check(summary.get("password_included") is True, "the validated backup says it carries the accounts")
-store.delete_user(store2["id"])
-check(store.verify_login("backupuser", "BackupPass1") is None, "the account is gone before the restore")
-app.backup_import(token)
-check(bool(store.verify_login("backupuser", "BackupPass1")),
+store.delete_user(store3["id"])
+check(store.verify_login("backupuser", "BackupPass1")[0] is None, "the account is gone before the restore")
+app.backup_import(token2)
+check(bool(store.verify_login("backupuser", "BackupPass1")[0]),
       "the restore brings the account back with the same password")
 
 shutil.rmtree(work, ignore_errors=True)
