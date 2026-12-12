@@ -70,11 +70,12 @@ Everything below explains each piece in detail.
      fallback, and a small line under the list names the table that
      answered.
 
-  5. The Keywords from Sophos messages field in the add or edit
-     line window is no longer optional. Choosing the interface
-     fills it with the port name (Port3 for example), you can still
-     edit it by hand, and if you clear it you have to type a
-     keyword before saving.
+  5. The Keywords from Sophos messages field in the add line
+     window is now tied to the port: choosing the interface fills
+     it with the port name (Port3 for example) and locks it, so it
+     cannot be typed in or cleared by hand. Change the port and it
+     changes with it. In the edit window for an existing line it
+     shows the saved keywords as they are.
 
   6. The settings row called checks and alerts is now called device
      alerts, so it is clear it covers devices and matches the
@@ -1093,10 +1094,9 @@ lines. If you do not have one, skip the whole section.
         name you recognise, and save.
      5. The field "Words from Sophos messages" links syslog messages
         to this line. It fills itself with the port name once you
-        pick the interface (Port3, for example); you can edit it by
-        hand or add a second word after a comma (Port2,WAN2). The
-        field is not optional: it needs at least one word before you
-        can save.
+        pick the interface (Port3, for example) and locks, so it
+        cannot be typed in or cleared by hand. Change the port and
+        it changes with it.
      6. The list shows physical ports only, and each port shows its
         IP addresses (an alias address appears as an additional
         address on the same port). A small line under the list names

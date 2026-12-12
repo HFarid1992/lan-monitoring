@@ -2262,8 +2262,8 @@ setTimeout(function(){
       </div>
       <div class="field">
         <label for="wKeywords">كلمات من رسائل Sophos</label>
-        <input id="wKeywords" dir="ltr" maxlength="200" placeholder="Port3" required>
-        <div class="help">مفصولة بفاصلة. الخط اللي كلمته بتظهر الأول في رسالة الـsyslog هو اللي الرسالة بتتسجل عليه.</div>
+        <input id="wKeywords" dir="ltr" maxlength="200" placeholder="Port3" readonly required>
+        <div class="help">بتتملى لوحدها باسم البورت اللي تختاره، وبتتقفل. لو غيّرت البورت بتتغير معاه. الخط اللي كلمته بتظهر الأول في رسالة الـsyslog هو اللي الرسالة بتتسجل عليه.</div>
       </div>
       <div class="modal-foot">
         <button class="btn primary" type="submit" id="wanSaveBtn">حفظ الخط</button>
@@ -5708,9 +5708,9 @@ setTimeout(function(){
     var label = tr.getAttribute("data-label");
     var keywords = tr.getAttribute("data-keywords");
     if(!$("wName").value.trim()) $("wName").value = label;
-    // v1.7.7: خانة الكلمات مش اختيارية. أول ما الواجهة تتختار بتتملى باسم
-    // البورت (Port3) لو المستخدم مكنش كتب فيها حاجة بإيده.
-    if(!$("wKeywords").value.trim()) $("wKeywords").value = keywords || label;
+    // v1.7.7: خانة الكلمات مربوطة بالبورت: بتتملى باسم البورت وبتتقفل،
+    // وبتتغير بس لما البورت نفسه يتغير.
+    $("wKeywords").value = keywords || label;
     tr.setAttribute("data-picked", "1");
   }
 
@@ -5768,9 +5768,10 @@ setTimeout(function(){
     $("wanErr").classList.add("hidden");
     var name = $("wName").value.trim();
     if(!name){ wanErr("اكتب اسم للخط"); return; }
-    if(!$("wKeywords").value.trim()){
+    // الخانة مقفولة ومربوطة بالبورت، فالحفظ بيتأكد منها وقت الإضافة بس.
+    // في التعديل الخانة بتعرض الكلمات المحفوظة زي ما هي، وما ينفعش تتغير.
+    if(!wanEditId && !$("wKeywords").value.trim()){
       wanErr(T("wan.keywordsRequired"));
-      $("wKeywords").focus();
       return;
     }
     var payload = {name: name, keywords: $("wKeywords").value.trim(),
