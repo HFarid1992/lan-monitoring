@@ -210,7 +210,7 @@ var LM_AR_EN = {
   "الأجهزة": "Devices",
   "الأجهزة الواقعة، انقطاعات آخر ٢٤ ساعة، متوسط التأخير، وحالة الخطوط.": "Devices down, incidents in the last 24 hours, average latency and the line states.",
   "الأجهزة وإعداداتها مش هتتأثر.": "Devices and their settings are not affected.",
-  "الأداة بتعمل ping للهدف ده كل دورة، عشان تعرف الراوتر نفسه حي ولا لأ (مختلف عن SNMP). بيتحسب لوحده من عنوان البورت (أول عنوان في شبكته) وتقدر تغيّره، والخانة إجبارية.": "The tool pings this target every cycle, so it knows whether the router itself is alive (this is separate from SNMP). It fills itself from the port's address (the first address in its subnet) and you can change it; the field is required.",
+  "الأداة بتعمل ping للهدف ده كل دورة، عشان تعرف الراوتر نفسه حي ولا لأ (مختلف عن SNMP). بيتحسب من المسار الافتراضي على الفايروول لو موجود، وتقدر تغيّره. الخانة إجبارية.": "The tool pings this target every cycle, so it knows whether the router itself is alive (this is separate from SNMP). It fills itself from the default route on the firewall when there is one, and you can change it. The field is required.",
   "الأداة بتفحص من الجهاز اللي شغالة عليه. لو الأجهزة في شبكة الشركة، شغّلها من جهاز جوّه نفس الشبكة.": "The tool checks from the machine it runs on. If the devices are on the company network, run it from a machine inside that network.",
   "الأرقام مش محدّثة:": "The numbers are not fresh:",
   "الإصدار 1.7.8": "Version 1.7.8",

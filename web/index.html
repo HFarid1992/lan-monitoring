@@ -2261,7 +2261,7 @@ setTimeout(function(){
       <div class="field">
         <label for="wPing">هدف ping للراوتر</label>
         <input id="wPing" dir="ltr" maxlength="120" placeholder="افتراضي: عنوان الفايروول من الإعدادات">
-        <div class="help">الأداة بتعمل ping للهدف ده كل دورة، عشان تعرف الراوتر نفسه حي ولا لأ (مختلف عن SNMP). بيتحسب لوحده من عنوان البورت (أول عنوان في شبكته) وتقدر تغيّره، والخانة إجبارية.</div>
+        <div class="help">الأداة بتعمل ping للهدف ده كل دورة، عشان تعرف الراوتر نفسه حي ولا لأ (مختلف عن SNMP). بيتحسب من المسار الافتراضي على الفايروول لو موجود، وتقدر تغيّره. الخانة إجبارية.</div>
       </div>
       <div class="field">
         <label for="wKeywords">كلمات من رسائل Sophos</label>
@@ -5704,33 +5704,6 @@ setTimeout(function(){
     if(!line) setTimeout(function(){ $("wName").focus(); }, 40);
   }
 
-  // v1.7.8: جيت واي البورت = أول عنوان في شبكته. بناخد العنوان اللي أوسع
-  // prefix (هو اللي بيحدد الشبكة)، ونحسب منه .1. لو الحساب مش ممكن، أو .1
-  // طلع هو نفسه عنوان الواجهة (زي 10.0.0.1/24)، بنسيب الخانة فاضية والمستخدم
-  // بيكتبها — الخانة إجبارية فمش هيتحفظ من غيرها.
-  function gatewayFromIps(ips){
-    var best = null;
-    (ips || []).forEach(function(item){
-      if(!item || !item.ip || item.prefix == null) return;
-      // أوسع شبكة = أصغر رقم prefix: /24 أوسع من /29
-      if(best === null || Number(item.prefix) < Number(best.prefix)) best = item;
-    });
-    if(!best) return "";
-    var parts = String(best.ip).split(".");
-    if(parts.length !== 4) return "";
-    var nums = parts.map(Number);
-    for(var i = 0; i < 4; i++){
-      if(isNaN(nums[i]) || nums[i] < 0 || nums[i] > 255) return "";
-    }
-    var prefix = Number(best.prefix);
-    if(isNaN(prefix) || prefix < 1 || prefix > 32) return "";
-    var value = ((nums[0] << 24) >>> 0) + (nums[1] << 16) + (nums[2] << 8) + nums[3];
-    var mask = prefix >= 32 ? 0xFFFFFFFF : (0xFFFFFFFF << (32 - prefix)) >>> 0;
-    var gateway = (((value & mask) >>> 0) + 1) >>> 0;
-    var text = [gateway >>> 24, (gateway >>> 16) & 255, (gateway >>> 8) & 255, gateway & 255].join(".");
-    return text === String(best.ip) ? "" : text;
-  }
-
   function pickWalkRow(tr){
     Array.prototype.forEach.call($("wanWalkBody").querySelectorAll("tr"), function(row){
       row.classList.remove("sel");
@@ -5744,9 +5717,10 @@ setTimeout(function(){
     // v1.7.7: خانة الكلمات مربوطة بالبورت: بتتملى باسم البورت وبتتقفل،
     // وبتتغير بس لما البورت نفسه يتغير.
     $("wKeywords").value = keywords || label;
-    // v1.7.8: لو الفايروول رجّع المسار الافتراضي، بناخد الجيت واي الحقيقي منه.
-    // لو لأ، بنحسب .1 من عنوان البورت، ولو الحساب مش ممكن بنسيبها فاضية.
-    var gateway = tr.getAttribute("data-gateway") || gatewayFromIps(JSON.parse(tr.getAttribute("data-ips") || "[]"));
+    // v1.7.8: الجيت واي من المسار الافتراضي اللي الفايروول بيرجّعه بس.
+    // لو الفايروول مردّش أو مفيش مسار افتراضي للبورت، الخانة تفضل فاضية
+    // والمستخدم بيكتبها — مفيش أي تخمين.
+    var gateway = tr.getAttribute("data-gateway") || "";
     var ping = $("wPing");
     // بنكتب بس لو الخانة فاضية أو فيها القيمة اللي حطيناها إحنا، عشان كلام
     // المستخدم لو كتبه بإيده يفضل زي ما هو.
@@ -5788,7 +5762,6 @@ setTimeout(function(){
             return v && arr.indexOf(v) === i;
           }).join(",");
           return '<tr data-ifindex="' + it.ifindex + '" data-label="' + esc(label) + '" data-keywords="' + esc(keywords) + '"' +
-                 ' data-ips="' + esc(JSON.stringify(it.ips || [])) + '"' +
                  ' data-gateway="' + esc(it.gateway || "") + '"' +
                  (it.added ? ' class="muted"' : '') + '>' +
             '<td class="chk">' + (it.added ? '<span class="muted">' + esc(T("k329")) + '</span>' : '<input type="radio" name="wIf">') + '</td>' +
