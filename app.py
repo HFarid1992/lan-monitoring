@@ -150,7 +150,7 @@ def _peek_setting(key, default=None):
         pass
     return default
 
-APP_VERSION = "1.8.0"
+APP_VERSION = "1.8.1"
 
 # --------------------------------------------------------------------------
 # الترجمة — عربي (افتراضي) وإنجليزي
@@ -5617,7 +5617,7 @@ class Store:
             if isinstance(legacy, dict) and legacy.get("hash"):
                 # v1.8.0: الباسورد اللي كان موجود بقى حساب admin بكل الصلاحيات
                 self.users = [self._new_user("admin", record=legacy,
-                                             perms=default_perms(PERM_WRITE))]
+                                             perms=default_perms(PERM_WRITE, PERM_WRITE))]
                 self.settings.pop("auth", None)
                 self.save_settings()
                 self.save_users()
@@ -8006,7 +8006,8 @@ class Handler(BaseHTTPRequestHandler):
             self._json(400, {"error": t("الباسوردين مش زي بعض")})
             return
         username = str((payload or {}).get("username") or (payload or {}).get("name") or "admin").strip()[:60]
-        user, error = STORE.add_user(username, password, default_perms(PERM_WRITE), name=username)
+        user, error = STORE.add_user(username, password, default_perms(PERM_WRITE, PERM_WRITE),
+                                     name=username)
         if error:
             self._json(400, {"error": error})
             return

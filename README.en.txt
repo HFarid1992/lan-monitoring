@@ -1,6 +1,6 @@
 ﻿==========================================================
  Lan Monitoring - network and server monitoring
- Version 1.8.0
+ Version 1.8.1
 ==========================================================
 
 This file explains the tool from the first install (or the first
@@ -35,7 +35,39 @@ field is written with the exact name you see on screen.
 Everything below explains each piece in detail.
 
 ==========================================================
- 0.1) What is new in 1.8.0
+ 0.1) What is new in 1.8.1
+==========================================================
+
+  1. User accounts now carry a permission tree: the Users screen has add an
+     account and edit an account, and every section and every item inside it
+     has a read only or read and write level. The server checks them.
+
+  2. Change the password is on by default for every account and shows only
+     that account; manage users is off by default and only it shows the other
+     accounts.
+
+  3. A disabled account cannot sign in, with a clear message, its sessions are
+     closed and its permissions stay until you enable it again.
+
+  4. Sign out everywhere for each account, the last sign-in with its time and
+     address in the list, and a Telegram notice for any account change.
+
+  5. The activity log: an on what column, a coloured result, a filter by
+     account, a search over the details, and long details that open under the
+     row.
+
+  6. Start with Windows is gone, because the service is what starts with
+     Windows, and access and certificate are two rows: network access and the
+     HTTPS certificate.
+
+  7. Arabic texts that showed in the English interface are fixed, and the
+     automated check catches them now.
+
+  8. This file and the Arabic one were updated to 1.8.1.
+
+
+==========================================================
+ 0.2) What is new in 1.8.0
 ==========================================================
 
   1. The Log tab now has two pages in the sidebar:
