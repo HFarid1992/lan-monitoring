@@ -9982,12 +9982,34 @@ def _update_from_api():
     }
 
 
-def _update_from_redirect():
-    """لو الـAPI فشل: صفحة releases/latest بتحوّل على آخر إصدار، واسم التاج في آخر الرابط."""
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """بيمنع اتباع التحويل، عشان نقرا هيدر Location زي ما هو."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def _latest_tag_from_redirect():
+    """التاج من هيدر Location بتاع releases/latest، من غير API ومن غير rate limit."""
     url = "%s/%s/releases/latest" % (UPDATE_WEB_BASE, UPDATE_REPO)
+    opener = urllib.request.build_opener(_NoRedirect(),
+                                         urllib.request.HTTPSHandler(context=ssl_context()))
     req = urllib.request.Request(url, headers={"User-Agent": "LanMonitoring/%s" % APP_VERSION})
-    with urllib.request.urlopen(req, timeout=UPDATE_TIMEOUT, context=ssl_context()) as resp:
-        final = resp.geturl() or ""
+    try:
+        with opener.open(req, timeout=UPDATE_TIMEOUT) as resp:
+            final = resp.headers.get("Location") or resp.geturl() or ""
+    except urllib.error.HTTPError as exc:
+        if exc.code not in (301, 302, 303, 307, 308):
+            raise
+        final = exc.headers.get("Location") or ""
+    if not final:
+        raise ValueError("no Location header on the releases/latest redirect")
+    return urllib.parse.urljoin(url, final)
+
+
+def _update_from_redirect():
+    """مصدر الفحص الأساسي: صفحة releases/latest بتحوّل على آخر إصدار، والتاج في آخر الرابط."""
+    final = _latest_tag_from_redirect()
     tail = final.rstrip("/").rsplit("/", 1)[-1]
     latest = tail[1:] if tail[:1] in ("v", "V") else tail
     if not _ver_tuple(latest):
@@ -10081,7 +10103,9 @@ def update_check(force=False):
     if not force and saved_for == APP_VERSION and attempted and (now - attempted) < UPDATE_DAY_S:
         return cached
     found, reasons = None, []
-    for source in (_update_from_api, _update_from_redirect, _update_from_atom):
+    # v1.7.13: الفحص مبقى على التحويل بس، من غير GitHub API — الـAPI بيرجع
+    # 403 rate limit من غير توكن، وكان بيقول رقم إصدار قديم.
+    for source in (_update_from_redirect, _update_from_atom):
         try:
             found = source()
             break
@@ -10092,6 +10116,15 @@ def update_check(force=False):
         if found is None:
             raise RuntimeError("; ".join(list(dict.fromkeys(reasons))) or "all sources failed")
         latest = found["latest"]
+        if not found.get("setup_url") and not found.get("zip_url"):
+            try:
+                rich = _update_from_api()
+                if str(rich.get("latest") or "") == str(latest):
+                    found.update({k: v for k, v in rich.items()
+                                  if k in ("setup_url", "setup_name", "setup_size", "zip_url",
+                                           "zip_name", "zip_size", "sums_url") and v})
+            except Exception as exc:
+                app_log("update", "asset urls unavailable: %s: %s" % (type(exc).__name__, exc))
         result = {
             "ok": True,
             "current": APP_VERSION,

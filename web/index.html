@@ -3681,6 +3681,9 @@ setTimeout(function(){
       tip = T("k148");
     } else if(has){
       tip = T("upd.available", {latest: updState.latest, cur: cur});
+    } else if(!updState.ok && updState.error){
+      // v1.7.13: الفحص لو فشل بنقول إننا مش قادرين نتأكد، مش بنخترع رقم إصدار
+      tip = T("upd.unknown", {cur: cur});
     } else {
       tip = T(updState.latest ? "upd.state.latest" : "upd.state", {cur: cur, latest: updState.latest});
     }

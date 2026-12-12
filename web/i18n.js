@@ -1237,6 +1237,7 @@ var LM_T = {
   "upd.error": ["مش قادر أتأكد من التحديث: {why}", "Could not check for updates: {why}"],
   "upd.latest": ["انت على آخر إصدار ({cur}).", "You are on the latest version ({cur})."],
   "upd.state": ["التحديث: عندك {cur}", "Update: you have {cur}"],
+  "upd.unknown": ["التحديث: مش قادر أتأكد من آخر إصدار (عندك {cur})", "Update: could not confirm the latest version (you have {cur})"],
   "upd.state.latest": ["التحديث: عندك {cur}، آخر إصدار {latest}", "Update: you have {cur}, latest is {latest}"],
   "wan.interfaces": ["{n} واجهة — دوس على الصف اللي عايزه", "{n} interface(s) — click the row you want"],
   "wan.linked": ["الخط اتربط بـ ifIndex {ifindex} — هيتقرا في الدورة الجاية", "Line linked to ifIndex {ifindex} — it will be read next cycle"],
