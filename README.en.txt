@@ -59,13 +59,31 @@ Everything below explains each piece in detail.
      refresh now, filter by line, mark as read, select all, delete selected,
      the summary, and the duration.
 
-  6. The activity log has a new User column with one name for the tool
-     (typed on first setup with the password, or on the login screen), and
-     the Details column now carries the device or line that changed, the
-     fields that changed and the reason a failure happened, instead of the
-     HTTP code. The Telegram login alert carries the name too.
+  6. The activity log has a new User column with the name of the account that
+     did the operation, and the Details column now carries the device or line
+     that changed, the fields that changed and the reason a failure happened,
+     instead of the HTTP code. The Telegram login alert carries the name too.
 
-  7. This file and the Arabic one were updated to 1.7.13.
+  7. User accounts: each account has a username, a password and permissions -
+     the allowed pages, can edit (otherwise it is read-only) and sensitive
+     settings (Telegram, passwords, backup, data wipe, the TLS certificate and
+     user management). Permissions are enforced on the server: a page the
+     account does not have is refused even from a direct link, and a read-only
+     account cannot save. After the update the current password stays as it is
+     and becomes an admin account with every right, and signing in is by
+     username and password. The Users screen appears only for an account with
+     the sensitive right, and the last account with those rights cannot be
+     deleted.
+
+  8. Discover devices is now an item in the side menu under the network page,
+     below add device, and the toolbar button is gone.
+
+  9. The update check reads the latest version from the releases/latest
+     redirect instead of the GitHub API, so the rate limit no longer affects
+     it, and a failed check says it could not confirm instead of showing a
+     wrong number.
+
+  10. This file and the Arabic one were updated to 1.7.13.
 
 
 ==========================================================
