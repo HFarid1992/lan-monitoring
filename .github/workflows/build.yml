@@ -59,6 +59,8 @@ jobs:
         run: python ci/test_update_delivery.py
       - name: Chat id picker, end to end against a fake bot API
         run: python ci/test_telegram.py
+      - name: Interface addresses and physical ports only
+        run: python ci/test_wan_ips.py
       - name: Tray menu self-test (real menu objects, no desktop needed)
         shell: pwsh
         run: |
