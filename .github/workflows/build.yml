@@ -65,6 +65,8 @@ jobs:
         run: python ci/test_telegram.py
       - name: Interface addresses and physical ports only
         run: python ci/test_wan_ips.py
+      - name: User accounts and their permissions (upgrade, pages, read-only, sensitive)
+        run: python ci/test_users.py
       - name: Tray menu self-test (real menu objects, no desktop needed)
         shell: pwsh
         run: |

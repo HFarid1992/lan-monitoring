@@ -5505,6 +5505,12 @@ class Store:
             for user in self.users:
                 if user["id"] != str(user_id):
                     continue
+                # v1.7.13: أي رفض بيرجّع الحساب زي ما كان. من غير كده الطلب
+                # المرفوض بيسيب تعديله في الذاكرة ويعطّل الحساب اللي بعده.
+                before = dict(user)
+                def rollback():
+                    user.clear()
+                    user.update(before)
                 if username is not None:
                     new_name = str(username).strip()
                     if not new_name:
@@ -5524,11 +5530,13 @@ class Store:
                     user["sensitive"] = bool(sensitive)
                 if password:
                     if len(str(password)) < 8:
+                        rollback()
                         return None, t("الباسورد لازم 8 حروف على الأقل")
                     user["hash"] = hash_password(str(password))
                 user["updated"] = now_ts()
                 # مينفعش تفضل من غير حساب واحد عنده إعدادات حساسة وتعديل
                 if not any(u.get("sensitive") and u.get("edit") for u in self.users):
+                    rollback()
                     return None, t("لازم يفضل حساب واحد على الأقل عنده إعدادات حساسة وحق التعديل")
                 self.save_users()
                 return dict(user), None
