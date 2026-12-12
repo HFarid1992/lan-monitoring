@@ -39,7 +39,7 @@ New-Item -ItemType Directory -Force -Path $DataDir | Out-Null
 Write-Host "exe: $Exe  mode: $Mode"
 Write-Host ("vcruntime140.dll in System32: " + (Test-Path "$env:SystemRoot\System32\vcruntime140.dll"))
 
-if ($Mode -eq 'server') { $p = Start-Process -FilePath $Exe -ArgumentList '--server','--no-browser' -PassThru }
+if ($Mode -eq 'server') { $p = Start-Process -FilePath $Exe -ArgumentList '--server','--no-browser','--no-tls' -PassThru }
 elseif ($Mode -eq 'autostart') { $p = Start-Process -FilePath $Exe -ArgumentList '--autostart' -PassThru }
 else { $p = Start-Process -FilePath $Exe -PassThru }
 $isLauncher = $Mode -in 'launcher','autostart'

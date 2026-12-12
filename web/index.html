@@ -1,11 +1,15 @@
 ﻿<!DOCTYPE html>
-<html lang="ar" dir="rtl" data-theme="dark" data-card="md">
+<html lang="ar" dir="rtl" data-theme="dark" data-card="md" data-boot="1">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark light">
 <title>Lan Monitoring — مراقبة الأجهزة والسيرفرات</title>
 <style>
+  /* v1.7.6: الصفحة مش بتترسم غير بعد ما اللغة والاتجاه والثيم المحفوظين
+     يتطبقوا، فمفيش ومضة عربي في واجهة إنجليزي ولا العكس. لو السكربت وقع،
+     المؤقت اللي تحت بيوريها بعد ثانيتين على الأقصى. */
+  html[data-boot] body{visibility:hidden}
   /* ============ Lan Monitoring — الوضع الغامق (تشغيلي) + الفاتح ============ */
   html[data-theme="dark"]{
     color-scheme:dark;
@@ -1123,9 +1127,14 @@
     .rp-foot{padding-top:6px;border-top:1px solid var(--line)}
   }
 </style>
+<script src="/i18n.js"></script>
 </head>
 <body>
 <script>
+/* v1.7.6: لو أي حاجة وقعت قبل ما الصفحة تتوري، بنوريها على الأقصى بعد ثانيتين. */
+setTimeout(function(){
+  try{ document.documentElement.removeAttribute("data-boot"); }catch(e){}
+}, 2000);
 /* أول حاجة في الصفحة: أي خطأ في أي سكربت بيتكتب في شريط أحمر فوق،
    عشان لو الصفحة وقفت لأي سبب يبان على طول بدل ما تفضل فاضية. */
 (function(){
@@ -1139,7 +1148,7 @@
         d.id = "jsErr";
         (document.body || document.documentElement).appendChild(d);
       }
-      d.textContent = "JS ERROR: " + window.__lmErrors.join("  |  ");
+      d.textContent = T("js.errorPrefix") + window.__lmErrors.join("  |  ");
     }catch(e){}
   }
   window.addEventListener("error", function(ev){
@@ -1209,7 +1218,7 @@
         <nav class="snav">
           <button class="tab" id="updBtn" type="button" title="التحديث">
             <span class="ticon">⬇</span>
-            <span class="tlabel" id="updLabel" data-nt="1">الإصدار 1.7.5</span>
+            <span class="tlabel" id="updLabel" data-nt="1">الإصدار 1.7.6</span>
             <b class="tcnt upd-new hidden" id="updBadge" data-nt="1">1.5.6</b>
           </button>
         </nav>
@@ -1563,7 +1572,7 @@
 
   <footer class="foot">
     الأداة بتفحص من الجهاز اللي شغالة عليه. لو الأجهزة في شبكة الشركة، شغّلها من جهاز جوّه نفس الشبكة.<br>
-    الإصدار 1.7.5<br>
+    الإصدار 1.7.6<br>
     البيانات محفوظة في <span class="mono">hosts.json</span> وسجل الانقطاعات في <span class="mono">incidents.json</span> وخطوط الإنترنت في <span class="mono">wan.json</span> — الصفحة بتحدّث نفسها كل 5 ثواني.
   </footer>
     </main>
@@ -1665,6 +1674,10 @@
         <span class="sicon">🪟</span><span class="sname">البدء مع ويندوز</span>
         <b class="sstate" data-for="startup" data-nt="1"></b><span class="sarrow">›</span>
       </button>
+      <button class="setrow" type="button" data-set="network">
+        <span class="sicon">🔒</span><span class="sname">الوصول والشهادة</span>
+        <b class="sstate" data-for="network" data-nt="1"></b><span class="sarrow">›</span>
+      </button>
       <button class="setrow" type="button" data-set="backup">
         <span class="sicon">🗄️</span><span class="sname">نسخة احتياطية واستعادة</span>
         <b class="sstate" data-for="backup" data-nt="1"></b><span class="sarrow">›</span>
@@ -1740,12 +1753,12 @@
           <label class="switch"><input type="checkbox" id="sTgEnabled"><span>ابعت رسالة على تليجرام لما جهاز يقع أو يرجع</span></label>
         </div>
         <div class="field">
-          <label for="sTgToken">Bot token</label>
+          <label for="sTgToken">توكن بوت تليجرام</label>
           <input id="sTgToken" type="password" dir="ltr" autocomplete="new-password" placeholder="123456789:AAH...">
           <div class="help" id="tgTokenHelp">من @BotFather في تليجرام.</div>
         </div>
         <div class="field">
-          <label for="sTgChat">Chat ID</label>
+          <label for="sTgChat">معرّف المحادثة (Chat ID)</label>
           <div class="row-get">
             <input id="sTgChat" dir="ltr" placeholder="123456789">
             <button class="btn" type="button" id="tgChatsBtn">جلب المحادثات</button>
@@ -1802,7 +1815,7 @@
         </div>
         <div class="row2">
           <div class="field">
-            <label for="sSnmpCommunity">SNMP community</label>
+            <label for="sSnmpCommunity">اسم المجتمع (community) في SNMP</label>
             <input id="sSnmpCommunity" type="password" dir="ltr" autocomplete="new-password" placeholder="public">
             <div class="help" id="snmpCommunityHelp">محفوظة، ومش بترجع في أي رد من السيرفر.</div>
           </div>
@@ -1889,6 +1902,24 @@
           <div class="help" id="startupServiceHelp"></div>
         </div>
       </div>
+      <!-- v1.7.6: الوصول من الشبكة وشهادة HTTPS -->
+      <div class="tg-box" data-sec="network">
+        <div class="tg-title">🔒 الوصول والشهادة</div>
+        <div class="field">
+          <label class="switch"><input type="checkbox" id="sAllowLan"><span>السماح بالوصول من أجهزة تانية على الشبكة</span></label>
+          <div class="help">مقفول: الصفحة بتفتح من الجهاز ده بس. مفتوح: أي جهاز على الشبكة يوصلها بباسورد الأدمن. التغيير بيسري على طول.</div>
+          <div class="help mono hidden" id="allowLanUrl"></div>
+        </div>
+        <div class="field">
+          <div class="help" id="tlsState"></div>
+          <button class="btn small" type="button" id="tlsDownload">نزّل الشهادة</button>
+          <button class="btn small" type="button" id="tlsRegen">ولّد الشهادة من جديد</button>
+          <button class="btn small" type="button" id="tlsInstallWin">نزّل مثبّت الشهادة لويندوز</button>
+          <div class="help">لأي جهاز ويندوز تاني: نزّل مثبّت الشهادة وشغّله مرة واحدة كمسؤول (كليك يمين ← Run with PowerShell). بيسطّب شهادة السيرفر على الجهاز ده لوحده.</div>
+          <div class="help">سطّب الشهادة مرة واحدة على الموبايل أو أي جهاز تاني عشان المتصفح ميحذّرش. لو عنوان الجهاز اتغير، ولّد الشهادة من جديد وسطّبها تاني. النسخة المحمولة اللي مش شغالة كمسؤول بتحتاج استيراد الشهادة بالإيد.</div>
+        </div>
+      </div>
+
 
       <div class="tg-box" data-sec="backup">
         <div class="tg-title">🗄️ نسخة احتياطية</div>
@@ -2385,10 +2416,10 @@
   function agoShort(ts){
     if(!ts) return "—";
     var diff = Math.max(0, Math.round(Date.now()/1000 - ts));
-    if(diff < 60) return L(diff + " ث", diff + "s");
-    if(diff < 3600) return L(Math.round(diff/60) + " د", Math.round(diff/60) + "m");
-    if(diff < 86400) return L(Math.round(diff/3600) + " س", Math.round(diff/3600) + "h");
-    return L(Math.round(diff/86400) + " ي", Math.round(diff/86400) + "d");
+    if(diff < 60) return T("dur.sec", {n: diff});
+    if(diff < 3600) return T("dur.min", {n: Math.round(diff/60)});
+    if(diff < 86400) return T("dur.hour", {n: Math.round(diff/3600)});
+    return T("dur.day", {n: Math.round(diff/86400)});
   }
 
   // مدة مختصرة للجدول والكروت
@@ -2396,14 +2427,14 @@
     if(sec == null || isNaN(sec)) return "—";
     sec = Math.round(sec);
     if(sec < 0) sec = 0;
-    if(sec < 60) return L(sec + " ث", sec + "s");
-    if(sec < 3600) return L(Math.round(sec/60) + " د", Math.round(sec/60) + "m");
+    if(sec < 60) return T("dur.sec", {n: sec});
+    if(sec < 3600) return T("dur.min", {n: Math.round(sec/60)});
     if(sec < 86400){
       var h = Math.floor(sec/3600), m = Math.round((sec % 3600)/60);
-      return L(h + " س" + (m ? " " + m + " د" : ""), h + "h" + (m ? " " + m + "m" : ""));
+      return T(m ? "dur.hm" : "dur.hour", {h: h, m: m});
     }
     var d = Math.floor(sec/86400), hh = Math.round((sec % 86400)/3600);
-    return L(d + " ي" + (hh ? " " + hh + " س" : ""), d + "d" + (hh ? " " + hh + "h" : ""));
+    return T(hh ? "dur.dh" : "dur.day", {d: d, h: hh});
   }
 
   // الشريط الصغير: آخر 20 نتيجة من history الحقيقية. الأعمدة رفيعة زي الموكاب،
@@ -2413,7 +2444,7 @@
     var out = "";
     var i, j;
     for(i = 0; i < 20 - arr.length; i++){
-      out += '<i class="e" title="' + esc(L("لسه مفيش نتيجة", "no result yet")) + '"></i>';
+      out += '<i class="e" title="' + esc(T("k1")) + '"></i>';
     }
     var vals = [];
     for(j = 0; j < arr.length; j++){
@@ -2424,7 +2455,7 @@
     var mx = vals.length ? Math.max.apply(null, vals) : 0;
     for(j = 0; j < arr.length; j++){
       var d = arr[j] || {};
-      var title = clock(d.t) + " · " + (d.ok ? ((d.ms == null) ? L("شغال", "up") : Math.round(d.ms) + " ms") : L("مفيش رد", "no reply"));
+      var title = clock(d.t) + " · " + (d.ok ? ((d.ms == null) ? T("k2") : Math.round(d.ms) + " ms") : T("k3"));
       if(!d.ok){
         out += '<i class="bad" style="height:3px" title="' + esc(title) + '"></i>';
         continue;
@@ -2454,9 +2485,9 @@
       var v = arr[i];
       var down = Number(dn[i] || 0);
       if(v == null && down > 0){
-        out += '<i class="bad" style="height:100%" title="' + esc(L("وقت واقع", "down")) + '"></i>';
+        out += '<i class="bad" style="height:100%" title="' + esc(T("k4")) + '"></i>';
       } else if(v == null){
-        out += '<i class="e" style="height:100%" title="' + esc(L("مفيش قراءة", "no reading")) + '"></i>';
+        out += '<i class="e" style="height:100%" title="' + esc(T("k5")) + '"></i>';
       } else {
         var ms = Number(v);
         var pct = (mx > mn) ? (24 + ((ms - mn) / (mx - mn)) * 70) : 58;
@@ -2473,7 +2504,7 @@
       var d = new Date(now.getTime() - hoursBack * 3600 * 1000);
       return two(d.getHours()) + ":00";
     }
-    return '<div class="c-axis"><span>' + at(24) + '</span><span>' + at(18) + '</span><span>' + at(12) + '</span><span>' + at(6) + '</span><span>' + L("الآن", "now") + '</span></div>';
+    return '<div class="c-axis"><span>' + at(24) + '</span><span>' + at(18) + '</span><span>' + at(12) + '</span><span>' + at(6) + '</span><span>' + T("k6") + '</span></div>';
   }
 
   // ---------- شريط الإحصاءات: 6 خلايا ----------
@@ -2489,27 +2520,27 @@
     var avg = msN ? Math.round(msSum / msN) : null;
     var upt = upN ? (upSum / upN) : null;
     var slowMs = state.settings.slow_ms || 300;
-    var capDown = downNames.length ? downNames.join(" · ") : L("مفيش حاجة واقعة", "nothing down");
+    var capDown = downNames.length ? downNames.join(" · ") : T("k7");
 
     $("stats").innerHTML =
-      '<div class="cell"><span class="clbl">' + esc(L("إجمالي الأجهزة", "total devices")) + '</span>' +
+      '<div class="cell"><span class="clbl">' + esc(T("k8")) + '</span>' +
         '<span class="cval">' + (total || 0) + '</span>' +
-        '<span class="ccap">' + esc(L("كل الأجهزة المضافة", "all added devices")) + '</span></div>' +
-      '<div class="cell"><span class="clbl"><i class="up"></i>' + esc(L("شغال", "up")) + '</span>' +
+        '<span class="ccap">' + esc(T("k9")) + '</span></div>' +
+      '<div class="cell"><span class="clbl"><i class="up"></i>' + esc(T("k2")) + '</span>' +
         '<span class="cval up">' + up + '</span>' +
-        '<span class="ccap">' + esc(L("آخر فحص ناجح", "last check ok")) + '</span></div>' +
-      '<div class="cell"><span class="clbl"><i class="down"></i>' + esc(L("واقع", "down")) + '</span>' +
+        '<span class="ccap">' + esc(T("k10")) + '</span></div>' +
+      '<div class="cell"><span class="clbl"><i class="down"></i>' + esc(T("k11")) + '</span>' +
         '<span class="cval down">' + down + '</span>' +
         '<span class="ccap" data-nt="1" title="' + esc(capDown) + '">' + esc(capDown) + '</span></div>' +
-      '<div class="cell"><span class="clbl"><i class="slow"></i>' + esc(L("بطيء", "slow")) + '</span>' +
+      '<div class="cell"><span class="clbl"><i class="slow"></i>' + esc(T("k12")) + '</span>' +
         '<span class="cval slow">' + slow + '</span>' +
-        '<span class="ccap">' + esc(L("أبطأ من " + slowMs + " مللي", "slower than " + slowMs + " ms")) + '</span></div>' +
-      '<div class="cell"><span class="clbl">' + esc(L("متوسط الاستجابة", "avg response")) + '</span>' +
-        '<span class="cval">' + (avg == null ? "—" : avg) + (avg == null ? "" : '<em>' + esc(L("مللي", "ms")) + '</em>') + '</span>' +
-        '<span class="ccap">' + esc(L("على الأجهزة الشغالة", "across up devices")) + '</span></div>' +
-      '<div class="cell"><span class="clbl">' + esc(L("نسبة التشغيل", "uptime")) + '</span>' +
+        '<span class="ccap">' + esc(T("slow.than", {ms: slowMs})) + '</span></div>' +
+      '<div class="cell"><span class="clbl">' + esc(T("k13")) + '</span>' +
+        '<span class="cval">' + (avg == null ? "—" : avg) + (avg == null ? "" : '<em>' + esc(T("k14")) + '</em>') + '</span>' +
+        '<span class="ccap">' + esc(T("k15")) + '</span></div>' +
+      '<div class="cell"><span class="clbl">' + esc(T("k16")) + '</span>' +
         '<span class="cval">' + (upt == null ? "—" : upt.toFixed(1) + "%") + '</span>' +
-        '<span class="ccap">' + esc(L("من أول ما اتصافت", "since first added")) + '</span></div>';
+        '<span class="ccap">' + esc(T("k17")) + '</span></div>';
   }
 
   function renderAlert(hosts){
@@ -2523,18 +2554,14 @@
     var m = state.monitor || {};
     if(m.stalled){
       var age = m.stall_s || 0;
-      var line = L("⛔ <b>الفحص واقف من " + fmtDur(age) + ":</b> الأجهزة مش بتتفحص دلوقتي، " +
-                   "والانقطاعات الجديدة مش هتتسجل.",
-                   "⛔ <b>The check has been stopped for " + fmtDur(age) + ":</b> devices are not being checked now, " +
-                   "and new incidents will not be recorded.");
-      if(m.last_error) line += L(" آخر خطأ: <span class='mono'>", " last error: <span class='mono'>") + esc(m.last_error) + "</span>";
-      line += L(' <button class="btn danger small" id="monRestartBtn" type="button">إعادة تشغيل الفحص</button>',
-                ' <button class="btn danger small" id="monRestartBtn" type="button">Restart the check</button>');
+      var line = T("mon.stopped", {dur: fmtDur(age)});
+      if(m.last_error) line += T("k18") + esc(m.last_error) + "</span>";
+      line += T("mon.restart");
       parts.push(line);
     } else if(m.degraded){
-      parts.push(L("⚠️ <b>آخر دورة فحص فيها خطأ:</b> ", "⚠️ <b>The last check round had an error:</b> ") +
+      parts.push(T("k19") +
                  (m.last_error ? "<span class='mono'>" + esc(m.last_error) + "</span>" : "") +
-                 L(" — شوف lanmonitoring.log جنب الأداة.", " — see lanmonitoring.log next to the tool."));
+                 T("k20"));
     }
     // الواقعين بقى مكانهم في استريب الإحصاءات (خلية «واقع» بأسماء الأجهزة)
     if(!parts.length){
@@ -2556,17 +2583,17 @@
     var bad = false;
     if(m.stalled){
       bad = true;
-      parts.push('⛔ <b>' + esc(L("حلقة الفحص واقفة من ", "The check loop has been stopped for ")) + esc(fmtDur(m.stall_s || 0)) + '</b>');
-      parts.push(esc(L("الأجهزة مش بتتفحص، والانقطاعات الجديدة مش بتتسجل.", "devices are not being checked, so new outages are not recorded.")));
+      parts.push('⛔ <b>' + esc(T("k21")) + esc(fmtDur(m.stall_s || 0)) + '</b>');
+      parts.push(esc(T("k22")));
     } else {
-      parts.push(L("حلقة الفحص: ", "Check loop: ") + '<b>' + L("شغالة", "running") + '</b>');
-      parts.push(esc(L("آخر دورة: ", "last cycle: ") + (m.last_at ? L("من ", "") + fmtDur(m.stall_s || 0) : L("لسه مابدأتش", "not started yet"))));
+      parts.push(T("k23") + '<b>' + T("k24") + '</b>');
+      parts.push(esc(T("k25") + (m.last_at ? T("k26") + fmtDur(m.stall_s || 0) : T("k27"))));
     }
-    parts.push(esc(L("إعادات تشغيل الحلقة: ", "loop restarts: ") + restarts));
+    parts.push(esc(T("k28") + restarts));
     box.classList.toggle("bad", bad);
     var html = parts.join(" · ");
     if(m.stalled){
-      html += ' <button class="btn danger small" id="loopRestartBtn" type="button">' + esc(L("إعادة تشغيل الفحص", "restart the check")) + '</button>';
+      html += ' <button class="btn danger small" id="loopRestartBtn" type="button">' + esc(T("k29")) + '</button>';
     }
     if(box.getAttribute("data-html") !== html){
       box.setAttribute("data-html", html);
@@ -2579,28 +2606,28 @@
     if(!box) return;
     var m = state.monitor || {};
     var th = state.threads || {};
-    var head = L("حلقة فحص الأجهزة: ", "Device check loop: ") + (m.stalled ? '<b class="bad">' + L("واقفة", "stopped") + '</b>' : L("شغالة", "running")) +
-      L(" · الفاصل ", " · every ") + (m.interval || "—") + L(" ثانية", "s") +
-      L(" · دورات: ", " · cycles: ") + (m.cycles || 0) +
-      L(" · آخر دورة: ", " · last cycle: ") + (m.last_at ? (L("من ", "") + fmtDur(m.stall_s)) : L("لسه مابدأتش", "not started yet")) +
-      L(" · أخطاء: ", " · errors: ") + (m.errors || 0);
+    var head = T("k30") + (m.stalled ? '<b class="bad">' + T("k31") + '</b>' : T("k24")) +
+      T("k32") + (m.interval || "—") + T("k33") +
+      T("k34") + (m.cycles || 0) +
+      T("k35") + (m.last_at ? (T("k26") + fmtDur(m.stall_s)) : T("k27")) +
+      T("k36") + (m.errors || 0);
     var out = [head];
     if(m.last_error){
-      out.push(L("آخر خطأ: ", "Last error: ") + "<span class='mono'>" + esc(m.last_error) + "</span>" +
+      out.push(T("k37") + "<span class='mono'>" + esc(m.last_error) + "</span>" +
                (m.last_error_at ? (" · " + clock(m.last_error_at)) : ""));
     }
-    var names = {monitor: L("الفحص", "checks"), wan: L("خطوط الإنترنت", "internet lines"), syslog: "syslog",
-                 telegram: L("تليجرام", "telegram"), watchdog: L("فحص الإنترنت", "internet check"),
-                 digest: "digest", autobackup: "autobackup"};
+    var names = {monitor: T("k38"), wan: T("k39"), syslog: "syslog",
+                 telegram: T("k40"), watchdog: T("k41"),
+                 digest: T("diag.digest"), autobackup: T("diag.autobackup")};
     var tbits = [];
     Object.keys(th).forEach(function(k){
       var it = th[k] || {};
       var label = names[k] || k;
       var restarts = it.restarts || 0;
-      tbits.push(label + ": " + (it.alive ? L("شغال", "running") : '<b class="bad">' + L("واقف", "stopped") + '</b>') +
-                 (restarts ? L(" (اتعاد ", " (restarted ") + restarts + L(" مرة)", " times)") : ""));
+      tbits.push(label + ": " + (it.alive ? T("k42") : '<b class="bad">' + T("k43") + '</b>') +
+                 (restarts ? T("k44") + restarts + T("k45") : ""));
     });
-    if(tbits.length) out.push(L("خيوط الخلفية — ", "Background threads — ") + tbits.join(" · "));
+    if(tbits.length) out.push(T("k46") + tbits.join(" · "));
     box.innerHTML = out.join("<br>");
   }
 
@@ -2610,22 +2637,22 @@
     var slowMs = state.settings.slow_ms || 300;
     var kind = (h.kind === "tcp") ? ("TCP" + (h.port || "")) : (h.kind === "http" ? "HTTP" : "ping");
     var addr = (h.target || "") + " · " + kind;
-    var via = (h.via && h.via !== h.kind) ? (L("عن طريق ", "via ") + kindLabel(h.via)) : "";
+    var via = (h.via && h.via !== h.kind) ? (T("k47") + kindLabel(h.via)) : "";
     var paused = !!h.paused;
-    var pauseTxt = h.pause_manual ? L("يدويًا", "manually") : (L("لحد ", "till ") + hhmm(h.pause_until));
+    var pauseTxt = h.pause_manual ? T("k48") : (T("k49") + hhmm(h.pause_until));
 
     var left1;
     if(paused){
-      left1 = '<span class="c-ms paused"><b>' + esc(L("موقوف", "paused")) + '</b>' + esc(pauseTxt) + '</span>';
+      left1 = '<span class="c-ms paused"><b>' + esc(T("k50")) + '</b>' + esc(pauseTxt) + '</span>';
     } else if(h.status === "down"){
       var dur = h.last_incident ? (h.last_incident.open ? (Date.now()/1000 - h.last_incident.started_at)
                                                           : h.last_incident.duration_s) : null;
-      left1 = '<span class="c-ms bad"><b>' + esc(L("واقع", "down")) + '</b>' + esc(dur == null ? "" : compactDur(dur)) + '</span>';
+      left1 = '<span class="c-ms bad"><b>' + esc(T("k11")) + '</b>' + esc(dur == null ? "" : compactDur(dur)) + '</span>';
     } else if(h.ms == null){
       left1 = '<span class="c-ms">—</span>';
     } else {
       var cls = (h.status === "slow" || h.ms > slowMs) ? " warn" : "";
-      left1 = '<span class="c-ms' + cls + '"><b class="num">' + Math.round(h.ms) + '</b>' + esc(L("مللي", "ms")) + '</span>';
+      left1 = '<span class="c-ms' + cls + '"><b class="num">' + Math.round(h.ms) + '</b>' + esc(T("k14")) + '</span>';
     }
 
     var upVal = (h.uptime_24h != null) ? h.uptime_24h : h.uptime;
@@ -2633,11 +2660,11 @@
 
     var ago4;
     if(paused){
-      ago4 = L("الفحص متوقف مؤقتًا لحد ", "checks paused till ") + hhmm(h.pause_until);
+      ago4 = T("k51") + hhmm(h.pause_until);
     } else if(h.status === "down" && h.last_incident){
-      ago4 = L("وقع ", "down since ") + clock(h.last_incident.started_at);
+      ago4 = T("k52") + clock(h.last_incident.started_at);
     } else {
-      ago4 = L("فحص قبل ", "checked ") + agoShort(h.last_check);
+      ago4 = T("k53") + agoShort(h.last_check);
     }
 
     return '<article class="card ' + st.cls + (paused ? ' paused' : '') + '" data-id="' + esc(h.id) + '"' + (canReorder() ? ' draggable="true"' : '') + '>' +
@@ -2646,7 +2673,7 @@
       '</div>' +
       '<div class="c-r2">' +
         '<span class="c-addr" title="' + esc(addr + (via ? " · " + via : "")) + '">' + esc(addr) + '</span>' +
-        '<span class="c-up c-up24" title="' + esc(L("التوفر خلال ٢٤ ساعة", "uptime over 24h")) + '">' + esc(upt) + '</span>' +
+        '<span class="c-up c-up24" title="' + esc(T("k54")) + '">' + esc(upt) + '</span>' +
       '</div>' +
       spark24(h.spark24, h.down24, slowMs) +
       '<div class="c-r4">' +
@@ -2655,13 +2682,13 @@
           '<i></i>' + esc(statusText(st)) + '</span>' +
       '</div>' +
       '<div class="c-acts">' +
-        (canReorder() ? '<span class="drag-handle" title="' + esc(L("اسحبني للترتيب", "drag to reorder")) + '">⠿</span>' : '') +
-        '<button class="icon" data-act="check" type="button" title="' + esc(L("فحص الآن", "check now")) + '">⟳</button>' +
+        (canReorder() ? '<span class="drag-handle" title="' + esc(T("k55")) + '">⠿</span>' : '') +
+        '<button class="icon" data-act="check" type="button" title="' + esc(T("k56")) + '">⟳</button>' +
         (paused
-          ? '<button class="icon" data-act="resume" type="button" title="' + esc(L("تشغيل الآن", "start now")) + '">▶</button>'
-          : '<button class="icon" data-act="pause" type="button" title="' + esc(L("إيقاف مؤقت أو يدوي", "pause (timed or manual)")) + '">⏸</button>') +
-        '<button class="icon" data-act="edit" type="button" title="' + esc(L("تعديل", "edit")) + '">✎</button>' +
-        '<button class="icon danger" data-act="del" type="button" title="' + esc(L("حذف", "delete")) + '">🗑</button>' +
+          ? '<button class="icon" data-act="resume" type="button" title="' + esc(T("k57")) + '">▶</button>'
+          : '<button class="icon" data-act="pause" type="button" title="' + esc(T("k58")) + '">⏸</button>') +
+        '<button class="icon" data-act="edit" type="button" title="' + esc(T("k59")) + '">✎</button>' +
+        '<button class="icon danger" data-act="del" type="button" title="' + esc(T("k60")) + '">🗑</button>' +
       '</div>' +
     '</article>';
   }
@@ -2677,7 +2704,7 @@
     var rows = recent.slice(0, 8);
     if(!rows.length){
       body.innerHTML = '<tr><td colspan="5" class="t-empty">' +
-        esc(L("مفيش انقطاعات في آخر 24 ساعة", "no outages in the last 24 hours")) + '</td></tr>';
+        esc(T("k61")) + '</td></tr>';
     } else {
       body.innerHTML = rows.map(function(i){
         var open = !!i.open;
@@ -2687,13 +2714,13 @@
           '<td class="t-num">' + (open ? "—" : clock(i.ended_at)) + '</td>' +
           '<td class="t-dur">' + esc(compactDur(i.duration_s)) + '</td>' +
           '<td><span class="chip-st ' + (open ? "down" : "up") + '">' +
-            esc(open ? L("لسه واقف", "still down") : L("رجع", "back")) + '</span></td>' +
+            esc(open ? T("k62") : T("k63")) + '</span></td>' +
         '</tr>';
       }).join("");
     }
     var meta = $("dashLogMeta");
     if(meta){
-      meta.textContent = L("آخر 24 ساعة · " + recent.length + " حادثة", "last 24h · " + recent.length + (recent.length === 1 ? " incident" : " incidents"));
+      meta.textContent = T(recent.length === 1 ? "inc.last24.one" : "inc.last24", {n: recent.length});
     }
   }
 
@@ -2711,7 +2738,7 @@
   // v1.6.2: في الرئيسية بقى لكل مجموعة زرارها ووقتها فوق جدولها هي.
   var lastRefreshAt = null;
   function refreshTimeText(){
-    return L("آخر تحديث ", "updated ") + clock(lastRefreshAt || Date.now()/1000);
+    return T("k64") + clock(lastRefreshAt || Date.now()/1000);
   }
   function setRefreshTimes(){
     lastRefreshAt = Date.now()/1000;
@@ -2739,7 +2766,7 @@
       '<span class="hsec-t">' + esc(title) + ' <b class="hsec-n">' + count + '</b></span>' +
       '<span class="hsec-act">' +
         '<button class="btn small" id="' + btnId + '" type="button"><span aria-hidden="true">↻</span> <span>' +
-          esc(L("تحديث الآن", "Refresh now")) + '</span></button>' +
+          esc(T("k65")) + '</span></button>' +
         '<span class="hmeta" id="' + metaId + '"></span>' +
       '</span></div>';
   }
@@ -2772,12 +2799,12 @@
 
     // كل مجموعة كروتها فوق الجدول بتاعها: الأجهزة فوق جدول الأجهزة، والخطوط فوق جدول الخطوط
     var hostCards = [
-      [L("إجمالي الأجهزة", "total devices"), hosts.length, ""],
-      [L("شغال", "up"), up, "up"],
-      [L("واقع", "down"), down, down ? "down" : ""],
-      [L("بطيء", "slow"), slow, ""],
-      [L("متوسط التأخير", "avg latency"), avg == null ? "—" : (avg + " " + L("مللي", "ms")), ""],
-      [L("آخر انقطاع", "last incident"), lastInc ? clock(lastInc) : L("مفيش", "none"), ""]
+      [T("k8"), hosts.length, ""],
+      [T("k2"), up, "up"],
+      [T("k11"), down, down ? "down" : ""],
+      [T("k12"), slow, ""],
+      [T("k66"), avg == null ? "—" : (avg + " " + T("k14")), ""],
+      [T("k67"), lastInc ? clock(lastInc) : T("k68"), ""]
     ];
     var rxSum = 0, txSum = 0, rxN = 0, txN = 0;
     lines.forEach(function(l){
@@ -2790,12 +2817,12 @@
       if(l.last_poll && (!lastPoll || l.last_poll > lastPoll)) lastPoll = l.last_poll;
     });
     var lineCards = [
-      [L("خطوط شغالة", "lines up"), lUp + " / " + lines.length, lDown ? "down" : "", "ltr"],
-      [L("واقعة", "down"), lDown, lDown ? "down" : ""],
-      [L("إجمالي التنزيل", "total download"), rxN ? (rxSum.toFixed(2) + " Mbps") : "—", ""],
-      [L("إجمالي الرفع", "total upload"), txN ? (txSum.toFixed(2) + " Mbps") : "—", ""],
-      [L("إجمالي الأخطاء", "total errors"), errN ? (errSum.toFixed(2) + "%") : "—", ""],
-      [L("آخر قراءة", "last read"), lastPoll ? ago(lastPoll) : L("مفيش", "none"), ""]
+      [T("k69"), lUp + " / " + lines.length, lDown ? "down" : "", "ltr"],
+      [T("k70"), lDown, lDown ? "down" : ""],
+      [T("k71"), rxN ? (rxSum.toFixed(2) + " Mbps") : "—", ""],
+      [T("k72"), txN ? (txSum.toFixed(2) + " Mbps") : "—", ""],
+      [T("k73"), errN ? (errSum.toFixed(2) + "%") : "—", ""],
+      [T("k74"), lastPoll ? ago(lastPoll) : T("k68"), ""]
     ];
     function cardsHtml(cards, cls){
       return '<div class="hsum ' + (cls || "") + '">' + cards.map(function(c){
@@ -2809,26 +2836,26 @@
     out.push('<div class="hgroup-wrap">');
     out.push(cardsHtml(hostCards));
     out.push('<div class="hpanel">');
-    out.push(homeSec(L("الأجهزة", "devices"), hosts.length, "homeHostPollBtn", "homeHostMeta"));
+    out.push(homeSec(T("k75"), hosts.length, "homeHostPollBtn", "homeHostMeta"));
     if(!hosts.length){
-      out.push('<div class="hnote">' + esc(L("لسه مفيش أجهزة مضافة.", "No devices added yet.")) + '</div>');
+      out.push('<div class="hnote">' + esc(T("k76")) + '</div>');
     } else {
       out.push('<div class="hgroup" data-kind="host">');
-      out.push(homeCols([L("الجهاز", "device"), "IP", L("التأخير ms", "latency ms"),
-        L("التوفر ٢٤ ساعة", "uptime 24h"), L("انقطاعات اليوم", "incidents today"),
-        L("آخر فحص", "last check"), L("الحالة", "status")]));
+      out.push(homeCols([T("k77"), "IP", T("k78"),
+        T("k79"), T("k80"),
+        T("k81"), T("k82")]));
       hosts.forEach(function(h){
         var st = STATUS[h.status] || STATUS.unknown;
         var incToday = 0;        (h.incidents || []).forEach(function(i){ if((i.started_at || 0) >= todayTs) incToday++; });
         if(!h.incidents && h.last_incident && h.last_incident.started_at >= todayTs) incToday = 1;
         var msTxt = (h.status === "down" || h.status === "paused" || h.ms == null) ? "—" : String(Math.round(h.ms));
         var upTxt = (h.uptime == null) ? "—" : (Number(h.uptime).toFixed(1) + "%");
-        var ageTxt = h.paused ? "—" : (h.last_check ? ago(h.last_check) : L("لسه", "pending"));
+        var ageTxt = h.paused ? "—" : (h.last_check ? ago(h.last_check) : T("k83"));
         var statusTxt = h.paused
-          ? (h.pause_manual ? L("موقوف يدويًا", "Paused manually") : (L("موقوف لحد ", "paused till ") + hhmm(h.pause_until)))
+          ? (h.pause_manual ? T("k84") : (T("k85") + hhmm(h.pause_until)))
           : statusText(st);
         var statusCls = h.paused ? "paused" : (h.status === "up" || h.status === "down" || h.status === "slow" ? h.status : "");
-        out.push('<div class="hrow" data-id="' + esc(h.id) + '" draggable="true" title="' + esc(L("اسحب الصف لتغيير الترتيب", "drag the row to reorder")) + '">' +
+        out.push('<div class="hrow" data-id="' + esc(h.id) + '" draggable="true" title="' + esc(T("k86")) + '">' +
           '<span class="hname">' + esc(h.name) + '</span>' +
           '<span class="hcell hmono" dir="ltr">' + esc(h.target || "") + '</span>' +
           '<span class="hcell"><b>' + esc(msTxt) + '</b></span>' +
@@ -2845,20 +2872,20 @@
     out.push('<div class="hgroup-wrap">');
     out.push(cardsHtml(lineCards, "lines"));
     out.push('<div class="hpanel">');
-    out.push(homeSec(L("الخطوط", "lines"), lines.length, "homeLinePollBtn", "homeLineMeta"));
+    out.push(homeSec(T("k87"), lines.length, "homeLinePollBtn", "homeLineMeta"));
     if(!lines.length){
-      out.push('<div class="hnote">' + esc(L("لسه مفيش خطوط مضافة.", "No lines added yet.")) + '</div>');
+      out.push('<div class="hnote">' + esc(T("k88")) + '</div>');
     } else {
       out.push('<div class="hgroup" data-kind="line">');
-      out.push(homeCols([L("الخط", "line"), L("الواجهة", "interface"), L("تنزيل", "download"),
-        L("رفع", "upload"), L("أخطاء", "errors"), L("آخر قراءة", "last read"), L("الحالة", "status")]));
+      out.push(homeCols([T("k89"), T("k90"), T("k91"),
+        T("k92"), T("k93"), T("k74"), T("k82")]));
       lines.forEach(function(l){
         var st = (l.status === "down") ? STATUS.down : (l.status === "up" ? STATUS.up : STATUS.unknown);
         var rx = (l.rx_mbps == null) ? "—" : (Number(l.rx_mbps).toFixed(2) + " Mbps");
         var tx = (l.tx_mbps == null) ? "—" : (Number(l.tx_mbps).toFixed(2) + " Mbps");
         var errTxt = (l.err_pct == null) ? "—" : (Number(l.err_pct).toFixed(2) + "%");
-        var ageTxt = l.last_poll ? ago(l.last_poll) : L("لسه", "pending");
-        out.push('<div class="hrow" data-id="' + esc(l.id) + '" draggable="true" title="' + esc(L("اسحب الصف لتغيير الترتيب", "drag the row to reorder")) + '">' +
+        var ageTxt = l.last_poll ? ago(l.last_poll) : T("k83");
+        out.push('<div class="hrow" data-id="' + esc(l.id) + '" draggable="true" title="' + esc(T("k86")) + '">' +
           '<span class="hname">' + esc(l.name || ("#" + l.ifindex)) + '</span>' +
           '<span class="hcell hmono" dir="ltr">' + esc(l.ifname || l.descr || "") + '</span>' +
           '<span class="hcell"><b>' + esc(rx) + '</b></span>' +
@@ -2925,7 +2952,7 @@
       var sub = $("hSub");
       if(sub){
         var iv = state.settings && state.settings.interval ? state.settings.interval : 30;
-        sub.textContent = L("فحص كل " + iv + " ث", "check every " + iv + "s");
+        sub.textContent = T("check.every", {n: iv});
       }
     });
 
@@ -2936,11 +2963,11 @@
       var grid = $("grid");
       var html;
       if(!hosts.length){
-        html = '<div class="empty" style="grid-column:1/-1"><h3>' + esc(L("مفيش أجهزة لسه", "no devices yet")) + '</h3>' +
-               '<p>' + esc(L("ابدأ بإضافة أول جهاز أو سيرفر تتابعه من الزرار اللي تحت الكروت.", "add the first device or server to watch from the button under the cards.")) + '</p></div>';
+        html = '<div class="empty" style="grid-column:1/-1"><h3>' + esc(T("k94")) + '</h3>' +
+               '<p>' + esc(T("k95")) + '</p></div>';
       } else if(!shown.length){
-        html = '<div class="empty" style="grid-column:1/-1"><h3>' + esc(L("مفيش نتائج مطابقة", "no matches")) + '</h3>' +
-               '<p>' + esc(L("مفيش جهاز مطابق للفلتر أو البحث الحالي. جرّب «الكل» أو امسح خانة البحث.", "no device matches the current filter. Try \"all\" or clear the search.")) + '</p></div>';
+        html = '<div class="empty" style="grid-column:1/-1"><h3>' + esc(T("k96")) + '</h3>' +
+               '<p>' + esc(T("k97")) + '</p></div>';
       } else {
         html = shown.map(cardHtml).join("");
       }
@@ -2971,7 +2998,7 @@
   function renderLog(){
     var sel = $("logFilter");
     var current = sel.value;
-    var opts = '<option value="">' + esc(L("كل الأجهزة", "all devices")) + '</option>';
+    var opts = '<option value="">' + esc(T("k98")) + '</option>';
     (state.hosts || []).forEach(function(h){
       opts += '<option value="' + esc(h.id) + '" data-nt="1">' + esc(h.name) + '</option>';
     });
@@ -2988,12 +3015,12 @@
     var body = "";
     rows.forEach(function(i){
       var endTxt = i.open
-        ? '<span class="open-tag">' + esc(L("لسه واقف", "still down")) + '</span>'
+        ? '<span class="open-tag">' + esc(T("k62")) + '</span>'
         : '<span class="mono">' + stamp(i.ended_at) + '</span>';
       var cls = (i.open ? "is-open " : "") + (i.read ? "" : "unread");
       body += '<tr class="' + cls + '">' +
         '<td class="ckcol"><input type="checkbox" class="logck" data-id="' + esc(i.id) + '"' +
-          (i.open ? ' data-open="1" title="' + esc(L("حادثة لسه مفتوحة — بتتعلم كمقروءة بس مش بتتمسح", "still open: can be marked read, not deleted")) + '"' : '') + '></td>' +
+          (i.open ? ' data-open="1" title="' + esc(T("k99")) + '"' : '') + '></td>' +
         '<td><span class="h-name" data-nt="1">' + esc(i.host_name) + '</span>' +
           '<span class="h-addr mono">' + esc(i.target || "") + '</span></td>' +
         '<td class="mono">' + stamp(i.started_at) + '</td>' +
@@ -3006,10 +3033,7 @@
     });
     $("logBody").innerHTML = body;
     $("logEmpty").classList.toggle("hidden", rows.length > 0);
-    $("logSummary").innerHTML = L("إجمالي الحوادث: <b>" + (incidents.total || 0) +
-      '</b> · مفتوح دلوقتي: <b class="bad">' + (incidents.open_count || 0) + "</b>",
-      "Total incidents: <b>" + (incidents.total || 0) +
-      '</b> · open right now: <b class="bad">' + (incidents.open_count || 0) + "</b>");
+    $("logSummary").innerHTML = T("inc.total", {total: incidents.total || 0, open: incidents.open_count || 0});
 
     setLogBadge(incidents.unread_count || 0);
     var all = $("logAll");
@@ -3053,39 +3077,39 @@
     var parts = [];
     if(!lines.length){
       // لسه مفيش خطوط: كلام محايد، مش خطأ
-      parts.push(L("لسه مفيش خطوط مضافة — اضغط «+ إضافة خط»", "No lines added yet — press \"+ Add line\""));
+      parts.push(T("k100"));
     }
     if(snmp.enabled){
       parts.push("SNMP: <b>" + esc(snmp.host || "—") + ":" + (snmp.port || 161) +
-                 "</b>" + L(" كل ", " every ") + (snmp.interval || 30) + L(" ثانية", "s"));
+                 "</b>" + T("k101") + (snmp.interval || 30) + T("k33"));
     } else {
-      parts.push(L("SNMP مقفول — ظبطه من الإعدادات", "SNMP is off — set it up in Settings"));
+      parts.push(T("k102"));
     }
-    parts.push(sys.enabled ? (L("syslog على UDP ", "syslog over UDP ") + "<b>" + (sys.port || 514) + "</b>") : L("syslog مقفول", "syslog is off"));
+    parts.push(sys.enabled ? (T("k103") + "<b>" + (sys.port || 514) + "</b>") : T("k104"));
     if(lines.length && poll.at){
-      parts.push(poll.ok ? (L("آخر قراءة ", "last read ") + clock(poll.at)) : (L("آخر قراءة فشلت ", "last read failed ") + clock(poll.at)));
+      parts.push(poll.ok ? (T("k105") + clock(poll.at)) : (T("k106") + clock(poll.at)));
     }
     if(lines.length && poll.last_ok_age_s != null){
       var okAge = Math.round(poll.last_ok_age_s);
-      var okTxt = L("آخر قراءة ناجحة من الفايروول: ", "last successful read from the firewall: ") + ago(wan.server_time - poll.last_ok_age_s);
+      var okTxt = T("k107") + ago(wan.server_time - poll.last_ok_age_s);
       parts.push(okAge > Math.max(3 * (snmp.interval || 30), 45) ? ("<b style=\"color:#ff9b9b\">" + okTxt + "</b>") : okTxt);
     }
     if(poll.fails){
-      parts.push("<b style=\"color:#ff9b9b\">" + L("فشلت ", "failed ") + poll.fails + L(" مرة ورا بعض", " times in a row") + "</b>");
+      parts.push("<b style=\"color:#ff9b9b\">" + T("k108") + poll.fails + T("k109") + "</b>");
     }
     var html = parts.join(" · ");
     if(lines.length && poll.error){
-      var hint = poll.hint || L("القراءة فشلت. اتأكد من العنوان والـ community وإن SNMP v2c شغال.", "The read failed. Check the host, the community, and that SNMP v2c is on.");
-      html += '<div class="wan-err"><b>' + L("قراءة SNMP فشلت:", "The SNMP read failed:") + '</b> ' + esc(hint) + '</div>';
+      var hint = poll.hint || T("k110");
+      html += '<div class="wan-err"><b>' + T("k111") + '</b> ' + esc(hint) + '</div>';
     }
     if(sys.error){
-      html += '<div class="wan-err"><b>' + L("مشكلة في استقبال syslog:", "A problem receiving syslog:") + '</b> ' + esc(sys.hint || sys.error) + '</div>';
+      html += '<div class="wan-err"><b>' + T("k112") + '</b> ' + esc(sys.hint || sys.error) + '</div>';
     }
     var missing = (poll && poll.missing) || [];
     if(missing.length){
-      html += '<div class="wan-err"><b>' + L("خطوط مربوطة بواجهات مش موجودة على الجهاز:", "lines linked to interfaces that are not on the device:") + ' ' +
+      html += '<div class="wan-err"><b>' + T("k113") + ' ' +
               esc(missing.map(function(m){ return m.line + " (ifIndex " + m.ifindex + ")"; }).join(" · ")) +
-              L(" — الأرقام دي مش هتتحرك. اضغط «تشخيص الواجهات» واربط كل خط بالواجهة الصح.", " — these numbers will not move. Press \"Interface diagnostics\" and link each line to the right interface.") + '</div>';
+              T("k114") + '</div>';
     }
     return html;
   }
@@ -3105,7 +3129,7 @@
     }
     var lastRead = line.last_poll
       ? (clock(line.last_poll) + " · " + ago(line.last_poll))
-      : L("لسه مفيش قراءة", "no read yet");
+      : T("k115");
     var lastEv = "—";
     if(line.last_event){
       var k = WAN_KIND[line.last_event.kind] || WAN_KIND.note;
@@ -3117,11 +3141,11 @@
     var stale = (age == null) || (age > staleLimit);
     var staleNote = "";
     if(stale){
-      staleNote = '<div class="err">' + L("<b>الأرقام مش محدّثة:</b> ", "<b>The numbers are not current:</b> ") +
-        (line.last_poll ? (L("آخر قراءة ناجحة للخط ده ", "the last successful read for this line was ") +
+      staleNote = '<div class="err">' + T("k116") +
+        (line.last_poll ? (T("k117") +
                           ago(line.last_poll) + ' (' + shortStamp(line.last_poll) + ')')
-                        : L("لسه مفيش قراءة ناجحة للخط ده", "there has not been a successful read for this line yet")) +
-        L(" — شوف «تشخيص الواجهات».", " — see \"Interface diagnostics\".") + '</div>';
+                        : T("k118")) +
+        T("k119") + '</div>';
     }
     var pollErr = line.poll_error
       ? '<div class="err">' + esc(line.poll_error) + '</div>' : '';
@@ -3136,20 +3160,20 @@
     var netWhen = line.net_at ? (' <span class="muted">' + clock(line.net_at) + '</span>') : '';
     var netHint = "";
     if(netKey === "unknown"){
-      netHint = ' <span class="muted">' + esc(L("(مفيش فحص لسه)", "(no check yet)")) + '</span>';
+      netHint = ' <span class="muted">' + esc(T("k120")) + '</span>';
     } else if(line.net_source === "ping"){
-      netHint = ' <span class="muted">' + esc(L("من ping الجيت واي", "from the gateway ping")) + '</span>';
+      netHint = ' <span class="muted">' + esc(T("k121")) + '</span>';
     } else if(line.net_source === "syslog"){
-      netHint = ' <span class="muted">' + esc(L("من رسالة الجيت واي", "from the gateway message")) + '</span>';
+      netHint = ' <span class="muted">' + esc(T("k122")) + '</span>';
     }
 
     var pingHtml = '<span class="muted">—</span>';
     if(line.ping_at){
       var pTarget = line.ping_used ? esc(line.ping_used) + " · " : "";
       if(line.ping_ok){
-        pingHtml = '<span class="wk-up">' + pTarget + (line.ping_ms == null ? L("رد", "reply") : Math.round(line.ping_ms) + " ms") + '</span>';
+        pingHtml = '<span class="wk-up">' + pTarget + (line.ping_ms == null ? T("k123") : Math.round(line.ping_ms) + " ms") + '</span>';
       } else {
-        pingHtml = '<span class="wk-down">' + esc(L("مفيش رد", "no reply")) + '</span> <span class="muted">' + pTarget + '</span>';
+        pingHtml = '<span class="wk-down">' + esc(T("k3")) + '</span> <span class="muted">' + pTarget + '</span>';
       }
     }
 
@@ -3159,21 +3183,21 @@
         '<div class="h-addr mono">' + esc(meta) + '</div>' +
       '</div><span class="pill ' + st.pill + '">' + esc(statusText(st)) + '</span></div>' +
       '<div class="wan-metrics">' +
-        '<div class="wan-metric"><span class="lbl">' + esc(L("تنزيل", "download")) + '</span><span class="num">' + (stale ? "—" : mbps(line.rx_mbps)) + '</span><span class="unit">Mbps</span></div>' +
-        '<div class="wan-metric"><span class="lbl">' + esc(L("رفع", "upload")) + '</span><span class="num">' + (stale ? "—" : mbps(line.tx_mbps)) + '</span><span class="unit">Mbps</span></div>' +
-        '<div class="wan-metric"><span class="lbl">' + esc(L("أخطاء", "errors")) + '</span><span class="num">' + (stale ? "—" : esc(errTxt)) + '</span><span class="unit">' + (stale ? "—" : esc(pctTxt)) + '</span></div>' +
+        '<div class="wan-metric"><span class="lbl">' + esc(T("k91")) + '</span><span class="num">' + (stale ? "—" : mbps(line.rx_mbps)) + '</span><span class="unit">Mbps</span></div>' +
+        '<div class="wan-metric"><span class="lbl">' + esc(T("k92")) + '</span><span class="num">' + (stale ? "—" : mbps(line.tx_mbps)) + '</span><span class="unit">Mbps</span></div>' +
+        '<div class="wan-metric"><span class="lbl">' + esc(T("k93")) + '</span><span class="num">' + (stale ? "—" : esc(errTxt)) + '</span><span class="unit">' + (stale ? "—" : esc(pctTxt)) + '</span></div>' +
       '</div>' +
       '<div class="wan-rows">' +
-        '<div><span>' + esc(L("الإنترنت", "internet")) + '</span><b class="' + net.cls + '">' + esc(L(net.ar, net.en)) + netWhen + '</b>' + netHint + '</div>' +
-        '<div><span>' + esc(L("الراوتر (ping)", "router (ping)")) + '</span><b>' + pingHtml + '</b></div>' +
-        '<div><span>' + esc(L("آخر قراءة (SNMP)", "last read (SNMP)")) + '</span><b>' + esc(lastRead) + '</b></div>' +
-        '<div><span>' + esc(L("آخر تغيير للحالة", "last state change")) + '</span><b>' + esc(changed) + '</b></div>' +
-        '<div><span>' + esc(L("آخر حدث", "last event")) + '</span><b>' + lastEv + '</b></div>' +
+        '<div><span>' + esc(T("k124")) + '</span><b class="' + net.cls + '">' + esc(L(net.ar, net.en)) + netWhen + '</b>' + netHint + '</div>' +
+        '<div><span>' + esc(T("k125")) + '</span><b>' + pingHtml + '</b></div>' +
+        '<div><span>' + esc(T("k126")) + '</span><b>' + esc(lastRead) + '</b></div>' +
+        '<div><span>' + esc(T("k127")) + '</span><b>' + esc(changed) + '</b></div>' +
+        '<div><span>' + esc(T("k128")) + '</span><b>' + lastEv + '</b></div>' +
       '</div>' +
       staleNote + pollErr +
       '<div class="card-foot">' +
-        '<button class="btn ghost small" data-act="wedit" type="button">' + esc(L("تعديل", "edit")) + '</button>' +
-        '<button class="icon danger" data-act="wdel" title="' + esc(L("حذف", "delete")) + '" type="button">🗑</button>' +
+        '<button class="btn ghost small" data-act="wedit" type="button">' + esc(T("k59")) + '</button>' +
+        '<button class="icon danger" data-act="wdel" title="' + esc(T("k60")) + '" type="button">🗑</button>' +
       '</div>' +
     '</article>';
   }
@@ -3181,25 +3205,25 @@
   function netBannerHtml(){
     var net = wan.net || {};
     if(!net.enabled) return {cls:"hidden", html:""};
-    var cls = "warn", label = L("لسه مفيش فحص للإنترنت", "no internet check yet");
+    var cls = "warn", label = T("k129");
     if(net.alert){
       cls = "down";
-      label = L("الإنترنت واقع على الشبكة (اللينك نفسه شغال)", "the internet is down on the network (the link itself is up)");
+      label = T("k130");
     } else if(net.ok === true){
       cls = "ok";
-      label = L("الإنترنت شغال", "the internet is up");
+      label = T("k131");
     } else if(net.ok === false){
-      label = L("الفحص فشل ", "the check failed ") + (net.fails || 0) + L(" مرة ورا بعض", " times in a row");
+      label = T("k132") + (net.fails || 0) + T("k109");
     }
     var bits = [];
-    if(net.at) bits.push(L("آخر فحص ", "last check ") + clock(net.at));
+    if(net.at) bits.push(T("k133") + clock(net.at));
     if(net.ok === true && net.ms != null) bits.push(net.ms + " ms");
-    if(net.active_line) bits.push(L("الخط النشط: ", "active line: ") + net.active_line);
-    if(net.alert && net.down_at) bits.push(L("واقع من ", "down since ") + shortStamp(net.down_at));
-    if(net.alert && net.ok_at) bits.push(L("آخر نجاح ", "last success ") + clock(net.ok_at));
+    if(net.active_line) bits.push(T("k134") + net.active_line);
+    if(net.alert && net.down_at) bits.push(T("k135") + shortStamp(net.down_at));
+    if(net.alert && net.ok_at) bits.push(T("k136") + clock(net.ok_at));
     var html = '<span class="dot"></span><b>' + esc(label) + '</b>';
     if(net.alert){
-      html += '<span>' + L("التحويل للخط الاحتياطي يدوي — من السوفوس.", "switching to the backup line is manual — from Sophos.") + '</span>';
+      html += '<span>' + T("k137") + '</span>';
     }
     if(bits.length) html += '<span class="net-meta">' + esc(bits.join(" · ")) + '</span>';
     return {cls:cls, html:html};
@@ -3219,8 +3243,8 @@
     var html = '<div class="sig-row">';
     sigs.forEach(function(sig){
       var cls = sig.ok === true ? "ok" : (sig.ok === false ? "bad" : "unk");
-      var val = sig.ok === true ? (sig.ms != null ? Math.round(sig.ms) + " ms" : L("شغال", "up"))
-              : (sig.ok === false ? L("فاشل", "failed") : "—");
+      var val = sig.ok === true ? (sig.ms != null ? Math.round(sig.ms) + " ms" : T("k2"))
+              : (sig.ok === false ? T("k138") : "—");
       html += '<span class="sig ' + cls + '"><i class="dot"></i>' + esc(sig.label) + ': <b>' + val + '</b></span>';
     });
     html += '</div>';
@@ -3260,12 +3284,12 @@
     (wan.events || []).forEach(function(ev){
       var k = WAN_KIND[ev.kind] || WAN_KIND.note;
       var detail = ev.text || "";
-      if(ev.duration_s) detail += (detail ? " · " : "") + L("انقطاع ", "outage ") + fmtDur(ev.duration_s);
-      if(ev.err_pct != null) detail += (detail ? " · " : "") + L("النسبة ", "rate ") + Number(ev.err_pct).toFixed(2) + "%";
-      var causeTxt = ev.cause === "internet" ? L("قطع إنترنت (السوفوس)", "Internet cut (Sophos)")
-                    : (ev.cause === "link" ? L("فقد لينك (الواجهة)", "Link loss (the interface)")
-                    : (ev.cause === "global" ? L("الإنترنت واقع (فحص الأداة)", "Internet down (the tool's check)")
-                    : (ev.cause === "traffic" ? L("تحويل ترافيك (من العدادات)", "Traffic switched (from the counters)") : "—")));
+      if(ev.duration_s) detail += (detail ? " · " : "") + T("k139") + fmtDur(ev.duration_s);
+      if(ev.err_pct != null) detail += (detail ? " · " : "") + T("k140") + Number(ev.err_pct).toFixed(2) + "%";
+      var causeTxt = ev.cause === "internet" ? T("k141")
+                    : (ev.cause === "link" ? T("k142")
+                    : (ev.cause === "global" ? T("k143")
+                    : (ev.cause === "traffic" ? T("k144") : "—")));
       rows += '<tr>' +
         '<td><span class="h-name" data-nt="1">' + esc(ev.line || "—") + '</span></td>' +
         '<td><span class="' + k.cls + '">' + k.label + '</span></td>' +
@@ -3294,7 +3318,7 @@
     var btn = $("sideToggle");
     if(btn){
       btn.setAttribute("aria-expanded", navCollapsed ? "false" : "true");
-      btn.title = navCollapsed ? L("افتح القائمة", "Expand the menu") : L("اقفل القائمة", "Collapse the menu");
+      btn.title = navCollapsed ? T("k145") : T("k146");
       btn.setAttribute("aria-label", btn.title);
     }
     if(persist){
@@ -3324,7 +3348,7 @@
     var btn = $("updBtn"), badge = $("updBadge"), label = $("updLabel");
     if(!btn) return;
     var cur = updState.current || "";
-    if(label) label.textContent = L("الإصدار ", "v") + cur;
+    if(label) label.textContent = T("k147") + cur;
     // الإشعار بيرفض أي رقم مش أحدث من اللي شغال، حتى لو الفحص القديم لسه بيقوله
     var has = !!updState.has_update && !!updState.latest && verNewer(updState.latest, cur);
     btn.classList.toggle("has-update", has);
@@ -3334,13 +3358,11 @@
     }
     var tip;
     if(updState.busy){
-      tip = L("بيتحدّث دلوقتي…", "Updating now…");
+      tip = T("k148");
     } else if(has){
-      tip = L("تحديث متاح: " + updState.latest + " — عندك " + cur + ". اضغط للتحديث",
-              "Update available: " + updState.latest + " - you have " + cur + ". Click to update");
+      tip = T("upd.available", {latest: updState.latest, cur: cur});
     } else {
-      tip = L("التحديث: عندك " + cur + (updState.latest ? "، آخر إصدار " + updState.latest : ""),
-              "Update: you have " + cur + (updState.latest ? ", latest is " + updState.latest : ""));
+      tip = T(updState.latest ? "upd.state.latest" : "upd.state", {cur: cur, latest: updState.latest});
     }
     btn.title = tip;
     btn.setAttribute("aria-label", tip);
@@ -3365,15 +3387,15 @@
         applyUpdateState(d);
         if(force){
           if(!d || !d.ok){
-            var why = (d && d.error) ? d.error : L("الشبكة مش بترد", "the network did not answer");
-            toast(L("مش قادر أتأكد من التحديث: " + why, "Could not check for updates: " + why), false, "info");
+            var why = (d && d.error) ? d.error : T("k149");
+            toast(T("upd.error", {why: why}), false, "info");
           }
-          else if(!d.has_update) toast(L("انت على آخر إصدار (" + (d.current || "") + ").", "You are on the latest version (" + (d.current || "") + ")."), true);
+          else if(!d.has_update) toast(T("upd.latest", {cur: d.current || ""}), true);
         }
         return d;
       })
       .catch(function(){
-        if(force) toast(L("مش قادر أتأكد من التحديث: السيرفر المحلي مش بيرد.", "Could not check for updates: the local server did not answer."), false, "info");
+        if(force) toast(T("k150"), false, "info");
         return null;
       });
   }
@@ -3382,9 +3404,9 @@
     var from = $("updFrom"), to = $("updTo"), err = $("updErr");
     if(from) from.textContent = updState.current || "";
     if(to) to.textContent = (updState.latest && verNewer(updState.latest, updState.current))
-      ? updState.latest : L("مفيش — انت على آخر إصدار", "none - you are on the latest version");
+      ? updState.latest : T("k151");
     if(err){
-      if(updState.error){ err.textContent = L("آخر فحص فشل: ", "The last check failed: ") + updState.error; err.classList.remove("hidden"); }
+      if(updState.error){ err.textContent = T("k152") + updState.error; err.classList.remove("hidden"); }
       else { err.textContent = ""; err.classList.add("hidden"); }
     }
     $("updModal").classList.remove("hidden");
@@ -3397,14 +3419,14 @@
     if(offerNote){ offerNote.classList.add("hidden"); offerNote.textContent = ""; }
     updState.busy = true;
     renderUpdate();
-    toast(L("بنزّل التحديث ونتحقق من البصمة…", "Downloading the update and checking its checksum…"), true, "info");
+    toast(T("k153"), true, "info");
     fetch("/api/update/apply", {method:"POST", headers:{"Content-Type":"application/json"}, body:"{}"})
       .then(function(r){ return r.json().then(function(d){ return {ok:r.ok, d:d || {}}; }); })
       .then(function(res){
         var d = res.d || {};
         if(res.ok && d.ok){
           if(d.swapped){
-            toast(L("التحديث اتنزّل واتأكد منه. البرنامج بيعيد التشغيل دلوقتي…", "The update downloaded and verified. Restarting now…"), true);
+            toast(T("k154"), true);
             var tries = 0;
             var timer = setInterval(function(){
               tries++;
@@ -3425,15 +3447,15 @@
             if(offerNote){ offerNote.textContent = d.note || ""; offerNote.classList.remove("hidden"); }
             if(offerBox) offerBox.classList.remove("hidden");
             $("updModal").classList.remove("hidden");
-            toast(d.note || L("نزّل التسطيبة وافتحها بالدبل كليك.", "Download the setup and open it with a double-click."), true, "info");
+            toast(d.note || T("k155"), true, "info");
           } else {
             updState.busy = false;
-            toast(d.note || L("التحديث اتأكد منه.", "The update was verified."), true);
+            toast(d.note || T("k156"), true);
             renderUpdate();
           }
         } else {
           updState.busy = false;
-          var msg = d.error || L("التحديث فشل. مفيش أي حاجة اتغيرت.", "The update failed. Nothing was changed.");
+          var msg = d.error || T("k157");
           toast(msg, false);
           var err = $("updErr");
           if(err){ err.textContent = msg; err.classList.remove("hidden"); }
@@ -3442,7 +3464,7 @@
       })
       .catch(function(){
         updState.busy = false;
-        toast(L("التحديث فشل. مفيش أي حاجة اتغيرت.", "The update failed. Nothing was changed."), false);
+        toast(T("k157"), false);
         renderUpdate();
       });
   }
@@ -3473,48 +3495,48 @@
 
   function repLabels(){
     var map = {
-      repTitle: L("التقارير", "Reports"),
-      repDay: L("النهاردة", "Today"),
-      repWeek: L("الأسبوع", "Week"),
-      repMonth: L("الشهر", "Month"),
-      repCustom: L("مخصص", "Custom"),
-      repFromLbl: L("من", "From"),
-      repToLbl: L("لـ", "To"),
-      repApply: L("اعرض", "Show"),
-      repCsvLbl: L("تصدير CSV", "Export CSV"),
-      repPdfLbl: L("تصدير PDF", "Export PDF"),
-      repK1L: L("متوسط التوفر", "Average uptime"),
-      repK2L: L("الانقطاعات", "Incidents"),
-      repK3L: L("إجمالي وقت الانقطاع", "Total downtime"),
-      repK4L: L("متوسط التأخير", "Average latency"),
-      repK5L: L("أسوأ جهاز", "Worst device"),
-      repK6L: L("أفضل جهاز", "Best device"),
-      repUpTitle: L("التوفر على مدى الفترة", "Uptime over the period"),
-      repIncChartTitle: L("الانقطاعات بالساعة", "Incidents per hour"),
-      repLatTitle: L("متوسط زمن الاستجابة", "Average latency"),
-      repSumTitle: L("الخلاصة", "Summary"),
-      repDevTitle: L("الأجهزة", "Devices"),
-      repDevHint: L("اضغط على العمود ترتبه", "click a column to sort"),
-      repLinesTitle: L("الخطوط", "Lines"),
-      repEvTitle: L("أحداث الخطوط", "Line events"),
-      repHover1: L("قف على نقطة", "hover a point"),
-      repHover2: L("قف على نقطة", "hover a point"),
-      repThDevL: L("الجهاز", "Device"),
-      repThUpL: L("التوفر", "Uptime"),
-      repThIncL: L("انقطاعات", "Incidents"),
-      repThDownL: L("وقت الانقطاع", "Downtime"),
-      repThAvgL: L("متوسط التأخير", "Avg latency"),
-      repThMaxL: L("أقصى تأخير", "Max latency"),
-      repThLastL: L("آخر انقطاع", "Last incident"),
-      repThLineL: L("الخط", "Line"),
-      repThLineUpL: L("التوفر", "Uptime"),
-      repThLineRxL: L("تنزيل", "Download"),
-      repThLineTxL: L("رفع", "Upload"),
-      repThLineErrL: L("أخطاء", "Errors"),
-      repThEvLineL: L("الخط", "Line"),
-      repThEvTimeL: L("الوقت", "Time"),
-      repThEvKindL: L("الحدث", "Event"),
-      repThEvDurL: L("المدة", "Duration")
+      repTitle: T("k158"),
+      repDay: T("k159"),
+      repWeek: T("k160"),
+      repMonth: T("k161"),
+      repCustom: T("k162"),
+      repFromLbl: T("k163"),
+      repToLbl: T("k164"),
+      repApply: T("k165"),
+      repCsvLbl: T("k166"),
+      repPdfLbl: T("k167"),
+      repK1L: T("k168"),
+      repK2L: T("k169"),
+      repK3L: T("k170"),
+      repK4L: T("k171"),
+      repK5L: T("k172"),
+      repK6L: T("k173"),
+      repUpTitle: T("k174"),
+      repIncChartTitle: T("k175"),
+      repLatTitle: T("k176"),
+      repSumTitle: T("k177"),
+      repDevTitle: T("k178"),
+      repDevHint: T("k179"),
+      repLinesTitle: T("k180"),
+      repEvTitle: T("k181"),
+      repHover1: T("k182"),
+      repHover2: T("k182"),
+      repThDevL: T("k183"),
+      repThUpL: T("k184"),
+      repThIncL: T("k185"),
+      repThDownL: T("k186"),
+      repThAvgL: T("k187"),
+      repThMaxL: T("k188"),
+      repThLastL: T("k189"),
+      repThLineL: T("k190"),
+      repThLineUpL: T("k184"),
+      repThLineRxL: T("k191"),
+      repThLineTxL: T("k192"),
+      repThLineErrL: T("k193"),
+      repThEvLineL: T("k190"),
+      repThEvTimeL: T("k194"),
+      repThEvKindL: T("k195"),
+      repThEvDurL: T("k196")
     };
     Object.keys(map).forEach(function(id){
       var el = $(id);
@@ -3525,11 +3547,11 @@
   function repDur(sec){
     sec = Math.round(Number(sec) || 0);
     if(sec <= 0) return "0";
-    if(sec < 60) return L(sec + " ث", sec + "s");
-    if(sec < 3600) return L(Math.floor(sec / 60) + " د", Math.floor(sec / 60) + "m");
+    if(sec < 60) return T("dur.sec", {n: sec});
+    if(sec < 3600) return T("dur.min", {n: Math.floor(sec / 60)});
     var h = Math.floor(sec / 3600), m = Math.round((sec % 3600) / 60);
-    if(!m) return L(h + " س", h + "h");
-    return L(h + " س " + m + " د", h + "h " + m + "m");
+    if(!m) return T("dur.hour", {n: h});
+    return T("dur.hm", {h: h, m: m});
   }
 
   function repDayShort(ts){
@@ -3552,7 +3574,7 @@
     var sel = $("repHost");
     if(!sel) return;
     var hosts = state.hosts || [];
-    var opts = '<option value="all">' + esc(L("كل الأجهزة (" + hosts.length + ")", "All devices (" + hosts.length + ")")) + '</option>';
+    var opts = '<option value="all">' + esc(T("rep.allDevices", {n: hosts.length})) + '</option>';
     hosts.forEach(function(h){
       opts += '<option value="' + esc(h.id) + '" data-nt="1">' + esc(h.name) + '</option>';
     });
@@ -3568,7 +3590,7 @@
     repLabels();
     repBuildHosts();
     var meta = $("repMeta");
-    if(meta) meta.textContent = L("بيتحمّل…", "loading…");
+    if(meta) meta.textContent = T("k197");
     var q = "/api/reports?host=" + encodeURIComponent(repState.host || "all") +
             "&period=" + encodeURIComponent(repState.period);
     if(repState.period === "custom"){
@@ -3585,7 +3607,7 @@
         if(meta) meta.textContent = "";
         var box = $("repUpChart");
         if(box) box.innerHTML = '<div class="rp-empty">' +
-          esc(L("مش قادر أجيب البيانات دلوقتي", "could not load the data now")) + '</div>';
+          esc(T("k198")) + '</div>';
       });
   }
 
@@ -3603,9 +3625,9 @@
     var hostCount = devices.length;
     var lineRows = (data.lines && data.lines.rows) || [];
     var rangeTxt = repRangeText(data);
-    var periodTxt = repState.period === "custom" ? L("من تاريخ لتاريخ", "custom range")
-      : (repState.period === "week" ? L("آخر ٧ أيام", "last 7 days")
-      : (repState.period === "month" ? L("آخر ٣٠ يوم", "last 30 days") : L("آخر ٢٤ ساعة", "last 24 hours")));
+    var periodTxt = repState.period === "custom" ? T("k199")
+      : (repState.period === "week" ? T("k200")
+      : (repState.period === "month" ? T("k201") : T("k202")));
     var hostName = "";
     if(repState.host && repState.host !== "all"){
       var found = (state.hosts || []).filter(function(h){ return h.id === repState.host; })[0];
@@ -3614,12 +3636,11 @@
     if($("repSub")){
       $("repSub").textContent = hostName
         ? (hostName + " · " + rangeTxt + " · " + periodTxt)
-        : (rangeTxt + " · " + L(hostCount + " أجهزة · " + lineRows.length + " خطوط",
-                                hostCount + " devices · " + lineRows.length + " lines"));
+        : (rangeTxt + " · " + T("rep.scope", {devices: hostCount, lines: lineRows.length}));
     }
     if($("repMeta")){
       var when = new Date((data.server_time || 0) * 1000);
-      $("repMeta").textContent = L("آخر تحديث ", "updated ") + two(when.getHours()) + ":" + two(when.getMinutes());
+      $("repMeta").textContent = T("k64") + two(when.getHours()) + ":" + two(when.getMinutes());
     }
     if($("repRange")) $("repRange").textContent = rangeTxt;
     if($("repPrintMeta")){
@@ -3629,35 +3650,33 @@
     // ---- شريط المؤشرات
     var worst = kpi.worst, best = kpi.best;
     if($("repK1")) $("repK1").textContent = (kpi.uptime == null) ? "—" : Number(kpi.uptime).toFixed(2) + "%";
-    if($("repK1C")) $("repK1C").textContent = L("على " + hostCount + " أجهزة", "across " + hostCount + " devices");
+    if($("repK1C")) $("repK1C").textContent = T("rep.kpi.devices", {n: hostCount});
     if($("repK2")) $("repK2").textContent = String(kpi.incidents || 0);
-    if($("repK2C")) $("repK2C").textContent = L("في الفترة دي", "in this period");
+    if($("repK2C")) $("repK2C").textContent = T("k203");
     if($("repK3")) $("repK3").textContent = repDur(kpi.down_s || 0);
-    if($("repK3C")) $("repK3C").textContent = L("كل الأجهزة مع بعض", "all devices together");
+    if($("repK3C")) $("repK3C").textContent = T("k204");
     if($("repK4")) $("repK4").textContent = (kpi.avg_ms == null) ? "—" : Math.round(kpi.avg_ms) + " ms";
-    if($("repK4C")) $("repK4C").textContent = L("من " + (kpi.checks || 0) + " فحص", "from " + (kpi.checks || 0) + " checks");
+    if($("repK4C")) $("repK4C").textContent = T("rep.kpi.checks", {n: kpi.checks || 0});
     var worstHit = (worst && worst.incidents) ? worst : null;
     if($("repK5")) $("repK5").textContent = worstHit ? worstHit.name : "—";
     if($("repK5C")) $("repK5C").textContent = worstHit
-      ? L(worstHit.incidents + " انقطاع · " + repDur(worstHit.down_s) + " واقف",
-          worstHit.incidents + " incidents · " + repDur(worstHit.down_s) + " down")
-      : (worst ? L("مفيش ولا جهاز وقع", "no device went down") : L("مفيش بيانات", "no data"));
+      ? T("rep.kpi.worst", {n: worstHit.incidents, dur: repDur(worstHit.down_s)})
+      : (worst ? T("k205") : T("k206"));
     if($("repK6")) $("repK6").textContent = best ? best.name : "—";
     if($("repK6C")) $("repK6C").textContent = best
-      ? L((best.uptime == null ? "—" : Number(best.uptime).toFixed(2) + "%") + " · " + best.incidents + " انقطاع",
-          (best.uptime == null ? "—" : Number(best.uptime).toFixed(2) + "%") + " · " + best.incidents + " incidents")
-      : L("مفيش بيانات", "no data");
+      ? T("rep.kpi.best", {up: (best.uptime == null ? "—" : Number(best.uptime).toFixed(2) + "%"), n: best.incidents})
+      : T("k206");
 
     // ---- الرسومات
     var bucket = (data.range && data.range.bucket_s) || 3600;
     var points = (data.series || []).map(function(p){
       return { t: p.t, uptime: p.uptime, ms: p.ms, incidents: p.incidents, down_s: p.down_s, checks: p.checks };
     });
-    if($("repUpMeta")) $("repUpMeta").textContent = L("متوسط كل الأجهزة", "fleet average per point");
-    if($("repLatMeta")) $("repLatMeta").textContent = L("بالملي ثانية", "in ms");
+    if($("repUpMeta")) $("repUpMeta").textContent = T("k207");
+    if($("repLatMeta")) $("repLatMeta").textContent = T("k208");
     var incTotal = (data.hours || []).reduce(function(a, b){ return a + b; }, 0);
     if($("repIncChartMeta")){
-      $("repIncChartMeta").textContent = L(incTotal + " انقطاع · بالساعة", incTotal + " incidents · by hour");
+      $("repIncChartMeta").textContent = T("rep.inc.byHour", {n: incTotal});
     }
     repLineChart($("repUpChart"), points, {
       key: "uptime", bucket: bucket, cap: 100, decimals: 1, unit: "%",
@@ -3673,12 +3692,10 @@
     repRenderLines();
     repSummary();
     if($("repFootL")){
-      $("repFootL").textContent = L("التقرير اتعمل " + stamp(data.server_time || 0),
-                                    "report generated " + stamp(data.server_time || 0));
+      $("repFootL").textContent = T("rep.generated", {when: stamp(data.server_time || 0)});
     }
     if($("repFootR")){
-      $("repFootR").textContent = L("الأرقام من سجل الفحوصات المحفوظ على الجهاز ده.",
-                                    "the numbers come from the check history stored on this machine.");
+      $("repFootR").textContent = T("k209");
     }
   }
 
@@ -3733,7 +3750,7 @@
     var vals = [];
     (points || []).forEach(function(p){ if(p[opts.key] != null && !isNaN(p[opts.key])) vals.push(Number(p[opts.key])); });
     if(!vals.length){
-      box.innerHTML = '<div class="rp-empty">' + esc(L("مفيش بيانات في الفترة دي", "no data in this period")) + '</div>';
+      box.innerHTML = '<div class="rp-empty">' + esc(T("k210")) + '</div>';
       return;
     }
     var n = points.length;
@@ -3797,7 +3814,7 @@
            {stroke: "var(--accent)", "stroke-width": 1, "stroke-dasharray": "4 3", opacity: .75});
       var below = ay < pad.t + ih * 0.22;
       var at = rpEl("text", {x: pad.l + 3, y: below ? ay + 11 : ay - 5, "text-anchor": "start"}, svg);
-      at.textContent = L("المتوسط ", "avg ") +
+      at.textContent = T("k211") +
         (opts.unit === "%" ? Number(opts.avg).toFixed(1) + "%" : Math.round(opts.avg) + opts.unit);
       rpSt(at, {fill: "var(--accent-ink)", "font-size": "9.5px"});
       try{
@@ -3837,11 +3854,11 @@
       var v = p[opts.key];
       var title = (opts.bucket >= 86400) ? repDayFull(p.t) : (repDayShort(p.t) + " " + repHourText(p.t));
       var rows = [];
-      if(v != null) rows.push([(opts.unit === "%") ? L("التوفر", "Uptime") : L("المتوسط", "Avg"),
+      if(v != null) rows.push([(opts.unit === "%") ? T("k184") : T("k212"),
                                (opts.unit === "%") ? Number(v).toFixed(2) + "%" : Number(v).toFixed(0) + opts.unit]);
-      rows.push([L("انقطاعات", "Incidents"), String(p.incidents || 0)]);
-      rows.push([L("وقت الانقطاع", "Downtime"), repDur(p.down_s || 0)]);
-      if(p.checks) rows.push([L("فحوصات", "Checks"), String(p.checks)]);
+      rows.push([T("k185"), String(p.incidents || 0)]);
+      rows.push([T("k186"), repDur(p.down_s || 0)]);
+      if(p.checks) rows.push([T("k213"), String(p.checks)]);
       var yp = (v == null) ? (pad.t + ih) : Y(Number(v));
       rpShow(box, X(i), yp, rpTip(title, rows), plotTop, plotBottom);
     }
@@ -3855,7 +3872,7 @@
     var total = 0, top = 0;
     hours.forEach(function(v){ total += v; if(v > top) top = v; });
     if(!total){
-      box.innerHTML = '<div class="rp-empty">' + esc(L("مفيش انقطاعات في الفترة دي", "no incidents in this period")) + '</div>';
+      box.innerHTML = '<div class="rp-empty">' + esc(T("k214")) + '</div>';
       return;
     }
     var W = Math.max(200, Math.round(box.clientWidth - 16)), H = 172;
@@ -3906,7 +3923,7 @@
       var xp = pad.l + (i + 0.5) * band;
       var yp = pad.t + ih - (v ? Math.max(2, (v / yTop) * ih) : 0);
       rpShow(box, xp, yp, rpTip(two(i) + ":00 – " + two((i + 1) % 24) + ":00",
-                                 [[L("انقطاعات", "Incidents"), String(v)]]), pad.t, pad.t + ih);
+                                 [[T("k185"), String(v)]]), pad.t, pad.t + ih);
     });
     svg.addEventListener("pointerleave", function(){ rpHide(box); });
   }
@@ -3948,12 +3965,11 @@
       '</tr>';
     });
     if(!rows.length){
-      body = '<tr><td colspan="7" class="muted">' + esc(L("مفيش أجهزة لسه", "no devices yet")) + '</td></tr>';
+      body = '<tr><td colspan="7" class="muted">' + esc(T("k94")) + '</td></tr>';
     }
     if($("repDevBody")) $("repDevBody").innerHTML = body;
     if($("repDevMeta")){
-      $("repDevMeta").textContent = L("مرتب بالأكثر انقطاع · " + rows.length + " جهاز",
-                                      "sorted by incidents · " + rows.length + " devices");
+      $("repDevMeta").textContent = T("rep.devMeta", {n: rows.length});
     }
     var ths = document.querySelectorAll("#reportsView th[data-sort]");
     for(var i = 0; i < ths.length; i++){
@@ -3985,24 +4001,24 @@
       '</tr>';
     });
     if(!rows.length){
-      body = '<tr><td colspan="5" class="muted">' + esc(L("مفيش خطوط مضافة", "no lines added yet")) + '</td></tr>';
+      body = '<tr><td colspan="5" class="muted">' + esc(T("k215")) + '</td></tr>';
     }
     if($("repLineBody")) $("repLineBody").innerHTML = body;
     if($("repLinesMeta")){
-      $("repLinesMeta").textContent = L("نفس الفترة · السرعات دلوقتي", "same period · speeds now");
+      $("repLinesMeta").textContent = T("k216");
     }
 
     var events = (data.lines && data.lines.events) || [];
     var ebody = "";
     events.forEach(function(ev){
       var kind = String(ev.kind || "");
-      var label = (kind === "down") ? L("الخط وقع", "Line down")
-        : (kind === "up") ? L("رجع اشتغل", "Back up")
-        : (kind === "failover") ? L("تحويل الترافيك", "Failover")
-        : (kind === "error_rate") ? L("أخطاء عالية", "High errors")
-        : L("ملاحظة", "Note");
+      var label = (kind === "down") ? T("k217")
+        : (kind === "up") ? T("k218")
+        : (kind === "failover") ? T("k219")
+        : (kind === "error_rate") ? T("k220")
+        : T("k221");
       var dur = "—";
-      if(kind === "down") dur = ev.open ? L("لسه واقف", "still down") : repDur(ev.duration_s || 0);
+      if(kind === "down") dur = ev.open ? T("k62") : repDur(ev.duration_s || 0);
       ebody += '<tr>' +
         '<td data-nt="1">' + esc(ev.line || "—") + '</td>' +
         '<td class="mono">' + shortStamp(ev.at) + '</td>' +
@@ -4011,10 +4027,10 @@
       '</tr>';
     });
     if(!events.length){
-      ebody = '<tr><td colspan="4" class="muted">' + esc(L("مفيش أحداث في الفترة دي", "no events in this period")) + '</td></tr>';
+      ebody = '<tr><td colspan="4" class="muted">' + esc(T("k222")) + '</td></tr>';
     }
     if($("repEvBody")) $("repEvBody").innerHTML = ebody;
-    if($("repEvMeta")) $("repEvMeta").textContent = L("آخر " + events.length, "last " + events.length);
+    if($("repEvMeta")) $("repEvMeta").textContent = T("rep.evMeta", {n: events.length});
   }
 
   function repSummary(){
@@ -4025,34 +4041,20 @@
     var rows = [];
     var worst = kpi.worst, best = kpi.best;
     if(worst && worst.incidents){
-      rows.push({cls: "warn", html: L(
-        "أسوأ جهاز في الفترة: <b>" + esc(worst.name) + "</b>، " + worst.incidents +
-        " انقطاع و" + repDur(worst.down_s) + " واقف.",
-        "Worst device this period: <b>" + esc(worst.name) + "</b>, " + worst.incidents +
-        " incidents and " + repDur(worst.down_s) + " offline.")});
+      rows.push({cls: "warn", html: T("rep.sum.worst", {name: esc(worst.name), n: worst.incidents, dur: repDur(worst.down_s)})});
     }
     var topHour = -1, topCount = 0;
     for(var i = 0; i < hours.length; i++){ if(hours[i] > topCount){ topCount = hours[i]; topHour = i; } }
     if(topHour >= 0 && topCount > 0){
-      rows.push({cls: "warn", html: L(
-        "أكتر انقطاعات حصلت بين الساعة <b>" + two(topHour) + ":00</b> و<b>" + two((topHour + 1) % 24) +
-        ":00</b> (" + topCount + " انقطاع).",
-        "Most incidents happened between <b>" + two(topHour) + ":00</b> and <b>" + two((topHour + 1) % 24) +
-        ":00</b> (" + topCount + " incidents).")});
+      rows.push({cls: "warn", html: T("rep.sum.hour", {from: two(topHour), to: two((topHour + 1) % 24), n: topCount})});
     }
     if(best){
       var bestUp = (best.uptime == null) ? "—" : Number(best.uptime).toFixed(2) + "%";
-      rows.push({cls: "ok", html: L(
-        "<b>" + esc(best.name) + "</b> كان أفضل جهاز بتوفر " + bestUp + ".",
-        "<b>" + esc(best.name) + "</b> was the best device at " + bestUp + " uptime.")});
+      rows.push({cls: "ok", html: T("rep.sum.best", {name: esc(best.name), up: bestUp})});
     }
     var incN = kpi.incidents || 0, devN = (data.devices || []).length;
-    rows.push({html: incN ? L(
-      incN + " انقطاع في الفترة، و" + repDur(kpi.down_s || 0) + " وقوع على " + devN + " جهاز.",
-      incN + " incidents in the period and " + repDur(kpi.down_s || 0) +
-      " of downtime across " + devN + " devices.")
-      : L("مفيش ولا انقطاع في الفترة على " + devN + " جهاز.",
-          "No incidents in the period across " + devN + " devices.")});
+    rows.push({html: incN ? T("rep.sum.incidents", {n: incN, dur: repDur(kpi.down_s || 0), devices: devN})
+      : T("rep.sum.none", {devices: devN})});
     var lines = (data.lines && data.lines.rows) || [];
     if(lines.length){
       var bits = lines.map(function(l){
@@ -4060,24 +4062,23 @@
         var rx = (l.rx_mbps == null) ? "" : " · " + Number(l.rx_mbps).toFixed(0) + " Mbps";
         return "<b>" + esc(l.name) + "</b> " + up + rx;
       });
-      rows.push({html: L("الخطوط: " + bits.join("، ") + ".", "Lines: " + bits.join(", ") + ".")});
+      rows.push({html: T("rep.sum.lines", {list: bits.join(T("sep.list"))})});
     }
     var html = rows.map(function(r){
       return '<p class="' + (r.cls || "") + '">' + r.html + '</p>';
     }).join("");
-    html += '<div class="note"><span>' + esc(L("ملف الـPDF بيطلع باللوجو والفترة، جاهز للطباعة أو يتبعت لعميل.",
-                                              "The PDF carries your logo and the period, ready to print or send to a client.")) +
+    html += '<div class="note"><span>' + esc(T("k223")) +
             '</span></div>';
     $("repSum").innerHTML = html;
-    if($("repSumMeta")) $("repSumMeta").textContent = L("بالبلدي", "in plain words");
+    if($("repSumMeta")) $("repSumMeta").textContent = T("k224");
   }
 
   function repCsv(){
     var data = repState.data;
     if(!data) return;
-    var rows = [[L("الجهاز", "Device"), L("التوفر %", "Uptime %"), L("انقطاعات", "Incidents"),
-                 L("وقت الانقطاع", "Downtime"), L("متوسط التأخير ms", "Avg latency ms"),
-                 L("أقصى تأخير ms", "Max latency ms"), L("آخر انقطاع", "Last incident")]];
+    var rows = [[T("k183"), T("k225"), T("k185"),
+                 T("k186"), T("k226"),
+                 T("k227"), T("k189")]];
     (data.devices || []).forEach(function(row){
       rows.push([
         row.name || "",
@@ -4091,7 +4092,7 @@
     });
     var kpi = data.kpi || {};
     rows.push([
-      L("كل الأجهزة", "All devices"),
+      T("k228"),
       (kpi.uptime == null) ? "" : Number(kpi.uptime).toFixed(2),
       String(kpi.incidents || 0),
       repDur(kpi.down_s || 0),
@@ -4114,11 +4115,11 @@
     a.click();
     document.body.removeChild(a);
     setTimeout(function(){ URL.revokeObjectURL(url); }, 1500);
-    toast(L("التقرير اتنزّل كـCSV", "the report was downloaded as CSV"), true);
+    toast(T("k229"), true);
   }
 
   function repPrint(){
-    if(!repState.data){ toast(L("التقرير لسه بيتحمّل", "the report is still loading"), false); return; }
+    if(!repState.data){ toast(T("k230"), false); return; }
     window.print();
   }
 
@@ -4170,10 +4171,10 @@
       nowMap[h.id] = h.status;
       var before = prevStatus[h.id];
       if(!firstLoad && before && before !== "down" && h.status === "down" && state.settings.alerts){
-        toast(L("⚠️ " + h.name + " وقع — مفيش رد", "⚠️ " + h.name + " went down — no answer"), false);
+        toast(T("alert.down", {name: h.name}), false);
       }
       if(!firstLoad && before === "down" && (h.status === "up" || h.status === "slow") && state.settings.alerts){
-        toast(L("✓ " + h.name + " رجع اشتغل", "✓ " + h.name + " is back up"), true);
+        toast(T("alert.up", {name: h.name}), true);
       }
     });
     prevStatus = nowMap;
@@ -4185,7 +4186,7 @@
     if(!live) return;
     live.classList.toggle("off", !ok);
     var txt = $("liveText");
-    if(txt) txt.textContent = ok ? L("مباشر", "Live") : L("مش متصل", "Offline");
+    if(txt) txt.textContent = ok ? T("k231") : T("k232");
   }
 
   function toast(text, ok, kind){
@@ -4265,10 +4266,8 @@
       if(host){
         $("hostPauseBox").classList.remove("hidden");
         $("hostPauseHelp").textContent = host.paused
-          ? L("الفحص متوقف لحد " + hhmm(host.pause_until) + " — مفيش تنبيهات ولا سطور انقطاع في الفترة دي.",
-              "Checks are paused until " + hhmm(host.pause_until) + " - no alerts and no incident rows while paused.")
-          : L("لو هتعمل صيانة، وقّفه مؤقتًا: مفيش تنبيهات ولا انقطاعات لحد ما الوقت يخلص، وبعدها الفحص بيرجع لوحده. الإيقاف اليدوي مالوش وقت نهاية، و«تشغيل الآن» بس اللي بيرجّعه.",
-              "During maintenance, pause it: no alerts and no incidents until the time ends, then checking resumes by itself. A manual pause has no end time, and only \"Start now\" brings it back.");
+          ? T("host.paused", {until: hhmm(host.pause_until)})
+          : T("k233");
         $("hostResumeBtn").classList.toggle("hidden", !host.paused);
       } else {
         $("hostPauseBox").classList.add("hidden");
@@ -4312,7 +4311,7 @@
       })
       .catch(function(){
         $("saveBtn").disabled = false;
-        $("hostErr").textContent = L("مش قادر أوصل للسيرفر", "Cannot reach the server");
+        $("hostErr").textContent = T("k234");
         $("hostErr").classList.remove("hidden");
       });
   }
@@ -4324,8 +4323,7 @@
   var startupEnabled = false;
   var startupManaged = false;
   function startupHelpDefault(){
-    return L("لما يكون شغال، الأداة بتبدأ لوحدها مع ويندوز وبتفتح صفحة المراقبة في المتصفح. بيتغيّر فورًا من غير «حفظ الإعدادات»، ولو مسحت الاختصار من فولدر Startup بيتقفل لوحده.",
-             "When this is on, the app starts with Windows and opens the monitoring page in the browser. It applies immediately, without Save settings; deleting the shortcut from the Startup folder turns it off.");
+    return T("k235");
   }
 
   // v1.7.2: البرنامج لما يشتغل كخدمة، الخدمة نفسها هي اللي بتقوم مع ويندوز
@@ -4335,9 +4333,7 @@
     if(sw) sw.classList.toggle("hidden", startupManaged);
     if(note) note.classList.toggle("hidden", !startupManaged);
     if(startupManaged && $("startupServiceHelp")){
-      $("startupServiceHelp").textContent = L(
-        "البرنامج شغال كخدمة ويندوز (Lan Monitoring)، والخدمة دي بتبدأ مع ويندوز لوحدها قبل أي حد يعمل دخول — فمفيش اختصار محتاجينه في فولدر Startup. لو عايز توقفها، ده من services.msc.",
-        "The app runs as the Windows service (Lan Monitoring), and that service already starts with Windows before anyone logs in, so no Startup shortcut is needed. To stop it starting, use services.msc.");
+      $("startupServiceHelp").textContent = T("k236");
     }
   }
 
@@ -4345,7 +4341,7 @@
     var box = $("sStartup"), help = $("startupHelp");
     if(!box) return;
     box.disabled = true;
-    help.textContent = L("بنجيب الحالة الحقيقية…", "Reading the real state…");
+    help.textContent = T("k237");
     fetch("/api/startup", {cache:"no-store"})
       .then(function(r){ return r.json().then(function(d){ return {ok:r.ok, d:d}; }); })
       .then(function(res){
@@ -4359,10 +4355,9 @@
         if(startupManaged){
           // v1.7.2: مفيش مفتاح هنا؛ الشرح اللي في renderStartupMode هو الرسالة
         } else if(!startupSupported){
-          help.textContent = L("الخاصية دي شغالة في نسخة الـexe على ويندوز بس.", "This works in the Windows exe version only.");
+          help.textContent = T("k238");
         } else if(d.stale){
-          help.textContent = L("فيه اختصار في فولدر Startup بيشاور على نسخة تانية من الأداة. شيله من الفولدر ده، أو شغّل المفتاح ده عشان يتظبط على النسخة الحالية.",
-                               "A Startup shortcut exists but points at another copy of the app. Remove it from that folder, or turn this switch on so it points at this copy.");
+          help.textContent = T("k239");
         } else {
           help.textContent = startupHelpDefault();
         }
@@ -4370,7 +4365,7 @@
       })
       .catch(function(){
         box.disabled = true;
-        help.textContent = L("مش قادر أقرا الحالة من السيرفر.", "Could not read the state from the server.");
+        help.textContent = T("k240");
       });
   }
 
@@ -4385,20 +4380,20 @@
         box.disabled = !startupSupported;
         if(!res.ok){
           box.checked = !want;
-          toast(res.d.error || L("مقدرتش أغيّر الإعداد", "Could not change the setting"), false);
+          toast(res.d.error || T("k241"), false);
           return;
         }
         box.checked = !!res.d.enabled;
         startupEnabled = !!res.d.enabled;
         refreshSettingsStates();
         toast(res.d.enabled
-          ? L("✓ الأداة هتبدأ مع ويندوز وتفتح الصفحة لوحدها", "✓ The app will start with Windows and open the page")
-          : L("✓ البدء مع ويندوز اتقفل", "✓ Start with Windows is off"), true);
+          ? T("k242")
+          : T("k243"), true);
       })
       .catch(function(){
         box.checked = !want;
         box.disabled = false;
-        toast(L("مش قادر أوصل للسيرفر", "Cannot reach the server"), false);
+        toast(T("k234"), false);
       });
   }
 
@@ -4408,7 +4403,7 @@
   var FAC_ITEMS = ["facDevices", "facLines", "facLogs", "facSettings"];
   function facBackupFolder(){
     var dir = (state && state.data_dir) || "";
-    return dir ? dir + "\\backups" : L("فولدر backups جنب بيانات البرنامج", "the backups folder next to the app's data");
+    return dir ? dir + "\\backups" : T("k244");
   }
   function facTicked(){
     return FAC_ITEMS.filter(function(id){ return $(id) && $(id).checked; });
@@ -4437,17 +4432,15 @@
     if(go){
       go.disabled = !ticked.length || (everything && (($("facType").value || "").trim().toUpperCase() !== FACTORY_WORD));
       go.textContent = everything
-        ? L("امسح كل الداتا وابدأ من الأول", "Wipe all the data and start over")
-        : L("امسح اللي مختار", "Wipe what is ticked");
+        ? T("k245")
+        : T("k246");
     }
     if(help){
       if($("facBackup").checked){
-        help.textContent = L("هتتحفظ نسخة كاملة في " + facBackupFolder() + " قبل المسح، وتقدر ترجع منها.",
-                             "A full copy is saved to " + facBackupFolder() + " before the wipe, and you can restore from it.");
+        help.textContent = T("fac.backupFirst", {dir: facBackupFolder()});
         help.classList.remove("warn");
       } else {
-        help.textContent = L("من غير نسخة احتياطية: البيانات دي مش هترجع بعد المسح.",
-                             "Without a backup: this data cannot be recovered after the wipe.");
+        help.textContent = T("k247");
         help.classList.add("warn");
       }
     }
@@ -4460,26 +4453,25 @@
     if(everything && typed.toUpperCase() !== FACTORY_WORD) return;
     var go = $("facGo"), err = $("facErr");
     go.disabled = true;
-    go.textContent = L("بيمسح…", "Wiping…");
+    go.textContent = T("k248");
     fetch("/api/reset/factory", {method:"POST", headers:{"Content-Type":"application/json"},
         body: JSON.stringify({scopes: scopes, confirm: typed, backup: !!$("facBackup").checked})})
       .then(function(r){ return r.json().then(function(d){ return {ok:r.ok, d:d || {}}; }); })
       .then(function(res){
         if(!res.ok){
-          if(err){ err.textContent = res.d.error || L("المسح ماحصلش.", "The wipe did not happen."); err.classList.remove("hidden"); }
+          if(err){ err.textContent = res.d.error || T("k249"); err.classList.remove("hidden"); }
           facRefresh();
           return;
         }
         $("facModal").classList.add("hidden");
-        var done = (res.d.wiped || []).join(L("، ", ", "));
+        var done = (res.d.wiped || []).join(T("k250"));
         toast((res.d.took_backup
-          ? L("اتمسح: " + done + ". النسخة الاحتياطية في " + res.d.backup,
-              "Wiped: " + done + ". The backup is in " + res.d.backup)
-          : L("اتمسح: " + done + " — من غير نسخة احتياطية.", "Wiped: " + done + " - without a backup.")), true, "info");
+          ? T("fac.wipedBackup", {what: done, dir: res.d.backup})
+          : T("fac.wiped", {what: done})), true, "info");
         setTimeout(function(){ location.reload(); }, 2200);
       })
       .catch(function(){
-        if(err){ err.textContent = L("مش قادر أوصل للسيرفر.", "Cannot reach the server."); err.classList.remove("hidden"); }
+        if(err){ err.textContent = T("k251"); err.classList.remove("hidden"); }
         facRefresh();
       });
   }
@@ -4489,13 +4481,10 @@
     $("bkExpPwBox").classList.toggle("hidden", !protect);
     $("bkExpPlain").classList.toggle("hidden", protect);
     var tg = $("bkExpTg").checked, snmp = $("bkExpSnmp").checked;
-    var line = L("هيطلع ملف فيه: الأجهزة والإعدادات وخطوط الإنترنت وسجل الانقطاعات وباسورد لوحة التحكم",
-                 "The file will hold: devices, settings, internet lines, the incident log and the dashboard password");
-    line += L(tg ? "، وفيه توكن بوت تليجرام" : "، ومن غير توكن تليجرام",
-              tg ? ", with the Telegram bot token" : ", without the Telegram bot token");
-    line += L(snmp ? "، وفيه إعدادات SNMP" : "، ومن غير إعدادات SNMP",
-              snmp ? ", with the SNMP settings" : ", without the SNMP settings");
-    line += L(protect ? ". الملف مشفّر بباسورد." : ". الملف مش مشفّر.", protect ? ". The file is encrypted with a password." : ". The file is not encrypted.");
+    var line = T("k252");
+    line += T(tg ? "fac.secrets.tg" : "fac.secrets.noTg");
+    line += T(snmp ? "fac.secrets.snmp" : "fac.secrets.noSnmp");
+    line += T(protect ? "fac.secrets.enc" : "fac.secrets.plain");
     $("bkExpSummary").textContent = line;
   }
 
@@ -4517,12 +4506,12 @@
     var err = $("bkExpErr");
     err.classList.add("hidden");
     if(protect && pw1.length < 8){
-      err.textContent = L("الباسورد لازم 8 حروف على الأقل.", "The password must be at least 8 characters.");
+      err.textContent = T("k253");
       err.classList.remove("hidden");
       return;
     }
     if(protect && pw1 !== pw2){
-      err.textContent = L("الباسوردين مش زي بعض.", "The two passwords do not match.");
+      err.textContent = T("k254");
       err.classList.remove("hidden");
       return;
     }
@@ -4556,14 +4545,13 @@
           if(a.parentNode) a.parentNode.removeChild(a);
         }, 4000);
         $("bkExpModal").classList.add("hidden");
-        toast(L("✓ النسخة اتنزلت: " + res.name, "✓ Backup downloaded: " + res.name), true);
+        toast(T("backup.downloaded", {name: res.name}), true);
         if(body.include_telegram || body.include_snmp || !protect){
-          toast(L("الملف ده فيه بيانات حسّاسة — خليه معاك ومتبعتوش لحد.",
-                 "This file holds sensitive data — keep it with you and do not send it to anyone."), false, "info");
+          toast(T("k255"), false, "info");
         }
       })
       .catch(function(e){
-        err.textContent = e.message || L("حصلت مشكلة", "Something went wrong");
+        err.textContent = e.message || T("k256");
         err.classList.remove("hidden");
       })
       .then(function(){ $("bkExpGo").disabled = false; });
@@ -4587,7 +4575,7 @@
     $("bkImpCheck").classList.remove("hidden");
     $("bkImpCheck").disabled = false;
     $("bkImpGo").disabled = true;
-    $("bkImpGo").textContent = L("استيراد", "Import");
+    $("bkImpGo").textContent = T("k257");
   }
 
   function openBkImport(){
@@ -4602,8 +4590,8 @@
 
   function bkCheckFile(){
     var file = $("bkImpFile").files && $("bkImpFile").files[0];
-    if(!file){ bkImpShowError(L("اختار ملف النسخة الأول.", "Choose the backup file first.")); return; }
-    if(file.size > 32 * 1024 * 1024){ bkImpShowError(L("الملف كبير أوي — ده مش ملف نسخة.", "The file is too big to be a backup.")); return; }
+    if(!file){ bkImpShowError(T("k258")); return; }
+    if(file.size > 32 * 1024 * 1024){ bkImpShowError(T("k259")); return; }
     $("bkImpErr").classList.add("hidden");
     $("bkImpCheck").disabled = true;
     var reader = new FileReader();
@@ -4618,7 +4606,7 @@
             $("bkImpSummary").classList.add("hidden");
             $("bkImpConfirmBox").classList.add("hidden");
             $("bkImpGo").disabled = true;
-            bkImpShowError(res.d.error || L("الملف مرفوض.", "The file was rejected."));
+            bkImpShowError(res.d.error || T("k260"));
             return;
           }
           bkToken = res.d.token;
@@ -4626,48 +4614,39 @@
           $("bkImpConfirmBox").classList.remove("hidden");
           $("bkImpGo").disabled = !$("bkImpConfirm").checked;
         })
-        .catch(function(){ bkImpShowError(L("مش قادر أوصل للسيرفر", "Cannot reach the server")); })
+        .catch(function(){ bkImpShowError(T("k234")); })
         .then(function(){ $("bkImpCheck").disabled = false; });
     };
-    reader.onerror = function(){ $("bkImpCheck").disabled = false; bkImpShowError(L("مقدرتش أقرا الملف.", "Could not read the file.")); };
+    reader.onerror = function(){ $("bkImpCheck").disabled = false; bkImpShowError(T("k261")); };
     reader.readAsText(file);
   }
 
   function bkRenderSummary(sm){
     var box = $("bkImpSummary");
     var cur = sm.current || {};
-    var html = "<b>" + esc(L("الملف ده فيه: ", "This file holds: ")) + "</b>";
-    html += esc(L(sm.hosts + " جهاز، و" + sm.lines + " خط إنترنت، و" + sm.incidents + " انقطاع",
-                  sm.hosts + " devices, " + sm.lines + " internet lines and " + sm.incidents + " incidents"));
-    if(sm.created_at) html += esc(L(" — اتعملت في " + sm.created_at, " — created " + sm.created_at));
-    if(sm.app_version) html += esc(L(" من إصدار " + sm.app_version, " on version " + sm.app_version));
-    if(sm.encrypted) html += esc(L(". الملف كان مشفّر واتفك بالباسورد.", ". The file was encrypted and was opened with the password."));
-    html += "<br><b>" + esc(L("هيتغيّر:", "Will be replaced:")) + "</b><ul>";
-    html += "<li>" + esc(L("الأجهزة: عندك " + (cur.hosts == null ? "؟" : cur.hosts) + " وهيبقوا " + sm.hosts,
-                            "Devices: you have " + (cur.hosts == null ? "?" : cur.hosts) + ", they become " + sm.hosts)) + "</li>";
-    html += "<li>" + esc(L("خطوط الإنترنت: عندك " + (cur.lines == null ? "؟" : cur.lines) + " وهيبقوا " + sm.lines,
-                            "Internet lines: you have " + (cur.lines == null ? "?" : cur.lines) + ", they become " + sm.lines)) + "</li>";
-    html += "<li>" + esc(L("سجل الانقطاعات: عندك " + (cur.incidents == null ? "؟" : cur.incidents) + " وهيبقوا " + sm.incidents,
-                            "Incident log: you have " + (cur.incidents == null ? "?" : cur.incidents) + ", they become " + sm.incidents)) + "</li>";
-    html += "<li>" + esc(L("الإعدادات اللي في الملف هتتحط مكان اللي عندك (الفاصل، الشكل، اللغة، وأي إعداد تاني موجود في الملف)",
-                            "The settings in the file replace yours (interval, theme, language and any other setting the file carries)")) + "</li>";
+    var html = "<b>" + esc(T("k262")) + "</b>";
+    html += esc(T("restore.summary", {devices: sm.hosts, lines: sm.lines, incidents: sm.incidents}));
+    if(sm.created_at) html += esc(T("restore.created", {when: sm.created_at}));
+    if(sm.app_version) html += esc(T("restore.version", {v: sm.app_version}));
+    if(sm.encrypted) html += esc(T("k263"));
+    html += "<br><b>" + esc(T("k264")) + "</b><ul>";
+    html += "<li>" + esc(T("restore.devices", {have: (cur.hosts == null ? T("q.mark") : cur.hosts), will: sm.hosts})) + "</li>";
+    html += "<li>" + esc(T("restore.lines", {have: (cur.lines == null ? T("q.mark") : cur.lines), will: sm.lines})) + "</li>";
+    html += "<li>" + esc(T("restore.incidents", {have: (cur.incidents == null ? T("q.mark") : cur.incidents), will: sm.incidents})) + "</li>";
+    html += "<li>" + esc(T("k265")) + "</li>";
     if(sm.password_included){
-      html += "<li>" + esc(L("باسورد لوحة التحكم هيتغيّر لباسورد النسخة — هتدخل بيه بعد كده",
-                              "The dashboard password becomes the one from the backup — you will sign in with it afterwards")) + "</li>";
+      html += "<li>" + esc(T("k266")) + "</li>";
     }
-    html += "</ul><b>" + esc(L("هيفضل زي ما هو:", "Left alone:")) + "</b><ul>";
+    html += "</ul><b>" + esc(T("k267")) + "</b><ul>";
     if(!sm.telegram_included){
-      html += "<li>" + esc(L("توكن تليجرام و Chat ID وإعداد تشغيل التنبيهات — مش في الملف، فهيفضلوا زي ما هما",
-                              "The Telegram token, Chat ID and alert switch — not in the file, so they stay as they are")) + "</li>";
+      html += "<li>" + esc(T("k268")) + "</li>";
     }
     if(!sm.snmp_included){
-      html += "<li>" + esc(L("إعدادات Sophos / SNMP (العنوان، الـcommunity، البورت، الفاصل) — مش في الملف، فهتفضل زي ما هي",
-                              "The Sophos / SNMP settings (address, community, port, interval) — not in the file, so they stay as they are")) + "</li>";
+      html += "<li>" + esc(T("k269")) + "</li>";
     }
-    html += "<li>" + esc(L("الجلسات المفتوحة ومحفوظات الفحص مش بتتغيّر", "Open sessions and check history are not changed")) + "</li>";
+    html += "<li>" + esc(T("k270")) + "</li>";
     html += "</ul>";
-    html += esc(L("قبل الكتابة، نسخة من بياناتك الحالية بتتحفظ في فولدر backups جوّه فولدر بيانات الأداة.",
-                  "Before anything is written, a copy of your current data is saved in the backups folder inside the app data folder."));
+    html += esc(T("k271"));
     box.innerHTML = html;
     box.classList.remove("hidden");
   }
@@ -4682,7 +4661,7 @@
         if(!res.ok){
           bkToken = null;
           $("bkImpGo").disabled = true;
-          bkImpShowError(res.d.error || L("الاستيراد مرفوض.", "The import was refused."));
+          bkImpShowError(res.d.error || T("k272"));
           $("bkImpCheck").disabled = false;
           return;
         }
@@ -4691,19 +4670,18 @@
         $("bkImpConfirmBox").classList.add("hidden");
         $("bkImpCheck").classList.add("hidden");
         $("bkImpGo").disabled = false;
-        $("bkImpGo").textContent = L("تمام", "OK");
-        $("bkImpSummary").innerHTML = "<b>" + esc(L("تم الاستيراد ✓", "Imported ✓")) + "</b><br>" +
-          esc(L("اقفل الأداة وافتحها تاني (من الترايّ: Restart، أو Exit وبعدها افتحها) عشان البيانات الجديدة تتحمّل. لحد ما تعيد التشغيل، الأداة مش هتكتب فوق البيانات المستوردة.",
-                 "Close the app and start it again (tray → Restart, or Exit and open it again) so the new data is loaded. Until you restart, the app will not overwrite the imported data.")) +
-          "<br>" + esc(L("نسخة من بياناتك القديمة اتحفظت في: ", "A copy of your previous data was saved in: ")) +
+        $("bkImpGo").textContent = T("k273");
+        $("bkImpSummary").innerHTML = "<b>" + esc(T("k274")) + "</b><br>" +
+          esc(T("k275")) +
+          "<br>" + esc(T("k276")) +
           '<span dir="ltr">' + esc(res.d.backup_dir || "") + "</span>";
         $("bkImpSummary").classList.remove("hidden");
-        toast(L("✓ الاستيراد تم — اعمل ريستارت للأداة", "✓ Import done — restart the app"), true);
+        toast(T("k277"), true);
       })
       .catch(function(){
         $("bkImpGo").disabled = false;
         $("bkImpCheck").disabled = false;
-        bkImpShowError(L("مش قادر أوصل للسيرفر", "Cannot reach the server"));
+        bkImpShowError(T("k234"));
       });
   }
 
@@ -4737,28 +4715,28 @@
   function uploadBrandLogo(file){
     if(!file) return;
     if(file.size > 400 * 1024){
-      brandMsg(L("الصورة أكبر من 400 كيلوبايت.", "That image is larger than 400 KB."), false);
+      brandMsg(T("k278"), false);
       return;
     }
     var reader = new FileReader();
-    brandMsg(L("بيرفع اللوجو…", "Uploading the logo…"), true);
+    brandMsg(T("k279"), true);
     reader.onload = function(){
       fetch("/api/branding/logo", {method:"POST", headers:{"Content-Type":"application/json"},
                                   body: JSON.stringify({logo: String(reader.result || "")})})
         .then(function(r){ return r.json().then(function(d){ return {ok:r.ok, d:d || {}}; }); })
         .then(function(res){
           if(!res.ok || !res.d.ok){
-            brandMsg(res.d.error || L("اللوجو مش مقبول.", "That logo is not accepted."), false);
+            brandMsg(res.d.error || T("k280"), false);
             return;
           }
-          brandMsg(L("اللوجو اتغير ✓", "Logo updated ✓"), true);
+          brandMsg(T("k281"), true);
           brandPreview();
           refreshHeaderLogo();
           if(state && state.settings) state.settings.brand_has_logo = true;
         })
-        .catch(function(){ brandMsg(L("مش قادر أرفع اللوجو.", "Could not upload the logo."), false); });
+        .catch(function(){ brandMsg(T("k282"), false); });
     };
-    reader.onerror = function(){ brandMsg(L("مش قادر أقرا الصورة.", "Could not read that image."), false); };
+    reader.onerror = function(){ brandMsg(T("k283"), false); };
     reader.readAsDataURL(file);
   }
 
@@ -4767,13 +4745,13 @@
                                 body: JSON.stringify({reset: true})})
       .then(function(r){ return r.json().then(function(d){ return {ok:r.ok, d:d || {}}; }); })
       .then(function(res){
-        if(!res.ok || !res.d.ok){ brandMsg(L("مش قادر أرجّع اللوجو الافتراضي.", "Could not restore the default logo."), false); return; }
-        brandMsg(L("رجع اللوجو الافتراضي ✓", "Default logo restored ✓"), true);
+        if(!res.ok || !res.d.ok){ brandMsg(T("k284"), false); return; }
+        brandMsg(T("k285"), true);
         brandPreview();
         refreshHeaderLogo();
         if(state && state.settings) state.settings.brand_has_logo = false;
       })
-      .catch(function(){ brandMsg(L("مش قادر أرجّع اللوجو الافتراضي.", "Could not restore the default logo."), false); });
+      .catch(function(){ brandMsg(T("k284"), false); });
   }
 
   // v1.7.3: مكان واحد بيكتب رقم السجل. صفر معناه مفيش شارة خالص — مش «0» باهت.
@@ -4798,22 +4776,22 @@
     var s = (state && state.settings) || {};
     var name = s.brand_name || "EVAS";
     setChip("branding", name, (s.brand_has_logo || name !== "EVAS") ? "on" : "");
-    setChip("appearance", s.theme === "light" ? L("فاتح", "light") : L("غامق", "dark"), "");
-    setChip("monitoring", L("كل " + (s.interval || 30) + " ث", "every " + (s.interval || 30) + "s"), "");
-    setChip("telegram", s.tg_enabled ? L("شغال", "on") : L("مقفول", "off"), s.tg_enabled ? "on" : "off");    setChip("lines", s.snmp_enabled ? L("شغال", "on") : L("مقفول", "off"), s.snmp_enabled ? "on" : "off");
-    setChip("syslog", s.syslog_enabled ? L("شغال", "on") : L("مقفول", "off"), s.syslog_enabled ? "on" : "off");
-    setChip("net", s.net_check_enabled !== false ? L("شغال", "on") : L("مقفول", "off"), s.net_check_enabled !== false ? "on" : "off");
-    if(startupManaged) setChip("startup", L("عن طريق الخدمة", "via the service"), "on");
-    else if(startupSupported) setChip("startup", startupEnabled ? L("شغال", "on") : L("مقفول", "off"), startupEnabled ? "on" : "off");
-    else setChip("startup", L("في الـexe بس", "exe only"), "");
-    setChip("backup", s.auto_backup ? L("كل أسبوع", "weekly") : L("تصدير · استيراد", "export · import"), s.auto_backup ? "on" : "");
+    setChip("appearance", s.theme === "light" ? T("k286") : T("k287"), "");
+    setChip("monitoring", T("check.every", {n: s.interval || 30}), "");
+    setChip("telegram", s.tg_enabled ? T("k288") : T("k289"), s.tg_enabled ? "on" : "off");    setChip("lines", s.snmp_enabled ? T("k288") : T("k289"), s.snmp_enabled ? "on" : "off");
+    setChip("syslog", s.syslog_enabled ? T("k288") : T("k289"), s.syslog_enabled ? "on" : "off");
+    setChip("net", s.net_check_enabled !== false ? T("k288") : T("k289"), s.net_check_enabled !== false ? "on" : "off");
+    if(startupManaged) setChip("startup", T("k290"), "on");
+    else if(startupSupported) setChip("startup", startupEnabled ? T("k288") : T("k289"), startupEnabled ? "on" : "off");
+    else setChip("startup", T("k291"), "");
+    setChip("backup", s.auto_backup ? T("k292") : T("k293"), s.auto_backup ? "on" : "");
   }
 
   function showSetList(){
     if($("setList") && !LIST_IN_SIDE) $("setList").classList.remove("hidden");
     if($("setForm")) $("setForm").classList.add("hidden");
     if($("setBack")) $("setBack").classList.add("hidden");
-    if($("setTitle")) $("setTitle").textContent = L("الإعدادات", "Settings");
+    if($("setTitle")) $("setTitle").textContent = T("k294");
     if($("setHint")) $("setHint").classList.remove("hidden");
     if($("setErr")) $("setErr").classList.add("hidden");
     refreshSettingsStates();
@@ -4977,7 +4955,7 @@
     // المحفوظ زي ما هو، و«مش زي بعض» بيوقف الحفظ برسالة.
     var pwValue = abPwValue();
     if(pwValue === false){
-      toast(L("الباسوردين مش زي بعض", "The two passwords do not match"), false);
+      toast(T("k295"), false);
       return;
     }
     if(pwValue !== null) payload.auto_backup_password = pwValue;
@@ -4999,11 +4977,11 @@
         }
         $("setErr").classList.add("hidden");
         settingsSaved();
-        toast(L("✓ الإعدادات اتحفظت", "✓ Settings saved"), true);
+        toast(T("k296"), true);
         load();
       })
       .catch(function(){
-        $("setErr").textContent = L("مش قادر أوصل للسيرفر", "Cannot reach the server");
+        $("setErr").textContent = T("k234");
         $("setErr").classList.remove("hidden");
       });
   }
@@ -5038,16 +5016,15 @@
     var n = disc.rows.filter(function(r){ return r.checked && !r.monitored; }).length;
     var btn = $("dAddBtn");
     btn.disabled = (n === 0) || disc.busy;
-    btn.textContent = n ? L("إضافة المحدد (" + n + ")", "Add selected (" + n + ")")
-                        : L("إضافة المحدد", "Add selected");
+    btn.textContent = n ? T("disc.addSelected", {n: n})
+                        : T("k297");
   }
 
   function renderDiscoverRows(){
     var body = $("dBody");
     if(!disc.rows.length){
       body.innerHTML = '<tr><td colspan="7" class="disc-empty">' +
-        esc(L("مفيش أجهزة حية في الشبكة دي. جرّب شبكة تانية، أو تأكد إنك على نفس الشبكة.",
-              "No live devices on this network. Try another network, or make sure you are on the same one.")) +
+        esc(T("k298")) +
         '</td></tr>';
       $("dWrap").classList.remove("hidden");
       updateAddBtn();
@@ -5111,7 +5088,7 @@
     $("dWrap").classList.add("hidden");
     $("dScanBtn").disabled = true;
     $("dStatus").className = "disc-status busy";
-    $("dStatus").textContent = L("بيدور على الأجهزة… ممكن ياخد ١٠ ثواني.", "Scanning for devices… this can take 10 seconds.");
+    $("dStatus").textContent = T("k299");
     updateAddBtn();
     fetch("/api/discover", {
       method: "POST",
@@ -5136,12 +5113,7 @@
           return row;
         });
         var already = disc.rows.filter(function(r){ return r.monitored; }).length;
-        $("dStatus").textContent = L("لقى " + disc.rows.length + " جهاز في " + res.data.subnet +
-          " خلال " + res.data.elapsed_s + " ثانية" +
-          (already ? " — منهم " + already + " مضاف بالفعل" : "") + ".",
-          "Found " + disc.rows.length + " devices in " + res.data.subnet +
-          " in " + res.data.elapsed_s + " seconds" +
-          (already ? " — " + already + " of them are already added" : "") + ".");
+        $("dStatus").textContent = T(already ? "disc.foundSome" : "disc.found", {n: disc.rows.length, subnet: res.data.subnet, secs: res.data.elapsed_s, already: already});
         renderDiscoverRows();
       })
       .catch(function(){
@@ -5159,11 +5131,11 @@
     if(!rows.length) return;
     var bad = rows.filter(function(r){ return r.check.kind === "tcp" && !r.check.port; });
     if(bad.length){
-      discErr(L("فيه جهاز مفيهوش بورت لفحص TCP: ", "One device has no port for a TCP check: ") + bad[0].ip);
+      discErr(T("k300") + bad[0].ip);
       return;
     }
     var payload = {hosts: rows.map(function(row){
-      var name = row.hostname ? row.hostname : (L("جهاز ", "device ") + row.ip);
+      var name = row.hostname ? row.hostname : (T("k301") + row.ip);
       if(name.length > 60) name = name.slice(0, 60);
       return {name: name, target: row.check.target, kind: row.check.kind, port: row.check.port};
     })};
@@ -5177,13 +5149,13 @@
       .then(function(r){ return r.json().then(function(d){ return {ok: r.ok, data: d}; }); })
       .then(function(res){
         if(!res.ok){
-          discErr(res.data.error || L("مقدرتش أضيف الأجهزة", "Could not add the devices"));
+          discErr(res.data.error || T("k302"));
           updateAddBtn();
           return;
         }
         var count = (res.data.added || []).length;
         $("discModal").classList.add("hidden");
-        toast(L("✓ اتضاف " + count + " جهاز", "✓ Added " + count + " device(s)"), true);
+        toast(T("disc.added", {n: count}), true);
         switchTab("devices");
         load();
       })
@@ -5294,27 +5266,27 @@
     if($("digestNextHelp")){
       var digestOn = $("sDigest") ? $("sDigest").checked : dg.enabled;
       if(!digestOn){
-        $("digestNextHelp").textContent = L("الملخص مقفول.", "The digest is off.");
+        $("digestNextHelp").textContent = T("k303");
       } else {
-        var txt = L("المرة الجاية: ", "Next: ") + fmtNext(dg.next_at);
-        if(dg.last_sent) txt += L(" · آخر مرة اتبعت: ", " · last sent: ") + dg.last_sent;
-        if(dg.last_error) txt += L(" · آخر مشكلة: ", " · last problem: ") + dg.last_error;
+        var txt = T("k304") + fmtNext(dg.next_at);
+        if(dg.last_sent) txt += T("k305") + dg.last_sent;
+        if(dg.last_error) txt += T("k306") + dg.last_error;
         $("digestNextHelp").textContent = txt;
       }
     }
     if($("autoBackupHelp")){
       var parts = [];
       var folder = $("sAutoBackupDir") ? $("sAutoBackupDir").value.trim() : ab.dir;
-      if(!folder) parts.push(L("اختار فولدر الأول.", "Pick a folder first."));
-      else if(!ab.dir_ok && folder === ab.dir) parts.push(L("الفولدر مش موجود دلوقتي.", "That folder is not there right now."));
-      if(ab.next_at) parts.push(L("المرة الجاية: ", "Next: ") + fmtNext(ab.next_at));
-      if(ab.last_run) parts.push(L("آخر مرة: ", "Last run: ") + ab.last_run);
+      if(!folder) parts.push(T("k307"));
+      else if(!ab.dir_ok && folder === ab.dir) parts.push(T("k308"));
+      if(ab.next_at) parts.push(T("k304") + fmtNext(ab.next_at));
+      if(ab.last_run) parts.push(T("k309") + ab.last_run);
       $("autoBackupHelp").textContent = parts.join(" · ");
     }
     if($("autoBackupStatus")){
       $("autoBackupStatus").textContent = ab.last_error
-        ? L("آخر محاولة فشلت: ", "Last attempt failed: ") + ab.last_error
-        : (ab.last_name ? L("آخر نسخة: ", "Last backup: ") + ab.last_name : "");
+        ? T("k310") + ab.last_error
+        : (ab.last_name ? T("k311") + ab.last_name : "");
     }
   }
 
@@ -5334,20 +5306,20 @@
   }
   function loadDir(path){
     var list = $("dirList");
-    list.innerHTML = '<div class="dirrow">' + L("بقرا…", "Reading…") + '</div>';
+    list.innerHTML = '<div class="dirrow">' + T("k312") + '</div>';
     fetch("/api/fs/list?path=" + encodeURIComponent(path || ""), {cache:"no-store"})
       .then(function(r){ return r.json().then(function(d){ return {ok:r.ok, d:d || {}}; }); })
       .then(function(res){
         var d = res.d;
         if(!res.ok || d.error){
-          $("dirErr").textContent = d.error || L("مش قادر أقرا الفولدر ده.", "Could not read that folder.");
+          $("dirErr").textContent = d.error || T("k313");
           $("dirErr").classList.remove("hidden");
         }
         dirState.path = d.path || "";
-        $("dirPath").textContent = dirState.path || L("(اختار سواقة أو فولدر)", "(pick a drive or a folder)");
+        $("dirPath").textContent = dirState.path || T("k314");
         list.innerHTML = "";
         if(d.parent || (dirState.path && d.roots && d.roots.length)){
-          list.appendChild(dirRow(L("↑ فوق", "↑ Up"), d.parent || "", true));
+          list.appendChild(dirRow(T("k315"), d.parent || "", true));
         }
         var roots = d.roots || [];
         if(!dirState.path){
@@ -5355,12 +5327,12 @@
         }
         (d.dirs || []).forEach(function(item){ list.appendChild(dirRow("📁 " + item.name, item.path, false)); });
         if(!list.children.length){
-          list.innerHTML = '<div class="dirrow">' + L("مفيش فولدرات جوّه الفولدر ده.", "No folders inside this one.") + '</div>';
+          list.innerHTML = '<div class="dirrow">' + T("k316") + '</div>';
         }
       })
       .catch(function(){
         list.innerHTML = "";
-        $("dirErr").textContent = L("مش قادر أوصل للسيرفر.", "Cannot reach the server.");
+        $("dirErr").textContent = T("k251");
         $("dirErr").classList.remove("hidden");
       });
   }
@@ -5382,8 +5354,7 @@
     if(note){
       var saved = !!(state && state.settings && state.settings.auto_backup_has_password);
       if(on && saved){
-        note.textContent = L("فيه باسورد محفوظ. سيبه فاضي عشان تفضل على نفس الباسورد، أو اكتب واحد جديد.",
-                             "A password is saved. Leave this empty to keep it, or type a new one.");
+        note.textContent = T("k317");
         note.classList.remove("hidden");
       } else {
         note.textContent = "";
@@ -5409,12 +5380,12 @@
       .then(function(r){ return r.json().then(function(d){ return {ok:r.ok, d:d}; }); })
       .then(function(res){
         if(btn) btn.disabled = false;
-        if(!res.ok){ toast(res.d.error || L("مقدرتش أعمل النسخة", "Could not make the backup"), false); return; }
-        toast(L("✓ اتكتبت: ", "✓ Written: ") + res.d.name, true);
+        if(!res.ok){ toast(res.d.error || T("k318"), false); return; }
+        toast(T("k319") + res.d.name, true);
         if(state) state.schedules = res.d.schedules;
         fillScheduleHelp();
       })
-      .catch(function(){ if(btn) btn.disabled = false; toast(L("مش قادر أوصل للسيرفر", "Cannot reach the server"), false); });
+      .catch(function(){ if(btn) btn.disabled = false; toast(T("k234"), false); });
   }
 
   // أيام الأسبوع: الرقم هو weekday() بتاع بايثون (الاثنين = 0)، والاسم بيتكتب من L()
@@ -5458,15 +5429,15 @@
     fetch(url, {method:"POST", headers:{"Content-Type":"application/json"}, body: body})
       .then(function(r){ return r.json().then(function(d){ return {ok:r.ok, d:d}; }); })
       .then(function(res){
-        if(!res.ok){ toast(res.d.error || L("حصلت مشكلة", "Something went wrong"), false); return; }
+        if(!res.ok){ toast(res.d.error || T("k256"), false); return; }
         closeHostModal();
         toast(minutes == null
-          ? L("✓ رجع الفحص", "✓ Checking resumed")
-          : (manual ? L("✓ موقوف يدويًا", "✓ Paused manually")
-                    : L("✓ اتوقف مؤقتًا لحد ", "✓ Paused until ") + hhmm(res.d.host.pause_until)), true);
+          ? T("k320")
+          : (manual ? T("k321")
+                    : T("k322") + hhmm(res.d.host.pause_until)), true);
         load();
       })
-      .catch(function(){ toast(L("مش قادر أوصل للسيرفر", "Cannot reach the server"), false); });
+      .catch(function(){ toast(T("k234"), false); });
   }
 
   if($("hostModal")) $("hostModal").addEventListener("click", function(e){
@@ -5546,11 +5517,11 @@
     } else if(act === "resume" && host){
       hostPauseAction(id, null);
     } else if(act === "del" && host){
-      if(confirm(L("متأكد إنك عايز تحذف «" + host.name + "»؟", "Delete \"" + host.name + "\"?"))){
+      if(confirm(T("host.confirmDelete", {name: host.name}))){
         fetch("/api/hosts/" + encodeURIComponent(id), {method:"DELETE"})
           .then(function(r){ return r.json(); })
-          .then(function(){ toast(L("تم حذف الجهاز", "Device deleted"), true); load(); })
-          .catch(function(){ toast(L("مش قادر أحذف، جرّب تاني", "Could not delete, try again"), false); });
+          .then(function(){ toast(T("k323"), true); load(); })
+          .catch(function(){ toast(T("k324"), false); });
       }
     } else if(act === "check"){
       btn.classList.add("spin");
@@ -5603,32 +5574,32 @@
     var msg = $("wanWalkMsg");
     btn.disabled = true;
     msg.className = "wan-walk-msg";
-    msg.textContent = L("بيقرا من الفايروول…", "Reading from the firewall…");
+    msg.textContent = T("k325");
     fetch("/api/wan/walk", {method:"POST", headers:{"Content-Type":"application/json"}, body:"{}"})
       .then(function(r){ return r.json().then(function(d){ return {ok:r.ok, d:d}; }); })
       .then(function(res){
         btn.disabled = false;
         if(!res.ok){
           msg.className = "wan-walk-msg bad";
-          msg.textContent = res.d.error || L("مش قادر يقرا الواجهات", "Could not read the interfaces");
+          msg.textContent = res.d.error || T("k326");
           return;
         }
         var list = res.d.interfaces || [];
         msg.textContent = list.length
-          ? L(list.length + " واجهة — دوس على الصف اللي عايزه", list.length + " interface(s) — click the row you want")
-          : L("مفيش واجهات", "No interfaces");
+          ? T("wan.interfaces", {n: list.length})
+          : T("k327");
         var html = list.map(function(it){
-          var label = it.alias || it.descr || (L("واجهة ", "Interface ") + it.ifindex);
+          var label = it.alias || it.descr || (T("k328") + it.ifindex);
           var keywords = [it.descr, it.name].filter(function(v, i, arr){
             return v && arr.indexOf(v) === i;
           }).join(",");
           return '<tr data-ifindex="' + it.ifindex + '" data-label="' + esc(label) + '" data-keywords="' + esc(keywords) + '"' +
                  (it.added ? ' class="muted"' : '') + '>' +
-            '<td class="chk">' + (it.added ? '<span class="muted">' + esc(L("مضاف", "added")) + '</span>' : '<input type="radio" name="wIf">') + '</td>' +
+            '<td class="chk">' + (it.added ? '<span class="muted">' + esc(T("k329")) + '</span>' : '<input type="radio" name="wIf">') + '</td>' +
             '<td class="mono">' + it.ifindex + '</td>' +
             '<td class="mono">' + esc(it.descr || "") + '</td>' +
             '<td>' + esc(it.alias || "") + '</td>' +
-            '<td>' + (it.oper === "up" ? esc(L("شغال", "up")) : (it.oper === "down" ? esc(L("واقع", "down")) : esc(it.oper || "—"))) + '</td>' +
+            '<td>' + (it.oper === "up" ? esc(T("k2")) : (it.oper === "down" ? esc(T("k11")) : esc(it.oper || "—"))) + '</td>' +
             '<td class="mono">' + (it.speed_mbps ? it.speed_mbps + " Mbps" : "—") + '</td>' +
           '</tr>';
         }).join("");
@@ -5638,7 +5609,7 @@
       .catch(function(){
         btn.disabled = false;
         msg.className = "wan-walk-msg bad";
-        msg.textContent = L("حصلت مشكلة في القراءة، جرّب تاني", "The read failed, try again");
+        msg.textContent = T("k330");
       });
   }
 
@@ -5691,30 +5662,30 @@
 
   $("wanPollBtn").addEventListener("click", function(){
     if(!(wan.lines || []).length){
-      toast(L("لسه مفيش خطوط مضافة — اضغط «+ إضافة خط» الأول", "No lines added yet — press \"+ Add line\" first"), false, "info");
+      toast(T("k331"), false, "info");
       return;
     }
     var btn = this;
     btn.disabled = true;
-    btn.textContent = L("بيقرا…", "Reading…");
+    btn.textContent = T("k332");
     fetch("/api/wan/poll", {method:"POST", headers:{"Content-Type":"application/json"}, body:"{}"})
       .then(function(r){ return r.json(); })
       .then(function(d){
         btn.disabled = false;
-        btn.textContent = L("قراءة الآن", "Read now");
+        btn.textContent = T("k333");
         if(d.error){
-          toast(L("القراءة فشلت: " + d.error, "The read failed: " + d.error), false);
+          toast(T("wan.readFailed", {why: d.error}), false);
         } else if(d.poll && (d.poll.missing || []).length){
-          toast(L("القراءة تمت، بس " + d.poll.missing.length + " خط مربوط بواجهة مش موجودة على الجهاز", "Read done, but " + d.poll.missing.length + " line(s) are linked to an interface that is not on the device"), false);
+          toast(T("wan.readMissing", {n: d.poll.missing.length}), false);
         } else {
-          toast(L("تمت القراءة", "Read done"), true);
+          toast(T("k334"), true);
         }
         load();
       })
       .catch(function(){
         btn.disabled = false;
-        btn.textContent = L("قراءة الآن", "Read now");
-        toast(L("مش قادر أقرا دلوقتي", "Cannot read right now"), false);
+        btn.textContent = T("k333");
+        toast(T("k335"), false);
       });
   });
 
@@ -5741,8 +5712,8 @@
     var selected = $("diagLine").value;
     var html = "";
     rows.forEach(function(r){
-      var oper = r.oper === "up" ? '<span class="chip on">' + L("شغالة", "up") + '</span>'
-               : (r.oper === "down" ? '<span class="chip off">' + L("واقعة", "down") + '</span>' : '<span class="chip">' + L("غير معروف", "unknown") + '</span>');
+      var oper = r.oper === "up" ? '<span class="chip on">' + T("k336") + '</span>'
+               : (r.oper === "down" ? '<span class="chip off">' + T("k70") + '</span>' : '<span class="chip">' + T("k337") + '</span>');
       var label = esc(r.descr || r.name || "—");
       var extra = (r.alias ? '<div class="diag-sub" style="margin:0">' + esc(r.alias) + '</div>' : '');
       var mapped = r.mapped_line ? esc(r.mapped_line.name) : '<span class="muted">—</span>';
@@ -5754,7 +5725,7 @@
         '<td class="mono">' + diagOctets(r.in_octets) + '</td>' +
         '<td class="mono">' + diagOctets(r.out_octets) + '</td>' +
         '<td>' + mapped + '</td>' +
-        '<td><button class="btn ghost small" data-bind="' + r.ifindex + '" type="button">' + L("اربط الخط هنا", "link the line here") + '</button></td>' +
+        '<td><button class="btn ghost small" data-bind="' + r.ifindex + '" type="button">' + T("k338") + '</button></td>' +
       '</tr>';
     });
     body.innerHTML = html;
@@ -5763,38 +5734,38 @@
     var mhtml = "";
     miss.forEach(function(m){
       var guess = (m.guesses || []).map(function(ix){ return ix; }).join(", ");
-      mhtml += '<div class="warn-line">' + L("الخط «", "The line \"") + esc(m.name) + L("» مربوط بـ ifIndex ", "\" is linked to ifIndex ") + m.ifindex +
-               L(" وهو مش موجود على الجهاز دلوقتي.", " and it is not on the device right now.") +
-               (guess ? L(" أقرب واجهات بنفس الاسم: ifIndex ", " Closest interfaces with the same name: ifIndex ") + esc(guess) + L(" — اربطه من الجدول تحت.", " — link it from the table below.") : '') +
+      mhtml += '<div class="warn-line">' + T("k339") + esc(m.name) + T("k340") + m.ifindex +
+               T("k341") +
+               (guess ? T("k342") + esc(guess) + T("k343") : '') +
                '</div>';
     });
     $("diagMissing").innerHTML = mhtml;
-    $("diagNote").textContent = L("آخر قراءة: ", "Last read: ") + (diagData.at ? clock(diagData.at) : "—") +
-      L(" · الجهاز: ", " · device: ") + (diagData.host || "—");
+    $("diagNote").textContent = T("k344") + (diagData.at ? clock(diagData.at) : "—") +
+      T("k345") + (diagData.host || "—");
 
     var stats = (wan.syslog && wan.syslog.stats) || {};
     var recent = (wan.syslog && wan.syslog.recent) || [];
-    $("diagSysStats").textContent = L("استقبلنا ", "Received ") + (stats.total || 0) + L(" رسالة", " message(s)") +
-      (stats.last_at ? L(" · آخر رسالة ", " · last message ") + clock(stats.last_at) : "") +
-      L(" · أحداث تحويل/لينك: ", " · failover/link events: ") + (stats.events || 0) +
-      ((stats.events || 0) ? (L(" (اتربطت بخط: ", " (linked to a line: ") + (stats.matched || 0) + ")") : "") +
-      L(" · الباقي لوجات عادية مش بتتحسب", " · the rest are ordinary log lines and are not counted") +
-      (stats.reset_at ? L(" · الإحصاء من ", " · counted since ") + clock(stats.reset_at) : "");
+    $("diagSysStats").textContent = T("k346") + (stats.total || 0) + T("k347") +
+      (stats.last_at ? T("k348") + clock(stats.last_at) : "") +
+      T("k349") + (stats.events || 0) +
+      ((stats.events || 0) ? (T("k350") + (stats.matched || 0) + ")") : "") +
+      T("k351") +
+      (stats.reset_at ? T("k352") + clock(stats.reset_at) : "");
     var list = "";
     recent.slice(0, 12).forEach(function(item){
       var meta = [item.component, item.subtype, item.direction].filter(function(x){ return x; }).join(" · ");
-      list += '<li><b>' + clock(item.at) + '</b> · ' + esc(item.line || L("ملقتش خط", "no line matched")) +
+      list += '<li><b>' + clock(item.at) + '</b> · ' + esc(item.line || T("k353")) +
         (meta ? ' · <span class="muted">' + esc(meta) + '</span>' : '') +
         '<div class="mono" style="direction:ltr;text-align:left">' + esc(item.text || "") + '</div></li>';
     });
-    $("diagSysList").innerHTML = list || ('<li class="muted">' + L("لسه مفيش رسائل جيت واي/واجهات وصلت.", "No gateway or interface messages have arrived yet.") + '</li>');
+    $("diagSysList").innerHTML = list || ('<li class="muted">' + T("k354") + '</li>');
 
     var rawRows = (wan.syslog && wan.syslog.raw) || [];
     renderSysRaw(rawRows, (wan.syslog && wan.syslog.stats) || {});
     var rhtml = "";
     if(rawRows.length){
-      rhtml = '<div class="table-wrap"><table><thead><tr><th>' + L("الوقت", "time") + '</th><th>' + L("الرسالة زي ما وصلت", "message as received") + '</th>' +
-                 '<th>' + L("النوع", "type") + '</th><th>' + L("الحكم", "verdict") + '</th></tr></thead><tbody>';
+      rhtml = '<div class="table-wrap"><table><thead><tr><th>' + T("k355") + '</th><th>' + T("k356") + '</th>' +
+                 '<th>' + T("k357") + '</th><th>' + T("k358") + '</th></tr></thead><tbody>';
       rawRows.slice(0, 15).forEach(function(item){
         var meta = [item.component, item.subtype, item.direction].filter(function(x){ return x; }).join(" · ");
         rhtml += '<tr><td class="mono">' + clock(item.at) + '</td>' +
@@ -5805,7 +5776,7 @@
       });
       rhtml += '</tbody></table></div>';
     } else {
-      rhtml = '<div class="diag-sub">' + L("لسه مفيش رسالة واحدة وصلت على بورت syslog.", "No message has arrived on the syslog port yet.") + '</div>';
+      rhtml = '<div class="diag-sub">' + T("k359") + '</div>';
     }
     $("diagSysRaw").innerHTML = rhtml;
   }
@@ -5814,8 +5785,8 @@
     var rhtml = "";
     var count = (rawRows || []).length;
     if(count){
-      rhtml = '<div class="table-wrap"><table><thead><tr><th>' + L("الوقت", "time") + '</th><th>' + L("الرسالة زي ما وصلت", "message as received") + '</th>' +
-                 '<th>' + L("النوع", "type") + '</th><th>' + L("الحكم", "verdict") + '</th></tr></thead><tbody>';
+      rhtml = '<div class="table-wrap"><table><thead><tr><th>' + T("k355") + '</th><th>' + T("k356") + '</th>' +
+                 '<th>' + T("k357") + '</th><th>' + T("k358") + '</th></tr></thead><tbody>';
       rawRows.forEach(function(item){
         var meta = [item.component, item.subtype, item.direction].filter(function(x){ return x; }).join(" · ");
         rhtml += '<tr><td class="mono">' + clock(item.at) + '</td>' +
@@ -5826,11 +5797,11 @@
       });
       rhtml += '</tbody></table></div>';
     } else {
-      rhtml = '<div class="diag-sub">' + L("لسه مفيش رسالة واحدة وصلت على بورت syslog.", "No message has arrived on the syslog port yet.") + '</div>';
+      rhtml = '<div class="diag-sub">' + T("k359") + '</div>';
     }
     $("diagSysRaw").innerHTML = rhtml;
-    $("sysRawCount").textContent = L("معروض ", "Showing ") + count + L(" من ", " of ") +
-      ((stats && stats.total) || count) + L(" رسالة وصلت", " received messages");
+    $("sysRawCount").textContent = T("k360") + count + T("k361") +
+      ((stats && stats.total) || count) + T("k362");
   }
 
   function loadSysRaw(){
@@ -5854,12 +5825,12 @@
 
   function checksTable(diag){
     var checks = (diag && diag.checks) || [];
-    if(!checks.length) return '<div class="diag-sub">' + L("لسه مفيش تقييم.", "No evaluation yet.") + '</div>';
-    var html = '<div class="table-wrap"><table><thead><tr><th>' + L("الشرط", "condition") + '</th><th>' + L("القيمة الفعلية", "actual value") + '</th><th>' + L("المطلوب", "required") + '</th><th>' + L("النتيجة", "result") + '</th></tr></thead><tbody>';
+    if(!checks.length) return '<div class="diag-sub">' + T("k363") + '</div>';
+    var html = '<div class="table-wrap"><table><thead><tr><th>' + T("k364") + '</th><th>' + T("k365") + '</th><th>' + T("k366") + '</th><th>' + T("k367") + '</th></tr></thead><tbody>';
     checks.forEach(function(c){
       html += '<tr><td>' + esc(c.name) + '</td><td class="mono">' + esc(String(c.actual)) + '</td>' +
               '<td class="mono">' + esc(String(c.required)) + '</td>' +
-              '<td>' + (c.ok ? '<span class="chip on">' + L("عدّى", "passed") + '</span>' : '<span class="chip off">' + L("مانع", "blocking") + '</span>') + '</td></tr>';
+              '<td>' + (c.ok ? '<span class="chip on">' + T("k368") + '</span>' : '<span class="chip off">' + T("k369") + '</span>') + '</td></tr>';
     });
     html += '</tbody></table></div>';
     return html;
@@ -5870,27 +5841,27 @@
     var health = shift.alert_health || {};
     var debug = shift.debug || {};
     var bits = [];
-    bits.push(L("حدود الكشف: استقرار ", "Detection limits: stable ") + (shift.settle || 45) + L(" ثانية، تنبيه واحد كل ", "s, one alert every ") + (shift.gap || 300) + L(" ثانية", "s"));
-    if(health.last_event_at) bits.push(L("آخر حدث تحويل: ", "last failover event: ") + clock(health.last_event_at));
+    bits.push(T("k370") + (shift.settle || 45) + T("k371") + (shift.gap || 300) + T("k33"));
+    if(health.last_event_at) bits.push(T("k372") + clock(health.last_event_at));
     if(health.last_attempt_at){
-      bits.push(L("آخر محاولة تنبيه: ", "last alert attempt: ") + clock(health.last_attempt_at) +
-                (health.last_ok ? L(" (اتبعت)", " (sent)") : L(" (فشلت: ", " (failed: ") + (health.last_detail || "—") + ")"));
+      bits.push(T("k373") + clock(health.last_attempt_at) +
+                (health.last_ok ? T("k374") : T("k375") + (health.last_detail || "—") + ")"));
     } else {
-      bits.push(L("لسه مفيش محاولة تنبيه", "no alert attempt yet"));
+      bits.push(T("k376"));
     }
     $("shiftHealth").textContent = bits.join(" · ");
     var rows = (shift.live || []);
     var liveRows = "";
     if(rows.length){
-      liveRows = '<div class="table-wrap"><table><thead><tr><th>' + L("الخط", "line") + '</th><th>ifIndex</th><th>' + L("عمر القراءة (ث)", "reading age (s)") + '</th>' +
-                 '<th>' + L("عدادات حديثة؟", "fresh counters?") + '</th><th>' + L("السبب لو مش داخلة الحساب", "reason if not counted") + '</th><th>' + L("نصيبه من الترافيك", "share of traffic") + '</th>' +
-                 '<th>' + L("ملاحظة على المعدل", "rate note") + '</th></tr></thead><tbody>';
+      liveRows = '<div class="table-wrap"><table><thead><tr><th>' + T("k89") + '</th><th>ifIndex</th><th>' + T("k377") + '</th>' +
+                 '<th>' + T("k378") + '</th><th>' + T("k379") + '</th><th>' + T("k380") + '</th>' +
+                 '<th>' + T("k381") + '</th></tr></thead><tbody>';
       rows.forEach(function(row){
         var share = (debug && debug.shares) ? debug.shares[row.id] : null;
         liveRows += '<tr><td>' + esc(row.name || "") + '</td><td class="mono">' +
           esc(String(row.ifindex == null ? "—" : row.ifindex)) + '</td><td class="mono">' +
           esc(row.age == null ? "—" : String(row.age)) + '</td><td>' +
-          (row.fresh ? '<span class="chip on">' + L("آه", "yes") + '</span>' : '<span class="chip off">' + L("لأ", "no") + '</span>') + '</td><td>' +
+          (row.fresh ? '<span class="chip on">' + T("k382") + '</span>' : '<span class="chip off">' + T("k383") + '</span>') + '</td><td>' +
           esc(row.reason || "—") + '</td><td class="mono">' +
           esc(share == null ? "—" : (share + "%")) + '</td><td class="muted">' +
           esc(row.rate_note || "—") + '</td></tr>';
@@ -5900,8 +5871,8 @@
     $("shiftLiveRows").innerHTML = liveRows;
     var live = "";
     if(debug && debug.checks){
-      live = '<div class="diag-sub">' + L("آخر تقييم حقيقي: ", "Last real evaluation: ") + (debug.at ? clock(debug.at) : "—") +
-             (debug.event ? ' · <b style="color:#86efac">' + L("طلع تنبيه", "an alert fired") + '</b>' : L(" · مفيش تنبيه", " · no alert")) + '</div>' +
+      live = '<div class="diag-sub">' + T("k384") + (debug.at ? clock(debug.at) : "—") +
+             (debug.event ? ' · <b style="color:#86efac">' + T("k385") + '</b>' : T("k386")) + '</div>' +
              checksTable(debug);
     }
     $("shiftLive").innerHTML = live;
@@ -5911,24 +5882,24 @@
     if(!data){ $("selfTestOut").innerHTML = ""; return; }
     var html = '<div class="diag-sub" style="margin-top:8px"><b>' + esc(data.verdict || "") + '</b></div>';
     if((data.live || []).length){
-      html += '<h3 style="margin-top:12px;font-size:13px">' + L("حالة خطوطك الحقيقية دلوقتي", "Your real lines right now") + '</h3>' +
-              '<div class="table-wrap"><table><thead><tr><th>' + L("الخط", "line") + '</th><th>ifIndex</th><th>' + L("عمر القراءة (ث)", "reading age (s)") + '</th>' +
-              '<th>' + L("عدادات حديثة؟", "fresh counters?") + '</th><th>' + L("السبب لو مش داخلة الحساب", "reason if not counted") + '</th></tr></thead><tbody>';
+      html += '<h3 style="margin-top:12px;font-size:13px">' + T("k387") + '</h3>' +
+              '<div class="table-wrap"><table><thead><tr><th>' + T("k89") + '</th><th>ifIndex</th><th>' + T("k377") + '</th>' +
+              '<th>' + T("k378") + '</th><th>' + T("k379") + '</th></tr></thead><tbody>';
       data.live.forEach(function(row){
         html += '<tr><td>' + esc(row.name || "") + '</td><td class="mono">' + esc(String(row.ifindex == null ? "—" : row.ifindex)) + '</td>' +
                 '<td class="mono">' + esc(row.age == null ? "—" : String(row.age)) + '</td>' +
-                '<td>' + (row.fresh ? '<span class="chip on">' + L("آه", "yes") + '</span>' : '<span class="chip off">' + L("لأ", "no") + '</span>') + '</td>' +
+                '<td>' + (row.fresh ? '<span class="chip on">' + T("k382") + '</span>' : '<span class="chip off">' + T("k383") + '</span>') + '</td>' +
                 '<td>' + esc(row.reason || "—") + '</td></tr>';
       });
       html += '</tbody></table></div>';
     }
     (data.scenarios || []).forEach(function(sc){
       html += '<h3 style="margin-top:12px;font-size:13px">' + esc(sc.title) + ' - ' +
-              (sc.event ? '<span class="chip off">' + L("طلع تنبيه", "alert fired") + '</span>' : '<span class="chip on">' + L("مفيش تنبيه", "no alert") + '</span>') + '</h3>' +
+              (sc.event ? '<span class="chip off">' + T("k388") + '</span>' : '<span class="chip on">' + T("k389") + '</span>') + '</h3>' +
               checksTable(sc.diag);
     });
     if(data.preview){
-      html += '<div class="diag-sub" style="margin-top:10px">' + L("نص التنبيه اللي هيتبعت:", "The alert text that would be sent:") + '</div>' +
+      html += '<div class="diag-sub" style="margin-top:10px">' + T("k390") + '</div>' +
               '<pre style="white-space:pre-wrap;font-size:12px;color:#b9c6d4;background:rgba(148,163,184,.06);padding:10px;border-radius:10px;direction:rtl">' +
               esc(data.preview) + '</pre>';
     }
@@ -5936,7 +5907,7 @@
   }
 
   function loadDiag(){
-    $("diagNote").textContent = L("بيقرا الواجهات…", "Reading the interfaces…");
+    $("diagNote").textContent = T("k391");
     return fetch("/api/wan/interfaces")
       .then(function(r){ return r.json(); })
       .then(function(d){
@@ -5946,7 +5917,7 @@
         renderDiag();
         renderShiftHealth();
       })
-      .catch(function(){ $("diagNote").textContent = L("مش قادر أقرا الواجهات دلوقتي", "Cannot read the interfaces right now"); });
+      .catch(function(){ $("diagNote").textContent = T("k392"); });
   }
 
   $("diagBtn").addEventListener("click", function(){
@@ -5974,15 +5945,15 @@
   function loadAppLog(){
     var body = $("appLogBody"), note = $("appLogNote");
     if(!body) return;
-    note.textContent = L("بنجيب…", "loading…");
+    note.textContent = T("k393");
     fetch("/api/applog?lines=200", {cache:"no-store"})
       .then(function(r){ return r.json(); })
       .then(function(d){
-        body.textContent = (d && d.lines && d.lines.length) ? d.lines.join("\n") : L("(الملف فاضي)", "(the file is empty)");
-        note.textContent = d && d.exists ? (d.lines || []).length + L(" سطر · ", " lines · ") + (d.path || "") : L("مفيش ملف سجل لسه", "no log file yet");
+        body.textContent = (d && d.lines && d.lines.length) ? d.lines.join("\n") : T("k394");
+        note.textContent = d && d.exists ? (d.lines || []).length + T("k395") + (d.path || "") : T("k396");
         body.scrollTop = body.scrollHeight;
       })
-      .catch(function(){ note.textContent = L("مش قادر أقرا السجل", "could not read the log"); });
+      .catch(function(){ note.textContent = T("k397"); });
   }
 
   $("diagRefresh").addEventListener("click", function(){ loadDiag(); loadSysRaw(); loadAppLog(); });
@@ -5992,20 +5963,20 @@
   $("selfTestBtn").addEventListener("click", function(){
     var btn = this;
     btn.disabled = true;
-    btn.textContent = L("بيشغّل…", "running…");
+    btn.textContent = T("k398");
     $("selfTestNote").textContent = "";
     fetch("/api/wan/selftest")
       .then(function(r){ return r.json(); })
       .then(function(d){
         btn.disabled = false;
-    btn.textContent = L("شغّل الفحص الذاتي", "run the self-test");
+    btn.textContent = T("k399");
         if(d && d.error){ $("selfTestNote").textContent = d.error; return; }
         renderSelfTest(d);
       })
       .catch(function(){
         btn.disabled = false;
-    btn.textContent = L("شغّل الفحص الذاتي", "run the self-test");
-    $("selfTestNote").textContent = L("الفحص الذاتي فشل", "the self-test failed");
+    btn.textContent = T("k399");
+    $("selfTestNote").textContent = T("k400");
       });
   });
 
@@ -6014,9 +5985,9 @@
     if(!btn) return;
     var ifindex = btn.getAttribute("data-bind");
     var lineId = $("diagLine").value;
-    if(!lineId){ toast(L("اختار الخط الأول من القائمة فوق", "Pick the line from the list above first"), false); return; }
+    if(!lineId){ toast(T("k401"), false); return; }
     btn.disabled = true;
-    btn.textContent = L("بيربط…", "linking…");
+    btn.textContent = T("k402");
     fetch("/api/wan/lines/" + lineId + "/rebind", {
       method:"POST", headers:{"Content-Type":"application/json"},
       body: JSON.stringify({ifindex: Number(ifindex)})
@@ -6024,41 +5995,41 @@
       .then(function(r){ return r.json(); })
       .then(function(d){
         btn.disabled = false;
-    btn.textContent = L("اربط الخط هنا", "link the line here");
+    btn.textContent = T("k338");
         if(d && d.error){ toast(d.error, false); return; }
-        toast(L("الخط اتربط بـ ifIndex " + ifindex + " — هيتقرا في الدورة الجاية", "Line linked to ifIndex " + ifindex + " — it will be read next cycle"), true);
+        toast(T("wan.linked", {ifindex: ifindex}), true);
         load();
         loadDiag();
       })
       .catch(function(){
         btn.disabled = false;
-    btn.textContent = L("اربط الخط هنا", "link the line here");
-        toast(L("مش قادر أربط دلوقتي", "Cannot link right now"), false);
+    btn.textContent = T("k338");
+        toast(T("k403"), false);
       });
   });
 
   $("netCheckBtn").addEventListener("click", function(){
     var btn = this;
     btn.disabled = true;
-    btn.textContent = L("بيفحص…", "checking…");
+    btn.textContent = T("k404");
     fetch("/api/net/check", {method:"POST", headers:{"Content-Type":"application/json"}, body:"{}"})
       .then(function(r){ return r.json(); })
       .then(function(d){
         btn.disabled = false;
-    btn.textContent = L("افحص الإنترنت", "check the internet");
+    btn.textContent = T("k405");
         if(d && d.verdict && d.verdict.text){
           toast(d.verdict.text, !!(d.verdict.state === "up"));
         } else if(d && d.ok){
-          toast(L("الإنترنت شغال", "The internet is up"), true);
+          toast(T("k406"), true);
         } else {
-          toast(L("الإنترنت مش راد" + (d && d.detail ? ": " + d.detail : ""), "The internet is not answering" + (d && d.detail ? ": " + d.detail : "")), false);
+          toast(T(d && d.detail ? "wan.noInternetDetail" : "wan.noInternet", {why: d && d.detail}), false);
         }
         load();
       })
       .catch(function(){
         btn.disabled = false;
-        btn.textContent = L("افحص الإنترنت", "check the internet");
-        toast(L("مش قادر أفحص دلوقتي", "Cannot check right now"), false);
+        btn.textContent = T("k405");
+        toast(T("k407"), false);
       });
   });
 
@@ -6072,11 +6043,11 @@
     if(btn.getAttribute("data-act") === "wedit"){
       openWanModal(line);
     } else if(btn.getAttribute("data-act") === "wdel"){
-      if(confirm(L("متأكد إنك عايز تحذف «" + line.name + "»؟ الأحداث القديمة هتفضل في السجل.", "Delete \"" + line.name + "\"? The old events stay in the log."))){
+      if(confirm(T("line.confirmDelete", {name: line.name}))){
         fetch("/api/wan/lines/" + encodeURIComponent(id), {method:"DELETE"})
           .then(function(r){ return r.json(); })
-          .then(function(){ toast(L("تم حذف الخط", "Line deleted"), true); load(); })
-          .catch(function(){ toast(L("مش قادر أحذف، جرّب تاني", "Could not delete, try again"), false); });
+          .then(function(){ toast(T("k408"), true); load(); })
+          .catch(function(){ toast(T("k324"), false); });
       }
     }
   });
@@ -6100,10 +6071,10 @@
       .then(function(r){ return r.json().then(function(d){ return {ok:r.ok, d:d}; }); })
       .then(function(res){
         if(!res.ok){ toast(res.d.error || "مش قادر أحفظ الترتيب", false); }
-        else { toast(L("تم حفظ الترتيب", "Order saved"), true); }
+        else { toast(T("k409"), true); }
         load();
       })
-      .catch(function(){ toast(L("مش قادر أحفظ الترتيب", "Could not save the order"), false); load(); });
+      .catch(function(){ toast(T("k410"), false); load(); });
   }
 
   $("hostChips").addEventListener("click", function(e){
@@ -6128,10 +6099,10 @@
       .then(function(r){ return r.json(); })
       .then(function(d){
         btn.disabled = false;
-        if(d && d.ok){ toast(L("اتعاد تشغيل حلقة الفحص", "The check loop restarted"), true); load(); }
-        else { toast((d && d.message) || L("مش قادر أعيد تشغيل الفحص", "Could not restart the check"), false); }
+        if(d && d.ok){ toast(T("k411"), true); load(); }
+        else { toast((d && d.message) || T("k412"), false); }
       })
-      .catch(function(){ btn.disabled = false; toast(L("مش قادر أعيد تشغيل الفحص", "Could not restart the check"), false); });
+      .catch(function(){ btn.disabled = false; toast(T("k412"), false); });
   }
 
   $("loopLine").addEventListener("click", function(e){
@@ -6147,18 +6118,18 @@
       .then(function(r){ return r.json(); })
       .then(function(d){
         btn.disabled = false;
-        if(d && d.ok){ toast(L("اتعاد تشغيل حلقة الفحص", "The check loop restarted"), true); load(); }
+        if(d && d.ok){ toast(T("k411"), true); load(); }
         else { toast((d && d.message) || "مش قادر أعيد تشغيل الفحص", false); }
       })
-      .catch(function(){ btn.disabled = false; toast(L("مش قادر أعيد تشغيل الفحص", "Could not restart the check"), false); });
+      .catch(function(){ btn.disabled = false; toast(T("k412"), false); });
   });
 
   $("orderReset").addEventListener("click", function(){
-    if(!confirm(L("ترجّع ترتيب الأجهزة زي ما اتضافت؟", "Put the devices back in the order they were added?"))) return;
+    if(!confirm(T("k413"))) return;
     fetch("/api/hosts/order/reset", {method:"POST", headers:{"Content-Type":"application/json"}, body:"{}"})
       .then(function(r){ return r.json(); })
-      .then(function(){ toast(L("تم رجوع الترتيب الأصلي", "Original order restored"), true); load(); })
-      .catch(function(){ toast(L("مش قادر أرجّع الترتيب", "Could not restore the order"), false); });
+      .then(function(){ toast(T("k414"), true); load(); })
+      .catch(function(){ toast(T("k415"), false); });
   });
 
   // ---------- v1.5.9: تعليم كمقروء / تحديد الكل / حذف المحدد ----------
@@ -6187,33 +6158,32 @@
   if($("logMarkRead")) $("logMarkRead").addEventListener("click", function(){
     var ids = logSelected();
     if(!ids.length){
-      toast(L("اختار حادثة الأول", "Select an incident first"), false, "info");
+      toast(T("k416"), false, "info");
       return;
     }
     fetch("/api/incidents/read", {method:"POST", headers:{"Content-Type":"application/json"},
       body: JSON.stringify({ids: ids})})
       .then(function(){ logRefresh(); })
-      .catch(function(){ toast(L("مقدرتش أعلّم الحوادث", "Could not mark them"), false); });
+      .catch(function(){ toast(T("k417"), false); });
   });
   if($("logDelSel")) $("logDelSel").addEventListener("click", function(){
     var ids = logSelected();
     if(!ids.length){
-      toast(L("اختار حادثة الأول", "Select an incident first"), false, "info");
+      toast(T("k416"), false, "info");
       return;
     }
-    var msg = L("هيتمسح " + ids.length + " حادثة من السجل نهائيًا.\n\nالأجهزة وإعداداتها مش هتتأثر.",
-                "This deletes " + ids.length + " incident(s) from the log for good.\n\nDevices and their settings are not affected.");
+    var msg = T("log.confirmClear", {n: ids.length});
     if(!confirm(msg)) return;
     fetch("/api/incidents/delete", {method:"POST", headers:{"Content-Type":"application/json"},
       body: JSON.stringify({ids: ids})})
       .then(function(r){ return r.json(); })
       .then(function(res){
         if(res && res.skipped_open){
-          toast(L("الحوادث اللي لسه مفتوحة مش بتتمسح", "Still-open incidents are kept"), false, "info");
+          toast(T("k418"), false, "info");
         }
         logRefresh();
       })
-      .catch(function(){ toast(L("مقدرتش أحذف", "Could not delete"), false); });
+      .catch(function(){ toast(T("k419"), false); });
   });
 
   // مسح أحداث الخطوط: بيمسح جدول الأحداث بس. إعدادات الخطوط وعداداتها
@@ -6221,24 +6191,21 @@
   $("wanEvClearBtn").addEventListener("click", function(){
     var count = (wan.events || []).length;
     if(!count){
-      toast(L("مفيش أحداث تتمسح", "No events to delete"), false, "info");
+      toast(T("k420"), false, "info");
       return;
     }
-    if(!confirm(L("هيمسح " + count + " حدث من جدول «آخر أحداث الخطوط» نهائيًا.\n\n" +
-                  "إعدادات الخطوط والعدادات ومتابعة التحويل مش هتتأثر.",
-                  "This deletes " + count + " events from the Latest line events table for good.\n\n" +
-                  "The line settings, the counters and the transfer checks are not affected."))) return;
+    if(!confirm(T("ev.confirmClear", {n: count}))) return;
     var btn = this;
     btn.disabled = true;
     fetch("/api/wan/events/clear", {method:"POST", headers:{"Content-Type":"application/json"}, body:"{}"})
       .then(function(r){ return r.json(); })
       .then(function(d){
         btn.disabled = false;
-        if(d && d.error){ toast(L("مش قادر أمسح الأحداث: " + d.error, "Could not clear the events: " + d.error), false); return; }
-        toast(L("اتمسح " + ((d && d.removed) || 0) + " حدث من جدول الخطوط", "Cleared " + ((d && d.removed) || 0) + " event(s) from the lines table"), true);
+        if(d && d.error){ toast(T("ev.clearFailed", {why: d.error}), false); return; }
+        toast(T("ev.cleared", {n: (d && d.removed) || 0}), true);
         load();
       })
-      .catch(function(){ btn.disabled = false; toast(L("مش قادر أمسح الأحداث", "Could not clear the events"), false); });
+      .catch(function(){ btn.disabled = false; toast(T("k421"), false); });
   });
 
   $("grid").addEventListener("dragstart", function(e){
@@ -6318,11 +6285,11 @@
     })
       .then(function(r){ return r.json().then(function(d){ return {ok:r.ok, d:d}; }); })
       .then(function(res){
-        if(!res.ok){ toast(res.d.error || L("مش قادر أحفظ الترتيب", "could not save the order"), false); }
-        else { toast(L("تم حفظ الترتيب", "order saved"), true); }
+        if(!res.ok){ toast(res.d.error || T("k422"), false); }
+        else { toast(T("k423"), true); }
         load();
       })
-      .catch(function(){ toast(L("مش قادر أحفظ الترتيب", "could not save the order"), false); load(); });
+      .catch(function(){ toast(T("k422"), false); load(); });
   }
 
   $("homeList").addEventListener("dragstart", function(e){
@@ -6470,10 +6437,10 @@
 
   // ---------- جلب المحادثات اللي البوت شافها (جديد في 1.5.7) ----------
   function tgKindLabel(kind){
-    if(kind === "group") return L("جروب", "Group");
-    if(kind === "channel") return L("قناة", "Channel");
-    if(kind === "private") return L("خاص", "Private");
-    return L("تاني", "Other");
+    if(kind === "group") return T("k424");
+    if(kind === "channel") return T("k425");
+    if(kind === "private") return T("k426");
+    return T("k427");
   }
 
   function renderTgChats(chats){
@@ -6485,8 +6452,8 @@
       else privs.push(chats[i]);
     }
     var packs = [
-      [groups, L("جروبات وقنوات — دي اللي البوت بيبعت عليها للشركة", "Groups and channels - these are where the bot posts for the company")],
-      [privs, L("محادثات خاصة — لو اخترت واحدة، الرسائل هتوصلك في الخاص", "Private chats - pick one and the messages go to that DM")]
+      [groups, T("k428")],
+      [privs, T("k429")]
     ];
     for(var p=0;p<packs.length;p++){
       var list = packs[p][0];
@@ -6500,13 +6467,13 @@
         b.type = "button";
         b.className = "tg-chat";
         b.setAttribute("data-chat-id", String(c.id));
-        b.setAttribute("title", L("حط الرقم ده في خانة الـChat ID", "Put this id in the Chat ID field"));
+        b.setAttribute("title", T("k430"));
         var kind = document.createElement("span");
         kind.className = "tkind " + (c.type === "private" ? "prv" : (c.type === "group" ? "grp" : ""));
         kind.textContent = tgKindLabel(c.type);
         var nm = document.createElement("span");
         nm.className = "tname";
-        nm.textContent = c.title || L("بدون اسم", "No name");
+        nm.textContent = c.title || T("k431");
         var id = document.createElement("span");
         id.className = "tid";
         id.textContent = String(c.id);
@@ -6515,7 +6482,7 @@
           $("sTgChat").value = this.getAttribute("data-chat-id");
           var note = $("tgChatsNote");
           note.className = "tg-msg ok";
-          note.textContent = L("الرقم اتحط في الخانة — اضغط حفظ عشان يتثبت.", "The id is in the field - press Save to keep it.");
+          note.textContent = T("k432");
           var all = box.querySelectorAll(".tg-chat");
           for(var z=0;z<all.length;z++) all[z].classList.toggle("on", all[z] === this);
         });
@@ -6531,7 +6498,7 @@
     box.classList.add("hidden");
     box.innerHTML = "";
     note.className = "tg-msg";
-    note.textContent = L("بجيب المحادثات… (ابعت رسالة في الجروب الأول لو لسه مش ظاهر)", "Fetching the chats... (send a message in the group first if it is not there yet)");
+    note.textContent = T("k433");
     var body = {};
     var typed = $("sTgToken").value.trim();
     if(typed) body.token = typed;
@@ -6541,25 +6508,23 @@
         btn.disabled = false;
         if(!res.ok || !res.d.ok){
           note.className = "tg-msg bad";
-          note.textContent = "✗ " + (res.d.detail || L("مش قادر أجيب المحادثات", "Could not fetch the chats"));
+          note.textContent = "✗ " + (res.d.detail || T("k434"));
           return;
         }
         var chats = res.d.chats || [];
         if(!chats.length){
           note.className = "tg-msg bad";
-          note.textContent = L("مفيش محادثات ظاهرة — ابعت رسالة في الجروب (أو /start في الخاص) وبعدين جرّب تاني.",
-                               "No chats yet - send a message in the group (or /start in the DM), then try again.");
+          note.textContent = T("k435");
           return;
         }
         note.className = "tg-msg ok";
-        note.textContent = L("البوت شاف " + chats.length + " محادثة. اختار واحدة.",
-                             "The bot can see " + chats.length + " chat(s). Pick one.");
+        note.textContent = T("tg.chats", {n: chats.length});
         renderTgChats(chats);
       })
       .catch(function(){
         btn.disabled = false;
         note.className = "tg-msg bad";
-        note.textContent = L("مش قادر أوصل للسيرفر", "Cannot reach the server");
+        note.textContent = T("k234");
       });
   });
 
@@ -6568,7 +6533,7 @@
     var msg = $("tgTestMsg");
     btn.disabled = true;
     msg.className = "tg-msg";
-    msg.textContent = L("بيبعت…", "Sending…");
+    msg.textContent = T("k436");
     fetch("/api/telegram/test", {method:"POST", headers:{"Content-Type":"application/json"}, body:"{}"})
       .then(function(r){ return r.json().then(function(d){ return {ok:r.ok, d:d}; }); })
       .then(function(res){
@@ -6578,638 +6543,17 @@
       })
       .catch(function(){
         btn.disabled = false;
-        msg.textContent = L("مش قادر أوصل للسيرفر", "Cannot reach the server");
+        msg.textContent = T("k234");
         msg.className = "tg-msg bad";
       });
   });
 
   // ---------- الترجمة (عربي/إنجليزي) ----------
-  var I18N = {
-    "ده آخر اللي اتكتب في": "This is the latest written to",
-    ". لو حاجة فشلت، السبب الحقيقي بيبقى هنا.": ". If something failed, the real reason shows up here.",
-    " (اتبعت)": " (sent)",
-    " (اتربطت بخط: ": " (linked to a line: ",
-    " (اتعاد ": " (restarted ",
-    " (فشلت: ": " (failed: ",
-    " · آخر دورة: ": " · last cycle: ",
-    " · آخر رسالة ": " · last message ",
-    " · أحداث تحويل/لينك: ": " · failover/link events: ",
-    " · أخطاء: ": " · errors: ",
-    " · الإحصاء من ": " · stats since ",
-    " · الباقي لوجات عادية مش بتتحسب": " · the rest are plain logs and are not counted",
-    " · الجهاز: ": " · device: ",
-    " · الفاصل ": " · interval ",
-    " · دورات: ": " · cycles: ",
-    " آخر خطأ: <span class='mono'>": " Last error: <span class='mono'>",
-    " ثانية": " sec",
-    " ثانية، تنبيه واحد كل ": " seconds, one alert every ",
-    " جهاز": " device(s)",
-    " جهاز في ": " device(s) on ",
-    " جهاز واقع دلوقتي:</b> ": " device(s) down right now:</b> ",
-    " جهاز واقع دلوقتي:": " device(s) down right now:",
-    " حادثة لسه مفتوحة (جهاز واقع دلوقتي) وهتفضل زي ما هي، ": " incident(s) still open (device down right now) will stay as they are, ",
-    " حادثة مفتوحة فضلت": " open incident(s) were kept",
-    " حادثة من السجل": " incident(s) from the log",
-    " حادثة منتهية من السجل نهائيًا.\n\n": " closed incident(s) from the log permanently.\n\n",
-    " حدث من جدول «آخر أحداث الخطوط» نهائيًا.\n\n": " event(s) from the latest line events table permanently.\n\n",
-    " حدث من جدول الخطوط": " event(s) from the lines table",
-    " خط مربوط بواجهة مش موجودة على الجهاز": " line(s) are linked to an interface that is not on the device",
-    " خلال ": " in ",
-    " دقيقة": " min",
-    " دقيقة و": " min ",
-    " رجع اشتغل": " is back up",
-    " رسالة": " message(s)",
-    " رسالة وصلت": " messages received",
-    " ساعة": " h",
-    " ساعة و": " h ",
-    " فحص": " checks",
-    " مرة ورا بعض</b>": " times in a row</b>",
-    " مرة)": "x)",
-    " مضاف بالفعل": " already added",
-    " من": " of ",
-    " من ": " of ",
-    " واجهة — دوس على الصف اللي عايزه": " interface(s) — click the row you want",
-    " وقع — مفيش رد": " went down — no reply",
-    " يوم": " d",
-    " يوم و": " d ",
-    " — شوف lanmonitoring.log جنب الأداة.": " — see lanmonitoring.log next to the tool.",
-    " — منهم ": " — of which ",
-    " — هيتقرا في الدورة الجاية": " — it will be read on the next cycle",
-    "+ إضافة جهاز": "+ Add device",
-    "+ إضافة خط": "+ Add line",
-    "514 محتاج تشغيل الأداة كمسؤول. لو مش عارف، خليه 5514 وحدده في الفايروول.": "514 needs the tool to run as administrator. If unsure, keep 5514 and set it on the firewall.",
-    ":</b> الأجهزة مش بتتفحص دلوقتي، ": ":</b> devices are not being checked right now, ",
-    "</b> كل ": "</b> every ",
-    "<b style=\"color:#ff9b9b\">فشلت ": "<b style=\"color:#ff9b9b\">Failed ",
-    "HTTP (صفحة)": "HTTP (page)",
-    "Lan Monitoring — مراقبة الأجهزة والسيرفرات": "Lan Monitoring — Device & server monitoring",
-    "SNMP مقفول — ظبطه من الإعدادات": "SNMP is off — set it up in Settings",
-    "TCP (بورت)": "TCP (port)",
-    "syslog على UDP <b>": "syslog on UDP <b>",
-    "syslog مقفول": "syslog is off",
-    "»؟": "\"?",
-    "»؟ الأحداث القديمة هتفضل في السجل.": "\"? Old events stay in the log.",
-    "آخر أحداث الخطوط": "Latest line events",
-    "آخر إرسال فشل: ": "Last send failed: ",
-    "آخر إرسال نجح: ": "Last send succeeded: ",
-    "آخر الرسائل الخام زي ما وصلت بالظبط، والحكم على كل واحدة:": "The latest raw messages exactly as received, with the verdict on each:",
-    "آخر حدث تحويل: ": "Last failover event: ",
-    "آخر خطأ: <span class='mono'>": "Last error: <span class='mono'>",
-    "آخر فحص ": "Last check ",
-    "آخر قراءة ": "Last read ",
-    "آخر قراءة فشلت ": "Last read failed ",
-    "آخر قراءة ناجحة من الفايروول: ": "Last successful read from the firewall: ",
-    "آخر قراءة: ": "Last read: ",
-    "آخر محاولة تنبيه: ": "Last alert attempt: ",
-    "آخر نجاح ": "Last success ",
-    "أخطاء عالية": "High errors",
-    "أقل حاجة 5 ثواني، الافتراضي 30.": "Minimum 5 seconds, default 30.",
-    "أقل مدة انقطاع قبل التنبيه (ثانية)": "Minimum outage before alerting (seconds)",
-    "أول ما جهاز يقع ويتسجل في الفحوصات، الحادثة هتظهر هنا بوقت الوقوع ووقت الرجوع والمدة.": "As soon as a device goes down and it is recorded, the incident appears here with the down time, the back time and the duration.",
-    "أول ما خط يقع أو يرجع، أو الفايروول يبعت رسالة تحويل، الحدث هيظهر هنا.": "As soon as a line goes down or comes back, or the firewall sends a failover message, the event appears here.",
-    "أي جهاز بيرد أبطأ من الرقم ده بيتحسب «بطيء». الافتراضي 300.": "Any device responding slower than this counts as \"slow\". Default 300.",
-    "إجمالي الأجهزة": "Total devices",
-    "إضافة المحدد": "Add selected",
-    "إضافة المحدد (": "Add selected (",
-    "إضافة جهاز": "Add device",
-    "إضافة خط إنترنت": "Add internet line",
-    "إعدادات الخطوط والعدادات ومتابعة التحويل مش هتتأثر.": "Line settings, counters and failover monitoring are not affected.",
-    "إغلاق": "Close",
-    "إلغاء": "Cancel",
-    "ابدأ الاكتشاف": "Start discovery",
-    "ابعت رسالة تجربة": "Send a test message",
-    "ابعت رسالة على تليجرام لما جهاز يقع أو يرجع": "Send a Telegram message when a device goes down or comes back",
-    "اتبعتت": "Sent",
-    "اتعاد تشغيل حلقة الفحص": "The check loop was restarted",
-    "اتمسح ": "Cleared ",
-    "اختار الخط الأول من القائمة فوق": "Pick a line from the list above first",
-    "اختار الواجهة من الفايروول، وسمّي الخط، وحدّد الكلمات اللي بتظهر في رسائل Sophos عشان كل رسالة تتسجل على الخط الصح.": "Pick the interface from the firewall, name the line, and set the keywords that appear in Sophos messages so each message is recorded on the right line.",
-    "اختياري": "Optional",
-    "اربط الخط هنا": "Link the line here",
-    "استقبل رسائل الفايروول (واقع · رجع · تحويل)": "Receive firewall messages (down · back · failover)",
-    "استقبلنا ": "Received ",
-    "اسحبني للترتيب": "Drag me to reorder",
-    "اسحب الصف لتغيير الترتيب": "Drag the row to reorder",
-    "تم حفظ الترتيب": "Order saved",
-    "مش قادر أحفظ الترتيب": "Could not save the order",
-    "اسم الجهاز": "Device name",
-    "اسم الخط": "Line name",
-    "اضغط «+ إضافة خط»": "Press \"+ Add line\"",
-    "اعمل ping على الإنترنت نفسه (مش الراوتر)": "Ping the internet itself (not the router)",
-    "افتراضي: عنوان الفايروول من الإعدادات": "Default: the firewall address from settings",
-    "افحص الإنترنت": "Check internet",
-    "افحص الإنترنت نفسه، مش اللينك بس": "Check the internet itself, not just the link",
-    "اقرأ حالة الخطوط بالـSNMP (v2c)": "Read line status over SNMP (v2c)",
-    "اقرأ واجهات الفايروول (SNMP)": "Read the firewall interfaces (SNMP)",
-    "اقرأ واجهات الفايروول واختار واجهة الأول": "Read the firewall interfaces and pick an interface first",
-    "اكتب اسم للخط": "Enter a name for the line",
-    "اكتب اسم واضح، والعنوان (IP أو دومين)، ونوع الفحص.": "Enter a clear name, the address (IP or domain) and the check type.",
-    "اكتشاف الأجهزة": "Discover devices",
-    "تعليم كمقروء": "Mark as read",
-    "تحديث الآن": "Refresh now",
-    "حذف المحدد": "Delete selected",
-    "تحديد الكل": "Select all",
-    "إضافة جهاز": "Add device",
-    "إضافة خط": "Add line",
-    "اكتشاف الأجهزة على الشبكة": "Discover devices on the network",
-    "الأجهزة": "Devices",
-    "الأجهزة وإعداداتها مش هتتأثر.": "Devices and their settings are not affected.",
-    "الأداة بتعمل ping للهدف ده كل دورة، عشان تعرف الراوتر نفسه حي ولا لأ (مختلف عن SNMP).": "The tool pings this target every cycle to know whether the router itself is alive (separate from SNMP).",
-    "الأداة بتفحص من الجهاز اللي شغالة عليه. لو الأجهزة في شبكة الشركة، شغّلها من جهاز جوّه نفس الشبكة.": "The tool checks from the machine it runs on. If the devices are on the company network, run it from a machine inside that network.",
-    "🪟 البدء مع ويندوز": "🪟 Start with Windows",
-    "البدء مع ويندوز": "Start with Windows",
-    "لما يكون شغال، الأداة بتبدأ لوحدها مع ويندوز وبتفتح صفحة المراقبة في المتصفح. بيتغيّر فورًا من غير «حفظ الإعدادات»، ولو مسحت الاختصار من فولدر Startup بيتقفل لوحده.": "When this is on, the app starts with Windows and opens the monitoring page in the browser. It applies immediately, without Save settings; deleting the shortcut from the Startup folder turns it off.",
-    "🗄️ نسخة احتياطية": "🗄️ Backup",
-    "النسخة بتشمل الأجهزة والإعدادات وخطوط الإنترنت وسجل الانقطاعات. تقدر تنقلها لأي جهاز تاني بنفس الإصدار أو أحدث.": "The backup holds the devices, settings, internet lines and the incident log. You can move it to another machine on the same or a newer version.",
-    "تصدير نسخة احتياطية": "Export backup",
-    "استيراد نسخة": "Import backup",
-    "ملف واحد فيه الأجهزة والإعدادات وخطوط الإنترنت وسجل الانقطاعات. باسورد لوحة التحكم بيتشمل، فبعد الاستيراد بتدخل بنفس الباسورد.": "One file with the devices, settings, internet lines and the incident log. The dashboard password is included, so after importing you sign in with the same password.",
-    "ضمّن توكن بوت تليجرام": "Include the Telegram bot token",
-    "لو مقفول، الملف مش هيبقى فيه التوكن ولا Chat ID ولا مفتاح تشغيل التنبيهات، والجهاز اللي بيستورد بيسيب قيمه زي ما هي.": "When off, the file holds no token, no Chat ID and no alert switch, and the importing machine keeps its own values.",
-    "ضمّن إعدادات Sophos / SNMP": "Include the Sophos / SNMP settings",
-    "الـcommunity والعنوان والبورت وفاصل القراءة. لو مقفول، الإعدادات دي بتفضل زي ما هي على الجهاز اللي بيستورد.": "The community, address, port and poll interval. When off, those settings stay as they are on the importing machine.",
-    "حماية الملف بباسورد": "Password-protect the file",
-    "الملف بيتشفّر بمفتاح مشتق من الباسورد (ChaCha20-Poly1305). من غير الباسورد مفيش حد يقدر يفتحه، والباسورد نفسه مش بيتحفظ ولا بيتسجل في أي لوج.": "The file is encrypted with a key derived from the password (ChaCha20-Poly1305). Without the password nobody can open it, and the password itself is never stored or logged.",
-    "الباسورد": "Password",
-    "الباسورد تاني": "Password again",
-    "8 حروف على الأقل. لو نسيت الباسورد مفيش طريقة ترجّع الملف — مفيش استرجاع.": "At least 8 characters. If you forget it there is no way back into the file — no recovery.",
-    "الملف مش مشفّر: أي حد يفتحه هيشوف كل اللي جوّاه، بما فيه أي إعدادات حسّاسة.": "The file is not encrypted: anyone who opens it sees everything inside, including any sensitive settings.",
-    "تنزيل النسخة": "Download the backup",
-    "الملف بيتفحص الأول، وبعدين بيبان لك بالظبط إيه اللي هيتغيّر وإيه اللي هيفضل زي ما هو. مفيش حاجة بتتكتب قبل ما تأكد.": "The file is checked first, then you see exactly what changes and what stays as it is. Nothing is written before you confirm.",
-    "ملف النسخة": "Backup file",
-    "باسورد الملف (لو محمي)": "File password (if protected)",
-    "لو الملف مش محمي بباسورد، سيبه فاضي.": "If the file is not password protected, leave this empty.",
-    "فاهم إن بيانات الأداة الحالية هتتغيّر، وعندي نسخة منها محفوظة في فولدر backups": "I understand the app's current data will change, and a copy of it is saved in the backups folder",
-    "فحص الملف": "Check the file",
-    "استيراد": "Import",
-    "الإصدار 1.7.5": "Version 1.7.5",
-    "نسخة احتياطية واستعادة": "Backup & Restore",
-    "♻️ استعادة": "♻️ Restore",
-    "من ملف نسخة احتياطية: الملف بيتفحص الأول، وبيبان لك إيه اللي هيتغيّر وإيه اللي هيفضل زي ما هو، ومفيش حاجة بتتكتب قبل ما تأكد.": "From a backup file: the file is checked first, then you see exactly what changes and what stays as it is. Nothing is written before you confirm.",
-    "استعادة من ملف": "Restore from a file",
-    "⚠️ استرجاع إعدادات المصنع": "⚠️ Restore factory default",
-    "بيمسح اللي تختاره من الأجهزة والسجلات وخطوط الإنترنت والإعدادات. الباسورد مش بيتلمس، ولو مش هياخد نسخة احتياطية الأول البيانات دي مش هترجع تاني.": "Deletes whichever of the devices, logs, internet lines and settings you tick. The password is left alone, and without a backup first this data cannot be recovered.",
-    "استرجاع إعدادات المصنع": "Restore factory default",
-    "علّم على اللي عايز يمسحه. الباسورد مش بيتلمس، ولوحة التحكم تفضل محمية زي ما هي.": "Tick what you want deleted. The password is left alone and the dashboard stays protected.",
-    "الأجهزة": "Devices",
-    "خطوط الإنترنت": "Internet lines",
-    "السجلات (الانقطاعات وسجل القراءات)": "Logs (incidents and readings)",
-    "الإعدادات (اللغة والثيم وتليجرام وSNMP)": "Settings (language, theme, Telegram and SNMP)",
-    "مسح كل الداتا": "Delete all data",
-    "حماية النسخة التلقائية بباسورد": "Protect the automatic backup with a password",
-    "الباسورد تاني": "Password again",
-    "8 حروف على الأقل. الباسورد بيتحفظ على الجهاز ده عشان النسخة تشتغل لوحدها في ميعادها، وبيحمي الملف لما يطلع من الجهاز. لو نسيته، الملف مش هيتفتح تاني — مفيش استرجاع.": "At least 8 characters. The password is kept on this machine so the backup can run on its own, and it protects the file when it leaves the machine. If you forget it, the file cannot be opened again - there is no recovery.",
-    "فيه باسورد محفوظ. سيبه فاضي عشان تفضل على نفس الباسورد، أو اكتب واحد جديد.": "A password is saved. Leave this empty to keep it, or type a new one.",
-    "خد نسخة احتياطية قبل المسح": "Take a backup before wiping",
-    "اكتب RESTORE عشان تأكد": "Type RESTORE to confirm",
-    "امسح اللي مختار": "Wipe what is ticked",
-    "📁 اختيار فولدر": "📁 Pick a folder",
-    "استخدم الفولدر ده": "Use this folder",
-    "↑ فوق": "↑ Up",
-    "(اختار سواقة أو فولدر)": "(pick a drive or a folder)",
-    "مفيش فولدرات جوّه الفولدر ده.": "No folders inside this one.",
-    "مش قادر أقرا الفولدر ده.": "Could not read that folder.",
-    "بقرا…": "Reading…",
-    "نزّل التسطيبة": "Download the setup",
-    "بتنزل في فولدر التحميلات. افتحها بالدبل كليك، وهي اللي بتوقف الخدمة وتبدّل الملفات في نفس الفولدر.": "It goes to your Downloads folder. Open it with a double-click: the setup stops the service and replaces the files in the same folder.",
-    "إيقاف مؤقت (صيانة)": "Pause (maintenance)",
-    "٣٠ دقيقة": "30 minutes",
-    "ساعة": "1 hour",
-    "٤ ساعات": "4 hours",
-    "إيقاف يدوي": "Pause manually",
-    "تشغيل الآن": "Start now",
-    "🔁 التنبيه المتكرر والملخص اليومي": "🔁 Repeated alert and daily digest",
-    "نبّهني تاني كل شوية والجهاز لسه واقع": "Alert me again while the device stays down",
-    "رسالة تليجرام متكررة كل الفترة اللي تحت لحد ما الجهاز يرجع، ورسالة الرجوع فيها مدة الانقطاع.": "A repeated Telegram message every interval below until the device comes back, and the recovery message carries the outage length.",
-    "كل كام دقيقة": "Every how many minutes",
-    "أقل حاجة ٥ دقايق، والافتراضي ٣٠.": "Five minutes at least, 30 by default.",
-    "ملخص يومي على تليجرام": "A daily digest on Telegram",
-    "الأجهزة الواقعة، انقطاعات آخر ٢٤ ساعة، متوسط التأخير، وحالة الخطوط.": "Devices down, incidents in the last 24 hours, average latency and the line states.",
-    "وقت الملخص": "Digest time",
-    "🗓️ نسخة لوحدها (كل يوم أو كل أسبوع)": "🗓️ A backup on its own (daily or weekly)",
-    "خد نسخة لوحدها في الميعاد": "Take a backup on its own on schedule",
-    "بتتكتب في الفولدر اللي تختاره بنفس اسم ملف التصدير اليدوي، وبتشيل الأقدم منها بس — أي ملف تاني في الفولدر مش بيتلمس.": "It is written into the folder you pick with the manual export's file name, and it only removes the older ones it wrote; any other file in that folder is left alone.",
-    "الفولدر": "Folder",
-    "اختار…": "Pick…",
-    "كل قد إيه": "How often",
-    "كل أسبوع": "Every week",
-    "كل يوم": "Every day",
-    "اليوم": "Day",
-    "الساعة": "Time",
-    "الساعة (كل يوم)": "Time (daily)",
-    "عدد النسخ اللي تتحفظ": "How many backups to keep",
-    "لما العدد يزيد، بتتشال أقدم نسخة هي اللي كتبتها الأداة.": "When the count goes over, the oldest one the tool wrote is removed.",
-    "ضمّن توكن بوت تليجرام والـChat ID": "Include the Telegram bot token and the chat id",
-    "لو مقفول، النسخة بتطلع من غير التوكن والـChat ID، ومفيش واحد منهم بيرجع من الملف. مقفول افتراضيًا.": "When off, the backup carries no token and no chat id, and neither comes back from a file. Off by default.",
-    "العنوان والـcommunity والبورت وفاصل القراءة وإعدادات syslog. لو مقفول، الإعدادات دي ما بتطلعش في الملف، والجهاز اللي بيستورد بيسيب قيمه زي ما هي. مقفول افتراضيًا.": "The host, community, port, poll interval and the syslog settings. When off they stay out of the file, and the importing machine keeps its own values. Off by default.",
-    "اعمل نسخة دلوقتي": "Make a backup now",
-    "زمن الاستجابة": "Response time",
-    "الانقطاعات في نفس الفترة": "Incidents in the same period",
-    "يوم": "Day",
-    "أسبوع": "Week",
-    "شهر": "Month",
-    "اقفل القائمة أو افتحها": "Collapse or expand the menu",
-    "حجم الكروت": "Card size",
-    "صغير": "Small",
-    "متوسط": "Medium",
-    "كبير": "Large",
-    "بيغيّر عدد الأعمدة وارتفاع الكروت، وبيتحفظ مع باقي الإعدادات.": "Changes the number of columns and the card height; saved with the other settings.",
-    "الإعدادات": "Settings",
-    "الإعدادات دي بتتطبق على كل الأجهزة.": "These settings apply to every device.",
-    "الإنترنت شغال": "Internet is up",
-    "الإنترنت مش راد": "The internet is not responding",
-    "الإنترنت واقع (فحص الأداة)": "Internet down (tool check)",
-    "الإنترنت واقع على الشبكة (اللينك نفسه شغال)": "Internet is down on the network (the link itself is up)",
-    "الاسم": "Name",
-    "الافتراضي عناوين جوجل ومايكروسوفت المعروفة. أول عنوان ينجح كفاية.": "Defaults are the well-known Google and Microsoft targets. The first one that succeeds is enough.",
-    "الاكتشاف فشل، جرّب تاني": "Discovery failed, try again",
-    "البورت (اختياري)": "Port (optional)",
-    "البيانات محفوظة في": "Data is stored in",
-    "التبديل بيتطبق فورًا وبيتحفظ.": "The change applies immediately and is saved.",
-    "التجربة بتستخدم البيانات المحفوظة، يعني احفظ الإعدادات الأول وبعدين جرّب.": "The test uses the saved values, so save the settings first, then test.",
-    "الترتيب بيتقفل وانت بتفلتر": "Order is locked while filtering",
-    "التنبيه مش بيطلع غير لما الفشل يفضل مستمر المدة دي كمان.": "The alert only fires once the failure has lasted this long as well.",
-    "التوكن محفوظ. لو عايز تغيّره اكتب الجديد، ولو عايز تمسحه اطفي التنبيه واحفظ.": "The token is saved. Type the new one to change it, or turn alerts off and save to clear it.",
-    "الجهاز": "Device",
-    "الحالة": "Status",
-    "الحدث": "Event",
-    "الخط": "Line",
-    "الخط اتربط بـ ifIndex ": "The line was linked to ifIndex ",
-    "الخط النشط: ": "Active line: ",
-    "الخط:": "Line:",
-    "الخطوط": "Lines",
-    "السبب": "Reason",
-    "السجل": "Log",
-    "السرعة": "Speed",
-    "الشبكة": "Network",
-    "الشكل": "Appearance",
-    "العربية": "Arabic",
-    "العنوان": "Address",
-    "العنوان (IP أو دومين)": "Address (IP or domain)",
-    "الـ community محفوظة. اكتب الجديدة لو عايز تغيّرها، أو اطفي القراءة واحفظ لو عايز تمسحها.": "The community is saved. Type the new one to change it, or turn the read off and save to clear it.",
-    "الفاصل بين الفحوصات (بالثواني)": "Interval between checks (seconds)",
-    "الفحص": "Checks",
-    "الفحص الذاتي فشل": "The self-test failed",
-    "الفحص بيخرج من الجهاز اللي شغال عليه الأداة، يعني بيمشي على الخط الشغال دلوقتي. لو الباقة خلصت والمشغّل بيرد بصفحة تانية، الفحص بيفشل ويبعت تنبيه.": "The check leaves from the machine running the tool, so it follows the line currently carrying traffic. If the quota runs out and the carrier answers with a different page, the check fails and sends an alert.",
-    "الفحص فشل ": "The check failed ",
-    "القراءة تمت، بس ": "The read succeeded, but ",
-    "القراءة فشلت. اتأكد من العنوان والـ community وإن SNMP v2c شغال.": "The read failed. Check the address, the community and that SNMP v2c is running.",
-    "القراءة فشلت: ": "The read failed: ",
-    "الكل": "All",
-    "اللغة": "Language",
-    "المصدر": "Source",
-    "النسبة ": "Share ",
-    "النوع": "Type",
-    "الواجهة": "Interface",
-    "الوصف": "Description",
-    "الوقت": "Time",
-    "الوقت ": "Time ",
-    "امسح الحوادث المنتهية من السجل": "Clear closed incidents from the log",
-    "امسح جدول أحداث الخطوط": "Clear the line events table",
-    "انقطاع ": "Outage ",
-    "بطيء": "Slow",
-    "بعت ping للجهاز. لو الـICMP مقفول على السيرفر، اكتب بورت TCP وهيبقى فحص بديل تلقائي.": "Sends a ping to the device. If ICMP is blocked on the server, enter a TCP port and it becomes an automatic fallback check.",
-    "بورت SNMP": "SNMP port",
-    "بورت UDP": "UDP port",
-    "بورتات مفتوحة": "Open ports",
-    "بيبعت…": "Sending…",
-    "بيحاول يفتح اتصال على البورت (مثال: 443 للويب، 3389 للريموت ديسكتوب). مناسب لو الـping مقفول.": "Tries to open a connection on the port (for example 443 for web, 3389 for Remote Desktop). Good when ping is blocked.",
-    "بيحدّث — ": "Refreshing — ",
-    "بيحمّل…": "Loading…",
-    "بيدور على الأجهزة الحية بالـping وبمحاولة فتح بورتات شائعة (80 · 443 · 445 · 3389 · 22 · 9100)، وبياخد الـMAC من جدول ARP والاسم من الـDNS العكسي.": "Finds live devices by ping and by trying common ports (80 · 443 · 445 · 3389 · 22 · 9100), and takes the MAC from the ARP table and the name from reverse DNS.",
-    "بيدور على الأجهزة… ممكن ياخد ١٠ ثواني.": "Looking for devices… this can take 10 seconds.",
-    "بيربط…": "Linking…",
-    "بيشغّل…": "Running…",
-    "بيطلب الصفحة ويعتبر الجهاز شغال لو الرد أقل من 500. لو كتبت URL كامل هيستخدمه زي ما هو.": "Requests the page and counts the device as up if the response is below 500. If you enter a full URL it is used as is.",
-    "بيفحص…": "Checking…",
-    "بيقرا الواجهات…": "Reading the interfaces…",
-    "بيقرا من الفايروول…": "Reading from the firewall…",
-    "بيقرا…": "Reading…",
-    "تأكد إن الشبكة دي بتاعتك قبل ما تفحصها.": "Make sure this network is yours before scanning it.",
-    "تحديث التشخيص": "Refresh diagnostics",
-    "تحديد الكل": "Select all",
-    "تحويل": "Failover",
-    "تحويل ترافيك (من العدادات)": "Traffic failover (from counters)",
-    "ترتيب افتراضي": "Default order",
-    "ترجّع ترتيب الأجهزة زي ما اتضافت؟": "Restore the devices to their original order?",
-    "تسجيل الخروج": "Sign out",
-    "تشخيص الواجهات": "Interface diagnostics",
-    "تشخيص الواجهات والـsyslog": "Interface and syslog diagnostics",
-    "تعديل": "Edit",
-    "تعديل الخط": "Edit line",
-    "تعديل جهاز": "Edit device",
-    "تفاصيل": "Details",
-    "تليجرام": "Telegram",
-    "تم تعديل الخط": "Line updated",
-    "تم حذف الجهاز": "Device deleted",
-    "تم حذف الخط": "Line deleted",
-    "تم حفظ الترتيب": "Order saved",
-    "تم رجوع الترتيب الأصلي": "Original order restored",
-    "تمت إضافة الخط": "Line added",
-    "تمت القراءة": "Read done",
-    "تنبيه بصري لما جهاز يقع": "Visual alert when a device goes down",
-    "جهاز": "Device",
-    "جهاز ": "Device ",
-    "حد الأخطاء (%)": "Error threshold (%)",
-    "حد البطء (بالمللي ثانية)": "Slow threshold (milliseconds)",
-    "حدود الكشف: استقرار ": "Detection limits: stability ",
-    "حذف": "Delete",
-    "حصلت مشكلة": "Something went wrong",
-    "حصلت مشكلة في الحفظ، جرّب تاني": "The save failed, try again",
-    "حصلت مشكلة في القراءة، جرّب تاني": "The read failed, try again",
-    "حصلت مشكلة، جرّب تاني": "Something went wrong, try again",
-    "حط عنوان الفايروول والـ community": "Enter the firewall address and community",
-    "حفظ": "Save",
-    "حفظ الإعدادات": "Save settings",
-    "حفظ الخط": "Save line",
-    "حلقة فحص الأجهزة: ": "Device check loop: ",
-    "خروج": "Sign out",
-    "خطوط الإنترنت": "Internet lines",
-    "خيوط الخلفية — ": "Background threads — ",
-    "ده بيفرق عن ping الراوتر: الراوتر ممكن يرد والإنترنت مقطوع. بيفضل لوحده كإشارة مستقلة.": "This differs from the router ping: the router can answer while the internet is down. It stays as an independent signal.",
-    "دوّر بالاسم أو الـIP…": "Search by name or IP…",
-    "دي كل الواجهات اللي الفايروول بيوريها بالـSNMP دلوقتي، وكل واحدة مربوطة بأنهي خط. لو الأرقام مش بتتحرك، شوف الواجهة الصح من هنا واربط الخط بيها.": "These are all the interfaces the firewall exposes over SNMP right now, and which line each one is linked to. If the numbers are not moving, find the right interface here and link the line to it.",
-    "راوتر": "Router",
-    "رجع": "Back up",
-    "رجّع ترتيب الأجهزة زي ما اتضافت": "Restore the devices to their original order",
-    "رد": "Replied",
-    "رسائل syslog اللي وصلت": "syslog messages received",
-    "رقم المحادثة اللي البوت هيبعت عليها.": "The chat id the bot will send to.",
-    "رقم المحادثة اللي البوت هيبعت عليها. تقدر تكتبه بإيدك، أو تضغط الزرار وتختار من المحادثات اللي البوت شافها.": "The chat the bot sends to. Type it yourself, or press the button and pick from the chats the bot has seen.",
-    "جلب المحادثات": "Fetch chats",
-    "سيبها فاضية = شبكة الجهاز اللي شغال عليه البرنامج (/24). أوسع من /24 مرفوض.": "Leave empty = the network of the machine running the tool (/24). Wider than /24 is rejected.",
-    "سيرفر": "Server",
-    "شريط أحمر فوق + رسالة تنبيه أول ما جهاز يقع.": "A red bar at the top plus an alert message as soon as a device goes down.",
-    "شغال": "Up",
-    "شغالة": "running",
-    "شغّل SNMP v2c على الفايروول، وسمح للجهاز اللي شغال عليه الأداة.": "Enable SNMP v2c on the firewall, and allow the machine running the tool.",
-    "شغّل الفحص الذاتي": "Run self-test",
-    "صفحة التشخيص": "Diagnostics page",
-    "صفر": "Zero",
-    "صفر = مفيش تنبيه أخطاء. مثال: 0.5 يعني نص في المية.": "Zero = no error alerts. Example: 0.5 means half a percent.",
-    "طابعة": "Printer",
-    "عداد التنزيل": "Download counter",
-    "عداد الرفع": "Upload counter",
-    "عدد السطور المعروضة:": "Rows shown:",
-    "عشان بلبلة ثانية ما تنبّهش.": "so a brief blip does not raise an alert.",
-    "عشان تعرف امتى رجع.\n\n": "so you know when it comes back.\n\n",
-    "على السوفوس، وسمح للجهاز اللي شغال عليه الأداة.": "on the Sophos, and allow the machine running the tool.",
-    "عناوين الفحص (بينهم فاصلة)": "Check targets (comma separated)",
-    "عنوان الفايروول": "Firewall address",
-    "غامق": "Dark",
-    "غير معروف": "Unknown",
-    "فاتح": "Light",
-    "فاشل": "Failing",
-    "فحص الآن": "Check now",
-    "فحص الإنترنت": "Internet check",
-    "فشل الإرسال": "Send failed",
-    "فعّل SNMP v2c": "Enable SNMP v2c",
-    "فقد لينك (الواجهة)": "Link loss (interface)",
-    "فلتر بالجهاز": "Filter by device",
-    "في الإعدادات.": "in Settings.",
-    "فيه ": "There ",
-    "فيه جهاز مفيهوش بورت لفحص TCP: ": "A device has no port for a TCP check: ",
-    "قراءة الآن": "Read now",
-    "قطع إنترنت (السوفوس)": "Internet cut (Sophos)",
-    "كام فشل ورا بعض": "Failures in a row",
-    "كشف التحويل بين الخطوط": "Failover detection between lines",
-    "كل الأجهزة": "All devices",
-    "كل كام ثانية": "Every (seconds)",
-    "كل كام ثانية نفحص": "Check every (seconds)",
-    "كل كام ثانية نقرأ": "Read every (seconds)",
-    "كلمات من رسائل Sophos (اختياري)": "Keywords from Sophos messages (optional)",
-    "كمبيوتر": "Computer",
-    "لسه مابدأتش": "not started yet",
-    "لسه متفحصش": "Not checked yet",
-    "لسه مفيش خطوط مضافة": "No lines added yet",
-    "لسه مفيش خطوط مضافة — اضغط «+ إضافة خط»": "No lines added yet — press \"+ Add line\"",
-    "لسه مفيش خطوط مضافة — اضغط «+ إضافة خط» الأول": "No lines added yet — press \"+ Add line\" first",
-    "لسه مفيش فحص للإنترنت": "No internet check yet",
-    "لسه مفيش قراءة": "No reading yet",
-    "لسه مفيش محاولة تنبيه": "No alert attempt yet",
-    "لسه واقف ": "still down ",
-    "لقى ": "Found ",
-    "متأكد إنك عايز تحذف «": "Delete \"",
-    "متابعة خطوط الإنترنت محتاجة 3 خطوات مرة واحدة بس:": "Line monitoring needs three one-time steps:",
-    "مثال: 192.168.1.10 أو erp.company.local": "Example: 192.168.1.10 or erp.company.local",
-    "مثال: الخط الثابت - الشركة": "Example: Fixed line - office",
-    "مثال: سيرفر المبيعات": "Example: Sales server",
-    "محفوظ بالفعل — سيبها فاضية لو مش عايز تغيّره": "Already saved — leave it empty if you do not want to change it",
-    "محفوظة بالفعل — سيبها فاضية لو مش عايز تغيّرها": "Already saved — leave it empty if you do not want to change it",
-    "محفوظة، ومش بترجع في أي رد من السيرفر.": "Saved, and never returned in any server response.",
-    "مدة الانقطاع": "Downtime",
-    "مراقبة أجهزة وسيرفرات الشبكة": "Network device and server monitoring",
-    "مربوطة بخط": "Linked to line",
-    "مسح الأحداث": "Clear events",
-    "مسح السجل": "Clear log",
-    "مش قادر أحذف، جرّب تاني": "Cannot delete, try again",
-    "مش قادر أحفظ": "Cannot save",
-    "مش قادر أحفظ الترتيب": "Cannot save the order",
-    "مش قادر أربط دلوقتي": "Cannot link right now",
-    "مش قادر أرجّع الترتيب": "Cannot restore the order",
-    "مش قادر أعيد تشغيل الفحص": "Cannot restart the check loop",
-    "مش قادر أفحص دلوقتي": "Cannot check right now",
-    "مش قادر أقرا الواجهات دلوقتي": "Cannot read the interfaces right now",
-    "مش قادر أقرا دلوقتي": "Cannot read right now",
-    "مش قادر أمسح الأحداث": "Cannot clear the events",
-    "مش قادر أمسح الأحداث: ": "Cannot clear the events: ",
-    "مش قادر أمسح السجل": "Cannot clear the log",
-    "مش قادر أمسح السجل: ": "Cannot clear the log: ",
-    "مش قادر أوصل للسيرفر": "Cannot reach the server",
-    "مش قادر يقرا الواجهات": "Cannot read the interfaces",
-    "مش قادر يوصل للسيرفر": "Cannot reach the server",
-    "معروض ": "Showing ",
-    "مفصولة بفاصلة. الخط اللي كلمته بتظهر الأول في رسالة الـsyslog هو اللي الرسالة بتتسجل عليه.": "Comma separated. The line whose keyword appears first in the syslog message is the one the message is recorded on.",
-    "مفيش": "None",
-    "مفيش أحداث تتمسح": "No events to clear",
-    "مفيش أحداث لسه": "No events yet",
-    "مفيش انقطاعات مسجلة": "No outages recorded",
-    "مفيش حوادث منتهية تتمسح": "No closed incidents to clear",
-    "مفيش رد": "No reply",
-    "مفيش واجهات": "No interfaces",
-    "مقدرتش أضيف الأجهزة": "Could not add the devices",
-    "ملاحظة": "Note",
-    "ملقتش خط": "No matching line",
-    "من ": "",
-    "من 5 لـ 3600 ثانية.": "From 5 to 3600 seconds.",
-    "من @BotFather في تليجرام.": "From @BotFather in Telegram.",
-    "من @BotFather في تليجرام. الخطوات في README.": "From @BotFather in Telegram. The steps are in the README.",
-    "نوع الفحص": "Check type",
-    "هدف ping الإنترنت": "Internet ping target",
-    "هدف ping للراوتر (اختياري)": "Router ping target (optional)",
-    "هيمسح ": "Will delete ",
-    "واجهة ": "Interface ",
-    "واختار واجهة الـWAN من الفايروول.": "and pick the WAN interface from the firewall.",
-    "واقع": "Down",
-    "واقع من ": "down for ",
-    "والانقطاعات الجديدة مش هتتسجل.": "and new outages will not be recorded.",
-    "وخطوط الإنترنت في": "and the internet lines in",
-    "وسجل الانقطاعات في": "and the outage log in",
-    "وقت الرجوع": "Back at",
-    "وقت الوقوع": "Down since",
-    "— الصفحة بتحدّث نفسها كل 5 ثواني.": "— the page refreshes itself every 5 seconds.",
-    "→ رجوع للداشبورد": "→ Back to the dashboard",
-    "⚙ الإعدادات": "⚙ Settings",
-    "⚠️ <b>آخر دورة فحص فيها خطأ:</b> ": "⚠️ <b>Last check cycle had an error:</b> ",
-    "⛔ <b>الفحص واقف من ": "⛔ <b>The check has been stalled for ",
-    "✈️ تنبيهات تليجرام": "✈️ Telegram alerts",
-    "✓ اتضاف ": "✓ Added ",
-    "✓ الإعدادات اتحفظت": "✓ Settings saved",
-    "✓ تم تعديل الجهاز": "✓ Device updated",
-    "✓ تمت إضافة الجهاز": "✓ Device added",
-    "🌍 فحص الإنترنت الحقيقي (HTTP)": "🌍 Real internet check (HTTP)",
-    "📨 رسائل syslog من Sophos": "📨 syslog messages from Sophos",
-    "🛰️ خطوط الإنترنت — SNMP من الفايروول": "🛰️ Internet lines — SNMP from the firewall",
-    "(لحد دلوقتي)": "(so far)",
-    "(مفيش فحص لسه)": "(no check yet)",
-    "<div class=\"diag-sub\">آخر تقييم حقيقي:": "<div class=\"diag-sub\">Last real verdict: ",
-    "<div class=\"warn-line\">الخط «": "<div class=\"warn-line\">Line \"",
-    "<span class=\"badge\">عن طريق": "<span class=\"badge\">via ",
-    "· مفتوح دلوقتي:": " · open right now: ",
-    "· مفيش تنبيه": " · no alert",
-    "» مربوط بـ ifIndex": "\" is linked to ifIndex ",
-    "آخر 20 نتيجة": "Last 20 results",
-    "آخر انقطاع": "Last outage",
-    "آخر تغيير للحالة": "Last state change",
-    "آخر حدث": "Last event",
-    "آخر زمن استجابة": "Last response time",
-    "آخر قراءة (SNMP)": "Last read (SNMP)",
-    "آخر قراءة ناجحة للخط ده": "Last successful read of this line",
-    "آه": "Yes",
-    "أخطاء": "Errors",
-    "أقرب واجهات بنفس الاسم: ifIndex": "Closest interfaces with the same name: ifIndex ",
-    "إجمالي الحوادث: <b>": "Total incidents: <b>",
-    "إعادة تشغيل الفحص": "Restart the check",
-    "ابدأ بإضافة أول جهاز أو سيرفر تتابعه.": "Start by adding the first device or server you want to monitor.",
-    "الأرقام مش محدّثة:": "The numbers are not fresh:",
-    "الإنترنت": "Internet",
-    "التحويل للخط الاحتياطي يدوي — من السوفوس.": "Failover to the backup line is manual - from the Sophos.",
-    "الحكم": "Verdict",
-    "الراوتر (ping)": "Router (ping)",
-    "الرسالة زي ما وصلت": "Message as received",
-    "السبب لو مش داخلة الحساب": "Reason if not counted",
-    "الشرط": "Condition",
-    "القيمة الفعلية": "Actual value",
-    "المطلوب": "Expected",
-    "المعروضة من": "Showing",
-    "النتيجة": "Result",
-    "تنزيل": "Download",
-    "حادثة منتهية من السجل نهائيًا.\n\n": " closed incident(s) from the log permanently.\n\n",
-    "حالة خطوطك الحقيقية دلوقتي": "The real state of your lines right now",
-    "حدث من جدول «آخر أحداث الخطوط» نهائيًا.\n\n": " event(s) from the latest line events table permanently.\n\n",
-    "خطوط مربوطة بواجهات مش موجودة على الجهاز:": "Lines linked to interfaces that are not on the device:",
-    "رفع": "Upload",
-    "طلع تنبيه": "raised an alert",
-    "عدادات حديثة؟": "Fresh counters?",
-    "عدّى": "Passed",
-    "عمر القراءة (ث)": "Reading age (s)",
-    "قراءة SNMP فشلت:": "SNMP read failed:",
-    "لأ": "No",
-    "لسه": "yet",
-    "لسه مفيش تقييم.": "No verdict yet.",
-    "لسه مفيش رسائل جيت واي/واجهات وصلت.": "No gateway/interface messages received yet.",
-    "لسه مفيش رسالة واحدة وصلت على بورت syslog.": "Not a single message has arrived on the syslog port yet.",
-    "لسه مفيش قراءة ناجحة للخط ده": "No successful read of this line yet",
-    "لسه واقف": "Still down",
-    "مانع": "Blocker",
-    "مرة ورا بعض": "times in a row",
-    "مشكلة في استقبال syslog:": "Problem receiving syslog:",
-    "مضاف": "Added",
-    "مفيش أجهزة حية في الشبكة دي. جرّب شبكة تانية، أو تأكد إنك على نفس الشبكة.": "No live devices on this network. Try another network, or make sure you are on the same one.",
-    "مفيش أجهزة لسه": "No devices yet",
-    "مفيش تنبيه": "No alert",
-    "مفيش جهاز مطابق للفلتر أو البحث الحالي. جرّب «الكل» أو امسح خانة البحث.": "No device matches the current filter or search. Try \"All\" or clear the search box.",
-    "مفيش نتائج مطابقة": "No matching results",
-    "ملاحظة على المعدل": "Note on the rate",
-    "من ping الجيت واي": "from the gateway ping",
-    "من رسالة الجيت واي": "from the gateway message",
-    "نسبة التشغيل": "Uptime",
-    "نص التنبيه اللي هيتبعت:": "Alert text that will be sent:",
-    "نصيبه من الترافيك": "its share of the traffic",
-    "واقعة": "Down",
-    "واقف": "Down",
-    "واقفة": "Stale",
-    "وقوع آخر 24 ساعة": "Outages in the last 24h",
-    "وهو مش موجود على الجهاز دلوقتي.": "and it is not on the device right now.",
-    "— اربطه من الجدول تحت.": " - link it from the table below.",
-    "— الأرقام دي مش هتتحرك. اضغط «تشخيص الواجهات» واربط كل خط بالواجهة الصح.</div>": " - these numbers will not move. Press \"Interface diagnostics\" and link each line to the right interface.</div>",
-    "— شوف «تشخيص الواجهات».</div>": " - see \"Interface diagnostics\".</div>",
-    "مباشر": "Live",
-    "مش متصل": "Offline",
-    "إجمالي الحوادث:": "Total incidents:",
-    "مفتوح دلوقتي:": "open now:",
-    "إجمالي الحوادث": "Total incidents",
-    "الوضع الغامق": "Dark theme",
-    "الوضع الفاتح": "Light theme",
-    "العربية": "Arabic",
-    "سجل الانقطاعات": "Incident log",
-    "المدة": "Duration",
-    "اكتشاف الأجهزة": "Discover devices",
-    "فحص كل 30 ث": "check every 30s",
-    "ترتيب افتراضي": "default order",
-    "الترتيب بيتقفل وانت بتفلتر": "order locks while filtering",
-    "إجمالي الأجهزة": "Total devices",
-    "كل الأجهزة المضافة": "all added devices",
-    "شغال": "Up",
-    "واقع": "Down",
-    "بطيء": "Slow",
-    "آخر فحص ناجح": "last check ok",
-    "مفيش حاجة واقعة": "nothing down",
-    "أبطأ من 300 مللي": "slower than 300 ms",
-    "متوسط الاستجابة": "Avg response",
-    "مللي": "ms",
-    "على الأجهزة الشغالة": "across up devices",
-    "نسبة التشغيل": "Uptime",
-    "من أول ما اتصافت": "since first added",
-    "وقت الوقوع": "Down time",
-    "وقت الرجوع": "Back time",
-    "الحالة": "Status",
-    "مسح السجل": "Clear log",
-    "إضافة جهاز": "Add device",
-    "الأجهزة": "Devices",
-    "الرئيسية": "Home",
-    "التقارير": "Reports",
-    "الخطوط": "Lines",
-    "السجل": "Log",
-    "الإعدادات": "Settings",
-    "🏷️ هوية الشركة": "🏷️ Company branding",
-    "هوية الشركة": "Company branding",
-    "تنبيهات تليجرام": "Telegram alerts",
-    "الشكل واللغة": "Appearance and language",
-    "الشكل واللغة": "Appearance and language",
-    "الفحص والتنبيه": "Checks and alerts",
-    "خطوط الإنترنت (SNMP)": "Internet lines (SNMP)",
-    "رسائل Sophos (syslog)": "Sophos syslog",
-    "فحص الإنترنت": "Internet check",
-    "نسخة احتياطية": "Backup",
-    "البدء مع ويندوز": "Start with Windows",
-    "→ رجوع": "→ Back",
-    "افتح صفحة الإصدارات": "Open the releases page",
-    "آخر سطور السجل": "Last lines of the log",
-    "تحديث السجل": "Refresh the log",
-    "اسم الشركة": "Company name",
-    "بيظهر جنب اسم البرنامج في الهيدر وفي صفحة الدخول.": "Shown next to the app name in the header and on the sign-in page.",
-    "لوجو الشركة": "Company logo",
-    "اختار صورة": "Choose an image",
-    "المقاس الأفضل: 400 × 160 بكسل، لوجو أفقي. أي مقاس تاني بيتصغّر ويترسم كامل من غير ما يتشوه. الصيغ: PNG أو JPG أو WEBP أو GIF، وأقصى حجم للملف 400 كيلوبايت. الملف بيتنسخ جوّه بيانات البرنامج، فبيفضل زي ما هو بعد إعادة التشغيل وأي تحديث.":
-      "Best size: 400 x 160 px, a wide logo. Any other size is scaled to fit and shown whole, never stretched. Formats: PNG, JPG, WEBP or GIF, and the file can be up to 400 KB. The file is copied into the app data folder, so it stays after a restart and after an update.",
-    "✓ الإعدادات اتحفظت": "✓ Settings saved",
-    "رجّع اللوجو الافتراضي": "Restore the default logo",
-    "تحديث البرنامج": "Update the app",
-    "بينزّل النسخة الجديدة ويتحقق من بصمتها (checksums.txt) قبل أي تبديل. لو التنزيل أو البصمة فشلت، مفيش أي حاجة بتتغير.":
-      "Downloads the new version and verifies it against checksums.txt before anything is replaced. If the download or the checksum fails, nothing changes.",
-    "النسخة اللي عندك": "Your version",
-    "النسخة الجديدة": "New version",
-    "بياناتك في %APPDATA%\\LanMonitoring مش بتتلمس. النسخة القديمة بتفضل محفوظة على الديسك لحد ما الجديدة تشتغل، والبرنامج بيعيد تشغيل نفسه بعد التبديل.":
-      "Your data in %APPDATA%\\LanMonitoring is left untouched. The previous version stays on disk until the new one starts, and the app restarts itself after the swap.",
-    "تحديث وإعادة التشغيل": "Update and restart",
-    "تسجيل الخروج": "Sign out",
-    "الكل": "All",
-    "دوّر بالاسم أو الـIP…": "search by name or IP…",
-    "لسه متفحصش": "not checked yet",
-    "لسه": "pending",
-  };
-  var LANG = "ar";
+    // v1.7.6: القاموس بقى في /i18n.js — ملف واحد للصفحتين.
+  var I18N = LM_AR_EN;
+  // v1.7.6: السيرفر بيحط اللغة والاتجاه المحفوظين في <html>، فبنبدأ منهم
+  // بدل ما نفترض عربي ونقلب بعد شوية.
+  var LANG = (document.documentElement.getAttribute("dir") === "ltr") ? "en" : "ar";
   var langApplied = false;
   var AR_RE = /[\u0600-\u06FF]/;
   var ATTRS = ["title", "placeholder", "aria-label"];
@@ -7288,7 +6632,10 @@
   }
 
   // ---- حجم الكروت: صغير / متوسط / كبير ----
-  var CARD_SIZE = "md";
+  var CARD_SIZE = (function(){
+    var v = document.documentElement.getAttribute("data-card");
+    return (v === "sm" || v === "lg") ? v : "md";
+  })();
   var CARD_SIZE_TXT = {
     ar: {sm:"ص", md:"م", lg:"ك", t:{sm:"صغير", md:"متوسط", lg:"كبير"}, lbl:"حجم الكروت"},   // i18n-data
     en: {sm:"S", md:"M", lg:"L", t:{sm:"Small", md:"Medium", lg:"Large"}, lbl:"Card size"}
@@ -7350,17 +6697,78 @@
       .catch(function(){});
   }
 
+  // v1.7.6: كل حاجة بتترسم باللغة الحالية. بتتنادى عند التحميل وعند تغيير اللغة،
+  // فمفيش نص بيفضل بلغة قديمة (ده اللي كان بيخلي بلوك الخلاصة إنجليزي في واجهة عربي
+  // بعد ما المستخدم يغيّر اللغة: كان اتولد بالإنجليزي ومحدش أعاد رسمه).
+  function relabelAll(){
+    try{ syncToggles(); }catch(e){}
+    try{ updateKindHelp(); }catch(e){}
+    try{ if(typeof render === "function" && state) render(); }catch(e){}
+    try{ if(typeof renderLog === "function") renderLog(); }catch(e){}
+    try{ if(typeof fillScheduleHelp === "function") fillScheduleHelp(); }catch(e){}
+    try{ if(typeof loadNetwork === "function") loadNetwork(); }catch(e){}
+    try{
+      if(typeof repLabels === "function"){
+        repLabels();
+        if(typeof repBuildHosts === "function") repBuildHosts();
+        if(repState && repState.data && typeof renderReports === "function") renderReports();
+      }
+    }catch(e){}
+    translateDom(document.body);
+  }
+
+
+  // v1.7.6: الوصول من الشبكة وشهادة HTTPS
+  function renderNetwork(info){
+    info = info || {};
+    var box = $("sAllowLan");
+    var on = !!(state && state.settings && state.settings.allow_lan);
+    if(box) box.checked = on;
+    var url = $("allowLanUrl");
+    if(url){
+      var lan = info.lan_url || "";
+      url.classList.toggle("hidden", !(on && lan));
+      url.textContent = (on && lan) ? T("net.lanUrl", {url: lan}) : "";
+    }
+    var st = $("tlsState");
+    if(st) st.textContent = info.on ? T("tls.state.on", {url: info.local_url || ""}) : T("tls.state.off");
+  }
+  function loadNetwork(){
+    fetch("/api/tls", {cache: "no-store"})
+      .then(function(r){ return r.ok ? r.json() : null; })
+      .then(function(d){ renderNetwork(d || {}); })
+      .catch(function(){ renderNetwork({}); });
+  }
+  (function(){
+    var box = $("sAllowLan");
+    if(box) box.addEventListener("change", function(){
+      postSetting({allow_lan: box.checked});
+      setTimeout(loadNetwork, 900);
+    });
+    var dl = $("tlsDownload");
+    if(dl) dl.addEventListener("click", function(){ window.open("/cert", "_blank"); });
+    var win = $("tlsInstallWin");
+    if(win) win.addEventListener("click", function(){ window.location.href = "/cert/install.ps1"; });
+    var rg = $("tlsRegen");
+    if(rg) rg.addEventListener("click", function(){
+      rg.disabled = true;
+      fetch("/api/tls/regenerate", {method: "POST", headers: {"Content-Type": "application/json"}, body: "{}"})
+        .then(function(r){ return r.json().then(function(d){ return {ok: r.ok, d: d}; }); })
+        .then(function(res){
+          rg.disabled = false;
+          if(res.ok){ renderNetwork(res.d); toast(T("tls.regenDone"), true); }
+          else { toast((res.d && res.d.error) || T("tls.regenFailed"), false); }
+        })
+        .catch(function(){ rg.disabled = false; toast(T("tls.regenFailed"), false); });
+    });
+  })();
+
   function setLang(lang, persist){
     LANG = (lang === "en") ? "en" : "ar";
     var html = document.documentElement;
     html.setAttribute("lang", LANG);
     html.setAttribute("dir", LANG === "en" ? "ltr" : "rtl");
-    syncToggles();
-    if(state && typeof render === "function"){
-      try{ render(); }catch(e){}
-    }
-    if(typeof repLabels === "function") repLabels();
-    translateDom(document.body);
+    relabelAll();
     if(persist) postSetting({lang: LANG});
   }
 
@@ -7384,6 +6792,17 @@
     var __obs = new MutationObserver(function(){ if(LANG === "en") scheduleTranslate(); });
     __obs.observe(document.body, {childList:true, subtree:true, characterData:true});
   }catch(e){}
+
+  // v1.7.6: نصوص الصفحة اتظبطت على اللغة المحفوظة، فبنوريها. أول فريم بيرسم
+  // بقى باللغة والاتجاه والثيم الصح من غير أي ومضة.
+  try{
+    if(LANG === "en"){
+      var __t = document.title;
+      if(AR_RE.test(__t)) document.title = trText(__t);
+    }
+  }catch(e){}
+  relabelAll();
+  document.documentElement.removeAttribute("data-boot");
 
   updateKindHelp();
   syncToggles();

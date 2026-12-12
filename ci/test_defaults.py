@@ -38,9 +38,9 @@ def run(data_dir, body):
     port = free_port()
     base = "http://127.0.0.1:%d" % port
     if TARGET.lower().endswith(".py"):
-        cmd = [sys.executable, TARGET, "--no-browser", "--port", str(port), "--data-dir", data_dir]
+        cmd = [sys.executable, TARGET, "--no-browser", "--no-tls", "--port", str(port), "--data-dir", data_dir]
     else:
-        cmd = [TARGET, "--no-browser", "--port", str(port), "--data-dir", data_dir]
+        cmd = [TARGET, "--no-browser", "--no-tls", "--port", str(port), "--data-dir", data_dir]
     proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
         for _ in range(120):

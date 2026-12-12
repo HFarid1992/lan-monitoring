@@ -1,11 +1,13 @@
 <!DOCTYPE html>
-<html lang="ar" dir="rtl" data-theme="dark">
+<html lang="ar" dir="rtl" data-theme="dark" data-boot="1">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark light">
 <title>Lan Monitoring — تسجيل الدخول</title>
 <style>
+  /* v1.7.6: نفس حكاية الداشبورد: مفيش رسم قبل ما اللغة المحفوظة تتطبق. */
+  html[data-boot] body{visibility:hidden}
   :root{
     --bg:#0a0e13; --panel:#121a23; --line:#22303f; --line2:#2b3b4d;
     --txt:#e8eff6; --muted:#8fa0b3; --muted2:#6b7d90;
@@ -129,6 +131,7 @@
   html[data-theme="light"] .btn{background:linear-gradient(180deg,#d81f2b,#b8151f);border-color:#c31a25;box-shadow:0 8px 20px rgba(200,20,31,.22)}
   html[data-theme="light"] .err{background:rgba(210,28,40,.08);border-color:rgba(210,28,40,.3);color:#a8121d}
 </style>
+<script src="/i18n.js"></script>
 </head>
 <body>
   <div class="card">
@@ -216,11 +219,15 @@
         </div>
         <button class="btn" type="submit" id="saveBtn">حفظ الباسورد</button>
       </form>
-      <p class="note">6 حروف على الأقل. بعد الحفظ هتدخل على طول بالباسورد الجديد، والباسورد القديم مش هينفع تاني.</p>
+      <p class="note">8 حروف على الأقل. بعد الحفظ هتدخل على طول بالباسورد الجديد، والباسورد القديم مش هينفع تاني.</p>
     </div>
   </div>
 
 <script>
+/* v1.7.6: لو أي حاجة وقعت قبل ما الصفحة تتوري، بنوريها على الأقصى بعد ثانيتين. */
+setTimeout(function(){
+  try{ document.documentElement.removeAttribute("data-boot"); }catch(e){}
+}, 2000);
 (function(){
   "use strict";
   var mode = "login";
@@ -354,7 +361,7 @@
     var payload = {password: password};
     var url = "/api/login";
     if(mode === "setup"){
-      if(password.length < 6){ showError("الباسورد لازم 6 حروف على الأقل"); return; }
+      if(password.length < 8){ showError("الباسورد لازم 8 حروف على الأقل"); return; }
       if(password !== $("pw2").value){ showError("الباسوردين مش زي بعض"); return; }
       payload.password2 = $("pw2").value;
       url = "/api/setup";
@@ -450,7 +457,7 @@
 
   function savePassword(){
     var p1 = $("np").value, p2 = $("np2").value;
-    if(p1.length < 6){ showError("الباسورد لازم 6 حروف على الأقل"); return; }
+    if(p1.length < 8){ showError("الباسورد لازم 8 حروف على الأقل"); return; }
     if(p1 !== p2){ showError("الباسوردين مش زي بعض"); return; }
     var btn = $("saveBtn");
     btn.disabled = true;
@@ -509,56 +516,10 @@
   });
 
   // ---------- الترجمة (عربي/إنجليزي) ----------
-  var I18N = {
-    " ثانية": " sec",
-    "6 حروف على الأقل. بعد الحفظ هتدخل على طول بالباسورد الجديد، والباسورد القديم مش هينفع تاني.": "At least 6 characters. After saving you are signed in with the new password, and the old one stops working.",
-    "Lan Monitoring — تسجيل الدخول": "Lan Monitoring — Sign in",
-    "، امسح الجزء بتاع": ", delete the ",
-    "أول تشغيل: الباسورد ده هو اللي هيحمي الأداة من أي حد على الشبكة. متنساهوش، مفيش استرجاع تلقائي (لو ضاع، امسحه من settings.json).": "First run: this password protects the tool from anyone on the network. Do not forget it; there is no automatic recovery (if it is lost, delete it from settings.json).",
-    "ابعت الكود": "Send the code",
-    "ابعت كود تاني": "Send another code",
-    "ابعت كود تاني بعد ": "Send another code in ",
-    "اختار باسورد للأدمن": "Choose an admin password",
-    "استرجاع الباسورد": "Password recovery",
-    "اكتب الباسورد": "Enter the password",
-    "اكتب الـ6 أرقام كلهم": "Enter all 6 digits",
-    "الباسورد الجديد": "New password",
-    "الباسورد لازم 6 حروف على الأقل": "The password must be at least 6 characters",
-    "الباسوردين مش زي بعض": "The passwords do not match",
-    "الحل: افتح ملف": "Fix: open the file",
-    "الكود (6 أرقام)": "Code (6 digits)",
-    "الكود صالح لمدة": "The code is valid for",
-    "الكود صح — اختار باسورد جديد": "Code accepted - choose a new password",
-    "الكود مش مظبوط": "The code is not correct",
-    "اللي جنب": "next to",
-    "باسورد الأدمن": "Admin password",
-    "باسورد جديد": "New password",
-    "بعتناه على تليجرام. لو مش لاقيه، بص في الشات اللي فوق.": "We sent it to Telegram. If you cannot find it, check the chat above.",
-    "بيبعت…": "Sending…",
-    "بيتحقق…": "Verifying…",
-    "بيحفظ…": "Saving…",
-    "تأكيد الباسورد": "Confirm password",
-    "تحقق": "Verify",
-    "تليجرام مش متظبط في الأداة (مفيش توكن أو شات)، فمش هينفع نبعت كود.": "Telegram is not set up in the tool (no token or chat), so a code cannot be sent.",
-    "حصلت مشكلة، جرّب تاني": "Something went wrong, try again",
-    "حط الكود اللي وصلك": "Enter the code you received",
-    "حفظ الباسورد": "Save password",
-    "حفظ الباسورد والدخول": "Save password and sign in",
-    "دخول": "Sign in",
-    "رجوع للدخول": "Back to sign in",
-    "لو تليجرام مش متظبط في الأداة، مش هينفع الاسترجاع من هنا — الباسورد بيتمسح من settings.json.": "If Telegram is not set up in the tool, recovery is not possible from here - the password is cleared from settings.json.",
-    "لو مش فاكر الباسورد، اضغط «نسيت الباسورد؟» — هيتبعت كود على تليجرام الأدمن.": "If you do not remember the password, press \"Forgot password?\" - a code is sent to the admin Telegram.",
-    "لو مش فاكر الباسورد، الاسترجاع محتاج تليجرام متظبط في الأداة. شوف «نسيت الباسورد؟».": "If you do not remember the password, recovery needs Telegram set up in the tool. See \"Forgot password?\".",
-    "مش قادر أبعت الكود": "Cannot send the code",
-    "مش قادر أحفظ الباسورد": "Cannot save the password",
-    "مش قادر أوصل للسيرفر": "Cannot reach the server",
-    "مش قادر أوصل للسيرفر. اتأكد إن الأداة شغالة.": "Cannot reach the server. Make sure the tool is running.",
-    "نسيت الباسورد؟": "Forgot password?",
-    "هنبعت كود من 6 أرقام على تليجرام الحساب اللي متسجل في إعدادات الأداة.": "We will send a 6-digit code to the Telegram chat saved in the tool's settings.",
-    "هيتبعت على شات تليجرام المسجل في إعدادات الأداة": "Sent to the Telegram chat saved in the tool's settings",
-    "وسيب باقي الملف زي ما هو، وبعدين افتح الأداة — هتطلب منك باسورد جديد.": " part and leave the rest of the file as it is, then open the tool - it will ask you for a new password.",
-  };
-  var LANG = "ar";
+    // v1.7.6: القاموس بقى في /i18n.js — ملف واحد للصفحتين.
+  var I18N = LM_AR_EN;
+  // v1.7.6: اللغة والاتجاه جايين من <html> اللي السيرفر كتبه.
+  var LANG = (document.documentElement.getAttribute("dir") === "ltr") ? "en" : "ar";
   var AR_RE = /[\u0600-\u06FF]/;
   var I18N_KEYS = null;
   function i18nKeys(){
@@ -633,6 +594,11 @@
     })
     .catch(function(){});
 
+  // v1.7.6: اللغة والاتجاه اتطبقوا، فبنوري الصفحة.
+  try{
+    if(LANG === "en") translateDom(document.body);
+  }catch(e){}
+  document.documentElement.removeAttribute("data-boot");
 
   loadState();
 })();

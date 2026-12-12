@@ -114,9 +114,9 @@ def start():
     env = dict(os.environ)
     env.pop("LANMONITORING_DATA_DIR", None)
     if TARGET.lower().endswith(".py"):
-        cmd = [sys.executable, TARGET, "--no-browser", "--port", str(PORT), "--data-dir", DATA]
+        cmd = [sys.executable, TARGET, "--no-browser", "--no-tls", "--port", str(PORT), "--data-dir", DATA]
     else:
-        cmd = [TARGET, "--no-browser", "--port", str(PORT), "--data-dir", DATA]
+        cmd = [TARGET, "--no-browser", "--no-tls", "--port", str(PORT), "--data-dir", DATA]
     proc = subprocess.Popen(cmd, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     for _ in range(120):
         time.sleep(0.5)

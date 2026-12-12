@@ -259,7 +259,7 @@ class App:
         else:
             env["LANMON_UPDATE_NO_STARTUP"] = "1"
         self.log = open(os.path.join(data_dir, "app-stdout.log"), "wb")
-        self.proc = subprocess.Popen([sys.executable, self.app_path, "--host", "127.0.0.1",
+        self.proc = subprocess.Popen([sys.executable, self.app_path, "--host", "127.0.0.1", "--no-tls",
                                       "--port", str(self.port), "--no-browser"],
                                      env=env, stdout=self.log, stderr=subprocess.STDOUT,
                                      cwd=ROOT)

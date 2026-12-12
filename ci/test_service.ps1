@@ -120,7 +120,7 @@ if ($svc) {
 }
 if ($up) {
     try {
-        $state = Invoke-RestMethod -Uri "http://127.0.0.1:$Port/api/auth-state" -TimeoutSec 15
+        $json = curl.exe -skL --max-time 15 "http://127.0.0.1:$Port/api/auth-state"; $state = if ($json) { $json | ConvertFrom-Json } else { $null }
         Check ($null -ne $state) 'the dashboard answers /api/auth-state'
     } catch { Check $false "the dashboard answers /api/auth-state ($($_.Exception.Message))" }
 }
@@ -155,7 +155,7 @@ if ($firstPid -gt 0) {
         }
         Check $up 'the dashboard answers again after the restart'
         try {
-            $state = Invoke-RestMethod -Uri "http://127.0.0.1:$Port/api/auth-state" -TimeoutSec 15
+            $json = curl.exe -skL --max-time 15 "http://127.0.0.1:$Port/api/auth-state"; $state = if ($json) { $json | ConvertFrom-Json } else { $null }
             Check ($null -ne $state) 'the restarted service serves the dashboard, not just the port'
         } catch { Check $false "the restarted service serves the dashboard ($($_.Exception.Message))" }
     }

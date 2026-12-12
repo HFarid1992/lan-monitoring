@@ -40,6 +40,13 @@ from urllib.parse import parse_qs, urlparse
 import urllib.parse
 import urllib.request
 
+# v1.7.6: وحدة الشهادة جنب app.py. بنضيف فولدر البرنامج للمسار عشان تشتغل حتى
+# لما حد يستورد app.py من مكان تاني (زي اختبارات الـci).
+_APP_DIR = os.path.dirname(os.path.abspath(__file__))
+if _APP_DIR not in sys.path:
+    sys.path.insert(0, _APP_DIR)
+import tls_cert
+
 FROZEN = bool(getattr(sys, "frozen", False))
 if FROZEN:
     # PyInstaller one-file: الملفات (web/ والصور وغيرها) بتتفك في sys._MEIPASS.
@@ -131,7 +138,19 @@ INCIDENTS_FILE = os.path.join(DATA_DIR, "incidents.json")
 SESSIONS_FILE = os.path.join(DATA_DIR, "sessions.json")
 WEB_DIR = os.path.join(BASE_DIR, "web")
 
-APP_VERSION = "1.7.5"
+
+def _peek_setting(key, default=None):
+    """قيمة إعداد من الملف قبل ما الـStore يقوم (الاستقبال بيتربط قبل تحميل الإعدادات)."""
+    try:
+        with open(SETTINGS_FILE, "r", encoding="utf-8") as fh:
+            data = json.load(fh)
+        if isinstance(data, dict) and key in data:
+            return data[key]
+    except (OSError, ValueError):
+        pass
+    return default
+
+APP_VERSION = "1.7.6"
 
 # --------------------------------------------------------------------------
 # الترجمة — عربي (افتراضي) وإنجليزي
@@ -461,8 +480,8 @@ _I18N_EN = {
     'مقدرتش أضيف الأجهزة': 'Could not add the devices',
     'ملف الواجهة web/%s مش موجود': 'UI file web/%s is missing',
     'من آخر تنبيه تحويل (ثانية)': 'Since the last switch alert (seconds)',
-    'من الكمبيوتر :  http://127.0.0.1:%d': 'From this PC  :  http://127.0.0.1:%d',
-    'من الموبايل   :  http://%s:%d   (نفس الواي فاي)': 'From a phone  :  http://%s:%d   (same Wi-Fi)',
+    'من الكمبيوتر :  ': 'From this PC  :  ',
+    'من الموبايل   :  ': 'From a phone  :  ',
     'ميفتحش المتصفح لوحده': 'Do not open the browser automatically',
     'نسبة أخطاء %.2f%% (الحد %.2f%%)': 'Error rate %.2f%% (limit %.2f%%)',
     'نسبة الأخطاء لازم تكون بين 0 و 100': 'The error rate must be between 0 and 100',
@@ -499,8 +518,10 @@ _I18N_EN = {
     "  اقفل الشباك ده أو اضغط Ctrl+C عشان توقف الأداة": "  Close this window or press Ctrl+C to stop the tool",
     "  الأجهزة: %d   |   الفحص كل %s ثانية": "  Devices: %d   |   checking every %s seconds",
     "  الدخول محمي بباسورد أدمن.": "  Access is protected by an admin password.",
-    "  من الكمبيوتر :  http://127.0.0.1:%d": "  From this computer :  http://127.0.0.1:%d",
-    "  من الموبايل   :  http://%s:%d   (نفس الواي فاي)": "  From your phone   :  http://%s:%d   (same Wi-Fi)",
+    "  من الكمبيوتر :  ": "  From this computer :  ",
+    "  من الموبايل   :  ": "  From your phone   :  ",
+    "  الوصول من الشبكة مقفول — الصفحة بتفتح من الجهاز ده بس. تقدر تفتحه من الإعدادات.":
+      "  Network access is off - the page opens from this computer only. You can turn it on in the settings.",
     "  ⚠ أول تشغيل: افتح اللينك ده واختار باسورد الأدمن": "  ⚠ First run: open this link and set the admin password",
     " · شغال: ": " · up: ",
     " فشل": " failed",
@@ -590,6 +611,8 @@ DEFAULT_SETTINGS = {
     "card_size": "md",
     # v1.5.5: عمود التنقل الجانبي مطوي ولا مفتوح (بيتحفظ مع باقي الإعدادات)
     "nav_collapsed": False,
+    # v1.7.6: الوصول من أجهزة تانية على الشبكة. مقفول = من الجهاز ده بس.
+    "allow_lan": False,
     # v1.5.6: هوية الشركة — الاسم واللوجو (اللوجو data URL جوه فولدر البيانات،
     # فبيفضل بعد التحديث وبيدخل في النسخة الاحتياطية زي باقي الإعدادات)
     "brand_name": "EVAS",
@@ -660,7 +683,7 @@ LOGIN_MAX_FAILS = 5                  # أقصى محاولات غلط في ال�
 LOGO_NAMES = ("logo.png", "logo.jpg", "logo.jpeg")
 TOOL_NAME = "Lan Monitoring"
 TOOL_TAGLINE = "EVAS"
-MIN_PASSWORD_LEN = 6
+MIN_PASSWORD_LEN = 8
 IS_WINDOWS = os.name == "nt"
 CREATE_NO_WINDOW = 0x08000000 if IS_WINDOWS else 0
 DETACHED_PROCESS = 0x00000008 if IS_WINDOWS else 0
@@ -679,6 +702,64 @@ def parse_day(text):
         return int(time.mktime(time.strptime(text, "%Y-%m-%d")))
     except (ValueError, OverflowError, TypeError):
         return None
+
+
+
+# --------------------------------------------------------------------------
+# v1.7.6: حالة الصفحة قبل أول رسم
+#
+# الصفحة كانت بتنزل عربي و RTL و غامق دايمًا، واللغة والثيم المحفوظين بيتطبقوا
+# بعد ما /api/state يرد — يعني اللي لغته إنجليزي كان بيشوف ومضة عربي والعكس.
+# دلوقتي السيرفر بيحط القيم المحفوظة في <html> وهو بيقدّم الصفحة، والصفحة بتفضل
+# مستخبية (data-boot) لحد ما نصوصها تتظبط، فمفيش ومضة في أي اتجاه.
+# --------------------------------------------------------------------------
+_PAGE_HTML_TAG = re.compile(r"<html\b[^>]*>", re.I)
+
+
+def page_state():
+    """اللغة والاتجاه والثيم وحجم الكروت المحفوظين."""
+    settings = {}
+    store = STORE
+    if store is not None:
+        try:
+            with store.lock:
+                settings = dict(store.settings or {})
+        except Exception:
+            settings = {}
+    lang = "en" if str(settings.get("lang") or "").lower() == "en" else "ar"
+    theme = "light" if str(settings.get("theme") or "").lower() == "light" else "dark"
+    card = str(settings.get("card_size") or "md")
+    if card not in ("sm", "md", "lg"):
+        card = "md"
+    return {"lang": lang, "dir": "ltr" if lang == "en" else "rtl", "theme": theme, "card": card}
+
+
+def page_state_attrs(with_card=True):
+    """سمات <html> من الحالة المحفوظة، ومعاها data-boot اللي بيخفي الصفحة."""
+    state = page_state()
+    attrs = 'lang="%s" dir="%s" data-theme="%s"' % (state["lang"], state["dir"], state["theme"])
+    if with_card:
+        attrs += ' data-card="%s"' % state["card"]
+    attrs += ' data-boot="1"'
+    return attrs
+
+
+_PAGE_VERSION_LABEL = re.compile(r'(<span class="tlabel" id="updLabel"[^>]*>)[^<]*(</span>)')
+
+
+def render_page(filename, with_card=True):
+    """الصفحة زي ما هي على القرص، بس بأول <html> ونسخة الشريط الجانبي من الحالة المحفوظة.
+
+    نسخة الإصدار في الشريط كانت بتتكتب بالعربي في الـHTML وبتتظبط بعد ما
+    /api/state يرد، فكانت هي آخر حاجة بتفضل عربي لحظة في واجهة إنجليزي.
+    """
+    with open(os.path.join(WEB_DIR, filename), "rb") as fh:
+        text = fh.read().decode("utf-8")
+    state = page_state()
+    text = _PAGE_HTML_TAG.sub("<html %s>" % page_state_attrs(with_card), text, count=1)
+    label = ("v%s" % APP_VERSION) if state["lang"] == "en" else ("الإصدار %s" % APP_VERSION)
+    text = _PAGE_VERSION_LABEL.sub(lambda m: m.group(1) + label + m.group(2), text, count=1)
+    return text.encode("utf-8")
 
 
 def now_ts():
@@ -5541,6 +5622,9 @@ class Store:
                 self.settings["card_size"] = value
             if "nav_collapsed" in payload:
                 self.settings["nav_collapsed"] = bool(payload.get("nav_collapsed"))
+            if "allow_lan" in payload:
+                # v1.7.6: تغيير الخيار بيعيد ربط الاستقبال فورًا، من غير إعادة تشغيل.
+                self.settings["allow_lan"] = bool(payload.get("allow_lan"))
             if "brand_name" in payload:
                 name = _clean_brand_name(payload.get("brand_name"))
                 if not name:
@@ -6426,11 +6510,27 @@ class Handler(BaseHTTPRequestHandler):
             if self._is_authed():
                 self._serve_page()
             else:
-                self._serve_file("login.html", "text/html; charset=utf-8")
+                self._serve_login()
         elif path == "/login":
-            self._serve_file("login.html", "text/html; charset=utf-8")
+            self._serve_login()
         elif path == "/logo":
             self._serve_logo()
+        elif path == "/cert":
+            # v1.7.6: الشهادة نفسها، عشان تتسطّب مرة واحدة على الموبايل أو أي جهاز.
+            self._serve_certificate()
+        elif path == "/cert/install.ps1":
+            # v1.7.6: مثبّت للويندوز: بينزّل الشهادة من السيرفر نفسه ويسطّبها في
+            # trusted root بتاع الجهاز ده لوحده (محتاج صلاحية مسؤول).
+            self._serve_cert_installer()
+        elif path == "/api/tls":
+            if not self._require_auth():
+                return
+            self._json(200, tls_status())
+        elif path == "/i18n.js":
+            # v1.7.6: قاموس النصوص الوحيد. الصفحة واللوجين بيقرأوا منه، وبيتقدم
+            # من غير تسجيل دخول زي اللوجو، عشان شاشة الدخول نفسها تحتاجه.
+            self._serve_file("i18n.js", "application/javascript; charset=utf-8",
+                             headers=[("Cache-Control", "no-store")])
         elif path == "/api/auth-state":
             self._json(200, {
                 "needs_setup": not STORE.has_password(),
@@ -6572,6 +6672,49 @@ class Handler(BaseHTTPRequestHandler):
         else:
             self._json(404, {"error": t("مش موجود")})
 
+    def _serve_cert_installer(self):
+        """سكربت PowerShell صغير: بينزّل الشهادة من نفس السيرفر ويسطّبها محليًا.
+
+        البصمة (thumbprint) متحوّطة جوه السكربت، فلو حد في النص غيّر الشهادة
+        السكربت بيرفضها — مش بيثق في أي شهادة بيشوفها.
+        """
+        directory = TLS_STATE.get("dir") or os.path.join(DATA_DIR, "tls")
+        der_path = os.path.join(directory, tls_cert.DER_FILE)
+        try:
+            with open(der_path, "rb") as fh:
+                der = fh.read()
+        except OSError:
+            self._json(404, {"error": _lang_pick(
+                "لسه مفيش شهادة على السيرفر.",
+                "There is no certificate on the server yet.")})
+            return
+        thumbprint = hashlib.sha1(der).hexdigest().upper()
+        host = TLS_STATE.get("host") or (socket.gethostname() or "lanmonitoring").split(".")[0]
+        url = "%s://%s:%d/cert" % (SERVER_SCHEME, host, SERVER_PORT)
+        script = CERT_INSTALL_PS1.replace("__URL__", url).replace("__THUMB__", thumbprint)
+        self._send(200, script.encode("utf-8"), "text/plain; charset=utf-8",
+                   headers=[("Content-Disposition",
+                             'attachment; filename="install-lanmonitoring-cert.ps1"'),
+                            ("Cache-Control", "no-store")])
+
+    def _serve_certificate(self):
+        """تنزيل الشهادة: نفس اللي السيرفر بيقدمها، عشان تتعمل trusted على جهاز تاني."""
+        directory = TLS_STATE.get("dir") or os.path.join(DATA_DIR, "tls")
+        der_path = os.path.join(directory, tls_cert.DER_FILE)
+        try:
+            with open(der_path, "rb") as fh:
+                body = fh.read()
+        except OSError:
+            self._json(404, {"error": _lang_pick(
+                "لسه مفيش شهادة. شغّل HTTPS الأول من الإعدادات.",
+                "There is no certificate yet. Turn HTTPS on from the settings first.")})
+            return
+        host = (TLS_STATE.get("host") or (socket.gethostname() or "lanmonitoring")).split(".")[0]
+        name = "lanmonitoring-%s.crt" % host
+        self._send(200, body, "application/x-x509-ca-cert",
+                   headers=[("Content-Disposition", 'attachment; filename="%s"' % name),
+                            ("Cache-Control", "no-store")])
+
     def _serve_logo(self):
         ctype, body = brand_logo_bytes()
         if not body:
@@ -6619,9 +6762,20 @@ class Handler(BaseHTTPRequestHandler):
         self._json(200, {"ok": True}, headers=[self._clear_cookie_header()])
 
     def _serve_page(self):
-        self._serve_file("index.html", "text/html; charset=utf-8")
+        self._serve_page_state("index.html", with_card=True)
 
-    def _serve_file(self, filename, ctype):
+    def _serve_login(self):
+        self._serve_page_state("login.html", with_card=False)
+
+    def _serve_page_state(self, filename, with_card=True):
+        try:
+            body = render_page(filename, with_card=with_card)
+        except OSError:
+            self._send(500, t("ملف الواجهة web/%s مش موجود") % filename, "text/plain; charset=utf-8")
+            return
+        self._send(200, body, "text/html; charset=utf-8")
+
+    def _serve_file(self, filename, ctype, headers=None):
         page = os.path.join(WEB_DIR, filename)
         try:
             with open(page, "rb") as f:
@@ -6629,7 +6783,7 @@ class Handler(BaseHTTPRequestHandler):
         except OSError:
             self._send(500, t("ملف الواجهة web/%s مش موجود") % filename, "text/plain; charset=utf-8")
             return
-        self._send(200, body, ctype)
+        self._send(200, body, ctype, headers=headers)
 
     def _handle_setup_download(self):
         """بيقدّم التسطيبة اللي اتأكدنا منها كتنزيل، عشان تروح للتحميلات مباشرة."""
@@ -6952,11 +7106,38 @@ class Handler(BaseHTTPRequestHandler):
                 return
             self._json(200, data)
 
+        elif path == "/api/tls/regenerate":
+            # v1.7.6: شهادة جديدة للجهاز (بعد ما الـIP يتغير مثلًا)، والاتصالات الجديدة
+            # بتستخدمها على طول من غير إعادة تشغيل.
+            directory = TLS_STATE.get("dir") or os.path.join(DATA_DIR, "tls")
+            fresh = tls_cert.ensure(directory, force=True)
+            if not fresh.get("ok"):
+                self._json(500, {"error": _lang_pick(
+                    "مش قادر أولّد شهادة جديدة: %s" % (fresh.get("error") or "?"),
+                    "Could not create a new certificate: %s" % (fresh.get("error") or "?"))})
+                return
+            try:
+                context = tls_context_for(fresh)
+            except Exception as exc:
+                self._json(500, {"error": str(exc)})
+                return
+            TLS_STATE.update({"cert": fresh["cert"], "key": fresh["key"], "context": context,
+                              "host": fresh.get("host", ""), "ips": fresh.get("ips") or [],
+                              "trusted": bool(fresh.get("trusted"))})
+            if SERVER_HTTPD is not None and hasattr(SERVER_HTTPD, "tls_context"):
+                SERVER_HTTPD.tls_context = context
+            app_log("tls", "certificate regenerated for %s (%s)" % (TLS_STATE["host"], ", ".join(TLS_STATE["ips"])))
+            self._json(200, tls_status())
+            return
         elif path == "/api/settings":
             settings, error = STORE.set_settings(payload)
             if error:
                 self._json(400, {"error": error})
                 return
+            if isinstance(payload, dict) and "allow_lan" in payload:
+                # v1.7.6: الخيار بيسري على طول — بنعيد ربط الاستقبال بعد ما الرد يطلع.
+                allow = bool(STORE.settings.get("allow_lan"))
+                threading.Timer(0.3, lambda: rebind_listener(allow)).start()
             self._json(200, {"settings": settings})
 
         elif path == "/api/telegram/test":
@@ -7467,6 +7648,27 @@ SERVICE_DISPLAY = "Lan Monitoring"
 SERVICE_DESCRIPTION = ("Lan Monitoring: monitors devices and internet lines and serves the "
                        "dashboard. Data folder: %s")
 SERVER_HTTPD = None
+# v1.7.6: HTTPS بشهادة لكل تسطيب. الـHTTP بيفضل شغال بس عشان يردّ على اللينكات القديمة.
+SERVER_SCHEME = "http"
+SERVER_PORT = 8080
+DEFAULT_TLS_PORT = 8443
+REDIRECT_SERVER = None
+LISTEN_ARGS = None
+
+
+def listener_host(allow_lan):
+    """v1.7.6: مقفول = من الجهاز ده بس. مفتوح = أي جهاز على الشبكة."""
+    return "0.0.0.0" if allow_lan else "127.0.0.1"
+
+
+def lan_url():
+    """العنوان اللي الأجهزة التانية تستخدمه، أو "" لو الوصول من الشبكة مقفول."""
+    if not (STORE and STORE.settings.get("allow_lan")):
+        return ""
+    ip = local_ip()
+    if not ip or ip == "127.0.0.1":
+        return ""
+    return "%s://%s:%d/" % (SERVER_SCHEME, ip, SERVER_PORT)
 SHUTDOWN = threading.Event()
 
 SC_MANAGER_CONNECT = 0x0001
@@ -8402,7 +8604,7 @@ def _frozen_launcher_command(argv):
             # نسخة شغالة بالفعل: مفيش نسخة تانية، بس نفتح الصفحة لو البدء يدوي
             if manual:
                 try:
-                    webbrowser.open("http://127.0.0.1:8080/")
+                    webbrowser.open("%s://127.0.0.1:%d/" % (SERVER_SCHEME, SERVER_PORT))
                     _launcher_log("already running: opened the page of the running app")
                 except Exception as exc:
                     _launcher_log("already running: could not open browser: %s" % exc)
@@ -9472,6 +9674,216 @@ def update_start_background_check():
     return thread
 
 
+class TlsHTTPServer(ThreadingHTTPServer):
+    """v1.7.6: التشفير على كل اتصال داخل، مش على السوكيت اللي بيسمع.
+
+    كده الشهادة تتغير من غير إعادة تشغيل: بنبدّل الـcontext والاتصالات الجديدة
+    بتستخدم الشهادة الجديدة على طول.
+    """
+
+    tls_context = None
+
+    def get_request(self):
+        sock, addr = self.socket.accept()
+        context = self.tls_context
+        if context is None:
+            return sock, addr
+        try:
+            return context.wrap_socket(sock, server_side=True), addr
+        except Exception:
+            try:
+                sock.close()
+            except Exception:
+                pass
+            raise OSError("TLS handshake failed")
+
+
+TLS_STATE = {"dir": "", "cert": "", "key": "", "context": None, "host": "", "ips": [], "trusted": False}
+
+
+def tls_context_for(cert):
+    ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    ctx.minimum_version = ssl.TLSVersion.TLSv1_2
+    ctx.load_cert_chain(cert["cert"], cert["key"])
+    return ctx
+
+
+def tls_status():
+    """حالة HTTPS للواجهة: شغال؟ على أي بورت؟ وإيه اسم الشهادة؟"""
+    ready = bool(TLS_STATE.get("context")) and SERVER_SCHEME == "https"
+    host = TLS_STATE.get("host") or (socket.gethostname() or "").split(".")[0]
+    allow_lan = bool(STORE and STORE.settings.get("allow_lan"))
+    return {"on": ready, "port": SERVER_PORT if ready else 0, "host": host,
+            "ips": list(TLS_STATE.get("ips") or []),
+            "cert": os.path.basename(TLS_STATE.get("cert") or ""),
+            "trusted": bool(TLS_STATE.get("trusted")),
+            "allow_lan": allow_lan, "local_url": "%s://127.0.0.1:%d/" % (SERVER_SCHEME, SERVER_PORT),
+            "lan_url": lan_url()}
+
+
+CERT_INSTALL_PS1 = r"""# Lan Monitoring - install the dashboard certificate on this Windows machine.
+#
+# One time, as administrator. It downloads the certificate from the server itself
+# (no certificate is shipped with the app) and puts it in this machine's trusted
+# root store, so the browser stops warning on this PC only. The thumbprint below
+# is pinned: if the certificate on the server is not the same one, nothing is
+# installed.
+#
+#   Right click -> Run with PowerShell
+#   or:  powershell -NoProfile -ExecutionPolicy Bypass -File install-lanmonitoring-cert.ps1
+
+$ErrorActionPreference = 'Stop'
+$url = '__URL__'
+$expected = '__THUMB__'
+$out = Join-Path $env:TEMP 'lanmonitoring-cert.crt'
+
+$admin = ([Security.Principal.WindowsPrincipal] [Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole(
+    [Security.Principal.WindowsBuiltInRole]::Administrator)
+if (-not $admin) {
+    Write-Host 'This needs an administrator PowerShell window (right click -> Run as administrator).' -ForegroundColor Red
+    Read-Host 'Press Enter to close'
+    exit 1
+}
+
+Write-Host "Downloading the certificate from $url ..."
+# أول اتصال بشهادة لسه مش موثوقة: بنقبلها مؤقتًا عشان ننزّل الشهادة، وبعدين
+# بنقارن البصمة بالبصمة المحفوظة هنا. لو مش هي، مفيش تسطيب.
+[System.Net.ServicePointManager]::ServerCertificateValidationCallback = { $true }
+try {
+    Invoke-WebRequest -Uri $url -OutFile $out -UseBasicParsing
+} finally {
+    [System.Net.ServicePointManager]::ServerCertificateValidationCallback = $null
+}
+
+$cert = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2 $out
+if ($cert.Thumbprint -ne $expected) {
+    Write-Host 'The certificate on the server is not the one this file expects. Nothing was installed.' -ForegroundColor Red
+    Remove-Item $out -Force -ErrorAction SilentlyContinue
+    Read-Host 'Press Enter to close'
+    exit 1
+}
+
+Import-Certificate -FilePath $out -CertStoreLocation Cert:\LocalMachine\Root | Out-Null
+Remove-Item $out -Force -ErrorAction SilentlyContinue
+Write-Host "Installed: $($cert.Subject)" -ForegroundColor Green
+Write-Host 'This machine trusts the dashboard now. Other machines need this file too.' -ForegroundColor Green
+Read-Host 'Press Enter to close'
+"""
+
+
+class RedirectToHttps(BaseHTTPRequestHandler):
+    """v1.7.6: اللينك القديم على http بيروح لـhttps، والطريقة بتفضل زي ما هي."""
+
+    target_port = DEFAULT_TLS_PORT
+
+    def _go(self):
+        host = (self.headers.get("Host") or "").split(":")[0].strip() or "127.0.0.1"
+        target = "https://%s:%d%s" % (host, RedirectToHttps.target_port, self.path or "/")
+        self.send_response(308)
+        self.send_header("Location", target)
+        self.send_header("Content-Length", "0")
+        self.send_header("Connection", "close")
+        self.end_headers()
+
+    do_GET = _go
+    do_HEAD = _go
+    do_POST = _go
+    do_PUT = _go
+    do_DELETE = _go
+
+    def log_message(self, *args):
+        pass
+
+
+def start_http_server(args, host=None):
+    """v1.7.6: HTTPS بشهادة التسطيب، والـHTTP على البورت القديم بيردّ عليه.
+
+    بيرجع (السيرفر, scheme, البورت, سيرفر الردّ أو None).
+    """
+    global SERVER_SCHEME, SERVER_PORT
+    host = host or getattr(args, "host", "0.0.0.0")
+    if getattr(args, "no_tls", False):
+        # للاختبارات المحلية بس: من غير HTTPS، عشان الفحوصات القديمة تفضل تشتغل.
+        server = ThreadingHTTPServer((host, args.port), Handler)
+        SERVER_SCHEME, SERVER_PORT = "http", args.port
+        return server, "http", args.port, None
+    cert = tls_cert.ensure(os.path.join(DATA_DIR, "tls"))
+    if cert.get("ok"):
+        wanted = int(getattr(args, "tls_port", 0) or DEFAULT_TLS_PORT)
+        for candidate in (wanted, wanted + 1, wanted + 2):
+            try:
+                server = TlsHTTPServer((host, candidate), Handler)
+            except OSError:
+                continue
+            try:
+                ctx = tls_context_for(cert)
+                server.tls_context = ctx
+                TLS_STATE.update({"dir": os.path.join(DATA_DIR, "tls"), "cert": cert["cert"],
+                                  "key": cert["key"], "context": ctx, "host": cert.get("host", ""),
+                                  "ips": cert.get("ips") or [], "trusted": bool(cert.get("trusted"))})
+            except Exception as exc:
+                app_log("startup", "TLS setup failed on port %d: %s" % (candidate, exc))
+                try:
+                    server.server_close()
+                except Exception:
+                    pass
+                continue
+            SERVER_SCHEME, SERVER_PORT = "https", candidate
+            redirect = None
+            if candidate != args.port:
+                try:
+                    RedirectToHttps.target_port = candidate
+                    redirect = ThreadingHTTPServer((host, args.port), RedirectToHttps)
+                    redirect.daemon_threads = True
+                    threading.Thread(target=redirect.serve_forever,
+                                     name="lanmonitoring-https-redirect", daemon=True).start()
+                except OSError as exc:
+                    app_log("startup", "HTTP redirect on port %d failed: %s" % (args.port, exc))
+            app_log("startup", "HTTPS on port %d, certificate %s" % (candidate, cert["cert"]))
+            return server, "https", candidate, redirect
+        app_log("startup", "no TLS port free, serving plain HTTP")
+    else:
+        app_log("startup", "no certificate (%s), serving plain HTTP" % (cert.get("error") or "?"))
+    server = ThreadingHTTPServer((host, args.port), Handler)
+    SERVER_SCHEME, SERVER_PORT = "http", args.port
+    return server, "http", args.port, None
+
+
+def rebind_listener(allow_lan):
+    """v1.7.6: بعد تغيير «الوصول من أجهزة تانية» بنقفل الاستقبال ونفتحه على العنوان الجديد.
+
+    من غير إعادة تشغيل البرنامج، والـHTTPS شغال في الحالتين.
+    """
+    global SERVER_HTTPD, REDIRECT_SERVER
+    args = LISTEN_ARGS
+    if args is None:
+        return False
+    host = listener_host(allow_lan)
+    for server in (SERVER_HTTPD, REDIRECT_SERVER):
+        if server is not None:
+            try:
+                server.shutdown()
+            except Exception:
+                pass
+            try:
+                server.server_close()
+            except Exception:
+                pass
+    SERVER_HTTPD = None
+    REDIRECT_SERVER = None
+    # البورت بيفضل هو هو: بنستنى لحظة عشان السوكيت القديم يتقفل خالص قبل إعادة الربط.
+    time.sleep(0.25)
+    try:
+        server, _scheme, _port, redirect = start_http_server(args, host=host)
+    except OSError as exc:
+        app_log("settings", "could not listen on %s: %s" % (host, exc))
+        return False
+    SERVER_HTTPD, REDIRECT_SERVER = server, redirect
+    threading.Thread(target=server.serve_forever, name="lanmonitoring-http", daemon=True).start()
+    app_log("settings", "listening on %s (network access %s)" % (host, "on" if allow_lan else "off"))
+    return True
+
+
 def serve(args):
     """بيشغّل السيرفر والمراقبة على البورت اللي في args (بيستدعيه main والخدمة)."""
     # v1.6.7: نسخة واحدة بس. الترايّ والاختصار والتاسك ممكن يبدأوا نفس البرنامج
@@ -9485,8 +9897,12 @@ def serve(args):
     # v1.6.7: البورت بيتحجز قبل ما أي خيط يبدأ. لو محجوز، مفيش داعي نشغّل
     # المراقبة على نفس الملفات، ومفيش داعي لصندوق رسالة في جلسة من غير سطح مكتب
     # (كان بيقف مستني للأبد لما نسخة تانية بتحاول تقوم مع SYSTEM).
+    global LISTEN_ARGS, REDIRECT_SERVER, SERVER_HTTPD
+    LISTEN_ARGS = args
+    initial_lan = bool(_peek_setting("allow_lan", False))
     try:
-        httpd = ThreadingHTTPServer((args.host, args.port), Handler)
+        httpd, scheme, port, redirect_server = start_http_server(
+            args, host=listener_host(initial_lan))
     except OSError as exc:
         app_log("startup", t("مش قادر أفتح البورت %d: %s") % (args.port, exc))
         safe_print(t("[خطأ] مش قادر أفتح البورت %d: %s") % (args.port, exc))
@@ -9499,8 +9915,8 @@ def serve(args):
             show_fatal(t("Lan Monitoring مش قادر يفتح البورت %d.\nممكن تكون نسخة تانية شغالة بالفعل.\nالتفاصيل في logs/lanmonitoring.log") % args.port)
         return 1
     httpd.daemon_threads = True
-    global SERVER_HTTPD
     SERVER_HTTPD = httpd
+    REDIRECT_SERVER = redirect_server
 
     global STORE, MONITOR, NOTIFIER, WANMON, SYSLOG, NETDOG, SUPERVISOR
     STORE = Store(BASE_DIR, DATA_DIR)
@@ -9540,9 +9956,12 @@ def serve(args):
     safe_print("")
     safe_print(t("  Lan Monitoring شغال ✓"))
     safe_print("  ------------------------------------------------")
-    safe_print(t("  من الكمبيوتر :  http://127.0.0.1:%d") % args.port)
-    if ip and ip != "127.0.0.1":
-        safe_print(t("  من الموبايل   :  http://%s:%d   (نفس الواي فاي)") % (ip, args.port))
+    safe_print(t("  من الكمبيوتر :  ") + "%s://127.0.0.1:%d/" % (scheme, port))
+    if initial_lan and ip and ip != "127.0.0.1":
+        safe_print(t("  من الموبايل   :  ") + "%s://%s:%d/" % (scheme, ip, port))
+    else:
+        safe_print(t("  الوصول من الشبكة مقفول — الصفحة بتفتح من الجهاز ده بس. "
+                     "تقدر تفتحه من الإعدادات."))
     safe_print(t("  الأجهزة: %d   |   الفحص كل %s ثانية") % (len(STORE.hosts), STORE.settings["interval"]))
     if not STORE.has_password():
         safe_print("")
@@ -9555,10 +9974,12 @@ def serve(args):
     safe_print("")
 
     if not args.no_browser:
-        threading.Timer(1.2, lambda: webbrowser.open("http://127.0.0.1:%d/" % args.port)).start()
+        threading.Timer(1.2, lambda: webbrowser.open("%s://127.0.0.1:%d/" % (scheme, port))).start()
 
+    threading.Thread(target=httpd.serve_forever, name="lanmonitoring-http", daemon=True).start()
     try:
-        httpd.serve_forever()
+        while True:
+            time.sleep(1.0)
     except KeyboardInterrupt:
         safe_print(t("\n[Lan Monitoring] وقفت."))
     finally:
@@ -9593,7 +10014,10 @@ def main():
 
     parser = argparse.ArgumentParser(description=t("Lan Monitoring — مراقبة الأجهزة والسيرفرات"))
     parser.add_argument("--host", default="0.0.0.0", help=t("العنوان اللي السيرفر يسمع عليه (افتراضي 0.0.0.0)"))
-    parser.add_argument("--port", type=int, default=8080, help=t("البورت (افتراضي 8080)"))
+    parser.add_argument("--port", type=int, default=8080, help=t("بورت HTTP اللي بيردّ على https (افتراضي 8080)"))
+    parser.add_argument("--tls-port", type=int, default=DEFAULT_TLS_PORT, help=t("بورت HTTPS (افتراضي 8443)"))
+    parser.add_argument("--no-tls", action="store_true",
+                        help="serve plain HTTP on --port (local tests only; the service never uses it)")
     parser.add_argument("--no-browser", action="store_true", help=t("ميفتحش المتصفح لوحده"))
     parser.add_argument("--check-tls", action="store_true", help="fetch the GitHub API over TLS and report (build check)")
     parser.add_argument("--update-check", action="store_true", help="check for a newer release, print JSON, exit (tray)")

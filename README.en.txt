@@ -1,6 +1,6 @@
 ﻿==========================================================
  Lan Monitoring - network and server monitoring
- Version 1.7.5
+ Version 1.7.6
 ==========================================================
 
 This file explains the tool from the first install (or the first
@@ -22,8 +22,9 @@ field is written with the exact name you see on screen.
      unzip LanMonitoring-<version>-windows.zip and double-click
      LanMonitoring.exe. That copy runs only while it is running,
      and it does not start with Windows by itself.
-  3. Open http://127.0.0.1:8080 , or the Lan Monitoring icon by the
-     clock if you are running the desktop copy.
+  3. Open https://127.0.0.1:8443 , or the Lan Monitoring icon by the
+     clock if you are running the desktop copy. The old
+     http://127.0.0.1:8080 link still works and sends you to HTTPS.
   4. The page opens by itself in your default browser on
      http://127.0.0.1:8080 once the server answers.
   5. A Lan Monitoring icon sits next to the clock: Open Web,
@@ -34,7 +35,56 @@ field is written with the exact name you see on screen.
 Everything below explains each piece in detail.
 
 ==========================================================
- 0.1) What is new in 1.7.5
+ 0.1) What is new in 1.7.6
+==========================================================
+
+  1. The dashboard is served over HTTPS. On its first run the app
+     creates a certificate for this install and uses it for the
+     server. The address is now https://127.0.0.1:8443, and
+     https://<machine address>:8443 from other devices. The old
+     http://127.0.0.1:8080 link still works and redirects to HTTPS.
+
+  2. On the machine that runs the app the certificate goes into the
+     Windows trusted root automatically (the service does it as
+     SYSTEM), so the browser shows no warning there.
+
+  3. On any other Windows machine: Settings -> "Access and
+     certificate" -> "Download the Windows certificate installer",
+     then right-click the file -> Run with PowerShell (as
+     administrator). The file takes the certificate from the server
+     itself and checks its thumbprint before installing it.
+
+  4. On a phone: the same section's "Download the certificate", then:
+     Android: Settings -> Security -> Encryption & credentials ->
+     Install a certificate -> CA certificate -> pick the file.
+     iPhone: download the file, then Settings -> General -> VPN &
+     Device Management -> install the profile, then Settings ->
+     General -> About -> Certificate Trust Settings and turn on
+     verification for it.
+
+  5. Network access is off by default: the page opens from the
+     machine running the app only. To open it from a phone or any
+     device on the network: Settings -> "Access and certificate" ->
+     "Allow access from other devices on the network". The change
+     applies immediately with no restart, and the address other
+     devices should use is written next to it. If the machine
+     address changes, create a new certificate and install it again.
+
+  6. The admin password is now at least 8 characters (it was 6).
+
+  7. The language and the direction are set before the page is
+     painted, so there is no flash of Arabic in an English UI or the
+     other way round. Every UI string now comes from one dictionary
+     (web/i18n.js) in both languages, and the Reports summary block
+     reads as normal Arabic sentences in the Arabic UI.
+
+  8. Fixed: text kept the old language after switching the UI
+     language (the summary block did) - switching now redraws every
+     section.
+
+
+==========================================================
+ 0.2) What is new in 1.7.5
 ==========================================================
 
   1. There is a Reports tab. One page answers "how was the
@@ -67,7 +117,7 @@ Everything below explains each piece in detail.
      KPIs, the hourly and daily series, the line availability and
      the CSV columns.
 
-  6. This file and the Arabic one are updated to 1.7.5.
+  6. This file and the Arabic one are updated to 1.7.6.
 
 ==========================================================
  0.2) What is new in 1.7.4
@@ -770,7 +820,7 @@ data folder.
 
   4. If no password exists yet, the tool asks you to set an
      "admin password":
-     - At least 6 characters, letters, digits and symbols all work.
+     - At least 8 characters, letters, digits and symbols all work.
      - Type it twice and save.
      - This password protects everything: devices, settings, the
        bot token. It is never shown anywhere.
@@ -1210,7 +1260,7 @@ only you control.
      - At most 3 codes per 15 minutes.
   5. Type the 6 digits and click "Verify".
      You have 5 attempts; every wrong one is logged.
-  6. Type the new password twice (at least 6 characters) and click
+  6. Type the new password twice (at least 8 characters) and click
      "Save password".
 
   Afterwards:

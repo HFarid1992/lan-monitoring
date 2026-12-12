@@ -56,7 +56,7 @@ class App:
         env["LANMONITORING_DATA_DIR"] = data_dir
         env["LANMON_UPDATE_NO_STARTUP"] = "1"
         self.log = open(os.path.join(os.path.dirname(data_dir), "app-%d.log" % port), "w")
-        self.proc = subprocess.Popen([sys.executable, APP, "--no-browser", "--port", str(port)],
+        self.proc = subprocess.Popen([sys.executable, APP, "--no-browser", "--no-tls", "--port", str(port)],
                                      cwd=ROOT, env=env, stdout=self.log, stderr=subprocess.STDOUT)
         self.jar = http.cookiejar.CookieJar()
         self.opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(self.jar))

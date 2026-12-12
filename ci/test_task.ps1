@@ -71,7 +71,7 @@ for ($i = 0; $i -lt 90; $i++) {
 Check $up "the task serves the dashboard on $Port"
 if ($up) {
     try {
-        $state = Invoke-RestMethod -Uri "http://127.0.0.1:$Port/api/auth-state" -TimeoutSec 10
+        $json = curl.exe -skL --max-time 10 "http://127.0.0.1:$Port/api/auth-state"; $state = if ($json) { $json | ConvertFrom-Json } else { $null }
         Check ($null -ne $state) 'the dashboard answers /api/auth-state'
     } catch { Check $false "the dashboard answers /api/auth-state ($($_.Exception.Message))" }
 }
