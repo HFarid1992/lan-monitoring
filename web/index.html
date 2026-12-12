@@ -4427,7 +4427,16 @@ setTimeout(function(){
     var everything = ticked.length === FAC_ITEMS.length;
     var go = $("facGo"), help = $("facBackupHelp"), box = $("facTypeBox");
     if($("facAll")) $("facAll").checked = everything;
-    if(box) box.classList.toggle("hidden", !everything);
+    if(box){
+      var wasHidden = box.classList.contains("hidden");
+      box.classList.toggle("hidden", !everything);
+      // v1.7.6: الخانة كانت بتظهر تحت في نافذة طويلة، فالمستخدم مكنش شايفها
+      // والزرار مقفول. بنزوّد عليها عشان تبقى قدامه على طول.
+      if(everything && wasHidden){
+        try{ box.scrollIntoView({block: "center"}); }catch(e){}
+        try{ $("facType").focus(); }catch(e){}
+      }
+    }
     if($("facType") && !everything) $("facType").value = "";
     if(go){
       go.disabled = !ticked.length || (everything && (($("facType").value || "").trim().toUpperCase() !== FACTORY_WORD));
