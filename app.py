@@ -383,7 +383,7 @@ _I18N_EN = {
     'تليجرام استلم الرسالة': 'Telegram received the message',
     'تليجرام رفض الرسالة: %s': 'Telegram rejected the message: %s',
     'تليجرام مش متظبط في الأداة، فمش هينفع نبعت كود.': 'Telegram is not configured in the tool, so a code cannot be sent.',
-    'تنبيهات تليجرام مقفولة أو التوكن/الـchat ناقص': 'Telegram alerts are off, or the token/chat is missing',
+    'تنبيهات تليجرام مقفولة أو التوكن أو معرّف المحادثة ناقص': 'Telegram alerts are off, or the token/chat is missing',
     'جرّب بورت تاني:  python monitor.py --port 8081': 'Try another port:  python monitor.py --port 8081',
     'جهاز بدون اسم': 'Unnamed device',
     'جهاز محذوف': 'Deleted device',
@@ -6408,7 +6408,7 @@ class DigestScheduler(threading.Thread):
         if not settings.get("tg_enabled") or not token or not chat:
             # مفيش تليجرام مظبوط: بنسجل المحاولة عشان ما نفضلش نحاول كل 30 ثانية
             self.store.mark_digest(today, ok=False,
-                                   detail=t("تنبيهات تليجرام مقفولة أو التوكن/الـchat ناقص"))
+                                   detail=t("تنبيهات تليجرام مقفولة أو التوكن أو معرّف المحادثة ناقص"))
             return False
         text = build_digest_text(self.store)
         ok, detail = send_telegram(token, chat, text)

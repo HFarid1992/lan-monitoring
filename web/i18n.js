@@ -664,7 +664,7 @@ var LM_AR_EN = {
 };
 
 var LM_T = {
-  "tg.off": ["تنبيهات تليجرام مقفولة أو التوكن/الـchat ناقص", "Telegram alerts are off, or the token/chat is missing"],
+  "tg.off": ["تنبيهات تليجرام مقفولة أو التوكن أو معرّف المحادثة ناقص", "Telegram alerts are off, or the token/chat is missing"],
   "wan.pingRequired": ["اكتب جيت واي البورت (هدف الـping) — الخانة دي إجبارية", "Type the port's gateway (the ping target) - this field is required"],
   "wan.keywordsRequired": ["اكتب الكلمة اللي بتظهر في رسائل Sophos للخط ده (زي Port3)", "Type the keyword that appears in this line's Sophos messages (for example Port3)"],
   "act.count": ["{n} عملية", "{n} operation(s)"],
