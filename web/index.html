@@ -907,6 +907,13 @@
   #logsAppCard .diag{margin:0;border:0;border-radius:0;padding:12px;background:transparent}
   #logsIncCard .empty,#logsWanCard .empty,#logsHistCard .empty{margin:0}
   #logsAppCard .log-more{padding:0 12px 12px}
+  /* v1.8.3: ملخص «اللي هيتحفظ» في نافذة إضافة الخط */
+  .sph-summary{margin:10px 0 0;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--hover)}
+  .sph-summary h4{margin:0 0 6px;font-size:12.5px}
+  .sph-line{display:flex;justify-content:space-between;gap:10px;font-size:12px;line-height:1.7}
+  .sph-line > span{color:var(--muted2)}
+  .sph-line > b{font-weight:600;text-align:end;overflow-wrap:anywhere}
+  .sph-unsure{color:var(--warn,#d08a00);font-weight:700}
   /* v1.8.2: «كل الأحداث محفوظة» + قايمة التصدير في كل صفحة سجل */
   .log-kept{font-size:11px;color:var(--muted2);border:1px solid var(--line);border-radius:999px;
     padding:1px 8px;white-space:nowrap}
@@ -1295,7 +1302,7 @@ setTimeout(function(){
         <nav class="snav">
           <button class="tab" id="updBtn" type="button" title="التحديث">
             <span class="ticon">⬇</span>
-            <span class="tlabel" id="updLabel" data-nt="1">الإصدار 1.8.2</span>
+            <span class="tlabel" id="updLabel" data-nt="1">الإصدار 1.8.3</span>
             <b class="tcnt upd-new hidden" id="updBadge" data-nt="1">1.5.6</b>
           </button>
         </nav>
@@ -1578,7 +1585,7 @@ setTimeout(function(){
         <div class="table-wrap" id="wanEventsWrap">
           <table class="log">
             <thead>
-              <tr><th class="ckcol"><input type="checkbox" id="wanEvAll" aria-label="تحديد الكل"></th><th>الخط</th><th>الحدث</th><th>السبب</th><th>الوقت</th><th>المدة</th><th>المصدر</th><th>تفاصيل</th></tr>
+              <tr><th class="ckcol"><input type="checkbox" id="wanEvAll" aria-label="تحديد الكل"></th><th>الخط</th><th>الحدث</th><th>السبب</th><th>الوقت</th><th>وقت الرجوع</th><th>المدة</th><th>المصدر</th><th>تفاصيل</th></tr>
             </thead>
             <tbody id="wanEvBody"></tbody>
           </table>
@@ -1710,6 +1717,27 @@ setTimeout(function(){
 
     <section class="wan-grid" id="wanGrid"></section>
 
+    <!-- v1.8.3: أسماء الجيت وي اللي السوفوس بيبعتها، حتى لو مش مربوطة بخط -->
+    <section class="dlog hidden" id="sophosGwCard">
+      <div class="dlog-hd">
+        <div class="dlog-ttl"><h3>جيت وي شوهدوا في رسايل السوفوس</h3><span class="dlog-meta" id="sophosGwMeta"></span></div>
+      </div>
+      <div class="logsec">
+        <div class="table-wrap">
+          <table class="log">
+            <thead>
+              <tr><th>الاسم</th><th>البورت</th><th>آخر رسالة</th><th>الوقت</th><th>الخط</th></tr>
+            </thead>
+            <tbody id="sophosGwBody"></tbody>
+          </table>
+        </div>
+        <div class="empty hidden" id="sophosGwEmpty">
+          <h3>لسه مفيش رسايل جيت وي من السوفوس</h3>
+          <p>أول ما رسالة Gateway توصل من السوفوس على الـsyslog، اسم الجيت وي هيظهر هنا مع البورت بتاعه.</p>
+        </div>
+      </div>
+    </section>
+
     <div class="empty hidden" id="wanEmpty">
       <h3>لسه مفيش خطوط مضافة</h3>
       <p>متابعة خطوط الإنترنت محتاجة 3 خطوات مرة واحدة بس:</p>
@@ -1771,7 +1799,7 @@ setTimeout(function(){
 
   <footer class="foot">
     الأداة بتفحص من الجهاز اللي شغالة عليه. لو الأجهزة في شبكة الشركة، شغّلها من جهاز جوّه نفس الشبكة.<br>
-    الإصدار 1.8.2<br>
+    الإصدار 1.8.3<br>
     البيانات محفوظة في <span class="mono">hosts.json</span> وسجل الانقطاعات في <span class="mono">incidents.json</span> وخطوط الإنترنت في <span class="mono">wan.json</span> — الصفحة بتحدّث نفسها كل 5 ثواني.
   </footer>
     </main>
@@ -2472,7 +2500,13 @@ setTimeout(function(){
     <form id="wanForm" autocomplete="off">
       <div class="field">
         <label for="wName">اسم الخط</label>
-        <input id="wName" maxlength="60" placeholder="مثال: الخط الثابت - الشركة" required>
+        <input id="wName" maxlength="60" placeholder="مثال: الخط الثابت - الشركة" list="wNameList" required>
+        <datalist id="wNameList"></datalist>
+        <div class="help">لو اسم الخط مطابق لاسم جيت وي جاي في رسايل السوفوس، بيتربط بيه تلقائي. تقدر تختار من القايمة أو تكتب اسم تاني.</div>
+      </div>
+      <div class="sph-summary hidden" id="wanSummary">
+        <h4>اللي هيتحفظ</h4>
+        <div id="wanSummaryBody"></div>
       </div>
       <div class="field">
         <label for="wPing">هدف ping للراوتر</label>
@@ -3622,6 +3656,37 @@ setTimeout(function(){
       down:    {cls:"wk-down", ar:"واقع",      en:"down"},
       unknown: {cls:"wk-note", ar:"غير معروف", en:"unknown"}
     };
+    // v1.8.3: حالة السوفوس — مصدر مستقل عن ifOperStatus وعن بينج الجيت وي
+    var SPH = {
+      local_fault:     {cls:"wk-down", key:"sph.localFault"},
+      local_no_router: {cls:"wk-down", key:"sph.localNoRouter"},
+      internet_fault:  {cls:"wk-down", key:"sph.internetFault"},
+      up:              {cls:"wk-up",   key:"sph.up"},
+      no_messages:     {cls:"wk-note", key:"sph.noMessages"},
+      cannot_tell:     {cls:"wk-note", key:"sph.cannotTell"}
+    };
+    var sph = line.sophos || {};
+    var sp = SPH[sph.state] || SPH.cannot_tell;
+    var spWhen = sph.at ? ' <span class="muted">' + clock(sph.at) + '</span>' : '';
+    var spWho = "";
+    if(sph.name){
+      spWho = ' <span class="muted">' + esc(sph.name) +
+              (sph.port ? " · " + esc(T("sph.port", {n: sph.port})) : "") + '</span>';
+    }
+    var downTxt = line.last_down_at
+      ? '<span class="mono">' + clock(line.last_down_at) + '</span>'
+      : '<span class="muted">—</span>';
+    var upTxt = line.last_up_at
+      ? '<span class="mono">' + clock(line.last_up_at) + '</span>'
+      : '<span class="muted">—</span>';
+    var outageTxt;
+    if(line.open_since){
+      outageTxt = '<span class="wk-down">' + esc(T("sph.stillDown", {time: clock(line.open_since)})) + '</span>';
+    } else if(line.last_outage_s != null){
+      outageTxt = '<span class="mono">' + esc(fmtDur(line.last_outage_s)) + '</span>';
+    } else {
+      outageTxt = '<span class="muted">—</span>';
+    }
     var netKey = line.net_effective || line.net_status || "unknown";
     var net = NET[netKey] || NET.unknown;
     var netWhen = line.net_at ? (' <span class="muted">' + clock(line.net_at) + '</span>') : '';
@@ -3656,6 +3721,10 @@ setTimeout(function(){
       '</div>' +
       '<div class="wan-rows">' +
         '<div><span>' + esc(T("k124")) + '</span><b class="' + net.cls + '">' + esc(L(net.ar, net.en)) + netWhen + '</b>' + netHint + '</div>' +
+        '<div><span>' + esc(T("sph.row")) + '</span><b class="' + sp.cls + '">' + esc(T(sp.key)) + spWhen + '</b>' + spWho + '</div>' +
+        '<div><span>' + esc(T("sph.lastDown")) + '</span><b>' + downTxt + '</b></div>' +
+        '<div><span>' + esc(T("sph.lastUp")) + '</span><b>' + upTxt + '</b></div>' +
+        '<div><span>' + esc(T("sph.lastOutage")) + '</span><b>' + outageTxt + '</b></div>' +
         '<div><span>' + esc(T("k125")) + '</span><b>' + pingHtml + '</b></div>' +
         '<div><span>' + esc(T("k126")) + '</span><b>' + esc(lastRead) + '</b></div>' +
         '<div><span>' + esc(T("k127")) + '</span><b>' + esc(changed) + '</b></div>' +
@@ -3745,6 +3814,7 @@ setTimeout(function(){
     $("wanGrid").innerHTML = lines.map(wanCardHtml).join("");
     $("wanEmpty").classList.toggle("hidden", lines.length > 0);
     renderWanEvents();
+    renderSophosGateways();
 
     setSideBadge($("wanBadge"), countStatus(lines, "down"), countStatus(lines, "slow"));
   }
@@ -3798,6 +3868,9 @@ setTimeout(function(){
         '<td><span class="' + k.cls + '">' + esc(T(k.key)) + '</span></td>' +
         '<td>' + esc(causeTxt) + '</td>' +
         '<td class="mono">' + stamp(ev.at) + '</td>' +
+        '<td class="mono">' + (ev.kind === "down"
+          ? (ev.back_at ? stamp(ev.back_at) : '<span class="wk-down">' + esc(T("sph.open")) + '</span>')
+          : '—') + '</td>' +
         '<td class="dur">' + esc(durTxt) + '</td>' +
         '<td>' + (ev.source === "syslog" ? "Sophos" : (ev.source === "snmp" ? "SNMP" : esc(ev.source || "—"))) + '</td>' +
         '<td class="muted">' + esc(detail) + '</td>' +
@@ -4187,7 +4260,9 @@ setTimeout(function(){
     if(tab === "reports") loadReports();
     if(tab === "lines") renderWan();
     renderAlert(state.hosts || []);
-    if(tab === "devices" || tab === "lines" || tab === "log") openSub(tab); else closeSubs();
+    // v1.8.3: التاب النشط بيفتح قوائمه الفرعية ويخليها مفتوحة — الاختيار
+    // من بند فرعي بينادي switchTab تاني، وده ما يقفلش القايمة.
+    if(tab === "devices" || tab === "lines" || tab === "log") showSub(tab); else closeSubs();
     if(tab === "home") renderHome();
   }
 
@@ -6157,7 +6232,8 @@ setTimeout(function(){
   }
 
   // ---------- أحداث ----------
-  if($("discNavBtn")) $("discNavBtn").addEventListener("click", function(){ closeSubs(); openDiscover(); });
+  // v1.8.3: البند الفرعي مش بيقفل القايمة — التاب النشط قوائمه ظاهرة دايمًا
+  if($("discNavBtn")) $("discNavBtn").addEventListener("click", function(){ openDiscover(); });
   $("addDeviceBtn").addEventListener("click", function(){ openHostModal(null); });
   $("dScanBtn").addEventListener("click", runDiscover);
   $("dClose").addEventListener("click", function(){ $("discModal").classList.add("hidden"); });
@@ -6561,6 +6637,70 @@ setTimeout(function(){
 
   var wanPingAuto = "";
 
+  // v1.8.3: أسماء الجيت وي اللي اتلقطت من رسايل السوفوس
+  function renderSophosGateways(){
+    var card = $("sophosGwCard"), body = $("sophosGwBody");
+    if(!card || !body) return;
+    var rows = wan.sophos_gateways || [];
+    var html = rows.map(function(item){
+      var stateTxt = item.state === "down" ? T("sph.internetFault")
+                    : (item.state === "up" ? T("sph.up") : "—");
+      var stateCls = item.state === "down" ? "wk-down" : (item.state === "up" ? "wk-up" : "wk-note");
+      var portTxt = item.port ? T("sph.port", {n: item.port}) : T("sph.portUnknown");
+      var lineTxt = item.line ? T("sph.linked", {name: item.line}) : T("sph.unlinked");
+      return '<tr>' +
+        '<td><span class="h-name" data-nt="1">' + esc(item.name || "") + '</span></td>' +
+        '<td class="mono">' + esc(portTxt) + '</td>' +
+        '<td><span class="' + stateCls + '">' + esc(stateTxt) + '</span></td>' +
+        '<td class="mono">' + (item.at ? stamp(item.at) : "—") + '</td>' +
+        '<td class="muted">' + esc(lineTxt) + '</td>' +
+      '</tr>';
+    }).join("");
+    body.innerHTML = html;
+    if($("sophosGwEmpty")) $("sophosGwEmpty").classList.toggle("hidden", rows.length > 0);
+    if($("sophosGwMeta")) $("sophosGwMeta").textContent = T("sph.gateways", {n: rows.length});
+    var list = $("wNameList");
+    if(list){
+      list.innerHTML = rows.map(function(item){
+        return '<option value="' + esc(item.name || "") + '"></option>';
+      }).join("");
+    }
+  }
+
+  var wanPorts = null;
+  function wanPortRow(ifindex){
+    var rows = (wanPorts && wanPorts.ports) || [];
+    for(var i = 0; i < rows.length; i++){
+      if(String(rows[i].ifindex) === String(ifindex)) return rows[i];
+    }
+    return null;
+  }
+
+  function renderWanSummary(row){
+    var box = $("wanSummary"), body = $("wanSummaryBody");
+    if(!box || !body) return;
+    if(!row){ box.classList.add("hidden"); body.innerHTML = ""; return; }
+    var src = function(value, kind){
+      if(!value) return '<span class="sph-unsure">' + esc(T("sph.notSure")) + '</span>';
+      var label = kind === "sophos" ? T("sph.srcSophos") : T("sph.srcSnmp");
+      return esc(value) + ' <span class="muted">· ' + esc(label) + '</span>';
+    };
+    var ipTxt = row.ip ? (row.ip + (row.prefix != null ? "/" + row.prefix : "")) : "";
+    var operTxt = row.oper === "up" ? T("k2") : (row.oper === "down" ? T("k11") : "");
+    var lines = [
+      [T("sph.fIp"), src(ipTxt, "snmp")],
+      [T("sph.fGateway"), src(row.gateway || "", "snmp")],
+      [T("sph.fSpeed"), src(row.speed_mbps ? row.speed_mbps + " Mbps" : "", "snmp")],
+      [T("sph.fAlias"), src(row.alias || "", "snmp")],
+      [T("sph.fOper"), src(operTxt, "snmp")],
+      [T("sph.fName"), src(row.sophos_name || "", "sophos")]
+    ];
+    body.innerHTML = lines.map(function(item){
+      return '<div class="sph-line"><span>' + esc(item[0]) + '</span><b>' + item[1] + '</b></div>';
+    }).join("");
+    box.classList.remove("hidden");
+  }
+
   function openWanModal(line){
     wanEditId = line ? line.id : null;
     wanPingAuto = "";
@@ -6574,6 +6714,7 @@ setTimeout(function(){
     $("wanWalkBody").innerHTML = "";
     $("wanWalkMsg").textContent = "";
     $("wanWalkMsg").className = "wan-walk-msg";
+    renderWanSummary(null);
     $("wanModal").classList.remove("hidden");
     if(!line) setTimeout(function(){ $("wName").focus(); }, 40);
   }
@@ -6603,6 +6744,15 @@ setTimeout(function(){
       wanPingAuto = gateway;
     }
     tr.setAttribute("data-picked", "1");
+    var row = wanPortRow(ifindex);
+    if(row){
+      if(row.sophos_name && (!$("wName").value.trim() || $("wName").value.trim() === label)){
+        $("wName").value = row.sophos_name;
+      }
+      renderWanSummary(row);
+    } else {
+      renderWanSummary(null);
+    }
   }
 
   function walkInterfaces(){
@@ -6651,6 +6801,10 @@ setTimeout(function(){
         }).join("");
         $("wanWalkBody").innerHTML = html;
         $("wanWalkWrap").classList.remove("hidden");
+        fetch("/api/wan/ports", {cache: "no-store"})
+          .then(function(r){ return r.json(); })
+          .then(function(d){ wanPorts = d && d.ports ? d : null; })
+          .catch(function(){ wanPorts = null; });
       })
       .catch(function(){
         btn.disabled = false;
@@ -6686,6 +6840,8 @@ setTimeout(function(){
       var picked = $("wanWalkBody").querySelector("tr[data-picked='1']");
       if(!picked){ wanErr("اقرأ واجهات الفايروول واختار واجهة الأول"); return; }
       payload.ifindex = Number(picked.getAttribute("data-ifindex"));
+      var pickedRow = wanPortRow(payload.ifindex);
+      if(pickedRow && pickedRow.sophos_name) payload.sophos_name = pickedRow.sophos_name;
     }
     var btn = $("wanSaveBtn");
     btn.disabled = true;
@@ -7479,15 +7635,22 @@ setTimeout(function(){
       if(t && t.classList) t.classList.remove("sub-open");
     });
   }
-  function openSub(name){
+  // v1.8.3: فتح مضمون (مش تبديل) — التاب النشط قوائمه الفرعية بتفضل ظاهرة،
+  // والاختيار من بند فرعي مش بيقفلها.
+  function showSub(name){
     var n = subFor(name);
     if(!n) return;
-    if(!n.classList.contains("hidden")){ closeSubs(); return; }   // ضغطة تانية تقفلها
     if(navCollapsed) applyNav(false, true);                       // القائمة مقفولة: تتفتح الأول
     closeSubs(n);
     n.classList.remove("hidden");
     var t = n.previousElementSibling;
     if(t && t.classList) t.classList.add("sub-open");
+  }
+  function openSub(name){
+    var n = subFor(name);
+    if(!n) return;
+    if(!n.classList.contains("hidden")){ closeSubs(); return; }   // ضغطة تانية على نفس التاب تقفلها
+    showSub(name);
   }
   (function initSubs(){
     setTimeout(function(){ openSub("devices"); }, 30);
@@ -7569,7 +7732,7 @@ setTimeout(function(){
     var rows = (wanEvRows || []).filter(function(ev){ return !wanEvLine || String(ev.line || "") === wanEvLine; });
     if(!rows.length){ toast(T("log.noExport"), false); return; }
     var out = [[T("log.colLine"), T("log.colEvent"), T("log.colCause"), T("log.colTime"),
-                T("log.colDur"), T("log.colSource"), T("log.colDetails")]];
+                T("sph.back"), T("log.colDur"), T("log.colSource"), T("log.colDetails")]];
     rows.forEach(function(ev){
       var k = WAN_KIND[ev.kind] || WAN_KIND.note;
       var detail = ev.text || "";
@@ -7579,6 +7742,7 @@ setTimeout(function(){
                     : (ev.cause === "global" ? T("k143")
                     : (ev.cause === "traffic" ? T("k144") : "")));
       out.push([ev.line || "", wanKindText(ev), causeTxt, stamp(ev.at),
+                ev.back_at ? stamp(ev.back_at) : (ev.kind === "down" ? T("sph.open") : ""),
                 ev.duration_s ? fmtDur(ev.duration_s) : "",
                 ev.source === "syslog" ? "Sophos" : (ev.source === "snmp" ? "SNMP" : (ev.source || "")),
                 detail]);

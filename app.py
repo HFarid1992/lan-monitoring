@@ -150,7 +150,7 @@ def _peek_setting(key, default=None):
         pass
     return default
 
-APP_VERSION = "1.8.2"
+APP_VERSION = "1.8.3"
 
 # --------------------------------------------------------------------------
 # الترجمة — عربي (افتراضي) وإنجليزي
@@ -818,6 +818,7 @@ API_PERMISSIONS = (
     ("/api/state", None, None, None),
     ("/api/hosts", "devices", None, "add"),
     ("/api/discover", "devices", "discover", "discover"),
+    ("/api/wan/ports", "lines", None, "add"),
     ("/api/wan/lines", "lines", None, "add"),
     ("/api/wan/selftest", "lines", "diag", "diag"),
     ("/api/wan/interfaces", "lines", "diag", "diag"),
@@ -1878,6 +1879,117 @@ def archive_and_clear_logs(store=None):
     # السطر ده بيتكتب بعد التفريغ، فبيلاقي مكانه في السجل الجديد
     log_write("logs", "v%s: old logs archived to %s (%d files) and cleared once: %s"
               % (LOGS_CLEAR_VERSION, os.path.basename(LOGS_ARCHIVE_PATH) if items else "(nothing to archive)",
+                 len(archived), ", ".join(cleared) or "nothing"))
+    return {"done": True, "archived": archived, "cleared": cleared, "when": stamp}
+
+
+# ---- v1.8.3: أرشفة الخطوط والسجلات القديمة مرة واحدة ----
+LINES_ARCHIVE_PATH = os.path.join(DATA_DIR, "logs-lines-old.zip")
+LINES_CLEARED_MARK = os.path.join(DATA_DIR, "logs-lines-cleared.json")
+LINES_CLEAR_VERSION = "1.8.3"
+
+
+def archive_and_clear_lines_logs(store=None):
+    """v1.8.3: أول تشغيل بعد الترقية — أرشفة الخطوط والسجلات القديمة ثم تفريغها.
+
+    المستخدم عايز يعرّف خطوط الإنترنت من الأول بعد ما يفعّل الـHealth Check،
+    فالقائمة بتتفضّى هي والسجلات القديمة. علم الملف ده مستقل عن علم 1.8.2.
+
+    بيتفضّى: خطوط الإنترنت في wan.json (الخطوط وإعداداتها وكلماتها وعداداتها)
+    + نفس اللي 1.8.2 بيفضّيه من السجلات.
+    بيفضل: الأجهزة، الإعدادات، الحسابات، والنسخ الاحتياطية القديمة.
+    """
+    store = store if store is not None else globals().get("STORE")
+    if store is None:
+        return {"done": False, "reason": "no store"}
+    if os.path.exists(LINES_CLEARED_MARK):
+        return {"done": False, "reason": "already"}
+    try:
+        had_accounts = os.path.isfile(store.users_path) or bool((store.settings or {}).get("auth"))
+    except Exception:
+        had_accounts = False
+    if not had_accounts:
+        try:
+            atomic_write_json(LINES_CLEARED_MARK, {"version": LINES_CLEAR_VERSION,
+                                                   "at": int(now_ts()),
+                                                   "reason": "fresh install, nothing to archive"})
+        except Exception:
+            pass
+        return {"done": False, "reason": "fresh"}
+    items = _archive_log_sources(store)
+    wan_path = getattr(store, "wan_path", "")
+    try:
+        if wan_path and os.path.isfile(wan_path) and os.path.getsize(wan_path) > 0:
+            items.append((wan_path, os.path.basename(wan_path)))
+    except OSError:
+        pass
+    archived = []
+    if items:
+        try:
+            with zipfile.ZipFile(LINES_ARCHIVE_PATH, "w", zipfile.ZIP_DEFLATED) as zf:
+                for path, arcname in items:
+                    try:
+                        zf.write(path, arcname)
+                        archived.append(arcname)
+                    except OSError:
+                        continue
+        except Exception as exc:
+            log_write("logs", "v%s: archiving the lines and logs failed, nothing was cleared: %s"
+                      % (LINES_CLEAR_VERSION, exc))
+            return {"done": False, "error": str(exc)[:200]}
+    cleared = []
+    try:
+        with store.lock:
+            if store.wan.get("lines") or store.wan.get("events") or store.wan.get("sophos"):
+                store.wan["lines"] = []
+                store.wan["events"] = []
+                store.wan["sophos"] = {}
+                store.wan["active_share"] = {}
+                store.wan["shift_alert_at"] = None
+                store.save_wan()
+                cleared.append("internet lines")
+            before = len(store.incidents)
+            store.incidents = [inc for inc in store.incidents if inc.get("ended_at") is None]
+            if len(store.incidents) != before:
+                store.save_incidents()
+                cleared.append("incidents")
+            if store.history:
+                store.history = {}
+                store.save_history()
+                cleared.append("readings")
+            if store.rollup:
+                store.rollup = {}
+                store.save_rollup()
+                cleared.append("readings rollup")
+    except Exception as exc:
+        log_write("logs", "v%s: clearing the lines and logs failed: %s" % (LINES_CLEAR_VERSION, exc))
+        return {"done": False, "error": str(exc)[:200]}
+    for path in (ACTIVITY_PATH, ACTIVITY_PATH + ".1"):
+        try:
+            if os.path.isfile(path):
+                os.remove(path)
+                if "activity" not in cleared:
+                    cleared.append("activity")
+        except OSError:
+            pass
+    for path in log_files():
+        try:
+            os.remove(path)
+        except OSError:
+            pass
+    LOG_CACHE["sig"] = None
+    LOG_CACHE["lines"] = []
+    stamp = local_str(now_ts())
+    try:
+        atomic_write_json(LINES_CLEARED_MARK, {"version": LINES_CLEAR_VERSION, "at": int(now_ts()),
+                                               "when": stamp,
+                                               "archive": os.path.basename(LINES_ARCHIVE_PATH) if items else "",
+                                               "archived": archived, "cleared": cleared})
+    except Exception:
+        pass
+    log_write("logs", "v%s: the old internet lines and logs were archived to %s (%d files) and cleared once: %s"
+              % (LINES_CLEAR_VERSION,
+                 os.path.basename(LINES_ARCHIVE_PATH) if items else "(nothing to archive)",
                  len(archived), ", ".join(cleared) or "nothing"))
     return {"done": True, "archived": archived, "cleared": cleared, "when": stamp}
 
@@ -3153,6 +3265,61 @@ SNMP_ERROR_HINTS = {
 }
 
 
+# ---- v1.8.3: حالة الخط من ناحية السوفوس ----
+# رسالة السوفوس (gateway_log_fmt) فيها gatewayname و message بس — مفيش IP ومفيش
+# رقم إنترفيس. الاسم نفسه بيقول البورت لو شايله، زي DHCP_Port2_GW.
+SOPHOS_PORT_RE = re.compile(r"(?:^|[^A-Za-z])port[\s_\-]*(\d{1,2})(?:[^0-9]|$)", re.I)
+
+# الحالات الخمس اللي الكارت بيعرضها، بالترتيب اللي المستخدم طلبه.
+SOPHOS_LOCAL_FAULT = "local_fault"
+SOPHOS_LOCAL_NO_ROUTER = "local_no_router"
+SOPHOS_INTERNET_FAULT = "internet_fault"
+SOPHOS_UP = "up"
+SOPHOS_NO_MESSAGES = "no_messages"
+SOPHOS_CANNOT_TELL = "cannot_tell"
+SOPHOS_STATES = (SOPHOS_LOCAL_FAULT, SOPHOS_LOCAL_NO_ROUTER, SOPHOS_INTERNET_FAULT,
+                 SOPHOS_UP, SOPHOS_NO_MESSAGES, SOPHOS_CANNOT_TELL)
+
+
+def sophos_port_from_name(name):
+    """رقم البورت من اسم الجيت وي (DHCP_Port2_GW → 2)، أو None لو مش باين."""
+    text = str(name or "")
+    match = SOPHOS_PORT_RE.search(text)
+    if not match:
+        return None
+    try:
+        port = int(match.group(1))
+    except (TypeError, ValueError):
+        return None
+    return port if 1 <= port <= 64 else None
+
+
+def sophos_line_state(line, gateway=None, now=None):
+    """حالة الخط: فاصل محلي / فاصل إنترنت / شغال / مفيش رسايل / مش قادر أتأكد.
+
+    الترتيب زي ما المستخدم طلبه: الحالة المحلية الأول (ifOperStatus وبعدها بينج
+    الراوتر)، وبعدين كلام السوفوس. المصدر المحلي والسوفوس منفصلين، ومفيش أي
+    استنتاج من اسم مش مؤكد.
+    """
+    line = line or {}
+    gateway = gateway or {}
+    local = str(line.get("status") or "unknown")
+    ping_ok = line.get("ping_ok")
+    sophos = str(gateway.get("state") or "")
+    if local == "down":
+        return SOPHOS_LOCAL_FAULT
+    if local != "up":
+        # مفيش قراءة محلية حديثة: مش «فاصل»، إحنا مش عارفين
+        if sophos in ("up", "down") and ping_ok is True:
+            return SOPHOS_INTERNET_FAULT if sophos == "down" else SOPHOS_UP
+        return SOPHOS_CANNOT_TELL
+    if ping_ok is False:
+        return SOPHOS_LOCAL_NO_ROUTER
+    if sophos not in ("up", "down"):
+        return SOPHOS_NO_MESSAGES
+    return SOPHOS_INTERNET_FAULT if sophos == "down" else SOPHOS_UP
+
+
 def classify_snmp_error(text):
     """بيرجع نوع الخطأ عشان الواجهة تشرح السبب المحتمل."""
     raw = text or ""
@@ -3402,7 +3569,9 @@ class Store:
         self.wan = {"lines": [], "events": [], "poll": {"at": None, "ok": None, "error": None},
                     "net": {}, "syslog_seen": [], "syslog_raw": [], "syslog_stats": {},
                     "active_share": {},
-                    "shift_alert_at": None}
+                    "shift_alert_at": None,
+                    # v1.8.3: الجيت وي اللي اتشافوا في رسايل السوفوس
+                    "sophos": {}}
         self.tg_last = None
         # حالة استرجاع الباسورد (في الذاكرة بس — مفيش كود بيتحفظ على الديسك)
         self.reset = {}
@@ -4361,6 +4530,24 @@ class Store:
         data["net_effective"] = net
         data["net_source"] = source
         data["net_at"] = net_at
+        # v1.8.3: حالة السوفوس لوحدها (مصدر مستقل عن ifOperStatus وعن بينج الجيت وي)
+        gateway = self.sophos_gateway_for(line)
+        state = sophos_line_state(line, gateway)
+        data["sophos"] = {
+            "state": state,
+            "name": (gateway or {}).get("name") or str(data.get("sophos_name") or ""),
+            "port": (gateway or {}).get("port"),
+            "at": (gateway or {}).get("at"),
+            "since": (gateway or {}).get("since"),
+            "text": (gateway or {}).get("text") or "",
+            "local": str(data.get("status") or "unknown"),
+            "ping_ok": data.get("ping_ok"),
+        }
+        pairing = self._wan_pairing(data.get("id"))
+        data["last_down_at"] = pairing["last_down_at"]
+        data["last_up_at"] = pairing["last_up_at"]
+        data["last_outage_s"] = pairing["last_outage_s"]
+        data["open_since"] = pairing["open_since"]
         return data
 
     def wan_public(self):
@@ -4390,8 +4577,22 @@ class Store:
             poll["age_s"] = round(max(0.0, reference - float(poll["at"])), 1)
         if poll.get("last_ok_at"):
             poll["last_ok_age_s"] = round(max(0.0, reference - float(poll["last_ok_at"])), 1)
+        gateways = []
+        for key, entry in (self.wan.get("sophos") or {}).items():
+            if not isinstance(entry, dict):
+                continue
+            linked = ""
+            for line in self.wan["lines"]:
+                if str(line.get("sophos_name") or "") == key:
+                    linked = line.get("name") or ""
+                    break
+            gateways.append({"name": key, "port": entry.get("port"),
+                             "state": entry.get("state") or "", "at": entry.get("at"),
+                             "text": entry.get("text") or "", "line": linked})
+        gateways.sort(key=lambda item: -(float(item.get("at") or 0)))
         return {
             "lines": lines,
+            "sophos_gateways": gateways,
             "events": events,
             "events_total": events_total,
             "events_unread": events_unread,
@@ -4426,6 +4627,64 @@ class Store:
             "server_time": now_ts(),
         }
 
+    def wan_ports(self):
+        """v1.8.3: بورتات السوفوس لإضافة خط — كل قيمة معاها مصدرها.
+
+        البورتات الفيزيائية بس، ومعاها من SNMP: العنوان والصبنت، جيت وي البورت،
+        السرعة، الـalias، وحالة البورت. واسم الجيت وي من رسايل السوفوس لو الاسم
+        فيه رقم البورت. أي خانة ملهاش قيمة مؤكدة بترجع فاضية ومعلّمة، مش مخترعة.
+        """
+        with self.lock:
+            settings = dict(self.settings)
+            lines = [dict(line) for line in self.wan["lines"]]
+            known = dict(self.wan.get("sophos") or {})
+        host = settings.get("snmp_host") or ""
+        community = settings.get("snmp_community") or ""
+        port = settings.get("snmp_port") or 161
+        if not (host and community):
+            return None, t("ظبط عنوان جهاز الـSNMP والـ community الأول")
+        interfaces, error = snmp_interfaces({"host": host, "community": community, "port": port})
+        if error:
+            return None, error
+        ips, ip_source = snmp_interface_ips(host, community, port)
+        gateways, gateway_source = snmp_default_gateways(host, community, port)
+        used = {int(line.get("ifindex") or 0) for line in lines}
+        rows = []
+        for item in interfaces or []:
+            index = int(item.get("ifindex") or 0)
+            if not item.get("physical"):
+                continue
+            addrs = ips.get(index) or []
+            ip = str((addrs[0] or {}).get("ip") or "") if addrs else ""
+            prefix = (addrs[0] or {}).get("prefix") if addrs else None
+            gateway = str(gateways.get(index) or "")
+            names = sorted([key for key, entry in known.items()
+                            if sophos_port_from_name(key) == index and isinstance(entry, dict)])
+            name_hint = names[0] if len(names) == 1 else ""
+            rows.append({
+                "ifindex": index,
+                "descr": item.get("descr") or "",
+                "name": item.get("name") or "",
+                "alias": item.get("alias") or "",
+                "oper": item.get("oper") or "unknown",
+                "speed_mbps": item.get("speed_mbps"),
+                "ip": ip,
+                "prefix": prefix,
+                "gateway": gateway,
+                "sophos_name": name_hint,
+                "sophos_names": names,
+                "used": index in used,
+                "sources": {"descr": "snmp", "alias": "snmp", "speed_mbps": "snmp",
+                            "oper": "snmp",
+                            "ip": ("snmp:" + ip_source) if ip else "",
+                            "gateway": ("snmp:" + gateway_source) if gateway else "",
+                            "sophos_name": "sophos" if name_hint else ""},
+                "uncertain": [key for key, value in (("ip", ip), ("gateway", gateway),
+                                                     ("sophos_name", name_hint)) if not value],
+            })
+        return {"ports": rows, "at": now_ts(), "host": host,
+                "ip_source": ip_source, "gateway_source": gateway_source}, None
+
     def wan_add(self, payload):
         if not isinstance(payload, dict):
             return None, t("البيانات اللي وصلت مش صحيحة")
@@ -4445,6 +4704,20 @@ class Store:
         if ping_target and not re.match(r"^[A-Za-z0-9][A-Za-z0-9\.\-:]{0,118}$", ping_target):
             return None, t("هدف الـping مش صحيح (IP أو اسم جهاز)")
         with self.lock:
+            # v1.8.3: اسم الخط لو مطابق لاسم جيت وي اتشاف في رسايل السوفوس،
+            # بيتربط بيه تلقائي واسمه بيدخل كلمات المطابقة من غير كتابة.
+            sophos_name = str(payload.get("sophos_name") or "").strip()
+            known = self.wan.get("sophos") or {}
+            if not sophos_name:
+                for key in known:
+                    if key.strip().lower() == name.strip().lower():
+                        sophos_name = key
+                        break
+            if sophos_name:
+                words = [w.strip() for w in keywords.split(",") if w.strip()]
+                if sophos_name not in words:
+                    words.append(sophos_name)
+                    keywords = ", ".join(words)[:200]
             for line in self.wan["lines"]:
                 if int(line.get("ifindex") or 0) == ifindex:
                     return None, t("الواجهة دي متضافة بالفعل")
@@ -4454,6 +4727,7 @@ class Store:
                 "ifindex": ifindex,
                 "name": name,
                 "keywords": keywords,
+                "sophos_name": sophos_name,
                 "descr": str(payload.get("descr") or ""),
                 "ifname": str(payload.get("ifname") or ""),
                 "status": "unknown",
@@ -4654,6 +4928,23 @@ class Store:
                     return line, None
             return None, t("الخط مش موجود")
 
+    def _wan_back_at(self, events, down_event):
+        """وقت الرجوع اللي قفل حدث الوقوع ده (أول «رجع» بعده لنفس الخط)، أو None."""
+        if (down_event.get("kind") or "") != "down":
+            return None
+        at = float(down_event.get("at") or 0)
+        line_id = str(down_event.get("line_id") or "")
+        best = None
+        for ev in events:
+            if (ev.get("kind") or "") != "up":
+                continue
+            if str(ev.get("line_id") or "") != line_id:
+                continue
+            when = float(ev.get("at") or 0)
+            if when > at and (best is None or when < best):
+                best = when
+        return best
+
     def wan_events_page(self, offset=0, limit=100, line=None):
         """أحداث الخطوط، الأحدث الأول، مع ترقيم للتحميل التدريجي في الصفحة."""
         with self.lock:
@@ -4665,6 +4956,9 @@ class Store:
         unread = sum(1 for ev in events if not ev.get("read"))
         start = max(0, int(offset or 0))
         rows = []
+        pairs = {}
+        for line in self.wan["lines"]:
+            pairs[str(line.get("id") or "")] = self._wan_pairing(line.get("id"))
         for ev in events[start:start + max(1, int(limit or 100))]:
             rows.append({
                 "id": ev.get("id") or "",
@@ -4677,6 +4971,8 @@ class Store:
                 "duration_s": ev.get("duration_s"),
                 "err_pct": ev.get("err_pct"),
                 "read": bool(ev.get("read")),
+                # v1.8.3: وقت الرجوع والمدة لكل حدث وقوع، زي جدول الانقطاعات
+                "back_at": self._wan_back_at(events, ev),
             })
         lines = []
         for item in self.wan.get("lines") or []:
@@ -5474,6 +5770,84 @@ class Store:
             "verdict": verdict,
         }
 
+    def _sophos_capture(self, parsed, text, now):
+        """v1.8.3: بيسجل اسم الجيت وي اللي جه في رسالة السوفوس وحالته.
+
+        الاسم هو اللي بيربط الرسالة بالخط بعد كده، والبورت بيتاخد من الاسم لو
+        شايله (DHCP_Port2_GW). الرسالة نفسها مفيهاش IP ولا رقم إنترفيس.
+        """
+        if (parsed.get("scope") or "") != "gateway":
+            return None
+        fields = parsed.get("fields") or {}
+        name = str(fields.get("gatewayname") or "").strip()
+        if not name:
+            names = [str(item) for item in (parsed.get("names") or []) if str(item).strip()]
+            name = names[0].strip() if names else ""
+        if not name or len(name) > 80:
+            return None
+        direction = parsed.get("direction")
+        state = ("down" if direction in ("down", "failover")
+                 else ("up" if direction == "up" else ""))
+        store = self.wan.setdefault("sophos", {})
+        entry = dict(store.get(name) or {})
+        entry["name"] = name
+        entry["port"] = sophos_port_from_name(name)
+        if state and entry.get("state") != state:
+            entry["since"] = now
+            entry["state"] = state
+        entry["at"] = now
+        entry["text"] = (parsed.get("status") or text or "").strip()[:220]
+        store[name] = entry
+        return entry
+
+    def sophos_gateway_for(self, line):
+        """الجيت وي المتسجل اللي بيخص الخط ده (بالاسم اللي اتربط وقت الإضافة)."""
+        name = str((line or {}).get("sophos_name") or "").strip()
+        store = self.wan.get("sophos") or {}
+        if name and isinstance(store.get(name), dict):
+            return dict(store[name])
+        # لو الاسم مش متسجل بالظبط، أول اسم جيت وي موجود جوه كلمات الخط
+        words = [w.strip().lower() for w in str((line or {}).get("keywords") or "").split(",") if w.strip()]
+        for key, entry in store.items():
+            if not isinstance(entry, dict):
+                continue
+            if key.lower() in words or (str(line.get("name") or "").strip().lower() == key.lower()):
+                return dict(entry)
+        return None
+
+    def _wan_pairing(self, line_id):
+        """v1.8.3: وقوع/رجوع متسلسلين لنفس الخط: آخر وقوع، آخر رجوع، ومدة آخر انقطاع.
+
+        كل «وقوع» بيتقفل بأول «رجوع» بعده على نفس الخط. وقوع من غير رجوع لحد
+        دلوقتي معناه الخط لسه واقع من الوقت ده.
+        """
+        events = [ev for ev in (self.wan.get("events") or [])
+                  if str(ev.get("line_id") or "") == str(line_id)]
+        events.sort(key=lambda item: float(item.get("at") or 0))
+        last_down = last_up = None
+        last_outage = None
+        open_since = None
+        pending = None
+        for ev in events:
+            kind = ev.get("kind")
+            at = ev.get("at")
+            if kind == "down":
+                pending = at
+                last_down = at
+                open_since = at
+            elif kind == "up":
+                last_up = at
+                if pending is not None:
+                    try:
+                        last_outage = round(max(0.0, float(at) - float(pending)), 1)
+                    except (TypeError, ValueError):
+                        last_outage = None
+                    pending = None
+                    open_since = None
+        return {"last_down_at": last_down, "last_up_at": last_up,
+                "last_outage_s": last_outage, "open_since": open_since,
+                "open": open_since is not None}
+
     def _wan_match_line(self, text):
         """بيدوّر على الخط اللي الرسالة بتتكلم عنه: أول كلمة مفتاحية بتظهر في النص.
 
@@ -5629,6 +6003,7 @@ class Store:
         parsed = parse_sophos_syslog(text)
         now = now_ts()
         with self.lock:
+            self._sophos_capture(parsed, text, now)
             target = self._wan_match_line(text) if parsed.get("is_event") else None
             self._record_syslog(text, parsed, target, now)
             if not parsed.get("is_event"):
@@ -8196,6 +8571,15 @@ class Handler(BaseHTTPRequestHandler):
             if not self._require_auth():
                 return
             self._json(200, STORE.wan_selftest())
+        elif path == "/api/wan/ports":
+            # v1.8.3: قايمة بورتات السوفوس لنافذة إضافة الخط
+            if not self._require_auth():
+                return
+            data, error = STORE.wan_ports()
+            if error:
+                self._json(400, {"error": error})
+                return
+            self._json(200, data)
         elif path == "/api/wan/interfaces":
             if not self._require_auth():
                 return
@@ -11804,6 +12188,10 @@ def serve(args):
         archive_and_clear_logs(STORE)
     except Exception as exc:
         log_write("logs", "v%s: the one-time log clear did not run: %s" % (LOGS_CLEAR_VERSION, exc))
+    try:
+        archive_and_clear_lines_logs(STORE)
+    except Exception as exc:
+        log_write("logs", "v%s: the one-time lines clear did not run: %s" % (LINES_CLEAR_VERSION, exc))
     MONITOR = Monitor(STORE)
     NOTIFIER = Notifier(STORE)
     WANMON = WanMonitor(STORE)

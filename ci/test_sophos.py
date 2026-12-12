@@ -1,0 +1,183 @@
+"""v1.8.3: حالة الخط من ناحية السوفوس، وأسماء الجيت وي اللي بتتلقط من رسايله.
+
+Run in the build job: python ci/test_sophos.py
+
+What it proves:
+  * الحالات الخمس بالترتيب اللي المستخدم طلبه: فاصل محلي، فاصل محلي والراوتر مش
+    بيرد، فاصل إنترنت، شغال، ومفيش رسايل من السوفوس — و«مش قادر أتأكد» لما مفيش
+    قراءة محلية.
+  * رقم البورت بيتاخد من اسم الجيت وي (DHCP_Port2_GW → 2) لما الاسم شايله.
+  * رسالة Gateway من السوفوس بتتلقط باسمها وحالتها، وبتتربط بالخط.
+  * اسم الخط المطابق لاسم جيت وي متلقط بيتربط تلقائي، والاسم بيدخل كلمات المطابقة.
+  * الوقوع والرجوع بيتقفلوا على بعض لكل خط، والمدة بتتحسب صح، والوقوع المفتوح
+    بيبان إنه لسه مفتوح.
+  * الهجرة التانية في 1.8.3: أرشفة الخطوط والسجلات القديمة وتفريغها مرة واحدة.
+"""
+import importlib.util
+import io
+import json
+import os
+import sys
+import tempfile
+import zipfile
+
+try:
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+except Exception:
+    pass
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+APP = os.path.join(ROOT, "app.py")
+FAILS = []
+
+
+def check(ok, label):
+    print(("PASS  " if ok else "FAIL  ") + label)
+    if not ok:
+        FAILS.append(label)
+
+
+def load_app(data_dir, name="lanmon_app_sophos"):
+    os.environ["LANMONITORING_DATA_DIR"] = data_dir
+    os.environ["LANMON_UPDATE_NO_STARTUP"] = "1"
+    spec = importlib.util.spec_from_file_location(name, APP)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+work = tempfile.mkdtemp(prefix="lanmon-sophos-")
+data = os.path.join(work, "data")
+os.makedirs(os.path.join(data, "logs"), exist_ok=True)
+app = load_app(data)
+
+# ---- رقم البورت من الاسم ----
+check(app.sophos_port_from_name("DHCP_Port2_GW") == 2, "Port2 in the name gives port 2")
+check(app.sophos_port_from_name("WAN_Port3") == 3, "Port3 in the name gives port 3")
+check(app.sophos_port_from_name("GW_Fiber_5") is None, "a bare number is not a port")
+check(app.sophos_port_from_name("WAN_GW") is None, "a name with no port gives nothing")
+check(app.sophos_port_from_name("Port99") is None, "an impossible port is refused")
+
+# ---- الحالات الخمس ----
+up_line = {"status": "up", "ping_ok": True}
+down_line = {"status": "down", "ping_ok": None}
+check(app.sophos_line_state(down_line, {"state": "up"}) == app.SOPHOS_LOCAL_FAULT,
+      "the port being down is a local fault, whatever Sophos says")
+check(app.sophos_line_state(up_line, {"state": "down"}, ) == app.SOPHOS_INTERNET_FAULT,
+      "port up and Sophos says dead is an internet fault")
+check(app.sophos_line_state({"status": "up", "ping_ok": False}, {"state": "up"}) == app.SOPHOS_LOCAL_NO_ROUTER,
+      "port up but the router does not answer is a local fault")
+check(app.sophos_line_state(up_line, {"state": "up"}) == app.SOPHOS_UP,
+      "port up, router answers and Sophos says alive is up")
+check(app.sophos_line_state(up_line, None) == app.SOPHOS_NO_MESSAGES,
+      "no Sophos message is said plainly, not guessed")
+check(app.sophos_line_state({"status": "unknown", "ping_ok": None}, {"state": "up"}) == app.SOPHOS_CANNOT_TELL,
+      "with no local reading the answer is cannot tell, not a fault")
+
+# ---- رسالة سوفوس حقيقية: الالتقاط والربط ----
+store = app.Store(app.BASE_DIR, data)
+app.STORE = store
+store.settings["syslog_enabled"] = True
+line = store.wan_add({"ifindex": 3, "name": "Fiber HQ", "keywords": "fiber hq",
+                      "ping_target": "192.0.2.1"})[0]
+check(line is not None, "a line is added")
+
+DOWN_MSG = ('device="SFW" date=2026-12-13 time=01:00:00 log_id=063611517814 log_type="Event" '
+            'log_component="Gateway" log_subtype="System" priority=Notice '
+            'gatewayname="DHCP_Port2_GW" message="Gateway DHCP_Port2_GW is Down"')
+UP_MSG = ('device="SFW" date=2026-12-13 time=01:10:00 log_id=063611517814 log_type="Event" '
+          'log_component="Gateway" log_subtype="System" priority=Notice '
+          'gatewayname="DHCP_Port2_GW" message="Gateway DHCP_Port2_GW is Up"')
+
+store.wan_syslog(DOWN_MSG)
+captured = (store.wan.get("sophos") or {}).get("DHCP_Port2_GW") or {}
+check(captured.get("name") == "DHCP_Port2_GW", "the gateway name is captured from the message")
+check(captured.get("port") == 2, "the port comes from the name (%s)" % captured.get("port"))
+check(captured.get("state") == "down", "the message says the gateway is down")
+check(bool(captured.get("at")), "the capture carries its time")
+
+# خط باسم الجيت وي المتلقط بيتربط تلقائي
+store.wan_add({"ifindex": 4, "name": "DHCP_Port2_GW"})
+linked = [item for item in store.wan["lines"] if int(item.get("ifindex") or 0) == 4][0]
+check(linked.get("sophos_name") == "DHCP_Port2_GW", "a line named after the gateway links itself")
+check("DHCP_Port2_GW" in str(linked.get("keywords") or ""),
+      "the gateway name joins the line keywords, no typing needed")
+
+# رسالة الرجوع بتحول الحالة
+store.wan_syslog(UP_MSG)
+check((store.wan.get("sophos") or {}).get("DHCP_Port2_GW", {}).get("state") == "up",
+      "the up message flips the captured state")
+
+# ---- الحالة على الخط في الرد اللي الواجهة بتقراه ----
+payload = store.wan_public()
+names = [item.get("name") for item in payload.get("sophos_gateways") or []]
+check("DHCP_Port2_GW" in names, "the captured gateway is listed for the page (%s)" % names)
+linked_row = [item for item in payload["lines"] if item.get("id") == linked["id"]][0]
+check(linked_row["sophos"]["state"] in app.SOPHOS_STATES,
+      "the line carries one of the five states (%s)" % linked_row["sophos"]["state"])
+check(linked_row["sophos"]["name"] == "DHCP_Port2_GW", "the line shows which gateway it is about")
+check("last_down_at" in linked_row and "last_up_at" in linked_row,
+      "the line carries the last down and last back")
+
+# ---- الوقوع والرجوع بيتقفلوا على بعض ----
+events = [{"id": "we-1", "line_id": linked["id"], "line": "DHCP_Port2_GW", "kind": "down", "at": 1000.0},
+          {"id": "we-2", "line_id": linked["id"], "line": "DHCP_Port2_GW", "kind": "up", "at": 1090.0},
+          {"id": "we-3", "line_id": linked["id"], "line": "DHCP_Port2_GW", "kind": "down", "at": 2000.0}]
+store.wan["events"] = events
+pair = store._wan_pairing(linked["id"])
+check(pair["last_down_at"] == 2000.0, "the last down is the newest one")
+check(pair["last_up_at"] == 1090.0, "the last back is the one that closed the first outage")
+check(pair["last_outage_s"] == 90.0, "the last outage length is 90 seconds (%s)" % pair["last_outage_s"])
+check(pair["open"] is True and pair["open_since"] == 2000.0,
+      "an outage that never came back stays open with its start time")
+page = store.wan_events_page(0, 10)
+back = {row["id"]: row.get("back_at") for row in page["events"]}
+check(back.get("we-1") == 1090.0, "the first outage shows its back time")
+check(back.get("we-3") is None, "the open outage has no back time yet")
+
+# ---- الهجرة التانية: أرشفة الخطوط والسجلات وتفريغها مرة واحدة ----
+store.incidents = [{"id": "i1", "host_id": "h1", "started_at": 10, "ended_at": 20, "down_s": 10},
+                   {"id": "i2", "host_id": "h1", "started_at": 30, "ended_at": None}]
+store.save_incidents()
+store.history = {"h1": {"2026-12-01T10": {"checks": 3, "fails": 0, "down_s": 0}}}
+store.save_history()
+with io.open(app.ACTIVITY_PATH, "w", encoding="utf-8") as fh:
+    fh.write(json.dumps({"ts": 1, "action": "act.login_ok", "detail": "دخول ناجح"}) + "\n")
+with io.open(os.path.join(data, "users.json"), "w", encoding="utf-8") as fh:
+    fh.write(json.dumps({"version": 1, "users": [{"id": "u1", "username": "admin",
+                                                  "salt": "00", "hash": "00", "perms": {}}]}))
+before_hosts = len(store.hosts)
+result = app.archive_and_clear_lines_logs(store)
+check(result.get("done") is True, "the one-time lines clear ran")
+check(os.path.isfile(os.path.join(data, "logs-lines-old.zip")), "the archive is next to the data")
+with zipfile.ZipFile(os.path.join(data, "logs-lines-old.zip")) as zf:
+    names = zf.namelist()
+check("wan.json" in names, "the archive holds the old lines (%s)" % names)
+check("incidents.json" in names and "history.json" in names, "the archive holds the old logs")
+check(store.wan["lines"] == [] and store.wan["events"] == [], "the lines are cleared")
+check(store.incidents == [{"id": "i2", "host_id": "h1", "started_at": 30, "ended_at": None}],
+      "the closed incidents are gone and the open one stays")
+check(store.history == {}, "the readings are cleared")
+check(len(store.hosts) == before_hosts, "the devices are untouched")
+check(store.settings.get("syslog_enabled") is True, "the settings are untouched")
+again = app.archive_and_clear_lines_logs(store)
+check(again.get("done") is False and again.get("reason") == "already", "a second run does nothing")
+
+# تسطيبة جديدة مش بتتفضّى
+fresh_dir = os.path.join(work, "fresh")
+os.makedirs(fresh_dir, exist_ok=True)
+os.environ["LANMONITORING_DATA_DIR"] = fresh_dir
+fresh_app = load_app(fresh_dir, "lanmon_app_sophos_fresh")
+fresh_store = fresh_app.Store(fresh_app.BASE_DIR, fresh_dir)
+fresh_store.wan_add({"ifindex": 5, "name": "Keep Me"})
+fresh_result = fresh_app.archive_and_clear_lines_logs(fresh_store)
+check(fresh_result.get("reason") == "fresh", "a brand new install is not cleared (%s)" % fresh_result)
+check(len(fresh_store.wan["lines"]) == 1, "a brand new install keeps its lines")
+
+print("")
+if FAILS:
+    print("FAILED: %d" % len(FAILS))
+    for item in FAILS:
+        print("  - " + item)
+    sys.exit(1)
+print("sophos state, captured gateways, pairing and the lines clear, checked")

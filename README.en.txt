@@ -1,6 +1,6 @@
 ﻿==========================================================
  Lan Monitoring - network and server monitoring
- Version 1.8.2
+ Version 1.8.3
 ==========================================================
 
 This file explains the tool from the first install (or the first
@@ -33,6 +33,43 @@ field is written with the exact name you see on screen.
      machine, and for the factory default action.
 
 Everything below explains each piece in detail.
+
+==========================================================
+ 0.1) What is new in 1.8.3
+==========================================================
+
+  1. Every internet line carries a Sophos sees it line on its card,
+     in one of five states: local fault, local fault with the router
+     not answering, internet fault, up, and no messages from Sophos,
+     each with a colour and the time of the last change. The source
+     is Sophos alone, separate from ifOperStatus and the gateway
+     ping.
+
+  2. The card shows the last time the line went down, the last time
+     it came back and the length of the last outage.
+
+  3. The internet lines log carries a back time column like the
+     incident table, and down and back pair per line.
+
+  4. The program captures gateway names from the Sophos messages and
+     lists them on the lines page. The port comes from the name when
+     it carries it (DHCP_Port2_GW is Port 2), otherwise it says port
+     unknown. A line added with a matching name links automatically.
+
+  5. Adding a line: pick the port and the address, subnet, port
+     gateway, speed, alias and state fill themselves, each with its
+     source, and any field that is not certain stays empty and marked
+     not sure.
+
+  6. The first run after the upgrade archives the old lines and logs
+     into logs-lines-old.zip and then clears them once. Devices,
+     settings, accounts and the old backups stay.
+
+  7. The active tab keeps its sub-list open, and choosing an item no
+     longer closes it (a 1.8.2 bug).
+
+  8. This file and the Arabic one were updated to 1.8.3.
+
 
 ==========================================================
  0.1) What is new in 1.8.2

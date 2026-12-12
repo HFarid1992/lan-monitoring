@@ -574,6 +574,29 @@ def main():
             screens["tab_" + tab] = cdp.audit()
             shot(cdp, os.path.join(args.out, "tab-%s.png" % tab))
 
+        # ---- v1.8.3: قوائم التاب النشط بتفضل مفتوحة والاختيار مش بيقفلها
+        subnav = {}
+        for tab, pane_attr, panes in (("log", "data-logs", ("wan", "hist")),
+                                      ("devices", "data-act", ("discNavBtn",)),
+                                      ("lines", "data-act", ("diagBtn",))):
+            cdp.js("""(function(){var b=document.querySelector('[data-tab="%s"]'); if(b) b.click();})()""" % tab)
+            time.sleep(1.0)
+            subnav[tab] = {"open_before": cdp.js(
+                """(function(){var n=document.querySelector('#tabs .subnav[data-sub="%s"]');"""
+                """ return !!(n && !n.classList.contains('hidden'));})()""" % tab)}
+            for pane in panes:
+                if pane_attr == "data-logs":
+                    cdp.js("""(function(){var b=document.querySelector('#tabs .subnav .setrow[data-logs="%s"]'); if(b) b.click();})()""" % pane)
+                else:
+                    cdp.js("""(function(){var b=document.getElementById('%s'); if(b) b.click();})()""" % pane)
+                    time.sleep(0.6)
+                    cdp.js("""(function(){document.querySelectorAll('.overlay').forEach(function(o){o.classList.add('hidden');});})()""")
+                time.sleep(0.6)
+            subnav[tab]["open_after"] = cdp.js(
+                """(function(){var n=document.querySelector('#tabs .subnav[data-sub="%s"]');"""
+                """ return !!(n && !n.classList.contains('hidden'));})()""" % tab)
+        report["subnav_holds"] = subnav
+
         # ---- v1.8.2: السجل أربع صفحات، فبنفحص كل واحدة لوحدها
         cdp.js("""(function(){var b=document.querySelector('[data-tab="log"]'); if(b) b.click();})()""")
         time.sleep(1.2)
@@ -764,6 +787,10 @@ def main():
                 if re.search(r"[A-Za-z]{3,}", cleaned):
                     bad += 1
                     print("FAIL %s still has English in the Arabic UI: %s" % (key, cleaned[:300]))
+        for tab, info in (report.get("subnav_holds") or {}).items():
+            if info.get("open_before") and not info.get("open_after"):
+                bad += 1
+                print("FAIL the %s sub-list closed while choosing inside it: %s" % (tab, info))
         if not report["language_persist"]["held"]:
             bad += 1
             print("FAIL the %s UI did not hold its language and theme across a reload, a tab switch and a modal: %s"
