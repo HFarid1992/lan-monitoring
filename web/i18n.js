@@ -213,7 +213,7 @@ var LM_AR_EN = {
   "الأداة بتعمل ping للهدف ده كل دورة، عشان تعرف الراوتر نفسه حي ولا لأ (مختلف عن SNMP).": "The tool pings this target every cycle to know whether the router itself is alive (separate from SNMP).",
   "الأداة بتفحص من الجهاز اللي شغالة عليه. لو الأجهزة في شبكة الشركة، شغّلها من جهاز جوّه نفس الشبكة.": "The tool checks from the machine it runs on. If the devices are on the company network, run it from a machine inside that network.",
   "الأرقام مش محدّثة:": "The numbers are not fresh:",
-  "الإصدار 1.7.7": "Version 1.7.7",
+  "الإصدار 1.7.8": "Version 1.7.8",
   "الإعدادات": "Settings",
   "الإعدادات (اللغة والثيم وتليجرام وSNMP)": "Settings (language, theme, Telegram and SNMP)",
   "الإعدادات دي بتتطبق على كل الأجهزة.": "These settings apply to every device.",

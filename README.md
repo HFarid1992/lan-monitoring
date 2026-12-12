@@ -2,7 +2,7 @@
 
 Network and server monitoring: ping/port checks, incident log, WAN lines over SNMP, syslog, Telegram alerts, device discovery, a reports page. Web dashboard on port 8080.
 
-Current version: 1.7.7.
+Current version: 1.7.8.
 
 There are two ways to run it. Pick one; everything after that is the same.
 
