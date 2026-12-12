@@ -9978,8 +9978,11 @@ def serve(args):
 
     threading.Thread(target=httpd.serve_forever, name="lanmonitoring-http", daemon=True).start()
     try:
-        while True:
-            time.sleep(1.0)
+        # v1.7.6: السيرفر بقى في خيط، فالخيط الرئيسي بيستنى إشارة الإقفال. من غير ده
+        # request_shutdown() كانت بتقفل الاستقبال والبرنامج يفضل عايش، فالتسطيبة
+        # الجديدة مش بتقدر تبدّل الملفات.
+        while not SHUTDOWN.wait(0.5):
+            pass
     except KeyboardInterrupt:
         safe_print(t("\n[Lan Monitoring] وقفت."))
     finally:
