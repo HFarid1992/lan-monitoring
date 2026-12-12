@@ -7839,7 +7839,11 @@ class Handler(BaseHTTPRequestHandler):
                 offset = 0
             line = (query.get("line") or [None])[0]
             self._json(200, STORE.wan_events_page(offset=offset, limit=limit, line=line))
-        elif path == "/api/history":
+        elif path == "/api/history" and not (parse_qs(urlparse(self.path).query).get("host")
+                                            or parse_qs(urlparse(self.path).query).get("period")):
+            # v1.8.1: ده مسار القراءات بالصفحات. مسار التقارير (host/period) ليه
+            # هاندلر تاني تحت، وكان ده بيبلعه ويرجّع شكل تاني — وده اللي وقّع
+            # اختبار التقارير على النسخة المبنية.
             if not self._require_auth():
                 return
             query = parse_qs(urlparse(self.path).query)
