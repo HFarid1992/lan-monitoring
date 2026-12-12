@@ -1210,6 +1210,7 @@ setTimeout(function(){
           <button class="setrow" type="button" data-act="diagBtn"><span class="sicon">🩺</span><span class="sname">تشخيص الواجهات</span></button>
         </div>
         <button class="tab" data-tab="log" type="button"><span class="ticon">📋</span><span class="tlabel">السجل</span><b class="tcnt hidden" id="logBadge"></b></button>
+        <button class="tab" data-tab="activity" type="button"><span class="ticon">🧾</span><span class="tlabel">النشاط</span></button>
         <button class="tab" data-tab="reports" type="button"><span class="ticon">📈</span><span class="tlabel" id="repTabLabel">التقارير</span></button>
         <button class="tab" id="setBtn" data-sub="settings" type="button"><span class="ticon">⚙</span><span class="tlabel">الإعدادات</span></button>
         <div class="subnav hidden" data-sub="settings"></div>
@@ -1467,6 +1468,35 @@ setTimeout(function(){
     </div>
   </div>
 
+  <div id="activityView" class="hidden">
+    <div class="log-head">
+      <div class="log-summary" id="actSummary"></div>
+      <div class="log-tools">
+        <label class="hmeta" for="actFrom">من تاريخ</label>
+        <input type="date" id="actFrom" class="filter">
+        <label class="hmeta" for="actTo">إلى تاريخ</label>
+        <input type="date" id="actTo" class="filter">
+        <select id="actKind" class="filter" aria-label="فلتر بالنوع">
+          <option value="all">كل الأنواع</option>
+        </select>
+        <button class="btn small" id="actRefresh" type="button"><span aria-hidden="true">↻</span> <span>تحديث الآن</span></button>
+        <button class="btn ghost small" id="actCsv" type="button">تصدير CSV</button>
+      </div>
+    </div>
+    <div class="table-wrap">
+      <table class="log">
+        <thead>
+          <tr><th>الوقت</th><th>النوع</th><th>العنوان</th><th>النتيجة</th><th>التفاصيل</th></tr>
+        </thead>
+        <tbody id="actBody"></tbody>
+      </table>
+    </div>
+    <div class="empty hidden" id="actEmpty">
+      <h3>مفيش عمليات في الفترة دي</h3>
+      <p>كل عملية بتتعمل على البرنامج — إضافة جهاز، تعديل إعدادات، تسجيل دخول — بتتسجل هنا بالوقت وعنوان الجهاز اللي عملها.</p>
+    </div>
+  </div>
+
   <div id="linesView" class="hidden">
     <div class="wan-top">
       <div class="wan-status" id="wanStatus"></div>
@@ -1651,7 +1681,7 @@ setTimeout(function(){
         <b class="sstate" data-for="appearance" data-nt="1"></b><span class="sarrow">›</span>
       </button>
       <button class="setrow" type="button" data-set="monitoring">
-        <span class="sicon">⏱️</span><span class="sname">الفحص والتنبيه</span>
+        <span class="sicon">⏱️</span><span class="sname">تنبيهات الأجهزة</span>
         <b class="sstate" data-for="monitoring" data-nt="1"></b><span class="sarrow">›</span>
       </button>
       <button class="setrow" type="button" data-set="telegram">
@@ -2213,7 +2243,7 @@ setTimeout(function(){
       <div class="table-wrap hidden" id="wanWalkWrap">
         <table class="disc">
           <thead>
-            <tr><th class="chk"></th><th>ifIndex</th><th>الواجهة</th><th>الوصف</th><th>الحالة</th><th>السرعة</th></tr>
+            <tr><th class="chk"></th><th>ifIndex</th><th>الواجهة</th><th>الوصف</th><th>العناوين</th><th>الحالة</th><th>السرعة</th></tr>
           </thead>
           <tbody id="wanWalkBody"></tbody>
         </table>
@@ -2995,6 +3025,93 @@ setTimeout(function(){
     el.textContent = two(d.getHours()) + ":" + two(d.getMinutes()) + ":" + two(d.getSeconds());
   }
 
+  // ---------- v1.7.7: سجل النشاط ----------
+  // كل عملية بالوقت والـIP، وفلتر بالتاريخ والنوع، وتصدير CSV من نفس السطور.
+  var actState = { rows: [], kinds: [], busy: false };
+
+  function actResult(ok){
+    return '<span class="' + (ok ? "mono" : "open-tag") + '">' + esc(T(ok ? "act.ok" : "act.failed")) + '</span>';
+  }
+
+  function actQuery(){
+    var params = [];
+    if($("actFrom").value) params.push("from=" + encodeURIComponent($("actFrom").value));
+    if($("actTo").value) params.push("to=" + encodeURIComponent($("actTo").value));
+    var kind = $("actKind").value;
+    if(kind && kind !== "all") params.push("kind=" + encodeURIComponent(kind));
+    return params.length ? "?" + params.join("&") : "";
+  }
+
+  function loadActivity(){
+    if(actState.busy) return;
+    actState.busy = true;
+    fetch("/api/activity" + actQuery(), {cache: "no-store"})
+      .then(function(r){ return r.json(); })
+      .then(function(data){
+        actState.busy = false;
+        actState.rows = (data && data.rows) || [];
+        actState.kinds = (data && data.kinds) || [];
+        renderActivity();
+      })
+      .catch(function(){
+        actState.busy = false;
+        toast(T("act.loadFailed"), false);
+      });
+  }
+
+  function renderActivity(){
+    var sel = $("actKind");
+    var current = sel.value || "all";
+    var opts = '<option value="all">' + esc(T("act.allKinds")) + '</option>';
+    actState.kinds.forEach(function(key){
+      opts += '<option value="' + esc(key) + '">' + esc(T(key || "act.other")) + '</option>';
+    });
+    if(sel.getAttribute("data-built") !== opts){
+      sel.innerHTML = opts;
+      sel.value = current;
+      sel.setAttribute("data-built", opts);
+    }
+    var body = "";
+    actState.rows.forEach(function(row){
+      body += '<tr>' +
+        '<td class="mono">' + esc(stamp(row.ts)) + '</td>' +
+        '<td>' + esc(T(row.action || "act.other")) + '</td>' +
+        '<td class="mono">' + esc(row.ip || "—") + '</td>' +
+        '<td>' + actResult(row.result === "ok") + '</td>' +
+        '<td class="mono">' + esc(row.detail || "") + '</td>' +
+        '</tr>';
+    });
+    $("actBody").innerHTML = body;
+    $("actEmpty").classList.toggle("hidden", actState.rows.length > 0);
+    $("actSummary").innerHTML = T("act.count", {n: actState.rows.length});
+  }
+
+  function exportActivityCsv(){
+    var rows = actState.rows;
+    if(!rows.length){ toast(T("act.nothingToExport"), false); return; }
+    var cell = function(value){ return '"' + String(value == null ? "" : value).replace(/"/g, '""') + '"'; };
+    var lines = [[T("act.colTime"), T("act.colKind"), T("act.colIp"), T("act.colResult"), T("act.colDetail")]
+      .map(cell).join(",")];
+    rows.forEach(function(row){
+      lines.push([stamp(row.ts), T(row.action || "act.other"), row.ip || "",
+                  T(row.result === "ok" ? "act.ok" : "act.failed"), row.detail || ""].map(cell).join(","));
+    });
+    var blob = new Blob(["\ufeff" + lines.join("\r\n") + "\r\n"], {type: "text/csv;charset=utf-8"});
+    var link = document.createElement("a");
+    var d = new Date();
+    link.href = URL.createObjectURL(blob);
+    link.download = "activity-" + d.getFullYear() + two(d.getMonth() + 1) + two(d.getDate()) + ".csv";
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    setTimeout(function(){ URL.revokeObjectURL(link.href); }, 2000);
+  }
+
+  ["actFrom", "actTo", "actKind"].forEach(function(id){
+    var el = $(id);
+    if(el) el.addEventListener("change", loadActivity);
+  });
+
   function renderLog(){
     var sel = $("logFilter");
     var current = sel.value;
@@ -3477,9 +3594,11 @@ setTimeout(function(){
     $("homeView").classList.toggle("hidden", tab !== "home");
     $("devicesView").classList.toggle("hidden", tab !== "devices");
     $("logView").classList.toggle("hidden", tab !== "log");
+    $("activityView").classList.toggle("hidden", tab !== "activity");
     $("reportsView").classList.toggle("hidden", tab !== "reports");
     $("linesView").classList.toggle("hidden", tab !== "lines");
     if(tab === "log"){ renderLog(); markLogRead(); }
+    if(tab === "activity"){ loadActivity(); }
     if(tab === "reports") loadReports();
     if(tab === "lines") renderWan();
     renderAlert(state.hosts || []);
@@ -5609,8 +5728,10 @@ setTimeout(function(){
           return;
         }
         var list = res.d.interfaces || [];
+        var source = list.length ? (list[0].ip_source || "none") : "none";
         msg.textContent = list.length
-          ? T("wan.interfaces", {n: list.length})
+          ? T("wan.interfaces", {n: list.length}) +
+            (source === "none" ? " — " + T("wan.noIps") : " — " + T("wan.ipsFrom", {table: source}))
           : T("k327");
         var html = list.map(function(it){
           var label = it.alias || it.descr || (T("k328") + it.ifindex);
@@ -5623,6 +5744,9 @@ setTimeout(function(){
             '<td class="mono">' + it.ifindex + '</td>' +
             '<td class="mono">' + esc(it.descr || "") + '</td>' +
             '<td>' + esc(it.alias || "") + '</td>' +
+            '<td class="mono">' + esc((it.ips || []).map(function(ip){
+              return ip.prefix ? ip.ip + "/" + ip.prefix : ip.ip;
+            }).join(", ") || "—") + '</td>' +
             '<td>' + (it.oper === "up" ? esc(T("k2")) : (it.oper === "down" ? esc(T("k11")) : esc(it.oper || "—"))) + '</td>' +
             '<td class="mono">' + (it.speed_mbps ? it.speed_mbps + " Mbps" : "—") + '</td>' +
           '</tr>';
@@ -6450,6 +6574,8 @@ setTimeout(function(){
   })();
 
   $("tabs").addEventListener("click", function(e){
+    if(e.target.closest("#actRefresh")){ loadActivity(); return; }
+    if(e.target.closest("#actCsv")){ exportActivityCsv(); return; }
     var btn = e.target.closest("[data-tab]");
     if(btn) switchTab(btn.getAttribute("data-tab"));
   });
