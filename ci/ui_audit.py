@@ -489,7 +489,7 @@ def main():
         shot(cdp, os.path.join(args.out, "factory-default-empty.png"), "#facModal")
 
         cdp.js("""(function(){
-            ['fac_devices','fac_program_log'].forEach(function(id){
+            ['fac_devices','fac_readings'].forEach(function(id){
                 var el = document.getElementById(id);
                 el.checked = true;
                 el.dispatchEvent(new Event('change', {bubbles: true}));

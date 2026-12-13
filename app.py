@@ -150,7 +150,7 @@ def _peek_setting(key, default=None):
         pass
     return default
 
-APP_VERSION = "1.8.6"
+APP_VERSION = "1.8.7"
 
 # --------------------------------------------------------------------------
 # الترجمة — عربي (افتراضي) وإنجليزي
@@ -6660,34 +6660,28 @@ class Store:
             return bool(self.users)
 
     def wipe(self, items):
-        """v1.8.6: بيمسح البنود المختارة بالظبط، وكل بند على حاجته هو بس.
+        """v1.8.7: بيمسح البنود الخمسة المختارة بالظبط، وكل بند على حاجته هو بس.
 
-        الباسورد والحسابات مش جزء من أي بند: مسحهم كان بيسيب لوحة التحكم
-        مفتوحة على الشبكة من غير باسورد.
+        الإعدادات (SNMP وتليجرام واللغة) والحسابات بره المسح خالص.
         """
         wanted = set(factory_items_wanted(items))
         with self.lock:
-            wan_touched = False
             if "lines" in wanted:
+                # الخطوط: الأسماء والكلمات وهدف البينج والعدادات وأسماء الجيت وي
                 self.wan["lines"] = []
-                wan_touched = True
+                self.wan["sophos"] = {}
+                self.wan["gw_down_at"] = None
+                self.wan["gw_alert_at"] = None
+                self.save_wan()
             if "line_events" in wanted:
+                # أحداث الخطوط وإحصائيات رسائل السوفوس
                 self.wan["events"] = []
                 self.wan["poll"] = {"at": None, "ok": None, "error": None}
                 self.wan["active_share"] = {}
                 self.wan["shift_alert_at"] = None
-                wan_touched = True
-            if "gateway_names" in wanted:
-                self.wan["sophos"] = {}
-                self.wan["gw_down_at"] = None
-                self.wan["gw_alert_at"] = None
-                wan_touched = True
-            if "syslog_stats" in wanted:
                 self.wan["syslog_stats"] = {}
                 self.wan["syslog_seen"] = []
                 self.wan["syslog_raw"] = []
-                wan_touched = True
-            if wan_touched:
                 self.save_wan()
             if "devices" in wanted:
                 self.hosts = []
@@ -6697,50 +6691,10 @@ class Store:
                 self.save_incidents()
             if "readings" in wanted:
                 self.history = {}
-                self.save_history()
-            if "rollup" in wanted:
                 self.rollup = {}
                 self._rollup_dirty = True
+                self.save_history()
                 self.save_rollup()
-            settings_touched = [name for name in ("general", "snmp", "telegram", "network_cert")
-                                if name in wanted]
-            if settings_touched:
-                for name in settings_touched:
-                    for key in FACTORY_SETTING_KEYS.get(name, ()):
-                        if key in DEFAULT_SETTINGS:
-                            self.settings[key] = DEFAULT_SETTINGS[key]
-                self.save_settings()
-            if "telegram" in wanted:
-                self.tg_last = None
-            if "general" in wanted:
-                self.digest = {"last_sent": None, "attempts": 0, "attempt_date": None,
-                               "last_attempt_at": None, "last_error": None}
-                self.save_digest()
-            if "rollup" in wanted or "readings" in wanted:
-                pass
-        if "activity" in wanted:
-            for path in (ACTIVITY_PATH, ACTIVITY_PATH + ".1"):
-                try:
-                    if os.path.isfile(path):
-                        os.remove(path)
-                except OSError:
-                    pass
-        if "program_log" in wanted:
-            for path in log_files():
-                try:
-                    os.remove(path)
-                except OSError:
-                    pass
-        if "network_cert" in wanted:
-            try:
-                folder = os.path.join(DATA_DIR, "tls")
-                for name in os.listdir(folder):
-                    try:
-                        os.remove(os.path.join(folder, name))
-                    except OSError:
-                        pass
-            except OSError:
-                pass
         return [name for name in FACTORY_ITEMS if name in wanted]
 
     def set_user_name(self, name):
@@ -11023,39 +10977,17 @@ def factory_backup_write():
 
 FACTORY_SCOPES = ("devices", "lines", "logs", "settings")
 
-# v1.8.6: كل قسم بقى بنود تحته، وكل بند بيمسح حاجة محددة وبس.
-FACTORY_TREE = (
-    ("devices", ("devices",)),
-    ("lines", ("lines", "line_events", "gateway_names", "syslog_stats")),
-    ("logs", ("incidents", "readings", "rollup", "activity", "program_log")),
-    ("settings", ("general", "snmp", "telegram", "network_cert")),
-)
-FACTORY_ITEMS = tuple(item for _group, items in FACTORY_TREE for item in items)
-
-# الإعدادات اللي كل بند بيرجّعها لقيمتها الافتراضية
-FACTORY_SETTING_KEYS = {
-    "general": ("user_name", "interval", "slow_ms", "alerts", "lang", "theme", "card_size",
-                "nav_collapsed", "brand_name", "brand_logo"),
-    "snmp": ("snmp_enabled", "snmp_host", "snmp_community", "snmp_port", "snmp_interval",
-             "syslog_enabled", "syslog_port", "wan_err_pct"),
-    "telegram": ("tg_enabled", "tg_token", "tg_chat"),
-    "network_cert": ("allow_lan", "net_check_enabled", "net_check_targets", "net_check_interval",
-                     "net_check_fails", "net_check_min_down", "net_ping_enabled",
-                     "net_ping_target", "net_ping_interval"),
-}
+# v1.8.7: خمسة بنود بس، بالأسماء اللي المستخدم حددها. الإعدادات والحسابات
+# بره المسح خالص.
+FACTORY_SCOPES = ("devices", "lines", "incidents", "line_events", "readings")
+FACTORY_ITEMS = FACTORY_SCOPES
 
 
 def factory_items_wanted(items):
     """بيقبل أسماء البنود أو أسماء الأقسام القديمة ويرجّع بنود صحيحة وبس."""
-    picked = []
-    for name in items or []:
-        if name in FACTORY_ITEMS:
-            picked.append(name)
-        elif name in FACTORY_SCOPES:
-            picked.extend(child for group, children in FACTORY_TREE if group == name for child in children)
     seen = []
-    for name in picked:
-        if name not in seen:
+    for name in items or []:
+        if name in FACTORY_ITEMS and name not in seen:
             seen.append(name)
     return seen
 

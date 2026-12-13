@@ -1327,7 +1327,7 @@ setTimeout(function(){
         <nav class="snav">
           <button class="tab" id="updBtn" type="button" title="التحديث">
             <span class="ticon">⬇</span>
-            <span class="tlabel" id="updLabel" data-nt="1">الإصدار 1.8.6</span>
+            <span class="tlabel" id="updLabel" data-nt="1">الإصدار 1.8.7</span>
             <b class="tcnt upd-new hidden" id="updBadge" data-nt="1">1.5.6</b>
           </button>
         </nav>
@@ -1775,7 +1775,7 @@ setTimeout(function(){
 
   <footer class="foot">
     الأداة بتفحص من الجهاز اللي شغالة عليه. لو الأجهزة في شبكة الشركة، شغّلها من جهاز جوّه نفس الشبكة.<br>
-    الإصدار 1.8.6<br>
+    الإصدار 1.8.7<br>
     البيانات محفوظة في <span class="mono">hosts.json</span> وسجل الانقطاعات في <span class="mono">incidents.json</span> وخطوط الإنترنت في <span class="mono">wan.json</span> — الصفحة بتحدّث نفسها كل 5 ثواني.
   </footer>
     </main>
@@ -5142,50 +5142,21 @@ setTimeout(function(){
   function facTicked(){
     return FAC_ITEMS.filter(function(id){ return $(id) && $(id).checked; });
   }
-  // v1.8.6: شجرة المسح بتاخد أقسامها وترتيبها وأسماءها من نفس قايمة التنقل،
-  // والبنود بتاخد اسم الصفحة بتاعتها من القايمة لو ليها صفحة. أي قسم في التنقل
-  // مالوش بيانات بتتخزن (زي الرئيسية) مش بيظهر.
+  // v1.8.7: خمسة بنود بس، بالأسماء اللي المستخدم حددها
   var FAC_TREE = [
-    {tab:"devices", group:"fac.g.devices", items:[["devices","fac.i.devices", ""]]},
-    {tab:"lines", group:"fac.g.lines", items:[
-      ["lines","fac.i.lines", ""],
-      ["line_events","fac.i.lineEvents", ".subnav[data-sub=\"log\"] [data-logs=\"wan\"]"],
-      ["gateway_names","fac.i.gateways", ""],
-      ["syslog_stats","fac.i.syslogStats", ""]]},
-    {tab:"log", group:"fac.g.logs", items:[
-      ["incidents","fac.i.incidents", ".subnav[data-sub=\"log\"] [data-logs=\"incidents\"]"],
-      ["readings","fac.i.readings", ".subnav[data-sub=\"log\"] [data-logs=\"hist\"]"],
-      ["rollup","fac.i.rollup", ""],
-      ["activity","fac.i.activity", ".tab[data-tab=\"activity\"] .tlabel"],
-      ["program_log","fac.i.programLog", ".subnav[data-sub=\"log\"] [data-logs=\"app\"]"]]},
-    {tab:"settings", group:"fac.g.settings", items:[
-      ["general","fac.i.general", ""],
-      ["snmp","fac.i.snmp", ""],
-      ["telegram","fac.i.telegram", ""],
-      ["network_cert","fac.i.network", ""]]}
+    ["devices", "fac.i.devices"],
+    ["lines", "fac.i.lines"],
+    ["incidents", "fac.i.incidents"],
+    ["line_events", "fac.i.lineEvents"],
+    ["readings", "fac.i.readings"]
   ];
-  // اسم القسم من القايمة الجانبية نفسها، واسم البند من صفحته لو ليه صفحة
-  function facNavText(selector, fallbackKey){
-    var el = selector ? document.querySelector("#tabs " + selector) : null;
-    if(!el) return T(fallbackKey);
-    // بناخد النص من غير أيقونة القايمة
-    var label = el.querySelector(".sname, .tlabel");
-    var text = ((label || el).textContent || "").trim();
-    return text || T(fallbackKey);
-  }
-  var FAC_ITEMS = FAC_TREE.reduce(function(all, g){
-    return all.concat(g.items.map(function(it){ return "fac_" + it[0]; }));
-  }, []);
+  var FAC_ITEMS = FAC_TREE.map(function(it){ return "fac_" + it[0]; });
   function facRenderTree(){
     var box = $("facTree");
     if(!box) return;
-    box.innerHTML = FAC_TREE.map(function(g){
-      var title = facNavText('.tab[data-tab="' + g.tab + '"] .tlabel', g.group);
-      return '<div class="fac-group"><div class="fac-gname">' + esc(title) + '</div>' +
-        g.items.map(function(it){
-          return '<label class="switch"><input type="checkbox" id="fac_' + it[0] + '"><span>' +
-                 esc(facNavText(it[2], it[1])) + '</span></label>';
-        }).join("") + '</div>';
+    box.innerHTML = FAC_TREE.map(function(it){
+      return '<label class="switch"><input type="checkbox" id="fac_' + it[0] + '"><span>' +
+             esc(T(it[1])) + '</span></label>';
     }).join("");
     FAC_ITEMS.forEach(function(id){ if($(id)) $(id).addEventListener("change", facRefresh); });
   }
@@ -5240,7 +5211,7 @@ setTimeout(function(){
   }
   function facItemLabel(name){
     var found = "fac.i." + name;
-    FAC_TREE.forEach(function(g){ g.items.forEach(function(it){ if(it[0] === name) found = it[1]; }); });
+    FAC_TREE.forEach(function(it){ if(it[0] === name) found = it[1]; });
     return found;
   }
   function facDoReset(){

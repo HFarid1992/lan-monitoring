@@ -343,8 +343,7 @@ check(store.hosts, "the devices survive a lines and logs wipe")
 check(store.settings.get("snmp_host") == "192.0.2.1", "the SNMP settings survive too")
 check(not store.wan.get("lines"), "the lines are actually gone")
 
-# ---- كل بند في شجرة المسح بيمسح حاجته هو بس (v1.8.6) ----
-import os as _os
+# ---- كل بند في شجرة المسح بيمسح حاجته هو بس (v1.8.7) ----
 base_wan = {"lines": [{"id": "w1", "ifindex": 9, "name": "Port4"}],
             "events": [{"id": "e1", "kind": "down", "at": 1.0}],
             "sophos": {"Port4_GW": {"name": "Port4_GW", "port": 4}},
@@ -354,34 +353,28 @@ store.hosts = [{"id": "h1", "name": "Host"}]
 store.incidents = [{"id": "i1"}]
 store.history = {"h1": [{"at": 1}]}
 store.rollup = {"h1": [{"at": 1}]}
+check(app.FACTORY_ITEMS == ("devices", "lines", "incidents", "line_events", "readings"),
+      "the wipe tree is the five items the user named (%s)" % (app.FACTORY_ITEMS,))
 store.wipe(["lines"])
-check(store.wan["lines"] == [] and store.wan["events"] and store.wan["sophos"],
-      "wiping the lines leaves the events and the gateway names")
+check(store.wan["lines"] == [] and store.wan["sophos"] == {},
+      "wiping the lines also drops the captured gateway names")
+check(store.wan["events"] and store.hosts and store.incidents,
+      "wiping the lines leaves the events, the devices and the incidents")
 store.wan = json.loads(json.dumps(base_wan))
-store.wipe(["gateway_names"])
-check(store.wan["sophos"] == {} and store.wan["lines"] and store.wan["events"],
-      "wiping the gateway names leaves the lines and the events")
-store.wan = json.loads(json.dumps(base_wan))
-store.wipe(["syslog_stats"])
-check(store.wan["syslog_stats"] == {} and store.wan["sophos"] and store.wan["lines"],
-      "wiping the Sophos stats leaves the gateway names and the lines")
+store.wipe(["line_events"])
+check(store.wan["events"] == [] and store.wan["syslog_stats"] == {},
+      "wiping the line log drops the events and the Sophos stats")
+check(store.wan["lines"] and store.wan["sophos"], "and leaves the lines and the gateway names")
 store.incidents = [{"id": "i1"}]; store.history = {"h1": [{"at": 1}]}; store.rollup = {"h1": [{"at": 1}]}
 store.wipe(["readings"])
-check(store.history == {} and store.incidents and store.rollup,
-      "wiping the readings leaves the incidents and the rollup")
-store.settings = dict(app.DEFAULT_SETTINGS)
-store.settings.update({"snmp_host": "192.0.2.1", "tg_token": "t", "lang": "en", "allow_lan": True})
-store.wipe(["snmp"])
-check(store.settings.get("snmp_host") == "" and store.settings.get("tg_token") == "t",
-      "wiping SNMP leaves Telegram alone")
-store.settings.update({"snmp_host": "192.0.2.1", "tg_token": "t"})
-store.wipe(["telegram"])
-check(store.settings.get("tg_token") == "" and store.settings.get("snmp_host") == "192.0.2.1",
-      "wiping Telegram leaves SNMP alone")
-check(app.factory_items_wanted(["lines"]) == ["lines"],
-      "a name that is both a group and an item is read as the item itself")
-check(len(app.factory_items_wanted(list(app.FACTORY_ITEMS))) == len(app.FACTORY_ITEMS),
-      "every item in the tree is a real item (%d)" % len(app.FACTORY_ITEMS))
+check(store.history == {} and store.rollup == {}, "wiping the readings drops both history files")
+check(store.incidents, "and leaves the incidents")
+store.hosts = [{"id": "h1"}]
+store.wipe(["devices"])
+check(store.hosts == [], "wiping the devices empties the device list")
+check(not app.factory_items_wanted(["settings"]), "settings are not a wipe item any more")
+check(not app.factory_items_wanted(["activity", "program_log"]),
+      "the activity and program logs are not wipe items any more")
 
 print("")
 if FAILS:
