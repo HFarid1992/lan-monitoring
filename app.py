@@ -171,7 +171,7 @@ def _peek_setting(key, default=None):
         pass
     return default
 
-APP_VERSION = "1.8.7"
+APP_VERSION = "1.8.8"
 
 # --------------------------------------------------------------------------
 # الترجمة — عربي (افتراضي) وإنجليزي
@@ -11049,9 +11049,9 @@ def factory_backup_write():
 # v1.8.7: خمسة بنود للبيانات، وستة اختيارية للإعدادات، كل واحد لوحده.
 # الباسورد والحسابات (users.json) بره التفريغ خالص.
 FACTORY_SCOPES = ("devices", "lines", "incidents", "line_events", "readings",
-                  "alerts", "telegram", "snmp", "syslog", "netcheck", "lan")
+                  "alerts", "telegram", "snmp", "syslog", "lan")
 FACTORY_ITEMS = FACTORY_SCOPES
-SETTINGS_SCOPES = ("alerts", "telegram", "snmp", "syslog", "netcheck", "lan")
+SETTINGS_SCOPES = ("alerts", "telegram", "snmp", "syslog", "lan")
 
 
 def _settings_group_keys():
@@ -11068,8 +11068,6 @@ def _settings_group_keys():
             groups["telegram"].append(key)
         elif key == "allow_lan":
             groups["lan"].append(key)
-        elif key.startswith("net_"):
-            groups["netcheck"].append(key)
     return groups
 
 

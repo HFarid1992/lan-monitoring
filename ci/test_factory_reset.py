@@ -194,7 +194,7 @@ def main():
         check(st == 200 and val.get("token"), "the app's own restore accepts that backup (%s %s)" % (st, val.get("error")))
 
         # ---- 4. delete all data needs the typed word
-        st, res = c.j("/api/reset/factory", {"scopes": {k: True for k in ("devices", "lines", "incidents", "line_events", "readings", "alerts", "telegram", "snmp", "syslog", "netcheck", "lan")},
+        st, res = c.j("/api/reset/factory", {"scopes": {k: True for k in ("devices", "lines", "incidents", "line_events", "readings", "alerts", "telegram", "snmp", "syslog", "lan")},
                                              "confirm": "yes", "backup": True})
         check(st == 400 and res.get("needs_typed_confirm"),
               "delete all data without the typed word is refused (%s %s)" % (st, res.get("error")))
@@ -216,10 +216,10 @@ def main():
 
         # ---- 6. delete all data with RESTORE
         before = len(backups())
-        st, res = c.j("/api/reset/factory", {"scopes": {k: True for k in ("devices", "lines", "incidents", "line_events", "readings", "alerts", "telegram", "snmp", "syslog", "netcheck", "lan")},
+        st, res = c.j("/api/reset/factory", {"scopes": {k: True for k in ("devices", "lines", "incidents", "line_events", "readings", "alerts", "telegram", "snmp", "syslog", "lan")},
                                              "confirm": "RESTORE", "backup": True})
         check(st == 200 and res.get("ok") and res.get("all"), "delete all data with the typed word succeeds")
-        check(sorted(res.get("wiped") or []) == sorted(("devices", "lines", "incidents", "line_events", "readings", "alerts", "telegram", "snmp", "syslog", "netcheck", "lan")),
+        check(sorted(res.get("wiped") or []) == sorted(("devices", "lines", "incidents", "line_events", "readings", "alerts", "telegram", "snmp", "syslog", "lan")),
               "every scope is named as wiped (%s)" % res.get("wiped"))
         st, state = c.j("/api/state")
         check((state.get("settings") or {}).get("interval") == 30, "the settings are back to their defaults")

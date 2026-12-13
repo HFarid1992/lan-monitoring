@@ -693,14 +693,34 @@
     white-space:nowrap}
   /* v1.8.1: شجرة الصلاحيات */
   .users-actions{display:flex;gap:8px;margin:10px 0 4px}
+  /* v1.8.8: صفحة المستخدمين — قايمة على الجنب وأزرار تحتها */
+  .u-split{display:grid;grid-template-columns:minmax(0,240px) minmax(0,1fr);gap:14px;margin-top:10px}
+  /* v1.8.8: قسم المستخدمين محتاج عرض أكبر من باقي الإعدادات */
+  #setModal.wide .modal{max-width:min(1040px, 96vw);width:min(1040px, 96vw)}
+  .u-side{display:flex;flex-direction:column;gap:10px;min-width:0}
+  .u-side .users-list{margin:0}
+  .u-side-btns{display:flex;flex-direction:column;gap:6px}
+  .u-side-btns .btn{width:100%;justify-content:flex-start;text-align:start}
+  .u-side-btns .btn:disabled{opacity:.45;cursor:not-allowed}
+  .u-main{min-width:0}
+  .u-main .u-pane{margin-top:0;border-top:0;padding-top:0}
+  .u-row.sel{border-color:var(--accent);background:var(--accent-soft)}
+  @media (max-width:760px){
+    .u-split{grid-template-columns:minmax(0,1fr)}
+  }
   .u-pane{margin-top:10px;border-top:1px solid var(--line);padding-top:12px}
   .u-tree{display:flex;flex-direction:column;gap:6px;margin-top:8px}
   .u-tree-sec,.u-tree-item{padding:4px 0}
-  .u-line{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;
-    column-gap:8px;min-width:0}
-  .u-tree-name{font-size:12.5px;line-height:1.3;min-width:0;overflow-wrap:anywhere}
-  .u-lvl-line{display:flex;justify-self:end}
+  /* v1.8.8: كل صلاحية في سطر واحد متصل — الاسم، بعده التشيك بوكس، بعده المستوى */
+  .u-line{display:flex;align-items:center;gap:8px;min-width:0;flex-wrap:wrap}
+  .u-line input[type="checkbox"]{width:auto;flex:0 0 auto;margin:0}
+  .u-tree{max-width:680px}
+  .u-tree-name{font-size:12.5px;line-height:1.3;min-width:0;overflow-wrap:anywhere;flex:0 1 auto}
+  .u-lvl-line{display:flex;flex:0 0 auto}
   .field .u-lvl-line select{width:auto;min-width:112px;max-width:100%}
+  .u-gname{font-size:11.5px;font-weight:700;color:var(--muted2);margin:8px 0 2px;
+    padding-inline-start:2px}
+  .u-tree-items.u-sub{margin-top:2px}
   .u-tree-items{margin-inline-start:18px;padding-inline-start:10px;border-inline-start:1px solid var(--line);
     display:flex;flex-direction:column;gap:2px}
   .u-lvl{font-size:11.5px;padding:3px 6px;box-sizing:border-box;background:var(--panel3);
@@ -890,8 +910,9 @@
   /* v1.8.6: شجرة خانات المسح */
   .fac-tools{display:flex;gap:8px;margin:0 0 8px}
   .fac-group{margin-bottom:10px}
-  .fac-gname{font-size:12px;color:var(--muted2);margin:6px 0 4px;font-weight:700}
-  .fac-group .switch{margin-inline-start:12px}
+  .fac-gname{font-size:12px;color:var(--muted2);margin:8px 0 4px;font-weight:700}
+  .fac-gbody{display:flex;flex-direction:column;gap:6px;margin-inline-start:16px;
+    padding-inline-start:10px;border-inline-start:1px solid var(--line)}
 
   /* v1.8.6: سطور كارت الخط: مفيش لف، القيمة تقصر بنقط، والتخطيط ثابت */
   .wan-card{min-width:0}
@@ -912,6 +933,25 @@
   .svcline{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 10px;margin-bottom:8px;
     border:1px solid var(--line);border-radius:10px;background:var(--panel3);font-size:12px;color:var(--muted)}
   .svcline .svctext{flex:1 1 auto;min-width:0}
+  /* v1.8.8: أقسام قابلة للفتح والقفل في قايمة الإعدادات */
+  .setgroup{border:1px solid var(--line);border-radius:10px;background:var(--panel3);overflow:hidden}
+  .setgroup-head{display:flex;align-items:center;gap:8px;width:100%;border:0;background:transparent;
+    color:var(--txt);font:inherit;padding:8px 10px;cursor:pointer;text-align:start}
+  .setgroup-head:hover{background:var(--hover)}
+  .setgroup-head .sicon{font-size:13px;line-height:1;flex:0 0 auto}
+  .setgroup-head .sname{flex:1 1 auto;min-width:0;font-weight:700;font-size:12.5px;
+    overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .setgroup-head .sarrow{color:var(--muted2);font-size:11px;flex:0 0 auto;transition:transform .15s}
+  .setgroup.collapsed .setgroup-head .sarrow{transform:rotate(-90deg)}
+  html[dir="rtl"] .setgroup.collapsed .setgroup-head .sarrow{transform:rotate(90deg)}
+  .setgroup-body{display:flex;flex-direction:column;gap:6px;padding:6px 8px 8px}
+  .setgroup.collapsed .setgroup-body{display:none}
+  .setgroup-body .setrow{background:var(--panel)}
+  #tabs .subnav .setgroup{border:0;background:transparent}
+  #tabs .subnav .setgroup-head{padding:3px 2px;color:var(--muted2)}
+  #tabs .subnav .setgroup-head .sname{font-size:11.5px}
+  #tabs .subnav .setgroup-body{padding:0;gap:2px}
+  #tabs .subnav .setgroup-body .setrow{padding-inline-start:14px}
   .setrow{
     display:flex;align-items:center;gap:9px;width:100%;font:inherit;font-size:12.5px;font-weight:600;
     color:var(--txt);background:var(--panel2);border:1px solid var(--line);border-radius:var(--radius-sm);
@@ -1341,7 +1381,7 @@ setTimeout(function(){
         <nav class="snav">
           <button class="tab" id="updBtn" type="button" title="التحديث">
             <span class="ticon">⬇</span>
-            <span class="tlabel" id="updLabel" data-nt="1">الإصدار 1.8.7</span>
+            <span class="tlabel" id="updLabel" data-nt="1">الإصدار 1.8.8</span>
             <b class="tcnt upd-new hidden" id="updBadge" data-nt="1">1.5.6</b>
           </button>
         </nav>
@@ -1789,7 +1829,7 @@ setTimeout(function(){
 
   <footer class="foot">
     الأداة بتفحص من الجهاز اللي شغالة عليه. لو الأجهزة في شبكة الشركة، شغّلها من جهاز جوّه نفس الشبكة.<br>
-    الإصدار 1.8.7<br>
+    الإصدار 1.8.8<br>
     البيانات محفوظة في <span class="mono">hosts.json</span> وسجل الانقطاعات في <span class="mono">incidents.json</span> وخطوط الإنترنت في <span class="mono">wan.json</span> — الصفحة بتحدّث نفسها كل 5 ثواني.
   </footer>
     </main>
@@ -1863,42 +1903,59 @@ setTimeout(function(){
         <span class="svctext" id="svcText"></span>
         <button class="btn ghost small hidden" id="svcBtn" type="button" data-nt="1"></button>
       </div>
-      <button class="setrow" type="button" data-set="branding">
-        <span class="sicon">🏷️</span><span class="sname">هوية الشركة</span>
-        <b class="sstate" data-for="branding" data-nt="1"></b><span class="sarrow">›</span>
-      </button>
-      <button class="setrow" type="button" data-set="appearance">
-        <span class="sicon">🎨</span><span class="sname">الشكل واللغة</span>
-        <b class="sstate" data-for="appearance" data-nt="1"></b><span class="sarrow">›</span>
-      </button>
-      <button class="setrow" type="button" data-set="monitoring">
-        <span class="sicon">⏱️</span><span class="sname">تنبيهات الأجهزة</span>
-        <b class="sstate" data-for="monitoring" data-nt="1"></b><span class="sarrow">›</span>
-      </button>
-      <button class="setrow" type="button" data-set="telegram">
-        <span class="sicon">✈️</span><span class="sname">تنبيهات تليجرام</span>
-        <b class="sstate" data-for="telegram" data-nt="1"></b><span class="sarrow">›</span>
-      </button>
-      <button class="setrow" type="button" data-set="lines">
-        <span class="sicon">🛰️</span><span class="sname">خطوط الإنترنت (SNMP)</span>
-        <b class="sstate" data-for="lines" data-nt="1"></b><span class="sarrow">›</span>
-      </button>
-      <button class="setrow" type="button" data-set="syslog">
-        <span class="sicon">📨</span><span class="sname">رسائل Sophos (syslog)</span>
-        <b class="sstate" data-for="syslog" data-nt="1"></b><span class="sarrow">›</span>
-      </button>
-      <button class="setrow" type="button" data-set="net">
-        <span class="sicon">🌍</span><span class="sname">فحص الإنترنت</span>
-        <b class="sstate" data-for="net" data-nt="1"></b><span class="sarrow">›</span>
-      </button>
-      <button class="setrow" type="button" data-set="network">
-        <span class="sicon">🌐</span><span class="sname">الوصول من الشبكة</span>
-        <b class="sstate" data-for="network" data-nt="1"></b><span class="sarrow">›</span>
-      </button>
-      <button class="setrow" type="button" data-set="cert">
-        <span class="sicon">🔒</span><span class="sname">شهادة HTTPS</span>
-        <b class="sstate" data-for="cert" data-nt="1"></b><span class="sarrow">›</span>
-      </button>
+      <div class="setgroup" data-group="general">
+        <button class="setgroup-head" type="button" data-group-toggle="general">
+          <span class="sicon">⚙️</span><span class="sname">عام</span><span class="sarrow">▾</span>
+        </button>
+        <div class="setgroup-body">
+          <button class="setrow" type="button" data-set="branding">
+            <span class="sicon">🏷️</span><span class="sname">هوية الشركة</span>
+            <b class="sstate" data-for="branding" data-nt="1"></b><span class="sarrow">›</span>
+          </button>
+          <button class="setrow" type="button" data-set="appearance">
+            <span class="sicon">🎨</span><span class="sname">الشكل واللغة</span>
+            <b class="sstate" data-for="appearance" data-nt="1"></b><span class="sarrow">›</span>
+          </button>
+          <button class="setrow" type="button" data-set="network">
+            <span class="sicon">🌐</span><span class="sname">الوصول من الشبكة</span>
+            <b class="sstate" data-for="network" data-nt="1"></b><span class="sarrow">›</span>
+          </button>
+          <button class="setrow" type="button" data-set="cert">
+            <span class="sicon">🔒</span><span class="sname">شهادة HTTPS</span>
+            <b class="sstate" data-for="cert" data-nt="1"></b><span class="sarrow">›</span>
+          </button>
+        </div>
+      </div>
+      <div class="setgroup" data-group="alerts">
+        <button class="setgroup-head" type="button" data-group-toggle="alerts">
+          <span class="sicon">🔔</span><span class="sname">تنبيهات</span><span class="sarrow">▾</span>
+        </button>
+        <div class="setgroup-body">
+          <button class="setrow" type="button" data-set="monitoring">
+            <span class="sicon">⏱️</span><span class="sname">تنبيهات الأجهزة</span>
+            <b class="sstate" data-for="monitoring" data-nt="1"></b><span class="sarrow">›</span>
+          </button>
+          <button class="setrow" type="button" data-set="telegram">
+            <span class="sicon">✈️</span><span class="sname">تنبيهات تليجرام</span>
+            <b class="sstate" data-for="telegram" data-nt="1"></b><span class="sarrow">›</span>
+          </button>
+        </div>
+      </div>
+      <div class="setgroup" data-group="firewall">
+        <button class="setgroup-head" type="button" data-group-toggle="firewall">
+          <span class="sicon">🛡️</span><span class="sname">الفايروال</span><span class="sarrow">▾</span>
+        </button>
+        <div class="setgroup-body">
+          <button class="setrow" type="button" data-set="lines">
+            <span class="sicon">🛰️</span><span class="sname">خطوط الإنترنت (SNMP)</span>
+            <b class="sstate" data-for="lines" data-nt="1"></b><span class="sarrow">›</span>
+          </button>
+          <button class="setrow" type="button" data-set="syslog">
+            <span class="sicon">📨</span><span class="sname">رسائل Sophos (syslog)</span>
+            <b class="sstate" data-for="syslog" data-nt="1"></b><span class="sarrow">›</span>
+          </button>
+        </div>
+      </div>
       <button class="setrow" type="button" data-set="backup">
         <span class="sicon">🗄️</span><span class="sname">نسخة احتياطية واستعادة</span>
         <b class="sstate" data-for="backup" data-nt="1"></b><span class="sarrow">›</span>
@@ -1913,56 +1970,61 @@ setTimeout(function(){
       <div class="tg-box" data-sec="users">
         <div class="tg-title">👥 المستخدمون</div>
         <div class="help">كل حساب له اسم مستخدم وباسورد وصلاحيات. الصلاحيات بتتحقق على السيرفر نفسه: البند اللي مش مسموح بترجع مرفوضة حتى لو اتفتحت من لينك مباشر، والحساب اللي مستواه «قراءة فقط» ميقدرش يحفظ أي تغيير.</div>
-        <div class="users-actions">
-          <button class="btn small" type="button" id="uAddOpen">إضافة حساب</button>
-          <button class="btn ghost small" type="button" id="uEditOpen">تعديل حساب</button>
-        </div>
         <div class="formerr hidden" id="uErr"></div>
-
-        <div class="u-pane hidden" id="uAddPane">
-          <div class="field">
-            <label for="uName">اسم المستخدم</label>
-            <input id="uName" maxlength="60" autocomplete="off">
-          </div>
-          <div class="field">
-            <label for="uPass">الباسورد</label>
-            <input id="uPass" type="password" maxlength="128" autocomplete="new-password">
-            <div class="help">8 حروف على الأقل. بيتخزن مشفّر، ومش بيرجع للواجهة تاني.</div>
-          </div>
-          <div class="field">
-            <label>الصلاحيات</label>
-            <div class="help">علّم القسم اللي الحساب يشوفه، وبعدين اختار لكل بند «قراءة فقط» أو «قراءة وكتابة». من غير علامة = ممنوع.</div>
-            <div class="u-tree" id="uAddTree"></div>
-          </div>
-          <button class="btn small" type="button" id="uAddBtn">حفظ الحساب</button>
-        </div>
-
-        <div class="u-pane hidden" id="uEditPane">
-          <div class="field">
-            <label for="uPick">اختار الحساب</label>
-            <select id="uPick"></select>
-            <div class="help" id="uPickHelp"></div>
-          </div>
-          <div class="users-list" id="uList"></div>
-          <div class="u-edit-actions hidden" id="uEditActions">
-            <div class="field">
-              <label>الصلاحيات</label>
-              <div class="u-tree" id="uEditTree"></div>
-              <button class="btn small" type="button" id="uPermsSave">حفظ الصلاحيات</button>
+        <div class="u-split">
+          <div class="u-side">
+            <div class="users-list" id="uList"></div>
+            <div class="u-side-btns">
+              <button class="btn small" type="button" id="uPassOpen">تعديل الباسورد</button>
+              <button class="btn small" type="button" id="uPermsOpen">تعديل الصلاحيات</button>
+              <button class="btn small" type="button" id="uAddOpen">إضافة مستخدم</button>
+              <button class="btn ghost small" type="button" id="uToggleBtn">إيقاف مستخدم</button>
+              <button class="btn ghost small" type="button" id="uDeleteBtn">حذف مستخدم</button>
             </div>
-            <div class="field">
-              <label for="uNewPass">باسورد جديد</label>
-              <input id="uNewPass" type="password" maxlength="128" autocomplete="new-password">
-              <button class="btn small" type="button" id="uPassSave">تغيير الباسورد</button>
+          </div>
+          <div class="u-main">
+            <div class="u-pane hidden" id="uAddPane">
+              <div class="field">
+                <label for="uName">اسم المستخدم</label>
+                <input id="uName" maxlength="60" autocomplete="off">
+              </div>
+              <div class="field">
+                <label for="uPass">الباسورد</label>
+                <input id="uPass" type="password" maxlength="128" autocomplete="new-password">
+                <div class="help">8 حروف على الأقل. بيتخزن مشفّر، ومش بيرجع للواجهة تاني.</div>
+              </div>
+              <div class="field">
+                <label>الصلاحيات</label>
+                <div class="help">علّم القسم اللي الحساب يشوفه، وبعدين اختار لكل بند «قراءة فقط» أو «قراءة وكتابة». من غير علامة = ممنوع.</div>
+                <div class="u-tree" id="uAddTree"></div>
+              </div>
+              <button class="btn small" type="button" id="uAddBtn">حفظ الحساب</button>
             </div>
-            <div class="u-row-actions">
-              <button class="btn small" type="button" id="uToggleBtn">إيقاف الحساب</button>
-              <button class="btn ghost small" type="button" id="uSessionsBtn">اطلع من كل الأجهزة</button>
-              <button class="btn ghost small" type="button" id="uDeleteBtn">حذف الحساب</button>
+            <div class="u-pane hidden" id="uEditPane">
+              <div class="field hidden" id="uPickField">
+                <select id="uPick"></select>
+                <div class="help" id="uPickHelp"></div>
+              </div>
+              <div class="u-edit-actions hidden" id="uEditActions">
+                <div class="field" id="uPermsBox">
+                  <label>الصلاحيات</label>
+                  <div class="u-tree" id="uEditTree"></div>
+                  <button class="btn small" type="button" id="uPermsSave">حفظ الصلاحيات</button>
+                </div>
+                <div class="field" id="uPassBox">
+                  <label for="uNewPass">باسورد جديد</label>
+                  <input id="uNewPass" type="password" maxlength="128" autocomplete="new-password">
+                  <button class="btn small" type="button" id="uPassSave">تغيير الباسورد</button>
+                </div>
+                <div class="u-row-actions">
+                  <button class="btn ghost small" type="button" id="uSessionsBtn">اطلع من كل الأجهزة</button>
+                </div>
+              </div>
             </div>
           </div>
         </div>
       </div>
+
       <div class="tg-box" data-sec="branding">
         <div class="tg-title">🏷️ هوية الشركة</div>
         <div class="field">
@@ -5224,23 +5286,36 @@ setTimeout(function(){
     ["line_events", "fac.i.lineEvents"],
     ["readings", "fac.i.readings"],
     ["alerts", "fac.i.alerts"],
+    ["telegram", "fac.i.telegram"],
     ["snmp", "fac.i.snmp"],
     ["syslog", "fac.i.syslog"],
-    ["telegram", "fac.i.telegram"],
-    ["lan", "fac.i.lan"],
-    ["netcheck", "fac.i.netcheck"]
+    ["lan", "fac.i.lan"]
   ];
-  var FAC_SETTINGS_ITEMS = ["fac_alerts", "fac_snmp", "fac_syslog", "fac_telegram", "fac_lan", "fac_netcheck"];
-  // v1.8.7: ترتيب بنود الإعدادات بيتبع ترتيب أقسامها في قايمة الإعدادات
-  // (#setList .setrow[data-set]) — مش ترتيب مكتوب بإيد.
+  var FAC_SETTINGS_ITEMS = ["fac_alerts", "fac_snmp", "fac_syslog", "fac_telegram", "fac_lan"];
+  // v1.8.8: ترتيب بنود الإعدادات وتقسيمها بيتبعوا قايمة الإعدادات نفسها:
+  // الأقسام (عام / تنبيهات / الفايروال) وترتيب البنود جواها.
   var FAC_SECTION = { alerts: "monitoring", snmp: "lines", syslog: "syslog",
-                      telegram: "telegram", netcheck: "net", lan: "network" };
-  function facOrderTree(tree){
+                      telegram: "telegram", lan: "network" };
+  var FAC_GROUP_OF_SECTION = { branding: "general", appearance: "general",
+                               network: "general", cert: "general",
+                               monitoring: "alerts", telegram: "alerts",
+                               lines: "firewall", syslog: "firewall" };
+  function facSidebarOrder(){
+    // بند لكل قسم في القايمة الجانبية، بترتيب الأقسام والبنود زي ما هي في الصفحة
     var order = [];
     try{
-      var rows = document.querySelectorAll("#setList .setrow[data-set]");
-      for(var i = 0; i < rows.length; i++) order.push(rows[i].getAttribute("data-set"));
+      var heads = document.querySelectorAll("#setList .setgroup");
+      for(var i = 0; i < heads.length; i++){
+        var rows = heads[i].querySelectorAll(".setrow[data-set]");
+        for(var j = 0; j < rows.length; j++) order.push(rows[j].getAttribute("data-set"));
+      }
+      var loose = document.querySelectorAll("#setList > .setrow[data-set]");
+      for(var k = 0; k < loose.length; k++) order.push(loose[k].getAttribute("data-set"));
     }catch(e){}
+    return order;
+  }
+  function facOrderTree(tree){
+    var order = facSidebarOrder();
     var base = [], settings = [];
     tree.forEach(function(it){ (FAC_SECTION[it[0]] ? settings : base).push(it); });
     settings.sort(function(a, b){
@@ -5251,15 +5326,29 @@ setTimeout(function(){
     });
     return base.concat(settings);
   }
+  function facGroupKey(scope){
+    var section = FAC_SECTION[scope];
+    return section ? (FAC_GROUP_OF_SECTION[section] || "") : "";
+  }
   FAC_TREE = facOrderTree(FAC_TREE);
   var FAC_ITEMS = FAC_TREE.map(function(it){ return "fac_" + it[0]; });
   function facRenderTree(){
     var box = $("facTree");
     if(!box) return;
-    box.innerHTML = FAC_TREE.map(function(it){
-      return '<label class="switch"><input type="checkbox" id="fac_' + it[0] + '"><span>' +
-             esc(T(it[1])) + '</span></label>';
-    }).join("");
+    var html = "", group = "", open = false;
+    FAC_TREE.forEach(function(it){
+      var g = facGroupKey(it[0]) || "data";
+      if(g !== group){
+        if(open) html += '</div>';
+        group = g;
+        html += '<div class="fac-gname">' + esc(T("fac.g." + g)) + '</div><div class="fac-gbody">';
+        open = true;
+      }
+      html += '<label class="switch"><input type="checkbox" id="fac_' + it[0] + '"><span>' +
+              esc(T(it[1])) + '</span></label>';
+    });
+    if(open) html += '</div>';
+    box.innerHTML = html;
     FAC_ITEMS.forEach(function(id){ if($(id)) $(id).addEventListener("change", facRefresh); });
   }
   function facScopes(){
@@ -5717,7 +5806,58 @@ setTimeout(function(){
     return level === "write" ? T("u.write") : (level === "read" ? T("u.read") : T("u.none"));
   }
 
-  // شجرة الصلاحيات: تشيك بوكس لكل قسم + اختيار المستوى، وبنود القسم تحته
+  // v1.8.8: بنود الإعدادات في شجرة الصلاحيات بقت متقسّمة زي القايمة الجانبية،
+  // والبنود اللي اتشالت من الإعدادات (فحص الإنترنت) مش بتتعرض، وقيمها المحفوظة
+  // بتفضل زي ما هي لأن القراءة بتبدأ من صلاحيات المستخدم الحالية.
+  var U_HIDDEN_ITEMS = { settings: ["net"] };
+  var U_SETTINGS_GROUPS = [
+    ["fac.g.general", ["branding", "appearance", "network", "cert"]],
+    ["fac.g.alerts", ["monitoring", "telegram"]],
+    ["fac.g.firewall", ["lines", "syslog"]]
+  ];
+
+  // سطر واحد متصل: اسم البند، بعده التشيك بوكس، بعده اختيار المستوى
+  function uItemRow(key, perms){
+    var line = document.createElement("div");
+    line.className = "u-tree-item";
+    var head = document.createElement("div");
+    head.className = "u-line";
+    line.appendChild(head);
+    var name = document.createElement("span");
+    name.className = "u-tree-name";
+    name.textContent = T("item." + key);
+    head.appendChild(name);
+    var tick = document.createElement("input");
+    tick.type = "checkbox";
+    tick.className = "uItemTick";
+    tick.setAttribute("data-key", key);
+    tick.checked = perms[key] && perms[key] !== "none";
+    head.appendChild(tick);
+    var sel = document.createElement("select");
+    sel.className = "uItemLevel u-lvl";
+    sel.setAttribute("data-key", key);
+    ["read", "write"].forEach(function(level){
+      var opt = document.createElement("option");
+      opt.value = level; opt.textContent = uLevelName(level);
+      sel.appendChild(opt);
+    });
+    sel.value = perms[key] === "write" ? "write" : "read";
+    sel.disabled = !tick.checked;
+    var lvlLine = document.createElement("div");
+    lvlLine.className = "u-lvl-line";
+    lvlLine.appendChild(sel);
+    head.appendChild(lvlLine);
+    tick.addEventListener("change", function(){ sel.disabled = !tick.checked; });
+    return line;
+  }
+
+  function uGroupName(text){
+    var g = document.createElement("div");
+    g.className = "u-gname";
+    g.textContent = text;
+    return g;
+  }
+
   function uTreeBuild(box, perms){
     if(!box) return;
     box.innerHTML = "";
@@ -5727,16 +5867,16 @@ setTimeout(function(){
       var head = document.createElement("div");
       head.className = "u-line";
       row.appendChild(head);
+      var name = document.createElement("span");
+      name.className = "u-tree-name";
+      name.textContent = T("page." + section);
+      head.appendChild(name);
       var tick = document.createElement("input");
       tick.type = "checkbox";
       tick.className = "uSecTick";
       tick.setAttribute("data-sec", section);
       tick.checked = perms[section] && perms[section] !== "none";
       head.appendChild(tick);
-      var name = document.createElement("span");
-      name.className = "u-tree-name";
-      name.textContent = T("page." + section);
-      head.appendChild(name);
       var sel = document.createElement("select");
       sel.className = "uSecLevel u-lvl";
       sel.setAttribute("data-sec", section);
@@ -5753,59 +5893,44 @@ setTimeout(function(){
       head.appendChild(lvlLine);
       box.appendChild(row);
 
-      var items = U_TREE[section] || [];
+      var items = (U_TREE[section] || []).filter(function(item){
+        var hidden = U_HIDDEN_ITEMS[section] || [];
+        return hidden.indexOf(item) < 0;
+      });
       if(!items.length) return;
       var wrap = document.createElement("div");
       wrap.className = "u-tree-items";
       wrap.setAttribute("data-sec", section);
       wrap.classList.toggle("hidden", !tick.checked);
-      items.forEach(function(item){
-        var key = section + "." + item;
-        var line = document.createElement("div");
-        line.className = "u-tree-item";
-        var head2 = document.createElement("div");
-        head2.className = "u-line";
-        line.appendChild(head2);
-        var t2 = document.createElement("input");
-        t2.type = "checkbox";
-        t2.className = "uItemTick";
-        t2.setAttribute("data-key", key);
-        t2.checked = perms[key] && perms[key] !== "none";
-        head2.appendChild(t2);
-        var n2 = document.createElement("span");
-        n2.className = "u-tree-name";
-        n2.textContent = T("item." + key);
-        head2.appendChild(n2);
-        var s2 = document.createElement("select");
-        s2.className = "uItemLevel u-lvl";
-        s2.setAttribute("data-key", key);
-        ["read", "write"].forEach(function(level){
-          var opt = document.createElement("option");
-          opt.value = level; opt.textContent = uLevelName(level);
-          s2.appendChild(opt);
+      if(section === "settings"){
+        var grouped = [];
+        U_SETTINGS_GROUPS.forEach(function(pair){
+          var keys = pair[1].filter(function(k){ return items.indexOf(k) >= 0; });
+          if(!keys.length) return;
+          grouped = grouped.concat(keys);
+          wrap.appendChild(uGroupName(T(pair[0])));
+          var sub = document.createElement("div");
+          sub.className = "u-tree-items u-sub";
+          keys.forEach(function(k){ sub.appendChild(uItemRow(section + "." + k, perms)); });
+          wrap.appendChild(sub);
         });
-        s2.value = perms[key] === "write" ? "write" : "read";
-        s2.disabled = !t2.checked;
-        var lvl2 = document.createElement("div");
-        lvl2.className = "u-lvl-line";
-        lvl2.appendChild(s2);
-        head2.appendChild(lvl2);
-        wrap.appendChild(line);
-      });
+        items.forEach(function(k){
+          if(grouped.indexOf(k) >= 0) return;
+          wrap.appendChild(uItemRow(section + "." + k, perms));
+        });
+      } else {
+        items.forEach(function(item){ wrap.appendChild(uItemRow(section + "." + item, perms)); });
+      }
       box.appendChild(wrap);
       tick.addEventListener("change", function(){
         wrap.classList.toggle("hidden", !tick.checked);
         sel.disabled = !tick.checked;
       });
-      Array.prototype.forEach.call(wrap.querySelectorAll(".uItemTick"), function(t3){
-        var sel3 = wrap.querySelector('.uItemLevel[data-key="' + t3.getAttribute("data-key") + '"]');
-        t3.addEventListener("change", function(){ if(sel3) sel3.disabled = !t3.checked; });
-      });
     });
   }
 
-  function uTreeRead(box){
-    var perms = {};
+  function uTreeRead(box, base){
+    var perms = base ? JSON.parse(JSON.stringify(base)) : {};
     if(!box) return perms;
     Array.prototype.forEach.call(box.querySelectorAll(".uSecTick"), function(tick){
       var section = tick.getAttribute("data-sec");
@@ -5838,6 +5963,9 @@ setTimeout(function(){
   function uUserRow(user){
     var row = document.createElement("div");
     row.className = "u-row";
+    row.setAttribute("data-uid", user.id || "");
+    row.setAttribute("role", "button");
+    row.tabIndex = 0;
     var name = document.createElement("span");
     name.className = "uname";
     name.textContent = user.username;
@@ -5860,6 +5988,7 @@ setTimeout(function(){
       list.innerHTML = "";
       U_USERS.forEach(function(u){ list.appendChild(uUserRow(u)); });
     }
+    uSyncBtns();
     var pick = $("uPick");
     if(pick){
       var keep = U_PICK || pick.value || "";
@@ -5883,6 +6012,34 @@ setTimeout(function(){
     return U_USERS.filter(function(u){ return u.id === U_PICK; })[0] || null;
   }
 
+  // v1.8.8: أزرار القايمة — «إضافة مستخدم» شغالة دايماً، والباقي على المختار بس
+  function uSyncBtns(){
+    var has = !!uSelected();
+    ["uPassOpen", "uPermsOpen", "uToggleBtn", "uDeleteBtn"].forEach(function(id){
+      if($(id)) $(id).disabled = !has;
+    });
+    Array.prototype.forEach.call(document.querySelectorAll("#uList .u-row"), function(row){
+      row.classList.toggle("sel", !!U_PICK && row.getAttribute("data-uid") === U_PICK);
+    });
+  }
+
+  function uShowPane(kind){
+    var add = $("uAddPane"), edit = $("uEditPane");
+    if(kind === "add"){
+      if(add) add.classList.remove("hidden");
+      if(edit) edit.classList.add("hidden");
+      if($("uAddTree")) uTreeBuild($("uAddTree"), uDefaults());
+      return;
+    }
+    if(!uSelected()) return;
+    if(add) add.classList.add("hidden");
+    if(edit) edit.classList.remove("hidden");
+    if($("uPermsBox")) $("uPermsBox").classList.toggle("hidden", kind === "pass");
+    if($("uPassBox")) $("uPassBox").classList.toggle("hidden", kind === "perms");
+    uShowPick();
+    if(kind === "pass" && $("uNewPass")) { try{ $("uNewPass").focus(); }catch(e){} }
+  }
+
   function uShowPick(){
     var user = uSelected();
     var actions = $("uEditActions");
@@ -5894,6 +6051,7 @@ setTimeout(function(){
     if($("uNewPass")) $("uNewPass").value = "";
     var toggle = $("uToggleBtn");
     if(toggle) toggle.textContent = user.disabled ? T("u.enable") : T("u.disable");
+    uSyncBtns();
   }
 
   // v1.8.1: حساب عنده «تغيير الباسورد» بس — يشوف نفسه ويغيّر باسوره
@@ -5962,7 +6120,7 @@ setTimeout(function(){
   function uSavePerms(){
     var user = uSelected();
     if(!user) return;
-    uPost("/api/users/" + encodeURIComponent(user.id), {perms: uTreeRead($("uEditTree"))})
+    uPost("/api/users/" + encodeURIComponent(user.id), {perms: uTreeRead($("uEditTree"), user.perms || {})})
       .then(function(res){
         if(!res.ok){ uMsg((res.d && res.d.error) || T("u.failed"), true); return; }
         renderUsers((res.d && res.d.users) || []);
@@ -6038,13 +6196,17 @@ setTimeout(function(){
   function showSetSection(key){
     var form = $("setForm");
     if(!form) return;
+    if($("setModal")) $("setModal").classList.toggle("wide", key === "users");
     if($("setFoot")) $("setFoot").classList.toggle("hidden", key === "users");
     if(key === "users"){
       if(!canSensitive() && !canChangeOwnPassword()) return;
       // v1.8.1: من غير «إدارة المستخدمين» مفيش إضافة ولا تعديل حد تاني
-      var addOpen = $("uAddOpen"), editOpen = $("uEditOpen");
+      var addOpen = $("uAddOpen");
+      var sideBtns = ["uPassOpen", "uPermsOpen", "uToggleBtn", "uDeleteBtn"];
       if(addOpen) addOpen.classList.toggle("hidden", !canManageUsers());
-      if(editOpen) editOpen.classList.toggle("hidden", !canManageUsers());
+      sideBtns.forEach(function(id){
+        if($(id)) $(id).classList.toggle("hidden", !canManageUsers());
+      });
       if(!canManageUsers()) uSelfPane();
       // v1.8.1: القسم بيفتح على زرارين، مفيش نافذة إضافة مفتوحة من الأول
       if($("uAddPane")) $("uAddPane").classList.add("hidden");
@@ -6467,15 +6629,17 @@ setTimeout(function(){
   if($("uAddBtn")) $("uAddBtn").addEventListener("click", uAdd);
   if($("uAddOpen")) $("uAddOpen").addEventListener("click", function(){
     uMsg("");
-    $("uAddPane").classList.remove("hidden");
-    $("uEditPane").classList.add("hidden");
-    uTreeBuild($("uAddTree"), uDefaults());
+    uShowPane("add");
   });
-  if($("uEditOpen")) $("uEditOpen").addEventListener("click", function(){
+  if($("uPassOpen")) $("uPassOpen").addEventListener("click", function(){ uMsg(""); uShowPane("pass"); });
+  if($("uPermsOpen")) $("uPermsOpen").addEventListener("click", function(){ uMsg(""); uShowPane("perms"); });
+  if($("uList")) $("uList").addEventListener("click", function(e){
+    var row = e.target.closest ? e.target.closest(".u-row") : null;
+    if(!row) return;
+    U_PICK = row.getAttribute("data-uid") || "";
+    if($("uPick")) $("uPick").value = U_PICK;
     uMsg("");
-    $("uEditPane").classList.remove("hidden");
-    $("uAddPane").classList.add("hidden");
-    uLoad();
+    uShowPane("perms");
   });
   if($("uPick")) $("uPick").addEventListener("change", function(){ U_PICK = $("uPick").value; uShowPick(); });
   if($("uPermsSave")) $("uPermsSave").addEventListener("click", uSavePerms);
@@ -6484,6 +6648,13 @@ setTimeout(function(){
   if($("uSessionsBtn")) $("uSessionsBtn").addEventListener("click", uSignOut);
   if($("uDeleteBtn")) $("uDeleteBtn").addEventListener("click", uDelete);
   if($("setList")) $("setList").addEventListener("click", function(e){
+    // v1.8.8: رأس القسم بيفتح ويقفل بنوده
+    var head = e.target.closest ? e.target.closest("[data-group-toggle]") : null;
+    if(head){
+      var group = head.parentNode;
+      if(group && group.classList.contains("setgroup")) group.classList.toggle("collapsed");
+      return;
+    }
     var row = e.target.closest(".setrow");
     if(row){
       if(LIST_IN_SIDE) openSettings();

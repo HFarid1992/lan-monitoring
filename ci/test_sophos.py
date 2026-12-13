@@ -354,8 +354,8 @@ store.incidents = [{"id": "i1"}]
 store.history = {"h1": [{"at": 1}]}
 store.rollup = {"h1": [{"at": 1}]}
 check(app.FACTORY_ITEMS == ("devices", "lines", "incidents", "line_events", "readings",
-                            "alerts", "telegram", "snmp", "syslog", "netcheck", "lan"),
-      "the wipe tree is five data items plus six optional settings items (%s)" % (app.FACTORY_ITEMS,))
+                            "alerts", "telegram", "snmp", "syslog", "lan"),
+      "the wipe tree is five data items plus five optional settings items (%s)" % (app.FACTORY_ITEMS,))
 store.settings = dict(app.DEFAULT_SETTINGS)
 store.settings.update({"snmp_host": "192.0.2.1", "tg_token": "t", "lang": "en"})
 store.users = [{"username": "admin", "hash": "h", "sensitive": True, "edit": True}]
@@ -382,9 +382,7 @@ store.settings["net_ping_target"] = "192.0.2.9"
 store.wipe(["lan"])
 check(store.settings.get("allow_lan") == app.DEFAULT_SETTINGS["allow_lan"], "wiping the network access item resets allow_lan")
 check(store.settings.get("net_ping_target") == "192.0.2.9", "and the internet check keeps its own target")
-store.wipe(["netcheck"])
-check(store.settings.get("net_ping_target") == app.DEFAULT_SETTINGS["net_ping_target"],
-      "wiping the internet check item resets its ping target")
+check("netcheck" not in app.FACTORY_ITEMS, "the internet check is not a wipe item")
 check(len(store.users) == 1, "the accounts survive every settings wipe")
 store.wipe(["lines"])
 check(store.wan["lines"] == [] and store.wan["sophos"] == {},
@@ -403,7 +401,7 @@ check(store.incidents, "and leaves the incidents")
 store.hosts = [{"id": "h1"}]
 store.wipe(["devices"])
 check(store.hosts == [], "wiping the devices empties the device list")
-check(app.factory_items_wanted(["snmp", "netcheck"]) == ["snmp", "netcheck"],
+check(app.factory_items_wanted(["snmp", "lan"]) == ["snmp", "lan"],
       "the settings items are optional and real")
 check(not app.factory_items_wanted(["activity", "program_log"]),
       "the activity and program logs are not wipe items any more")
