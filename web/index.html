@@ -981,9 +981,19 @@
   .setgroup-head .sname{flex:1 1 auto;min-width:0;font-weight:700;font-size:12.5px;
     overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   /* v1.9.2: سهم واحد لكل رؤوس المجموعات: مفتوح = لتحت، مقفول = لليسار في العربي ولليمين في الإنجليزي */
-  .setgroup-head .sarrow-i{width:11px;height:11px;flex:0 0 auto;color:var(--muted2);transition:transform .15s}
-  .setgroup.collapsed .setgroup-head .sarrow-i{transform:rotate(-90deg)}
-  html[dir="rtl"] .setgroup.collapsed .setgroup-head .sarrow-i{transform:rotate(90deg)}
+  /* v1.9.2 — قاعدة السهم (كلام المستخدم نفسه): سهم أي صف مقفول بيبص على آخر حرف
+     في السطر، يعني شمال في العربي ويمين في الإنجليزي، وأول ما الصف يتفتح بيبص لتحت.
+     القاعدة معلّقة على حالة الصف (.collapsed / aria-expanded) مش على مجموعة
+     بعينها، عشان تفضل صح على أي مستوى تعشيش وفي الاتجاهين. الصفوف اللي مالهاش
+     أبناء معاها .sarrow-i أصلًا، فمفيش سهم يتعرض لها. */
+  /* v1.9.2 — chevron rule, in the user's own words: a collapsed row's chevron
+     points toward the last character of the line (left in Arabic, right in
+     English), and points down once the row opens. Keyed on the row's own state,
+     never on a particular group, so it holds at every nesting level and in both
+     directions. Rows with no children simply do not carry a .sarrow-i. */
+  .sarrow-i{width:11px;height:11px;flex:0 0 auto;color:var(--muted2);transition:transform .15s}
+  .collapsed .sarrow-i,[aria-expanded="false"] .sarrow-i{transform:rotate(-90deg)}
+  html[dir="rtl"] .collapsed .sarrow-i,html[dir="rtl"] [aria-expanded="false"] .sarrow-i{transform:rotate(90deg)}
   .setgroup-body{display:flex;flex-direction:column;gap:6px;padding:6px 8px 8px}
   .setgroup.collapsed .setgroup-body{display:none}
   .setgroup-body .setrow{background:var(--panel)}
@@ -1402,33 +1412,33 @@ setTimeout(function(){
       <button class="side-toggle" id="sideToggle" type="button" aria-controls="side" aria-expanded="true"
               title="اقفل القائمة أو افتحها" aria-label="اقفل القائمة أو افتحها"><span class="chev">&#8249;</span></button>
       <nav class="snav" id="tabs">
-        <button class="tab active" data-tab="home" type="button"><span class="ticon"><svg class="nic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7.5 8 3l5 4.5V13a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/></svg></span><span class="tlabel">الرئيسية</span></button>
-        <button class="tab" data-tab="devices" data-sub="devices" type="button"><span class="ticon"><svg class="nic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 3.5h11v7h-11zM6 13h4M8 10.5V13"/></svg></span><span class="tlabel">الشبكة</span><b class="tcnt hidden" id="hostBadge"></b></button>
+        <button class="tab active" data-tab="home" type="button" data-perm="read:home"><span class="ticon"><svg class="nic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7.5 8 3l5 4.5V13a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/></svg></span><span class="tlabel">الرئيسية</span></button>
+        <button class="tab" data-tab="devices" data-sub="devices" type="button" data-perm="read:devices"><span class="ticon"><svg class="nic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 3.5h11v7h-11zM6 13h4M8 10.5V13"/></svg></span><span class="tlabel">الشبكة</span><b class="tcnt hidden" id="hostBadge"></b></button>
         <div class="subnav hidden" data-sub="devices">
           <button class="setrow" type="button" id="addDeviceBtn" data-perm="write:devices:add"><span class="sicon">＋</span><span class="sname">إضافة جهاز</span></button>
           <button class="setrow" type="button" id="discNavBtn" data-perm="write:devices:discover" title="اكتشاف الأجهزة على الشبكة"><span class="sicon"><svg class="nic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 2.6a4.4 4.4 0 1 0 0 8.8 4.4 4.4 0 0 0 0-8.8zM10.3 10.3 14 14"/></svg></span><span class="sname">اكتشاف الأجهزة</span></button>
         </div>
-        <button class="tab" data-tab="lines" data-sub="lines" type="button"><span class="ticon"><svg class="nic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11zM2.5 8h11M8 2.5c2 1.7 2 9.3 0 11M8 2.5c-2 1.7-2 9.3 0 11"/></svg></span><span class="tlabel" id="linesTabLabel" data-nt="1">خطوط الإنترنت</span><b class="tcnt hidden" id="wanBadge"></b></button>
+        <button class="tab" data-tab="lines" data-sub="lines" type="button" data-perm="read:lines"><span class="ticon"><svg class="nic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11zM2.5 8h11M8 2.5c2 1.7 2 9.3 0 11M8 2.5c-2 1.7-2 9.3 0 11"/></svg></span><span class="tlabel" id="linesTabLabel" data-nt="1">خطوط الإنترنت</span><b class="tcnt hidden" id="wanBadge"></b></button>
         <div class="subnav hidden" data-sub="lines">
           <button class="setrow" type="button" id="wanAddBtn" data-perm="write:lines:add"><span class="sicon">＋</span><span class="sname">إضافة خط</span></button>
         </div>
-        <button class="tab" data-tab="log" data-sub="log" type="button"><span class="ticon"><svg class="nic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 2.5h5l3 3v8H4zM9 2.5v3h3"/></svg></span><span class="tlabel">السجل</span><b class="tcnt hidden" id="logBadge"></b></button>
+        <button class="tab" data-tab="log" data-sub="log" type="button" data-perm="read:log"><span class="ticon"><svg class="nic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 2.5h5l3 3v8H4zM9 2.5v3h3"/></svg></span><span class="tlabel">السجل</span><b class="tcnt hidden" id="logBadge"></b></button>
         <div class="subnav hidden" data-sub="log">
           <button class="setrow active" type="button" data-logs="incidents"><span class="sicon"><svg class="nic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.8 14 13H2zM8 6.6v3.1M8 11.4h.01"/></svg></span><span class="sname">سجل الانقطاعات</span></button>
           <button class="setrow" type="button" data-logs="wan"><span class="sicon"><svg class="nic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11zM2.5 8h11M8 2.5c2 1.7 2 9.3 0 11M8 2.5c-2 1.7-2 9.3 0 11"/></svg></span><span class="sname">سجل خطوط الإنترنت</span></button>
           <button class="setrow" type="button" data-logs="hist"><span class="sicon"><svg class="nic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3.2a4.8 4.8 0 1 0 0 9.6 4.8 4.8 0 0 0 0-9.6zM8 5.6V8l1.9 1.2"/></svg></span><span class="sname">سجل القراءات</span></button>
           <button class="setrow" type="button" data-logs="app"><span class="sicon"><svg class="nic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 2.5h5l3 3v8H4zM9 2.5v3h3"/></svg></span><span class="sname">سجل البرنامج</span></button>
         </div>
-        <button class="tab" data-tab="activity" type="button"><span class="ticon"><svg class="nic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 8h2.4l1.6-3.5 2 7 1.5-3.5h3.5"/></svg></span><span class="tlabel">النشاط</span></button>
-        <button class="tab" data-tab="reports" type="button"><span class="ticon"><svg class="nic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12.5V8M6.5 12.5V5M10 12.5V7M13.5 12.5V3.5"/></svg></span><span class="tlabel" id="repTabLabel">التقارير</span></button>
-        <button class="tab" id="setBtn" data-sub="settings" type="button"><span class="ticon"><svg class="nic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 5.7a2.3 2.3 0 1 0 0 4.6 2.3 2.3 0 0 0 0-4.6zM8 1.9l1.2 1.2 1.7-.4.8 1.5 1.6.8-.4 1.7L14.1 8l-1.2 1.3.4 1.7-1.6.8-.8 1.5-1.7-.4L8 14.1l-1.2-1.2-1.7.4-.8-1.5-1.6-.8.4-1.7L1.9 8l1.2-1.3-.4-1.7 1.6-.8.8-1.5 1.7.4z"/></svg></span><span class="tlabel">الإعدادات</span></button>
+        <button class="tab" data-tab="activity" type="button" data-perm="read:activity"><span class="ticon"><svg class="nic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 8h2.4l1.6-3.5 2 7 1.5-3.5h3.5"/></svg></span><span class="tlabel">النشاط</span></button>
+        <button class="tab" data-tab="reports" type="button" data-perm="read:reports"><span class="ticon"><svg class="nic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12.5V8M6.5 12.5V5M10 12.5V7M13.5 12.5V3.5"/></svg></span><span class="tlabel" id="repTabLabel">التقارير</span></button>
+        <button class="tab" id="setBtn" data-sub="settings" type="button" data-perm="read:settings"><span class="ticon"><svg class="nic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 5.7a2.3 2.3 0 1 0 0 4.6 2.3 2.3 0 0 0 0-4.6zM8 1.9l1.2 1.2 1.7-.4.8 1.5 1.6.8-.4 1.7L14.1 8l-1.2 1.3.4 1.7-1.6.8-.8 1.5-1.7-.4L8 14.1l-1.2-1.2-1.7.4-.8-1.5-1.6-.8.4-1.7L1.9 8l1.2-1.3-.4-1.7 1.6-.8.8-1.5 1.7.4z"/></svg></span><span class="tlabel">الإعدادات</span></button>
         <div class="subnav hidden" data-sub="settings"></div>
       </nav>
       <div class="side-foot">
         <nav class="snav">
           <button class="tab" id="updBtn" type="button" title="التحديث">
             <span class="ticon"><svg class="nic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v11M7.5 10.5 12 15l4.5-4.5M4 20h16"/></svg></span>
-            <span class="tlabel" id="updLabel" data-nt="1">الإصدار 1.9.1</span>
+            <span class="tlabel" id="updLabel" data-nt="1">الإصدار 1.9.2</span>
             <b class="tcnt upd-new hidden" id="updBadge" data-nt="1">1.5.6</b>
           </button>
         </nav>
@@ -1876,7 +1886,7 @@ setTimeout(function(){
 
   <footer class="foot">
     الأداة بتفحص من الجهاز اللي شغالة عليه. لو الأجهزة في شبكة الشركة، شغّلها من جهاز جوّه نفس الشبكة.<br>
-    الإصدار 1.9.1<br>
+    الإصدار 1.9.2<br>
     البيانات محفوظة في <span class="mono">hosts.json</span> وسجل الانقطاعات في <span class="mono">incidents.json</span> وخطوط الإنترنت في <span class="mono">wan.json</span> — الصفحة بتحدّث نفسها كل 5 ثواني.
   </footer>
     </main>
@@ -6894,7 +6904,11 @@ setTimeout(function(){
     var head = e.target.closest ? e.target.closest("[data-group-toggle]") : null;
     if(head){
       var group = head.parentNode;
-      if(group && group.classList.contains("setgroup")) group.classList.toggle("collapsed");
+      if(group && group.classList.contains("setgroup")){
+        group.classList.toggle("collapsed");
+        // v1.9.2: aria-expanded بيفضل مطابق للحالة عشان قاعدة السهم تتحسب منه
+        head.setAttribute("aria-expanded", group.classList.contains("collapsed") ? "false" : "true");
+      }
       return;
     }
     var row = e.target.closest(".setrow");
