@@ -332,7 +332,7 @@ var LM_AR_EN = {
   "الأداة بتعمل ping للعنوان ده كل دورة عشان تعرف الراوتر نفسه شغال ولا لأ. بيتحسب لوحده من جيت وي البورت، ولو مفيش جيت وي للبورت بيبقى عنوان الفايروول من الإعدادات، وتقدر تغيّره.": "The tool pings this address every cycle so it knows whether the router itself is up. It fills itself from the port gateway, falls back to the firewall address from the settings when the port has no gateway, and you can change it.",
   "الأداة بتفحص من الجهاز اللي شغالة عليه. لو الأجهزة في شبكة الشركة، شغّلها من جهاز جوّه نفس الشبكة.": "The tool checks from the machine it runs on. If the devices are on the company network, run it from a machine inside that network.",
   "الأرقام مش محدّثة:": "The numbers are not fresh:",
-  "الإصدار 1.9.0": "Version 1.9.0",
+  "الإصدار 1.9.1": "Version 1.9.1",
   "الإعدادات": "Settings",
   "الإعدادات (اللغة والثيم وتليجرام وSNMP)": "Settings (language, theme, Telegram and SNMP)",
   "الإعدادات دي بتتطبق على كل الأجهزة.": "These settings apply to every device.",

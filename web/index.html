@@ -1381,7 +1381,7 @@ setTimeout(function(){
         <nav class="snav">
           <button class="tab" id="updBtn" type="button" title="التحديث">
             <span class="ticon">⬇</span>
-            <span class="tlabel" id="updLabel" data-nt="1">الإصدار 1.9.0</span>
+            <span class="tlabel" id="updLabel" data-nt="1">الإصدار 1.9.1</span>
             <b class="tcnt upd-new hidden" id="updBadge" data-nt="1">1.5.6</b>
           </button>
         </nav>
@@ -1829,7 +1829,7 @@ setTimeout(function(){
 
   <footer class="foot">
     الأداة بتفحص من الجهاز اللي شغالة عليه. لو الأجهزة في شبكة الشركة، شغّلها من جهاز جوّه نفس الشبكة.<br>
-    الإصدار 1.9.0<br>
+    الإصدار 1.9.1<br>
     البيانات محفوظة في <span class="mono">hosts.json</span> وسجل الانقطاعات في <span class="mono">incidents.json</span> وخطوط الإنترنت في <span class="mono">wan.json</span> — الصفحة بتحدّث نفسها كل 5 ثواني.
   </footer>
     </main>
@@ -1899,10 +1899,6 @@ setTimeout(function(){
     </div>
     <p class="hint" id="setHint">الإعدادات دي بتتطبق على كل الأجهزة.</p>
     <div class="setlist" id="setList">
-      <div class="svcline" id="svcLine">
-        <span class="svctext" id="svcText"></span>
-        <button class="btn ghost small hidden" id="svcBtn" type="button" data-nt="1"></button>
-      </div>
       <div class="setgroup" data-group="general">
         <button class="setgroup-head" type="button" data-group-toggle="general">
           <span class="sicon">⚙️</span><span class="sname">عام</span><span class="sarrow">▾</span>
@@ -1981,6 +1977,11 @@ setTimeout(function(){
       </button>
     </div>
     <div class="formerr hidden" id="setErr"></div>
+    <!-- v1.9.1: سطر حالة الخدمة مش في القايمة الجانبية، مكانه جوه الإعدادات -->
+    <div class="svcline" id="svcLine">
+      <span class="svctext" id="svcText"></span>
+      <button class="btn ghost small hidden" id="svcBtn" type="button" data-nt="1"></button>
+    </div>
     <form id="setForm" class="hidden" autocomplete="off">
       <div class="tg-box" data-sec="users">
         <div class="tg-title">👥 المستخدمون</div>
