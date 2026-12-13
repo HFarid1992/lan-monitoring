@@ -965,6 +965,9 @@
     border-radius:7px;font-size:11.5px;font-weight:400;color:var(--muted);position:relative}
   #tabs .subnav .setgroup-body .setrow::after{content:"";position:absolute;inset-inline-start:15px;
     top:50%;width:11px;height:1px;background:var(--line2)}
+  /* v1.9.1: الأسماء الطويلة بتلتف على سطرين بدل ما تتقص بالنقط في العمود الضيق */
+  #tabs .subnav .setgroup-body .setrow .sname{white-space:normal;overflow:visible;
+    text-overflow:clip;line-height:1.4}
   #tabs .subnav .setgroup-body .setrow:hover{background:var(--hover);color:var(--txt)}
   #tabs .subnav .setgroup-body .setrow.active{background:var(--hover);color:var(--txt);font-weight:700}
   .setrow{
