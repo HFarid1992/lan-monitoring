@@ -875,6 +875,10 @@
   .set-head{display:flex;align-items:center;gap:8px;margin:0 0 3px}
   .set-head h2{margin:0;flex:1 1 auto;min-width:0}
   .setlist{display:flex;flex-direction:column;gap:6px;margin:2px 0 2px}
+  /* v1.8.5: سطر حالة الخدمة في الإعدادات */
+  .svcline{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 10px;margin-bottom:8px;
+    border:1px solid var(--line);border-radius:10px;background:var(--panel3);font-size:12px;color:var(--muted)}
+  .svcline .svctext{flex:1 1 auto;min-width:0}
   .setrow{
     display:flex;align-items:center;gap:9px;width:100%;font:inherit;font-size:12.5px;font-weight:600;
     color:var(--txt);background:var(--panel2);border:1px solid var(--line);border-radius:var(--radius-sm);
@@ -1303,7 +1307,7 @@ setTimeout(function(){
         <nav class="snav">
           <button class="tab" id="updBtn" type="button" title="التحديث">
             <span class="ticon">⬇</span>
-            <span class="tlabel" id="updLabel" data-nt="1">الإصدار 1.8.4</span>
+            <span class="tlabel" id="updLabel" data-nt="1">الإصدار 1.8.5</span>
             <b class="tcnt upd-new hidden" id="updBadge" data-nt="1">1.5.6</b>
           </button>
         </nav>
@@ -1800,7 +1804,7 @@ setTimeout(function(){
 
   <footer class="foot">
     الأداة بتفحص من الجهاز اللي شغالة عليه. لو الأجهزة في شبكة الشركة، شغّلها من جهاز جوّه نفس الشبكة.<br>
-    الإصدار 1.8.4<br>
+    الإصدار 1.8.5<br>
     البيانات محفوظة في <span class="mono">hosts.json</span> وسجل الانقطاعات في <span class="mono">incidents.json</span> وخطوط الإنترنت في <span class="mono">wan.json</span> — الصفحة بتحدّث نفسها كل 5 ثواني.
   </footer>
     </main>
@@ -1870,6 +1874,11 @@ setTimeout(function(){
     </div>
     <p class="hint" id="setHint">الإعدادات دي بتتطبق على كل الأجهزة.</p>
     <div class="setlist" id="setList">
+      <div class="svcline" id="svcLine">
+        <span class="sicon">🛡</span>
+        <span class="svctext" id="svcText"></span>
+        <button class="btn ghost small hidden" id="svcBtn" type="button" data-nt="1"></button>
+      </div>
       <button class="setrow" type="button" data-set="branding">
         <span class="sicon">🏷️</span><span class="sname">هوية الشركة</span>
         <b class="sstate" data-for="branding" data-nt="1"></b><span class="sarrow">›</span>
@@ -4109,6 +4118,31 @@ setTimeout(function(){
     if(!canPage(cur) && $("homeView")) switchTab(canPage("home") ? "home" : (firstPage || "home"));
   }
 
+  // v1.8.5: حالة الخدمة — سطر واحد وزرار واحد بس
+  function renderService(d){
+    var box = $("svcText"), btn = $("svcBtn");
+    if(!box) return;
+    if(!d || d.supported === false){
+      box.textContent = "";
+      if(btn) btn.classList.add("hidden");
+      return;
+    }
+    var text = d.running ? T("svc.running") : T("svc.notRunning");
+    if(!d.running && d.reason) text += " — " + d.reason;
+    box.textContent = text;
+    if(btn){
+      btn.textContent = T("svc.register");
+      btn.classList.toggle("hidden", !!d.running);
+    }
+  }
+
+  function loadService(){
+    fetch("/api/service", {cache:"no-store"})
+      .then(function(r){ return r.json(); })
+      .then(renderService)
+      .catch(function(){});
+  }
+
   var updState = {ok:false, current:"", latest:"", has_update:false, busy:false,
                   error:"", page_url:"https://github.com/HFarid1992/lan-monitoring/releases"};
   var __updStarted = false;
@@ -5016,6 +5050,7 @@ setTimeout(function(){
           // v1.5.5: حالة عمود التنقل بتتقرا من الإعدادات أول تحميل بس (عشان مايغلبش اختيار المستخدم)
           if(!__navRestored && (Date.now() - __navTouched) > 4000){ __navRestored = true; applyNav(!!state.settings.nav_collapsed, false); }
           if(state.version){ updState.current = String(state.version); renderUpdate(); }
+          loadService();
           if(!__updStarted){ __updStarted = true; setTimeout(function(){ checkUpdate(false); }, 1500); }
           langApplied = true;
         }
@@ -6882,6 +6917,23 @@ setTimeout(function(){
       });
   }
 
+  if($("svcBtn")) $("svcBtn").addEventListener("click", function(){
+    var btn = $("svcBtn");
+    btn.disabled = true;
+    btn.textContent = T("svc.registering");
+    fetch("/api/service/register", {method:"POST"})
+      .then(function(r){ return r.json(); })
+      .then(function(d){
+        if(d && d.error){ toast(d.error, false); btn.disabled = false; btn.textContent = T("svc.register"); return; }
+        $("svcText").textContent = T("svc.handoff");
+        setTimeout(loadService, 4000);
+      })
+      .catch(function(){
+        toast(T("svc.failed"), false);
+        btn.disabled = false;
+        btn.textContent = T("svc.register");
+      });
+  });
   $("wanAddBtn").addEventListener("click", function(){ openWanModal(null); });
   if($("wanEmptyAdd")) $("wanEmptyAdd").addEventListener("click", function(){ openWanModal(null); });
   $("wanCancel").addEventListener("click", function(){ $("wanModal").classList.add("hidden"); });

@@ -134,6 +134,16 @@ check(counted > 10, "the scan found the activity details in the code (%d)" % cou
 check(not missing, "every Arabic activity detail has an English translation: %s"
       % json.dumps(missing, ensure_ascii=False))
 
+# v1.8.5: حالة الخدمة في الواجهة + سطر الإقلاع في اللوج
+info = app.service_public()
+check("running" in info and "installed" in info and "reason" in info,
+      "the service state line has what the page needs (%s)" % sorted(info))
+check(info.get("running") is False, "a plain process does not claim to be the service")
+check(isinstance(info.get("reason"), str), "the reason is text, even when there is none")
+app.log_write("startup", "service=no port=8080 data_dir=/tmp/x")
+boot_log = io.open(app.LOG_PATH, encoding="utf-8").read()
+check("service=no" in boot_log, "the boot line records whether this copy is the service")
+
 print("")
 if FAILS:
     print("FAILED: %d" % len(FAILS))

@@ -150,7 +150,7 @@ def _peek_setting(key, default=None):
         pass
     return default
 
-APP_VERSION = "1.8.4"
+APP_VERSION = "1.8.5"
 
 # --------------------------------------------------------------------------
 # الترجمة — عربي (افتراضي) وإنجليزي
@@ -845,6 +845,7 @@ API_PERMISSIONS = (
     ("/api/activity", "activity", None, None),
     ("/api/users", "settings", "users.change", "users.manage"),
     ("/api/settings", "settings", None, None),
+    ("/api/service", "settings", None, None),
     ("/api/backup", "settings", "backup", "backup"),
     ("/api/autobackup", "settings", "backup", "backup"),
     ("/api/fs/list", "settings", "backup", "backup"),
@@ -2043,6 +2044,7 @@ ACTIVITY_ACTIONS = {
     "/api/forgot/start": "act.forgot_start",
     "/api/forgot/verify": "act.forgot_verify",
     "/api/forgot/reset": "act.forgot_reset",
+    "/api/service/register": "act.service_register",
 }
 
 ACTIVITY_PREFIXES = (
@@ -8583,6 +8585,11 @@ class Handler(BaseHTTPRequestHandler):
                 "lang": STORE.settings.get("lang", "ar"),
                 "theme": STORE.settings.get("theme", "dark"),
             })
+        elif path == "/api/service":
+            if not self._require_auth():
+                return
+            self._json(200, service_public())
+
         elif path == "/api/state":
             if not self._require_auth():
                 return
@@ -8977,6 +8984,14 @@ class Handler(BaseHTTPRequestHandler):
         if payload is None:
             self._json(400, {"error": t("صيغة البيانات مش صحيحة")})
             return
+
+        if path == "/api/service/register":
+            ok, message = request_service_register()
+            self._log_activity("act.service_register", "ok" if ok else "failed", message or "")
+            if not ok:
+                self._json(400, {"error": message})
+                return
+            self._json(200, {"requested": True})
 
         if path == "/api/setup":
             self._handle_setup(payload)
@@ -10079,6 +10094,84 @@ def service_status():
             advapi32.CloseServiceHandle(handle)
     finally:
         advapi32.CloseServiceHandle(scm)
+
+
+def _service_reason_from_log():
+    """v1.8.5: آخر سطر في لوج البرنامج بيشرح ليه مش شغال كخدمة (لو فيه)."""
+    markers = ("مش قادر أفتح البورت", "نسخة شغالة بالفعل", "single instance", "cannot create")
+    try:
+        with open(LOG_PATH, "r", encoding="utf-8", errors="replace") as fh:
+            lines = fh.readlines()[-200:]
+    except Exception:
+        return ""
+    for raw in reversed(lines):
+        text = raw.strip()
+        if any(marker in text for marker in markers):
+            return text[:220]
+    return ""
+
+
+def service_public():
+    """v1.8.5: اللي الواجهة بتعرضه — شغال كخدمة ولا لأ، وسبب مختصر لو لأ."""
+    info = dict(service_status())
+    running = bool(SERVICE_RUNTIME.get("running"))
+    info["running"] = running
+    info["reason"] = "" if running else _service_reason_from_log()
+    return info
+
+
+def _service_handoff_watch():
+    """بعد ما الخدمة تتسجل، العملية دي بتقفل عشان تسيب المقفول والبورت للخدمة."""
+    for _ in range(60):
+        time.sleep(0.5)
+        try:
+            if service_status().get("installed"):
+                app_log("service", "v1.8.5: the service is registered, this copy hands over and exits")
+                time.sleep(1.0)
+                os._exit(0)
+        except Exception:
+            pass
+
+
+def request_service_register(port=None):
+    """v1.8.5: تسجيل الخدمة من الواجهة — تصريح أدمن واحد، وبعدها الخدمة تقوم مكان البرنامج.
+
+    العملية الحالية ماسكة المقفول والبورت، فالخدمة مش هتقدر تقوم وهي شغالة.
+    بنسجلها من غير تشغيل، وبنقفل نفسنا، واللي رفع التصريح بيشغّلها بعد كده.
+    """
+    if os.name != "nt":
+        return False, _lang_pick("الخدمة شغالة على ويندوز بس.", "The service works on Windows only.")
+    if not FROZEN:
+        return False, _lang_pick("سجّل الخدمة من نسخة الـexe مش من بايثون.",
+                                 "Register the service from the exe, not from Python.")
+    exe = os.path.abspath(sys.executable)
+    data_dir = DATA_DIR.replace("'", "''")
+    exe_arg = exe.replace("'", "''")
+    script = (
+        "$ErrorActionPreference='Stop';"
+        "$exe='%s';$dir='%s';"
+        "$p = Start-Process -Verb RunAs -FilePath $exe "
+        "-ArgumentList @('--install-service','--no-start','--data-dir',$dir) -Wait -PassThru;"
+        "if($p.ExitCode -ne 0){ exit $p.ExitCode };"
+        "$proc = Get-Process -Id %d -ErrorAction SilentlyContinue;"
+        "if($proc){ $proc.WaitForExit(25000) | Out-Null };"
+        "Start-Sleep -Milliseconds 600;"
+        "try { Start-Service -Name '%s' } catch { Start-Process -FilePath $exe }"
+        "Start-Sleep -Seconds 2;"
+        "if((Get-Service -Name '%s').Status -ne 'Running'){ Start-Process -FilePath $exe }"
+        % (exe_arg, data_dir, os.getpid(), SERVICE_NAME, SERVICE_NAME)
+    )
+    try:
+        subprocess.Popen(
+            ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden",
+             "-Command", script],
+            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            creationflags=0x00000008 | 0x08000000, env=_ps_env())
+    except Exception as exc:
+        return False, str(exc)
+    threading.Thread(target=_service_handoff_watch, daemon=True, name="lm-service-handoff").start()
+    app_log("service", "v1.8.5: the user asked to register the service from the page")
+    return True, ""
 
 
 def _service_config(advapi32, ctypes, handle, binary_path, description):
@@ -12366,6 +12459,9 @@ def serve(args):
     httpd.daemon_threads = True
     SERVER_HTTPD = httpd
     REDIRECT_SERVER = redirect_server
+    # v1.8.5: سطر واحد في اللوج كل إقلاع — خدمة ولا لأ
+    app_log("startup", "service=%s port=%d data_dir=%s"
+            % ("yes" if SERVICE_RUNTIME.get("running") else "no", port, DATA_DIR))
 
     global STORE, MONITOR, NOTIFIER, WANMON, SYSLOG, NETDOG, SUPERVISOR
     STORE = Store(BASE_DIR, DATA_DIR)
