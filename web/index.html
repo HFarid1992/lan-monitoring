@@ -317,7 +317,9 @@
      مش عندها الجليف فكانت بترسم مربع فاضي. */
   .nic{width:13px;height:13px;display:block;flex:0 0 auto}
   /* v1.9.1: أيقونة التحديث SVG متسنترة مع النص بدل الحرف المقطوع */
-  .bic{width:13px;height:13px;display:inline-block;vertical-align:-2px;flex:0 0 auto;margin-inline-end:5px}
+  /* v1.9.1: أيقونة الزر بتتحط أول عنصر دايمًا، فالترتيب واحد في العربي والإنجليزي */
+  .btn{display:inline-flex;align-items:center}
+  .bic{width:13px;height:13px;display:block;flex:0 0 auto;order:-1;margin-inline-end:5px;margin-inline-start:0}
   .btn .bic{opacity:.9}
   .hic svg,.icon svg{width:14px;height:14px;display:block}
   .gic{width:14px;height:14px;display:block}
