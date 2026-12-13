@@ -331,6 +331,18 @@ fresh_result = fresh_app.archive_and_clear_lines_logs(fresh_store)
 check(fresh_result.get("reason") == "fresh", "a brand new install is not cleared (%s)" % fresh_result)
 check(len(fresh_store.wan["lines"]) == 1, "a brand new install keeps its lines")
 
+# ---- استرجاع إعدادات المصنع: القاموس اللي الواجهة بتبعته (v1.8.6) ----
+store.hosts = [{"id": "h1", "name": "Host", "target": "192.0.2.10", "kind": "ping"}]
+store.settings = dict(app.DEFAULT_SETTINGS)
+store.settings["snmp_host"] = "192.0.2.1"
+store.wan["lines"] = [{"id": "w1", "ifindex": 9, "name": "Port4"}]
+reset = app.factory_reset({"devices": False, "lines": True, "logs": True, "settings": False}, "", False)
+check(reset.get("ok") is True and reset.get("all") is False,
+      "a dict of scopes means the ticked items only, not all four (%s)" % reset.get("wiped"))
+check(store.hosts, "the devices survive a lines and logs wipe")
+check(store.settings.get("snmp_host") == "192.0.2.1", "the SNMP settings survive too")
+check(not store.wan.get("lines"), "the lines are actually gone")
+
 print("")
 if FAILS:
     print("FAILED: %d" % len(FAILS))

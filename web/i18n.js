@@ -828,6 +828,7 @@ var LM_T = {
   "sph.nameTaken": ["اسم الخط اتغيّر للاسم الجديد", "The line took the new name"],
   "act.line_rename": ["تغيير اسم خط", "Line renamed"],
   "act.service_register": ["تسجيل خدمة ويندوز", "Windows service registered"],
+  "fac.timeout": ["المسح خد وقت أطول من المتوقع — اتأكد من سجل البرنامج، ولو الخطوط لسه موجودة جرّب تاني", "the wipe took longer than expected - check the program log, and try again if the lines are still there"],
   "wan.staleTitle": ["الأرقام مش محدّثة", "the numbers are not updating"],
   "wan.staleLast": ["آخر قراءة ناجحة من {ago} ({time})", "last good read {ago} ago ({time})"],
   "wan.staleHint": ["راجع قراءة SNMP للبورت", "check the SNMP read for the port"],

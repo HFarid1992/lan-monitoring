@@ -9231,9 +9231,14 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/reset/factory":
             # v1.7.2: مسح كامل ورجوع لأول تشغيل. الكلمة المكتوبة بالإيد هي التأكيد،
             # والنسخة الاحتياطية اختيارية (لو المستخدم شال العلامة، المسح بيكمل).
-            result = factory_reset((payload or {}).get("scopes"),
-                                   (payload or {}).get("confirm"),
-                                   bool((payload or {}).get("backup", True)))
+            try:
+                result = factory_reset((payload or {}).get("scopes"),
+                                       (payload or {}).get("confirm"),
+                                       bool((payload or {}).get("backup", True)))
+            except Exception as exc:
+                app_log("reset", "the factory reset failed: %s" % exc)
+                self._json(500, {"error": t("المسح فشل: %s") % str(exc)[:200]})
+                return
             self._json(200 if result.get("ok") else 400, result)
             return
         if path == "/api/backup/export":
@@ -10969,6 +10974,10 @@ def factory_reset(scopes, confirm="", take_backup=True):
     النسخة الاحتياطية بتتعرض مش بتتفرض: لو رفضها المستخدم العملية بتكمل، ولو
     طلبها وفشلت مفيش حاجة بتتمسح.
     """
+    # v1.8.6: الواجهة كانت بتبعت {devices:false, lines:true, ...}، وset() على قاموس
+    # بتاخد المفاتيح كلها، فالمسح الجزئي كان بيتحسب «كل الداتا». بناخد المعلّم عليه بس.
+    if isinstance(scopes, dict):
+        scopes = [name for name, on in scopes.items() if on]
     wanted = [name for name in FACTORY_SCOPES if name in set(scopes or [])]
     if not wanted:
         return {"ok": False, "error": _lang_pick(

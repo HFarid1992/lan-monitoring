@@ -5190,7 +5190,8 @@ setTimeout(function(){
     }
   }
   function facDoReset(){
-    var scopes = facScopes(), ticked = facTicked();
+    // v1.8.6: السيرفر كان بياخد مفاتيح القاموس كلها فالمسح الجزئي يبقى «كل الداتا»
+    var scopes = facTicked(), ticked = facTicked();
     if(!ticked.length) return;
     var everything = ticked.length === FAC_ITEMS.length;
     var typed = ($("facType").value || "").trim();
@@ -5198,8 +5199,12 @@ setTimeout(function(){
     var go = $("facGo"), err = $("facErr");
     go.disabled = true;
     go.textContent = T("k248");
+    var ctrl = (typeof AbortController !== "undefined") ? new AbortController() : null;
+    var timer = ctrl ? setTimeout(function(){ try{ ctrl.abort(); }catch(e){} }, 120000) : null;
     fetch("/api/reset/factory", {method:"POST", headers:{"Content-Type":"application/json"},
+        signal: ctrl ? ctrl.signal : undefined,
         body: JSON.stringify({scopes: scopes, confirm: typed, backup: !!$("facBackup").checked})})
+      .then(function(r){ if(timer) clearTimeout(timer); return r; })
       .then(function(r){ return r.json().then(function(d){ return {ok:r.ok, d:d || {}}; }); })
       .then(function(res){
         if(!res.ok){
@@ -5214,8 +5219,9 @@ setTimeout(function(){
             }
           }
           if(err){ err.textContent = res.d.error || T("k249"); err.classList.remove("hidden"); }
+          // v1.8.6: الزرار كان بيفضل مكتوب عليه «بيمسح...» بعد أي خطأ
           var goBtn = $("facGo");
-          if(goBtn) goBtn.disabled = false;
+          if(goBtn){ goBtn.disabled = false; goBtn.textContent = everything ? T("k245") : T("k246"); }
           return;
         }
         $("facModal").classList.add("hidden");
@@ -5225,9 +5231,12 @@ setTimeout(function(){
           : T("fac.wiped", {what: done})), true, "info");
         setTimeout(function(){ location.reload(); }, 2200);
       })
-      .catch(function(){
-        if(err){ err.textContent = T("k251"); err.classList.remove("hidden"); }
-        facRefresh();
+      .catch(function(e){
+        if(timer) clearTimeout(timer);
+        if(err){ err.textContent = (e && e.name === "AbortError") ? T("fac.timeout") : T("k251");
+                 err.classList.remove("hidden"); }
+        var goBtn = $("facGo");
+        if(goBtn){ goBtn.disabled = false; goBtn.textContent = everything ? T("k245") : T("k246"); }
       });
   }
 
