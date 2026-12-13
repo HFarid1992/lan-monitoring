@@ -11341,6 +11341,17 @@ def install_service(remove_task=True, port=None, start_now=True):
             advapi32.CloseServiceHandle(handle)
     finally:
         advapi32.CloseServiceHandle(scm)
+    # v1.9.7: مهمة المراقب بتتسجل من هنا، جوه نفس التصريح — المُثبِّت مش محتاج
+    # نداء رفع صلاحيات زيادة، وفشلها مايفشّلش تسجيل الخدمة.
+    try:
+        wd_ok, wd_msg = install_watchdog(DATA_DIR)
+        detail["watchdog"] = bool(wd_ok)
+        if not wd_ok:
+            notes.append(_lang_pick("مهمة المراقب مااتسجلتش: %s", "The watchdog task was not installed: %s")
+                         % (str(wd_msg or "")[:120] or "?"))
+    except Exception as exc:
+        detail["watchdog"] = False
+        app_log("service", "watchdog install failed: %s" % exc)
     app_log("service", "service %s %s -> %s (data %s, port %s)" % (
         "updated" if detail.get("updated") else "installed", SERVICE_NAME, exe, DATA_DIR, port))
     message = _lang_pick(
@@ -11354,6 +11365,14 @@ def install_service(remove_task=True, port=None, start_now=True):
 def remove_service(stop_first=True):
     """بيوقف الخدمة ويشيلها من الـSCM (محتاج شل أدمن). البيانات في فولدرها مش بتتلمس."""
     detail = {"service": SERVICE_NAME, "data_dir": DATA_DIR}
+    # v1.9.7: المراقب الأول، وإلا هيلاقي الخدمة واقفة ويقومها في نص الإزالة
+    try:
+        wd_ok, wd_msg = remove_watchdog()
+        detail["watchdog_removed"] = bool(wd_ok)
+        if not wd_ok:
+            app_log("service", "watchdog removal failed: %s" % wd_msg)
+    except Exception as exc:
+        app_log("service", "watchdog removal failed: %s" % exc)
     if os.name != "nt":
         return False, _lang_pick("الخدمة شغالة على ويندوز بس.", "The service works on Windows only."), detail
     try:
