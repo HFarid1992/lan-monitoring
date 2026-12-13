@@ -489,7 +489,7 @@ def main():
         shot(cdp, os.path.join(args.out, "factory-default-empty.png"), "#facModal")
 
         cdp.js("""(function(){
-            ['facDevices','facLogs'].forEach(function(id){
+            ['fac_devices','fac_program_log'].forEach(function(id){
                 var el = document.getElementById(id);
                 el.checked = true;
                 el.dispatchEvent(new Event('change', {bubbles: true}));
@@ -504,9 +504,7 @@ def main():
         shot(cdp, os.path.join(args.out, "factory-default-partial.png"), "#facModal")
 
         cdp.js("""(function(){
-            var all = document.querySelector('#facAll');
-            all.checked = true;
-            all.dispatchEvent(new Event('change', {bubbles: true}));
+            document.querySelector('#facPickAll').click();
         })()""")
         time.sleep(0.4)
         report["factory_all"] = {

@@ -6659,62 +6659,89 @@ class Store:
         with self.lock:
             return bool(self.users)
 
-    def wipe(self, scopes):
-        """v1.7.2: بيمسح اللي المستخدم اختاره بالظبط، ومش بيمس أي حاجة تانية.
+    def wipe(self, items):
+        """v1.8.6: بيمسح البنود المختارة بالظبط، وكل بند على حاجته هو بس.
 
-        الباسورد مش جزء من «الإعدادات»: مسحه كان بيسيب لوحة التحكم مفتوحة على
-        الشبكة من غير باسورد، وده أسوأ من أي مسح. عشان كده بيتحفظ زي ما هو.
+        الباسورد والحسابات مش جزء من أي بند: مسحهم كان بيسيب لوحة التحكم
+        مفتوحة على الشبكة من غير باسورد.
         """
-        scopes = set(scopes or [])
+        wanted = set(factory_items_wanted(items))
         with self.lock:
-            if "devices" in scopes:
+            wan_touched = False
+            if "lines" in wanted:
+                self.wan["lines"] = []
+                wan_touched = True
+            if "line_events" in wanted:
+                self.wan["events"] = []
+                self.wan["poll"] = {"at": None, "ok": None, "error": None}
+                self.wan["active_share"] = {}
+                self.wan["shift_alert_at"] = None
+                wan_touched = True
+            if "gateway_names" in wanted:
+                self.wan["sophos"] = {}
+                self.wan["gw_down_at"] = None
+                self.wan["gw_alert_at"] = None
+                wan_touched = True
+            if "syslog_stats" in wanted:
+                self.wan["syslog_stats"] = {}
+                self.wan["syslog_seen"] = []
+                self.wan["syslog_raw"] = []
+                wan_touched = True
+            if wan_touched:
+                self.save_wan()
+            if "devices" in wanted:
                 self.hosts = []
-            if "lines" in scopes:
-                self.wan = {"lines": [], "events": [], "poll": {"at": None, "ok": None, "error": None},
-                            "net": {}, "syslog_seen": [], "syslog_raw": [], "syslog_stats": {},
-                            "active_share": {}, "shift_alert_at": None}
-            if "logs" in scopes:
+                self.save_hosts()
+            if "incidents" in wanted:
                 self.incidents = []
+                self.save_incidents()
+            if "readings" in wanted:
                 self.history = {}
+                self.save_history()
+            if "rollup" in wanted:
                 self.rollup = {}
                 self._rollup_dirty = True
-            if "settings" in scopes:
-                auth = self.settings.get("auth")
-                self.settings = dict(DEFAULT_SETTINGS)
-                if auth:
-                    self.settings["auth"] = auth
+                self.save_rollup()
+            settings_touched = [name for name in ("general", "snmp", "telegram", "network_cert")
+                                if name in wanted]
+            if settings_touched:
+                for name in settings_touched:
+                    for key in FACTORY_SETTING_KEYS.get(name, ()):
+                        if key in DEFAULT_SETTINGS:
+                            self.settings[key] = DEFAULT_SETTINGS[key]
+                self.save_settings()
+            if "telegram" in wanted:
+                self.tg_last = None
+            if "general" in wanted:
                 self.digest = {"last_sent": None, "attempts": 0, "attempt_date": None,
                                "last_attempt_at": None, "last_error": None}
-                self.autobackup = {"last_run": None, "attempts": 0, "attempt_date": None,
-                                   "last_attempt_at": None, "last_error": None,
-                                   "dir": "", "created": [], "last_name": None}
-                self.tg_last = None
-            if "devices" in scopes:
-                self.save_hosts()
-            if "lines" in scopes:
-                self.save_wan()
-            if "logs" in scopes:
-                self.save_incidents()
-                self.save_history()
-                self.save_rollup()
-            if "settings" in scopes:
-                self.save_settings()
                 self.save_digest()
-                self.save_autobackup()
-        if "logs" in scopes:
-            # v1.8.6: «السجلات» بقت تشيل سجل النشاط وسجل البرنامج كمان
+            if "rollup" in wanted or "readings" in wanted:
+                pass
+        if "activity" in wanted:
             for path in (ACTIVITY_PATH, ACTIVITY_PATH + ".1"):
                 try:
                     if os.path.isfile(path):
                         os.remove(path)
                 except OSError:
                     pass
+        if "program_log" in wanted:
             for path in log_files():
                 try:
                     os.remove(path)
                 except OSError:
                     pass
-        return sorted(scopes)
+        if "network_cert" in wanted:
+            try:
+                folder = os.path.join(DATA_DIR, "tls")
+                for name in os.listdir(folder):
+                    try:
+                        os.remove(os.path.join(folder, name))
+                    except OSError:
+                        pass
+            except OSError:
+                pass
+        return [name for name in FACTORY_ITEMS if name in wanted]
 
     def set_user_name(self, name):
         """v1.8.0: اسم واحد للبرنامج، بيتحفظ في الإعدادات وبيظهر في سجل النشاط."""
@@ -10996,6 +11023,42 @@ def factory_backup_write():
 
 FACTORY_SCOPES = ("devices", "lines", "logs", "settings")
 
+# v1.8.6: كل قسم بقى بنود تحته، وكل بند بيمسح حاجة محددة وبس.
+FACTORY_TREE = (
+    ("devices", ("devices",)),
+    ("lines", ("lines", "line_events", "gateway_names", "syslog_stats")),
+    ("logs", ("incidents", "readings", "rollup", "activity", "program_log")),
+    ("settings", ("general", "snmp", "telegram", "network_cert")),
+)
+FACTORY_ITEMS = tuple(item for _group, items in FACTORY_TREE for item in items)
+
+# الإعدادات اللي كل بند بيرجّعها لقيمتها الافتراضية
+FACTORY_SETTING_KEYS = {
+    "general": ("user_name", "interval", "slow_ms", "alerts", "lang", "theme", "card_size",
+                "nav_collapsed", "brand_name", "brand_logo"),
+    "snmp": ("snmp_enabled", "snmp_host", "snmp_community", "snmp_port", "snmp_interval",
+             "syslog_enabled", "syslog_port", "wan_err_pct"),
+    "telegram": ("tg_enabled", "tg_token", "tg_chat"),
+    "network_cert": ("allow_lan", "net_check_enabled", "net_check_targets", "net_check_interval",
+                     "net_check_fails", "net_check_min_down", "net_ping_enabled",
+                     "net_ping_target", "net_ping_interval"),
+}
+
+
+def factory_items_wanted(items):
+    """بيقبل أسماء البنود أو أسماء الأقسام القديمة ويرجّع بنود صحيحة وبس."""
+    picked = []
+    for name in items or []:
+        if name in FACTORY_ITEMS:
+            picked.append(name)
+        elif name in FACTORY_SCOPES:
+            picked.extend(child for group, children in FACTORY_TREE if group == name for child in children)
+    seen = []
+    for name in picked:
+        if name not in seen:
+            seen.append(name)
+    return seen
+
 
 def factory_reset(scopes, confirm="", take_backup=True):
     """v1.7.2: بيمسح الاختيارات اللي المستخدم علّمها بس.
@@ -11009,12 +11072,12 @@ def factory_reset(scopes, confirm="", take_backup=True):
     # بتاخد المفاتيح كلها، فالمسح الجزئي كان بيتحسب «كل الداتا». بناخد المعلّم عليه بس.
     if isinstance(scopes, dict):
         scopes = [name for name, on in scopes.items() if on]
-    wanted = [name for name in FACTORY_SCOPES if name in set(scopes or [])]
+    wanted = factory_items_wanted(scopes)
     if not wanted:
         return {"ok": False, "error": _lang_pick(
             "مفيش حاجة مختارة. علّم على الأقل بند واحد.",
             "Nothing is selected. Tick at least one item.")}
-    everything = len(wanted) == len(FACTORY_SCOPES)
+    everything = len(wanted) == len(FACTORY_ITEMS)
     if everything and str(confirm or "").strip().upper() != FACTORY_WORD:
         return {"ok": False, "needs_typed_confirm": True, "error": _lang_pick(
             "مسح كل الداتا محتاج تأكيد مكتوب بالإيد: اكتب %s." % FACTORY_WORD,

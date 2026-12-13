@@ -875,6 +875,12 @@
   .set-head{display:flex;align-items:center;gap:8px;margin:0 0 3px}
   .set-head h2{margin:0;flex:1 1 auto;min-width:0}
   .setlist{display:flex;flex-direction:column;gap:6px;margin:2px 0 2px}
+  /* v1.8.6: شجرة خانات المسح */
+  .fac-tools{display:flex;gap:8px;margin:0 0 8px}
+  .fac-group{margin-bottom:10px}
+  .fac-gname{font-size:12px;color:var(--muted2);margin:6px 0 4px;font-weight:700}
+  .fac-group .switch{margin-inline-start:12px}
+
   /* v1.8.6: سطور كارت الخط: مفيش لف، القيمة تقصر بنقط، والتخطيط ثابت */
   .wan-card{min-width:0}
   .wan-card .card-head{min-width:0}
@@ -2298,13 +2304,11 @@ setTimeout(function(){
   <div class="modal">
     <h2>⚠️ استرجاع إعدادات المصنع</h2>
     <p class="hint">علّم على اللي عايز يمسحه. الباسورد مش بيتلمس، ولوحة التحكم تفضل محمية زي ما هي.</p>
-    <div class="wipe-list">
-      <label class="switch"><input type="checkbox" id="facDevices"><span>الأجهزة</span></label>
-      <label class="switch"><input type="checkbox" id="facLines"><span>خطوط الإنترنت</span></label>
-      <label class="switch"><input type="checkbox" id="facLogs"><span>السجلات (الانقطاعات والقراءات والنشاط وسجل البرنامج)</span></label>
-      <label class="switch"><input type="checkbox" id="facSettings"><span>الإعدادات (اللغة والثيم وتليجرام وSNMP)</span></label>
-      <label class="switch wipe-all"><input type="checkbox" id="facAll"><span>مسح كل الداتا</span></label>
+    <div class="fac-tools">
+      <button class="btn small" type="button" id="facPickAll">حدد الكل</button>
+      <button class="btn small" type="button" id="facPickNone">ألغِ الكل</button>
     </div>
+    <div class="wipe-list" id="facTree"></div>
     <div class="field">
       <label class="switch"><input type="checkbox" id="facBackup" checked><span>خد نسخة احتياطية قبل المسح</span></label>
       <div class="help" id="facBackupHelp"></div>
@@ -5131,7 +5135,6 @@ setTimeout(function(){
   // ---------------- تصدير نسخة احتياطية ----------------
   // ---------- v1.7.2: استرجاع إعدادات المصنع ----------
   var FACTORY_WORD = "RESTORE";
-  var FAC_ITEMS = ["facDevices", "facLines", "facLogs", "facSettings"];
   function facBackupFolder(){
     var dir = (state && state.data_dir) || "";
     return dir ? dir + "\\backups" : T("k244");
@@ -5139,13 +5142,38 @@ setTimeout(function(){
   function facTicked(){
     return FAC_ITEMS.filter(function(id){ return $(id) && $(id).checked; });
   }
+  // v1.8.6: شجرة الأقسام والبنود — كل بند بيمسح حاجة محددة وبس
+  var FAC_TREE = [
+    {group:"fac.g.devices", items:[["devices","fac.i.devices"]]},
+    {group:"fac.g.lines", items:[["lines","fac.i.lines"],["line_events","fac.i.lineEvents"],
+                                 ["gateway_names","fac.i.gateways"],["syslog_stats","fac.i.syslogStats"]]},
+    {group:"fac.g.logs", items:[["incidents","fac.i.incidents"],["readings","fac.i.readings"],
+                                ["rollup","fac.i.rollup"],["activity","fac.i.activity"],
+                                ["program_log","fac.i.programLog"]]},
+    {group:"fac.g.settings", items:[["general","fac.i.general"],["snmp","fac.i.snmp"],
+                                    ["telegram","fac.i.telegram"],["network_cert","fac.i.network"]]}
+  ];
+  var FAC_ITEMS = FAC_TREE.reduce(function(all, g){
+    return all.concat(g.items.map(function(it){ return "fac_" + it[0]; }));
+  }, []);
+  function facRenderTree(){
+    var box = $("facTree");
+    if(!box) return;
+    box.innerHTML = FAC_TREE.map(function(g){
+      return '<div class="fac-group"><div class="fac-gname">' + esc(T(g.group)) + '</div>' +
+        g.items.map(function(it){
+          return '<label class="switch"><input type="checkbox" id="fac_' + it[0] + '"><span>' +
+                 esc(T(it[1])) + '</span></label>';
+        }).join("") + '</div>';
+    }).join("");
+    FAC_ITEMS.forEach(function(id){ if($(id)) $(id).addEventListener("change", facRefresh); });
+  }
   function facScopes(){
-    return {devices: !!$("facDevices").checked, lines: !!$("facLines").checked,
-            logs: !!$("facLogs").checked, settings: !!$("facSettings").checked};
+    return facTicked().map(function(id){ return id.replace(/^fac_/, ""); });
   }
   function openFactory(){
+    facRenderTree();
     FAC_ITEMS.forEach(function(id){ if($(id)) $(id).checked = false; });
-    if($("facAll")) $("facAll").checked = false;
     if($("facType")) $("facType").value = "";
     if($("facBackup")) $("facBackup").checked = true;
     var err = $("facErr");
@@ -5161,12 +5189,10 @@ setTimeout(function(){
     if(errBox){ errBox.textContent = ""; errBox.classList.add("hidden"); }
     var everything = ticked.length === FAC_ITEMS.length;
     var go = $("facGo"), help = $("facBackupHelp"), box = $("facTypeBox");
-    if($("facAll")) $("facAll").checked = everything;
     if(box){
-      // v1.8.6: الخانة مخفية خالص إلا لما مفتاح «مسح كل الداتا» يكون مفعّل
-      var master = $("facAll") ? $("facAll").checked : everything;
+      // v1.8.6: الخانة مخفية خالص إلا لما كل البنود تكون متعلّمة
       var wasHidden = box.classList.contains("hidden");
-      box.classList.toggle("hidden", !master);
+      box.classList.toggle("hidden", !everything);
       // v1.7.6: الخانة كانت بتظهر تحت في نافذة طويلة، فالمستخدم مكنش شايفها
       // والزرار مقفول. بنزوّد عليها عشان تبقى قدامه على طول.
       if(everything && wasHidden){
@@ -5190,6 +5216,11 @@ setTimeout(function(){
         help.classList.add("warn");
       }
     }
+  }
+  function facItemLabel(name){
+    var found = "fac.i." + name;
+    FAC_TREE.forEach(function(g){ g.items.forEach(function(it){ if(it[0] === name) found = it[1]; }); });
+    return found;
   }
   function facDoReset(){
     // v1.8.6: السيرفر كان بياخد مفاتيح القاموس كلها فالمسح الجزئي يبقى «كل الداتا»
@@ -5226,7 +5257,9 @@ setTimeout(function(){
           if(goBtn){ goBtn.disabled = false; goBtn.textContent = everything ? T("k245") : T("k246"); }
           return;
         }
-        var done = (res.d.wiped || []).join(T("k250"));
+        var done = (res.d.wiped || []).map(function(name){
+          return T(facItemLabel(name));
+        }).join(T("k250"));
         // v1.8.6: نتيجة المسح تفضل مقروءة، مش تختفي في نص ثانية
         if(err){
           err.textContent = res.d.took_backup
@@ -6604,10 +6637,12 @@ setTimeout(function(){
   $("facCancel").addEventListener("click", function(){ $("facModal").classList.add("hidden"); });
   $("facType").addEventListener("input", facRefresh);
   $("facBackup").addEventListener("change", facRefresh);
-  FAC_ITEMS.forEach(function(id){ $(id).addEventListener("change", facRefresh); });
-  $("facAll").addEventListener("change", function(){
-    var on = $("facAll").checked;
-    FAC_ITEMS.forEach(function(id){ $(id).checked = on; });
+  if($("facPickAll")) $("facPickAll").addEventListener("click", function(){
+    FAC_ITEMS.forEach(function(id){ if($(id)) $(id).checked = true; });
+    facRefresh();
+  });
+  if($("facPickNone")) $("facPickNone").addEventListener("click", function(){
+    FAC_ITEMS.forEach(function(id){ if($(id)) $(id).checked = false; });
     facRefresh();
   });
   $("facGo").addEventListener("click", facDoReset);
