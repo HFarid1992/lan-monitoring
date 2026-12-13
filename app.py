@@ -6701,6 +6701,19 @@ class Store:
                 self.save_settings()
                 self.save_digest()
                 self.save_autobackup()
+        if "logs" in scopes:
+            # v1.8.6: «السجلات» بقت تشيل سجل النشاط وسجل البرنامج كمان
+            for path in (ACTIVITY_PATH, ACTIVITY_PATH + ".1"):
+                try:
+                    if os.path.isfile(path):
+                        os.remove(path)
+                except OSError:
+                    pass
+            for path in log_files():
+                try:
+                    os.remove(path)
+                except OSError:
+                    pass
         return sorted(scopes)
 
     def set_user_name(self, name):
@@ -10945,7 +10958,7 @@ FACTORY_WORD = "RESTORE"
 
 
 def factory_backup_write():
-    """نسخة احتياطية كاملة (بتوكن تليجرام وإعدادات SNMP) قبل المسح، في فولدر backups."""
+    """نسخة احتياطية كاملة قبل المسح: البيانات في JSON، والنشاط والسجلات في zip."""
     blob, _name, info = backup_export(True, True, False, "", "")
     folder = os.path.join(DATA_DIR, "backups")
     os.makedirs(folder, exist_ok=True)
@@ -10958,8 +10971,26 @@ def factory_backup_write():
         spare += 1
     with open(path, "wb") as handle:
         handle.write(blob)
-    app_log("reset", "pre-reset backup written: %s (%d hosts, %d lines)" % (
-        path, info.get("hosts", 0), info.get("lines", 0)))
+    # v1.8.6: «السجلات» بتمسح سجل النشاط وسجل البرنامج، فلازم يكونوا في النسخة
+    files_zip = ""
+    try:
+        items = _archive_log_sources(STORE) if STORE is not None else []
+        for extra in (ACTIVITY_PATH, ACTIVITY_PATH + ".1"):
+            if os.path.isfile(extra):
+                items.append((extra, os.path.basename(extra)))
+        if items:
+            files_zip = path.replace(".json", "-files.zip")
+            with zipfile.ZipFile(files_zip, "w", zipfile.ZIP_DEFLATED) as zf:
+                for item_path, arcname in items:
+                    try:
+                        zf.write(item_path, arcname)
+                    except OSError:
+                        continue
+    except Exception as exc:
+        app_log("reset", "the logs and activity backup failed, nothing was deleted: %s" % exc)
+        raise
+    app_log("reset", "pre-reset backup written: %s%s (%d hosts, %d lines)" % (
+        path, (" + " + files_zip) if files_zip else "", info.get("hosts", 0), info.get("lines", 0)))
     return path
 
 
@@ -11000,6 +11031,7 @@ def factory_reset(scopes, confirm="", take_backup=True):
     done = STORE.wipe(wanted)
     app_log("reset", "wiped %s (backup: %s)" % (", ".join(done) or "nothing", backup_path or "skipped by the user"))
     return {"ok": True, "wiped": done, "all": everything, "backup": backup_path,
+            "backup_files": os.path.dirname(backup_path) if backup_path else "",
             "took_backup": bool(backup_path), "data_dir": DATA_DIR}
 
 

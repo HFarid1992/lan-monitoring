@@ -351,7 +351,7 @@ var LM_AR_EN = {
   "السبب": "Reason",
   "السبب لو مش داخلة الحساب": "Reason if not counted",
   "السجل": "Log",
-  "السجلات (الانقطاعات وسجل القراءات)": "Logs (incidents and readings)",
+  "السجلات (الانقطاعات والقراءات والنشاط وسجل البرنامج)": "Logs (incidents, readings, activity and the program log)",
   "السرعة": "Speed",
   "الشبكة": "Network",
   "الشرط": "Condition",
