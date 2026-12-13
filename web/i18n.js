@@ -841,7 +841,7 @@ var LM_T = {
   "fac.g.logs": ["السجلات", "Logs"],
   "fac.g.settings": ["الإعدادات", "Settings"],
   "fac.i.devices": ["أجهزة الشبكة", "the network devices"],
-  "fac.i.lines": ["خطوط الإنترنت", "the internet lines"],
+  "fac.i.lines": ["خطوط الإنترنت المحفوظة", "the saved internet lines"],
   "fac.i.lineEvents": ["سجل خطوط الإنترنت", "the internet line log"],
   "fac.i.gateways": ["أسماء الجيت وي اللي اتلقطت", "captured gateway names"],
   "fac.i.syslogStats": ["إحصائيات رسائل السوفوس", "Sophos message stats"],
