@@ -10523,6 +10523,15 @@ SERVICE_STOP_FILE = "last_service_stop.json"
 
 def _record_service_stop(reason="stop"):
     """v1.9.2: بنسجل وقت آخر وقفة للسيرفيس عندنا، عشان يبان في تفاصيل الحالة."""
+    # الملف بيتكتب الأول قبل أي شبكة — لو تليجرام اتأخر، الوقفة نفسها ماتتأثرش.
+    try:
+        path = os.path.join(DATA_DIR, SERVICE_STOP_FILE)
+        tmp = path + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as fh:
+            json.dump({"ts": time.time(), "reason": reason}, fh)
+        os.replace(tmp, path)
+    except OSError as exc:
+        app_log("service", "could not record the stop time: %s: %s" % (type(exc).__name__, exc))
     # v1.9.2: تنبيه الوقفة بيتبعت هنا وبشكل متزامن — العملية بتقفل، فخيط في
     # الخلفية ممكن ما يلحقش يبعت.
     try:
@@ -10532,14 +10541,6 @@ def _record_service_stop(reason="stop"):
                           t("\nالوقت: %s") % local_str(now_ts()), timeout=6)
     except Exception as exc:
         app_log("service", "stop alert failed: %s" % exc)
-    try:
-        path = os.path.join(DATA_DIR, SERVICE_STOP_FILE)
-        tmp = path + ".tmp"
-        with open(tmp, "w", encoding="utf-8") as fh:
-            json.dump({"ts": time.time(), "reason": reason}, fh)
-        os.replace(tmp, path)
-    except OSError as exc:
-        app_log("service", "could not record the stop time: %s: %s" % (type(exc).__name__, exc))
 
 
 def last_service_stop():
@@ -10550,6 +10551,47 @@ def last_service_stop():
         return ts if ts > 0 else None
     except (OSError, ValueError, TypeError):
         return None
+
+
+def restart_service_cli():
+    """v1.9.2: عملية مساعدة بتوقف السيرفيس وتشغّله تاني — بيناديها الـexe نفسه
+    بـ --restart-service، فمش محتاجة باورشيل ولا UAC (شغالة كـSYSTEM)."""
+    if os.name != "nt":
+        return 0
+    time.sleep(2.0)
+
+    def sc(action):
+        try:
+            return subprocess.run(["sc.exe", action, SERVICE_NAME], capture_output=True, timeout=30).returncode
+        except Exception as exc:
+            app_log("service", "sc %s failed: %s" % (action, exc))
+            return 1
+
+    def state():
+        try:
+            out = subprocess.run(["sc.exe", "query", SERVICE_NAME], capture_output=True, timeout=30)
+            text = (out.stdout or b"").decode("utf-8", "replace")
+            if "STOPPED" in text:
+                return "stopped"
+            if "RUNNING" in text:
+                return "running"
+        except Exception:
+            pass
+        return "unknown"
+
+    sc("stop")
+    for _ in range(60):
+        if state() == "stopped":
+            break
+        time.sleep(0.5)
+    time.sleep(0.8)
+    sc("start")
+    for _ in range(40):
+        if state() == "running":
+            break
+        time.sleep(0.5)
+    app_log("service", "restart helper finished (state %s)" % state())
+    return 0
 
 
 def request_service_restart():
@@ -10564,18 +10606,12 @@ def request_service_restart():
     if not SERVICE_RUNTIME.get("running"):
         return False, _lang_pick("البرنامج مش شغال كسيرفيس، فمفيش سيرفيس يتعاد تشغيله من هنا.",
                                  "The app is not running as a service, so there is no service to restart from here.")
-    script = (
-        "Start-Sleep -Seconds 2;"
-        "Stop-Service -Name '%s' -Force -ErrorAction SilentlyContinue;"
-        "$n=0; while(((Get-Service -Name '%s').Status -ne 'Stopped') -and $n -lt 40){ Start-Sleep -Milliseconds 500; $n++ };"
-        "Start-Sleep -Milliseconds 800;"
-        "Start-Service -Name '%s' -ErrorAction SilentlyContinue;"
-    ) % (SERVICE_NAME, SERVICE_NAME, SERVICE_NAME)
+    # v1.9.2: العملية المساعدة هي نفس الـexe بـ --restart-service. الباورشيل كان
+    # بيفشل جوه الخدمة (PATH مختلف في جلسة SYSTEM)، والـexe موجود ومجرّب.
     try:
         CREATE_NO_WINDOW = 0x08000000
         DETACHED_PROCESS = 0x00000008
-        subprocess.Popen(["powershell.exe", "-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden",
-                          "-Command", script],
+        subprocess.Popen([sys.executable, "--restart-service", "--no-browser"],
                          creationflags=CREATE_NO_WINDOW | DETACHED_PROCESS, close_fds=True,
                          stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     except Exception as exc:
@@ -13136,10 +13172,14 @@ def main():
     parser.add_argument("--keep-task", action="store_true", help="do not remove the scheduled task when installing the service")
     parser.add_argument("--no-start", action="store_true", help="register the service without starting it now")
     parser.add_argument("--service", action="store_true", help="run as the Windows service (started by the service manager)")
+    parser.add_argument("--restart-service", action="store_true", help="stop and start the service, then exit (restart helper)")
     args = parser.parse_args()
     # البورت اللي البرنامج شغال عليه فعلًا: الهيلبر بيرجّع النسخة الجديدة عليه
     # وبينتظر عليه، فمينفعش يبقى رقم مفترض من بره.
     os.environ["LANMON_PORT"] = str(args.port)
+
+    if args.restart_service:
+        return restart_service_cli()
 
     if args.update_check or args.update_apply:
         payload = update_cli_run(args.update_apply, args.report)
