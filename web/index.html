@@ -5223,17 +5223,18 @@ setTimeout(function(){
     ["incidents", "fac.i.incidents"],
     ["line_events", "fac.i.lineEvents"],
     ["readings", "fac.i.readings"],
+    ["alerts", "fac.i.alerts"],
     ["snmp", "fac.i.snmp"],
     ["syslog", "fac.i.syslog"],
     ["telegram", "fac.i.telegram"],
     ["lan", "fac.i.lan"],
     ["netcheck", "fac.i.netcheck"]
   ];
-  var FAC_SETTINGS_ITEMS = ["fac_snmp", "fac_syslog", "fac_telegram", "fac_lan", "fac_netcheck"];
+  var FAC_SETTINGS_ITEMS = ["fac_alerts", "fac_snmp", "fac_syslog", "fac_telegram", "fac_lan", "fac_netcheck"];
   // v1.8.7: ترتيب بنود الإعدادات بيتبع ترتيب أقسامها في قايمة الإعدادات
   // (#setList .setrow[data-set]) — مش ترتيب مكتوب بإيد.
-  var FAC_SECTION = { snmp: "lines", syslog: "syslog", telegram: "telegram",
-                      netcheck: "net", lan: "network" };
+  var FAC_SECTION = { alerts: "monitoring", snmp: "lines", syslog: "syslog",
+                      telegram: "telegram", netcheck: "net", lan: "network" };
   function facOrderTree(tree){
     var order = [];
     try{

@@ -856,6 +856,7 @@ var LM_T = {
   "srv.downSince": ["مش بيرد من {time}", "Not responding since {time}"],
   "srv.mins": ["{n} دقيقة", "{n} min"],
   "srv.hours": ["{h} ساعة و{m} دقيقة", "{h} h {m} min"],
+  "fac.i.alerts": ["تنبيهات الأجهزة", "the device alerts"],
   "fac.i.snmp": ["خطوط الإنترنت (SNMP)", "the internet lines (SNMP)"],
   "fac.i.syslog": ["رسائل Sophos (syslog)", "the Sophos messages (syslog)"],
   "fac.i.telegram": ["تنبيهات تليجرام", "the Telegram alerts"],

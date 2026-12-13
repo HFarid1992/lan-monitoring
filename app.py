@@ -6683,8 +6683,8 @@ class Store:
     def wipe(self, items):
         """v1.8.7: بيفرّغ البنود المختارة بالظبط، وكل بند على حاجته هو بس.
 
-        الإعدادات خمسة بنود (SNMP ورسائل السوفوس وتليجرام والوصول من الشبكة
-        وفحص الإنترنت)، والشهادة (tls) بره التفريغ،
+        الإعدادات ستة بنود (تنبيهات الأجهزة وتليجرام وSNMP ورسائل السوفوس
+        وفحص الإنترنت والوصول من الشبكة)، والشهادة (tls) بره التفريغ،
         والحسابات (users.json) بره التفريغ خالص.
         """
         wanted = set(factory_items_wanted(items))
@@ -6718,7 +6718,7 @@ class Store:
                 self._rollup_dirty = True
                 self.save_history()
                 self.save_rollup()
-            # v1.8.7: الإعدادات خمسة بنود، كل بند بيرجّع مفاتيحه هو بس للافتراضي.
+            # v1.8.7: الإعدادات ستة بنود، كل بند بيرجّع مفاتيحه هو بس للافتراضي.
             # الباسورد والحسابات بره التفريغ.
             if any(name in wanted for name in SETTINGS_SCOPES):
                 for name in SETTINGS_SCOPES:
@@ -11032,19 +11032,21 @@ def factory_backup_write():
     return path
 
 
-# v1.8.7: خمسة بنود للبيانات، وخمسة اختيارية للإعدادات، كل واحد لوحده.
+# v1.8.7: خمسة بنود للبيانات، وستة اختيارية للإعدادات، كل واحد لوحده.
 # الباسورد والحسابات (users.json) بره التفريغ خالص.
 FACTORY_SCOPES = ("devices", "lines", "incidents", "line_events", "readings",
-                  "snmp", "syslog", "telegram", "lan", "netcheck")
+                  "alerts", "telegram", "snmp", "syslog", "netcheck", "lan")
 FACTORY_ITEMS = FACTORY_SCOPES
-SETTINGS_SCOPES = ("snmp", "syslog", "telegram", "lan", "netcheck")
+SETTINGS_SCOPES = ("alerts", "telegram", "snmp", "syslog", "netcheck", "lan")
 
 
 def _settings_group_keys():
     """مفاتيح الإعدادات مقسومة على البنود الأربعة، من DEFAULT_SETTINGS نفسه."""
     groups = {name: [] for name in SETTINGS_SCOPES}
     for key in DEFAULT_SETTINGS:
-        if key.startswith("snmp_") or key == "wan_err_pct":
+        if key in ("interval", "slow_ms", "alerts", "alert_repeat", "alert_repeat_min"):
+            groups["alerts"].append(key)
+        elif key.startswith("snmp_") or key == "wan_err_pct":
             groups["snmp"].append(key)
         elif key.startswith("syslog_"):
             groups["syslog"].append(key)

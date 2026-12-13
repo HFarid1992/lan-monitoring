@@ -354,8 +354,8 @@ store.incidents = [{"id": "i1"}]
 store.history = {"h1": [{"at": 1}]}
 store.rollup = {"h1": [{"at": 1}]}
 check(app.FACTORY_ITEMS == ("devices", "lines", "incidents", "line_events", "readings",
-                            "snmp", "syslog", "telegram", "lan", "netcheck"),
-      "the wipe tree is five data items plus five optional settings items (%s)" % (app.FACTORY_ITEMS,))
+                            "alerts", "telegram", "snmp", "syslog", "netcheck", "lan"),
+      "the wipe tree is five data items plus six optional settings items (%s)" % (app.FACTORY_ITEMS,))
 store.settings = dict(app.DEFAULT_SETTINGS)
 store.settings.update({"snmp_host": "192.0.2.1", "tg_token": "t", "lang": "en"})
 store.users = [{"username": "admin", "hash": "h", "sensitive": True, "edit": True}]
@@ -370,6 +370,13 @@ store.settings["lang"] = "en"
 store.wipe(["lan"])
 check(store.settings.get("lang") == "en", "the language is not a wipe item any more")
 check(store.settings.get("syslog_port") == app.DEFAULT_SETTINGS["syslog_port"], "and the syslog port stays")
+store.settings["interval"] = 5
+store.settings["slow_ms"] = 900
+store.wipe(["alerts"])
+check(store.settings.get("interval") == app.DEFAULT_SETTINGS["interval"]
+      and store.settings.get("slow_ms") == app.DEFAULT_SETTINGS["slow_ms"],
+      "wiping the device alerts item resets the interval and the slow limit")
+check(store.settings.get("tg_token") == "", "and the other settings items keep their own values")
 store.settings["allow_lan"] = True
 store.settings["net_ping_target"] = "192.0.2.9"
 store.wipe(["lan"])
