@@ -1713,11 +1713,8 @@ setTimeout(function(){
         <span class="hmeta" id="linesMeta"></span>
       </div>
     </div>
-    <div class="net-banner hidden" id="netBanner"></div>
-    <div class="net-signals hidden" id="netSignals"></div>
     <div class="actrow" id="wanActions">
       <button class="btn small" id="wanPollBtn" type="button">قراءة الآن</button>
-      <button class="btn small" id="netCheckBtn" type="button">افحص الإنترنت</button>
     </div>
 
     <section class="wan-grid" id="wanGrid"></section>
@@ -7312,31 +7309,6 @@ setTimeout(function(){
         btn.disabled = false;
     btn.textContent = T("k338");
         toast(T("k403"), false);
-      });
-  });
-
-  $("netCheckBtn").addEventListener("click", function(){
-    var btn = this;
-    btn.disabled = true;
-    btn.textContent = T("k404");
-    fetch("/api/net/check", {method:"POST", headers:{"Content-Type":"application/json"}, body:"{}"})
-      .then(function(r){ return r.json(); })
-      .then(function(d){
-        btn.disabled = false;
-    btn.textContent = T("k405");
-        if(d && d.verdict && d.verdict.text){
-          toast(d.verdict.text, !!(d.verdict.state === "up"));
-        } else if(d && d.ok){
-          toast(T("k406"), true);
-        } else {
-          toast(T(d && d.detail ? "wan.noInternetDetail" : "wan.noInternet", {why: d && d.detail}), false);
-        }
-        load();
-      })
-      .catch(function(){
-        btn.disabled = false;
-        btn.textContent = T("k405");
-        toast(T("k407"), false);
       });
   });
 
