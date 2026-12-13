@@ -919,6 +919,12 @@ def permission_for(method, path):
     if path in PUBLIC_API or path.startswith("/api/recover") or path.startswith("/api/forgot"):
         return None
     write = str(method or "GET").upper() not in ("GET", "HEAD")
+    # v1.9.2: «قراءة الآن» بتعمل POST على /api/wan وهي بتقرا الحالة بس
+    if path == "/api/wan" or path.startswith("/api/wan/poll"):
+        write = False
+    # v1.9.2: صفحة المستخدمين بتحتاج «إدارة المستخدمين» حتى للقراءة
+    if path == "/api/users" or path.startswith("/api/users/"):
+        return ("settings", "users.manage", True)
     for prefix, section, read_item, write_item in API_PERMISSIONS:
         if path == prefix or path.startswith(prefix + "/"):
             return (section, write_item if write else read_item, write)
@@ -3619,8 +3625,13 @@ def _clean_perms(perms):
         clean[section] = value if value in PERM_LEVELS else PERM_NONE
         for item in items:
             key = "%s.%s" % (section, item)
-            value = str((perms or {}).get(key) or PERM_NONE)
-            clean[key] = value if value in PERM_LEVELS else PERM_NONE
+            raw = (perms or {}).get(key)
+            if raw is None or str(raw) == "":
+                # v1.9.2: بند من غير قيمة صريحة بيورّث مستوى القسم، مش «ممنوع»
+                clean[key] = clean[section]
+            else:
+                value = str(raw)
+                clean[key] = value if value in PERM_LEVELS else PERM_NONE
     return clean
 
 

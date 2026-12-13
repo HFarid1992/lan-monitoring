@@ -46,6 +46,15 @@ def make_readonly(base, token):
         return exc.code == 400
 
 
+def read_action_ok(base, token, path, method):
+    req = urllib.request.Request(base + path, data=(b"{}" if method == "POST" else None), method=method,
+                                 headers={"Content-Type": "application/json", "Cookie": "nw_session=" + token})
+    try:
+        return U._opener().open(req, timeout=30).status == 200
+    except urllib.error.HTTPError:
+        return False
+
+
 def users_api_denied(base, token):
     req = urllib.request.Request(base + "/api/users", headers={"Cookie": "nw_session=" + token})
     try:
@@ -110,6 +119,14 @@ def main():
     token = login_as(args.base, READONLY_USER, READONLY_PASS)
 
     fail = 0
+    # v1.9.2: القراءة والتحديث شغالين لمستخدم القراءة فقط
+    for path, method in (("/api/state", "GET"), ("/api/wan", "GET"),
+                         ("/api/wan/poll", "POST"), ("/api/incidents?limit=5", "GET")):
+        if read_action_ok(args.base, token, path, method):
+            print("ok   read-only can still call %s %s" % (method, path))
+        else:
+            print("FAIL read-only was refused %s %s" % (method, path))
+            fail += 1
     # v1.9.2: صفحة المستخدمين نفسها محمية بصلاحية إدارة المستخدمين
     if users_api_denied(args.base, token):
         print("ok   the users API refuses a read-only account")
@@ -182,6 +199,11 @@ def main():
                 fail += 1
             else:
                 print("ok   no write controls on the %s tab" % tab)
+            # أزرار القراءة لازم تفضل موجودة
+            for sel in ("#homePollBtn", "#linesPollBtn", "#wanPollBtn"):
+                if not cdp.js("document.querySelectorAll(%s).length" % json.dumps(sel)):
+                    print("FAIL the read-only user lost %s on the %s tab" % (sel, tab))
+                    fail += 1
             for sel in WRITE_SELECTORS:
                 n = cdp.js("document.querySelectorAll(%s).length" % json.dumps(sel))
                 if n:
