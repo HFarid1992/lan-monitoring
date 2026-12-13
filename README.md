@@ -2,7 +2,7 @@
 
 Network and server monitoring: ping/port checks, incident log, WAN lines over SNMP, syslog, Telegram alerts, device discovery, a reports page. Web dashboard on port 8080.
 
-Current version: 1.9.6.
+Current version: 1.9.7.
 
 There are two ways to run it. Pick one; everything after that is the same.
 
@@ -13,6 +13,7 @@ Download `LanMonitoring-<version>-setup.exe` from the [latest release](../../rel
 - The files go into `%LOCALAPPDATA%\Programs\LanMonitoring` for the current user. The service is what runs the app: Automatic, as LocalSystem, so monitoring starts at boot with nobody logged in and keeps running after you close the browser. There is nothing to switch on in Settings: the service is the start-with-Windows.
 - "Lan Monitoring" appears in the Start Menu, with "Uninstall Lan Monitoring" next to it. To stop, start or restart the monitoring, use `services.msc` (service name `LanMonitoring`), or the tray icon.
 - If you refuse the administrator prompt, the program is still installed but no service is registered, so it only runs while you start it. Register the service later from an administrator command line: `LanMonitoring.exe --install-service`.
+- The setup also installs a watchdog task that runs every five minutes as SYSTEM: if the service is stopped without a shutdown or a deliberate stop, it starts it again and writes one line to the activity log. It is removed on uninstall.
 - Your data stays in `%APPDATA%\LanMonitoring`. The setup and the uninstaller never touch it.
 - The exe is not code-signed, so SmartScreen may say "Windows protected your PC" the first time. Press More info, then Run anyway.
 - Updates happen inside the app, and the installed copy is replaced in place while the service keeps running.

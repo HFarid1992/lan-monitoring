@@ -372,9 +372,22 @@ store.hosts = [{"id": "h1", "name": "Host"}]
 store.incidents = [{"id": "i1"}]
 store.history = {"h1": [{"at": 1}]}
 store.rollup = {"h1": [{"at": 1}]}
-check(app.FACTORY_ITEMS == ("devices", "lines", "incidents", "line_events", "readings",
-                            "alerts", "telegram", "snmp", "syslog", "lan"),
-      "the wipe tree is five data items plus five optional settings items (%s)" % (app.FACTORY_ITEMS,))
+# v1.9.7: القايمة الكاملة — كل حاجة البرنامج بيحفظها بند لوحده
+check(app.FACTORY_ITEMS == ("devices", "lines", "lan",
+                            "incidents", "line_events", "readings", "activity", "applog",
+                            "monitoring", "netcheck",
+                            "alerts", "telegram", "syslog",
+                            "snmp",
+                            "appearance", "branding",
+                            "autobackup",
+                            "users", "tls"),
+      "the wipe tree carries every stored thing as its own item (%s)" % (app.FACTORY_ITEMS,))
+# كل مفتاح إعداد لازم يكون له بند، وإلا التفريغ بيسيبه وراه
+_mapped = set()
+for _keys in app.SETTINGS_GROUP_KEYS.values():
+    _mapped.update(_keys)
+check(not [k for k in app.DEFAULT_SETTINGS if k not in _mapped],
+      "every setting belongs to a wipe item (%s)" % ([k for k in app.DEFAULT_SETTINGS if k not in _mapped],))
 store.settings = dict(app.DEFAULT_SETTINGS)
 store.settings.update({"snmp_host": "192.0.2.1", "tg_token": "t", "lang": "en"})
 store.users = [{"username": "admin", "hash": "h", "sensitive": True, "edit": True}]
@@ -391,18 +404,31 @@ check(store.settings.get("lang") == "en", "the language is not a wipe item any m
 check(store.settings.get("syslog_port") == app.DEFAULT_SETTINGS["syslog_port"], "and the syslog port stays")
 store.settings["interval"] = 5
 store.settings["slow_ms"] = 900
-store.wipe(["alerts"])
+store.wipe(["monitoring"])
 check(store.settings.get("interval") == app.DEFAULT_SETTINGS["interval"]
       and store.settings.get("slow_ms") == app.DEFAULT_SETTINGS["slow_ms"],
-      "wiping the device alerts item resets the interval and the slow limit")
+      "wiping the monitoring item resets the interval and the slow limit")
 check(store.settings.get("tg_token") == "", "and the other settings items keep their own values")
 store.settings["allow_lan"] = True
 store.settings["net_ping_target"] = "192.0.2.9"
 store.wipe(["lan"])
 check(store.settings.get("allow_lan") == app.DEFAULT_SETTINGS["allow_lan"], "wiping the network access item resets allow_lan")
 check(store.settings.get("net_ping_target") == "192.0.2.9", "and the internet check keeps its own target")
-check("netcheck" not in app.FACTORY_ITEMS, "the internet check is not a wipe item")
-check(len(store.users) == 1, "the accounts survive every settings wipe")
+store.settings["net_check_targets"] = "http://example.test/x"
+store.settings["net_ping_target"] = "192.0.2.9"
+store.wipe(["netcheck"])
+check(store.settings.get("net_check_targets") == app.DEFAULT_SETTINGS["net_check_targets"]
+      and store.settings.get("net_ping_target") == app.DEFAULT_SETTINGS["net_ping_target"],
+      "wiping the internet check item resets its own settings")
+check(len(store.users) == 1, "a settings wipe leaves the accounts alone")
+# الحسابات بند لوحده: بيفضل اللي بيعمل التفريغ ويرجع أدمن كامل، والباقي بيتشال
+store.users = [{"id": "u1", "username": "admin", "hash": "h", "perms": {}, "sensitive": True, "edit": True},
+               {"id": "u2", "username": "viewer", "hash": "h2", "perms": {}, "sensitive": False, "edit": False}]
+store.wipe(["users"], "admin")
+check([u["username"] for u in store.users] == ["admin"], "wiping the accounts keeps only the acting account")
+check(str(store.users[0]["perms"].get("settings")) == app.PERM_WRITE,
+      "and gives it full permissions back")
+check(store.users[0]["hash"] == "h", "and never touches the password")
 store.wipe(["lines"])
 check(store.wan["lines"] == [] and store.wan["sophos"] == {},
       "wiping the lines also drops the captured gateway names")
@@ -422,8 +448,8 @@ store.wipe(["devices"])
 check(store.hosts == [], "wiping the devices empties the device list")
 check(app.factory_items_wanted(["snmp", "lan"]) == ["snmp", "lan"],
       "the settings items are optional and real")
-check(not app.factory_items_wanted(["activity", "program_log"]),
-      "the activity and program logs are not wipe items any more")
+check(app.factory_items_wanted(["activity", "applog"]) == ["activity", "applog"],
+      "the activity and program logs are their own wipe items now")
 
 print("")
 if FAILS:

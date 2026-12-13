@@ -1,17 +1,5 @@
 [
   {
-    "name": "Google DNS",
-    "target": "8.8.8.8",
-    "port": null,
-    "kind": "ping"
-  },
-  {
-    "name": "Cloudflare DNS",
-    "target": "1.1.1.1",
-    "port": null,
-    "kind": "ping"
-  },
-  {
     "name": "This machine (localhost)",
     "target": "127.0.0.1",
     "port": null,

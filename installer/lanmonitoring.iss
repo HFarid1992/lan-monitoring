@@ -124,6 +124,28 @@ begin
       mbInformation, MB_OK, IDOK);
 end;
 
+// v1.9.7: مهمة كل 5 دقايق بتراقب الخدمة وتقومها لو وقعت. البرنامج نفسه هو اللي
+// بينشئها (نفس منطق الخدمة)، والمُثبِّت بيدّي التصريح بس.
+procedure RegisterWatchdog();
+var
+  ResultCode: Integer;
+begin
+  if (not RunElevated('--install-watchdog --data-dir "' + ExpandConstant('{userappdata}\LanMonitoring') + '"', ResultCode)) or (ResultCode <> 0) then
+    SuppressibleMsgBox('The service watchdog could not be installed.'
+      + #13#10 + #13#10 + 'The program and the service work as before, but nothing restarts the service if it stops.'
+      + #13#10 + 'Install it later from an administrator command line:'
+      + #13#10 + #13#10 + ExpandConstant('{app}\{#AppExe}') + ' --install-watchdog',
+      mbInformation, MB_OK, IDOK);
+end;
+
+// المراقب بيتشال قبل أي وقفة للخدمة، وإلا هيقومها في نص التثبيت أو الترقية.
+procedure RemoveWatchdog();
+var
+  ResultCode: Integer;
+begin
+  RunElevated('--remove-watchdog', ResultCode);
+end;
+
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
   ResultCode: Integer;
@@ -131,6 +153,8 @@ begin
   // Runs before the file copy, so a service left running by an older install is
   // stopped and removed before Windows looks for files in use.
   Result := '';
+  // v1.9.7: the watchdog would restart the service while we are upgrading it
+  RemoveWatchdog();
   if ServiceRegistered() then
     if not RunElevated('--remove-service', ResultCode) then
       Result := 'Lan Monitoring runs as a Windows service and could not be stopped.'
@@ -145,6 +169,7 @@ begin
   begin
     // An older install may already run as the service, and a running exe cannot
     // be replaced. Stop and remove it here; it is registered again below.
+    RemoveWatchdog();
     if ServiceRegistered() then
       if not RunElevated('--remove-service', ResultCode) then
         SuppressibleMsgBox('The running Lan Monitoring service could not be stopped, so the files may not be'
@@ -153,7 +178,10 @@ begin
   end
   else if CurStep = ssPostInstall then
   begin
+    // Both run on a fresh install and on an upgrade: the task is recreated with
+    // the new exe path every time, so an upgrade never leaves a stale one.
     RegisterService();
+    RegisterWatchdog();
   end;
 end;
 
@@ -163,6 +191,8 @@ var
 begin
   if CurUninstallStep = usUninstall then
   begin
+    // The watchdog goes first, or it would start the service we are removing.
+    RemoveWatchdog();
     // The service must go before its exe does, or Windows keeps a service that
     // points at a missing file.
     if ServiceRegistered() then

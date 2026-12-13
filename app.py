@@ -171,7 +171,7 @@ def _peek_setting(key, default=None):
         pass
     return default
 
-APP_VERSION = "1.9.6"
+APP_VERSION = "1.9.7"
 
 # --------------------------------------------------------------------------
 # الترجمة — عربي (افتراضي) وإنجليزي
@@ -189,6 +189,8 @@ _I18N_EN = {
     'Lan Monitoring — السيرفيس بدأ': 'Lan Monitoring — the service started',
     'Lan Monitoring — السيرفيس وقف': 'Lan Monitoring — the service stopped',
     'نسخة احتياطية يدوية': 'A manual backup',
+    'إعادة ضبط المصنع': 'Factory reset',
+    'البنود: %s': 'Items: %s',
     'نسخة احتياطية تلقائية': 'An automatic backup',
     'استعادة نسخة احتياطية': 'A backup restore',
     '\nتمت بنجاح\nالوقت: %s': '\nFinished successfully\nTime: %s',
@@ -353,6 +355,29 @@ _I18N_EN = {
     'الحساب ده مش مسموح له بتغيير باسورد حساب تاني': 'This account cannot change another account password',
     'الحساب ده مش مسموح له بتغيير الباسورد': 'This account cannot change the password',
     'غير معروف': 'unknown',
+    # v1.9.7: قالب موحّد لكل تنبيه عملية (مين عملها ونتيجتها)
+    'عدد الفشل المتتالي لازم يكون رقم': 'The consecutive-failure count must be a number',
+    'عدد الفشل المتتالي لازم يكون بين 1 و 20': 'The consecutive-failure count must be between 1 and 20',
+    'النتيجة: تم': 'Result: done',
+    'النتيجة: فشل — %s': 'Result: failed — %s',
+    'بواسطة: %s': 'By: %s',
+    'البرنامج (تلقائي)': 'the program (automatic)',
+    'الجهاز: %s': 'Device: %s',
+    'العنوان: %s': 'Address: %s',
+    'الخط: %s': 'Line: %s',
+    'خط جديد': 'A new line',
+    'تعديل خط': 'A line was edited',
+    'حذف خط': 'A line was deleted',
+    'تغيير خط': 'A line changed',
+    'تجديد شهادة HTTPS': 'Renewing the HTTPS certificate',
+    'السجل: %s': 'Log: %s',
+        'الحساب: %s': 'Account: %s',
+    'إضافة حساب': 'A user was added',
+    'تعديل حساب': 'A user was edited',
+    'تغيير باسورد حساب': 'A user password was changed',
+    'إيقاف حساب': 'A user was disabled',
+    'تشغيل حساب': 'A user was enabled',
+    'حذف حساب': 'A user was deleted',
     'اتربط بواجهة تانية: ifIndex %d (%s) بدل %s': 'Linked to a different interface: ifIndex %d (%s) instead of %s',
     'اتعاد التشغيل': 'restarted',
     'اختار واجهة من القائمة الأول': 'Pick an interface from the list first',
@@ -770,6 +795,8 @@ DEFAULT_SETTINGS = {
     "interval": 30,
     "slow_ms": 300,
     "alerts": True,
+    # v1.9.7: الحادثة مش بتتفتح على حزمة ضايعة — عدد فشل متتالي، والمدة بتتحدد من الفاصل
+    "incident_fails": 2,
     # ---- الشكل واللغة ----
     # v1.7.2: الافتراضي بقى إنجليزي وثيم فاتح. الملف المحفوظ عند المستخدم
     # بيتقرا زي ما هو، فمفيش حد بيتغيّر اختياره بالترقية.
@@ -840,6 +867,10 @@ HISTORY_LEN = 20
 # v1.8.0: مفيش تقليم تلقائي للسجلات. الأرقام دي سقف أمان للسطور البايظة بس
 # (تاريخ غلط أو ملف مستورد تالف)، مش حد بيشيل سجل المستخدم.
 INCIDENT_CAP = 200000
+# v1.9.7: الحادثة مش بتتفتح على حزمة ضايعة واحدة — فشلين ورا بعض و30 ثانية استمرار،
+# ووقت البداية بيفضل وقت أول فحص فاشل عشان المدة المسجلة تفضل صادقة.
+INCIDENT_FAILS = 2
+INCIDENT_MIN_DOWN = 30.0
 INCIDENT_IMPORT_MAX = 200000
 # v1.6.5: سجل بالساعة لكل جهاز، بيفضل 32 يوم — منه بيتبني شريط الـ24 ساعة والتقارير
 # v1.7.11: آخر 24 ساعة بتفضل بتفاصيلها زي ما هي (history.json)، والأقدم بيتلخص
@@ -937,6 +968,7 @@ SETTING_ITEM = {
     "interval": "monitoring", "slow_ms": "monitoring", "alerts": "monitoring",
     "alert_repeat": "monitoring", "alert_repeat_min": "monitoring",
     "digest_enabled": "monitoring", "digest_time": "monitoring",
+    "incident_fails": "monitoring",
     "tg_enabled": "telegram", "tg_devices": "telegram", "tg_net": "telegram",
     "tg_wan": "telegram", "tg_login": "telegram", "tg_user_changes": "telegram",
     "tg_service": "telegram", "tg_backup": "telegram", "tg_hosts": "telegram",
@@ -2139,7 +2171,6 @@ ACTIVITY_ACTIONS = {
     "/api/forgot/start": "act.forgot_start",
     "/api/forgot/verify": "act.forgot_verify",
     "/api/forgot/reset": "act.forgot_reset",
-    "/api/service/register": "act.service_register",
 }
 
 ACTIVITY_PREFIXES = (
@@ -2320,12 +2351,39 @@ def tg_send(group, text):
 
 
 def alert_service(action):
-    """السيرفيس بدأ أو وقف."""
+    """السيرفيس بدأ أو وقف — حدث من النظام نفسه، مش عملية مستخدم."""
     head = t("Lan Monitoring — السيرفيس بدأ") if action == "start" else t("Lan Monitoring — السيرفيس وقف")
     tg_send("tg_service", head + t("\nالوقت: %s") % local_str(now_ts()))
 
 
-def alert_backup(ok, kind="manual", detail=""):
+def _actor_name(actor):
+    """اسم اللي عمل العملية، أو «البرنامج (تلقائي)» لو العملية من غير مستخدم."""
+    name = str(actor or "").strip()
+    return name or t("البرنامج (تلقائي)")
+
+
+def act_text(title, rows=(), actor=None, ok=True, reason=""):
+    """قالب واحد لكل تنبيه عملية بتغيّر بيانات.
+
+    العملية، تفاصيلها، نتيجتها، مين عملها، ووقتها — بنفس الترتيب في كل تنبيه،
+    عشان أي رسالة تتقرا من غير ما تسأل «مين عمل ده؟» أو «نجحت ولا لأ؟».
+    """
+    lines = []
+    if title:
+        lines.append(str(title))
+    for row in rows:
+        if row:
+            lines.append(str(row))
+    if ok:
+        lines.append(t("النتيجة: تم"))
+    else:
+        lines.append(t("النتيجة: فشل — %s") % (str(reason or "").strip() or t("غير معروف")))
+    lines.append(t("بواسطة: %s") % _actor_name(actor))
+    lines.append(t("الوقت: %s") % local_str(now_ts()))
+    return "\n".join(lines)
+
+
+def alert_backup(ok, kind="manual", detail="", actor=None):
     """نتيجة نسخة احتياطية يدوية أو تلقائية."""
     if kind == "auto":
         head = t("نسخة احتياطية تلقائية")
@@ -2333,41 +2391,47 @@ def alert_backup(ok, kind="manual", detail=""):
         head = t("استعادة نسخة احتياطية")
     else:
         head = t("نسخة احتياطية يدوية")
-    if ok:
-        text = head + t("\nتمت بنجاح\nالوقت: %s") % local_str(now_ts())
-    else:
-        text = head + t("\nفشلت: %s\nالوقت: %s") % (detail or t("غير معروف"), local_str(now_ts()))
-    tg_send("tg_backup", text)
+    tg_send("tg_backup", act_text(head, [], actor, ok, detail))
 
 
-def alert_host_change(action, name, target=""):
+def alert_restore(actor=None, ok=True, reason=""):
+    """استعادة نسخة احتياطية — بتستبدل بيانات، فمين عملها جزء من الخبر."""
+    tg_send("tg_backup", act_text(t("استعادة نسخة احتياطية"), [], actor, ok, reason))
+
+
+def alert_factory(actor=None, ok=True, reason="", scopes=""):
+    """إعادة ضبط المصنع."""
+    rows = [t("البنود: %s") % scopes] if scopes else []
+    tg_send("tg_backup", act_text(t("إعادة ضبط المصنع"), rows, actor, ok, reason))
+
+
+def alert_host_change(action, name, target="", actor=None, ok=True, reason=""):
     """إضافة أو تعديل أو حذف جهاز."""
     heads = {"add": t("جهاز جديد"), "edit": t("تعديل جهاز"), "delete": t("حذف جهاز")}
-    head = heads.get(action, t("تغيير جهاز"))
+    rows = [t("الجهاز: %s") % (name or "?")]
     if target:
-        text = head + t("\nالجهاز: %s\nالعنوان: %s\nالوقت: %s") % (name or "?", target, local_str(now_ts()))
-    else:
-        text = head + t("\nالجهاز: %s\nالوقت: %s") % (name or "?", local_str(now_ts()))
-    tg_send("tg_hosts", text)
+        rows.append(t("العنوان: %s") % target)
+    tg_send("tg_hosts", act_text(heads.get(action, t("تغيير جهاز")), rows, actor, ok, reason))
 
 
-def alert_logs(kind):
+def alert_line_change(action, name, actor=None, ok=True, reason=""):
+    """إضافة أو تعديل أو حذف خط إنترنت."""
+    heads = {"add": t("خط جديد"), "edit": t("تعديل خط"), "delete": t("حذف خط")}
+    tg_send("tg_hosts", act_text(heads.get(action, t("تغيير خط")),
+                                 [t("الخط: %s") % (name or "?")], actor, ok, reason))
+
+
+def alert_logs(kind, actor=None, ok=True, reason=""):
     """تفريغ سجل من السجلات."""
     labels = {"incidents": t("سجل الانقطاعات"), "history": t("سجل الأجهزة"),
               "lines": t("سجل الخطوط"), "activity": t("سجل النشاط")}
-    text = t("تفريغ السجلات") + t("\nالسجل: %s\nالوقت: %s") % (
-        labels.get(kind, kind), local_str(now_ts()))
-    tg_send("tg_logs", text)
+    tg_send("tg_logs", act_text(t("تفريغ السجلات"),
+                                [t("السجل: %s") % labels.get(kind, kind)], actor, ok, reason))
 
 
-def alert_cert(ok, detail=""):
+def alert_cert(ok, detail="", actor=None):
     """تجديد شهادة HTTPS."""
-    if ok:
-        text = t("شهادة HTTPS اتجددت") + t("\nالوقت: %s") % local_str(now_ts())
-    else:
-        text = t("تجديد شهادة HTTPS فشل") + t("\nالسبب: %s\nالوقت: %s") % (
-            detail or t("غير معروف"), local_str(now_ts()))
-    tg_send("tg_cert", text)
+    tg_send("tg_cert", act_text(t("تجديد شهادة HTTPS"), [], actor, ok, detail))
 
 
 def alert_login(ip, ok, username=""):
@@ -2393,18 +2457,18 @@ def alert_login(ip, ok, username=""):
     tg_send("tg_login", text)
 
 
-USER_CHANGE_KEYS = {
-    "add": "act.tg_user_add",
-    "edit": "act.tg_user_edit",
-    "password": "act.tg_user_password",
-    "disable": "act.tg_user_disable",
-    "enable": "act.tg_user_enable",
-    "delete": "act.tg_user_delete",
+USER_CHANGE_TITLES = {
+    "add": "إضافة حساب",
+    "edit": "تعديل حساب",
+    "password": "تغيير باسورد حساب",
+    "disable": "إيقاف حساب",
+    "enable": "تشغيل حساب",
+    "delete": "حذف حساب",
 }
 
 
-def alert_user_change(action, username, actor=""):
-    """تنبيه تليجرام عند تغيير حساب: مين عملها ومين الحساب المستهدف."""
+def alert_user_change(action, username, actor="", ok=True, reason=""):
+    """تنبيه تليجرام عند تغيير حساب: مين عملها، الحساب المستهدف، والنتيجة."""
     try:
         with STORE.lock:
             settings = dict(STORE.settings)
@@ -2413,12 +2477,11 @@ def alert_user_change(action, username, actor=""):
     token, chat = tg_target("tg_user_changes")
     if not token:
         return
-    key = USER_CHANGE_KEYS.get(action)
-    if not key:
+    title = USER_CHANGE_TITLES.get(action)
+    if not title:
         return
-    text = t(key) % (username or "?", actor or t("غير معروف"), local_str(now_ts()))
-
-    tg_send("tg_user_changes", text)
+    tg_send("tg_user_changes", act_text(t(title), [t("الحساب: %s") % (username or "?")],
+                                        actor, ok, reason))
 
 
 def app_log(kind, text):
@@ -4793,6 +4856,8 @@ class Store:
             "kind": str(raw.get("kind") or "ping").lower(),
             "checks": int(raw.get("checks") or 0),
             "fails": int(raw.get("fails") or 0),
+            "fail_streak": int(raw.get("fail_streak") or 0),
+            "first_fail_at": raw.get("first_fail_at"),
             "history": [],
             "last": None,
         }
@@ -7139,7 +7204,50 @@ class Store:
         with self.lock:
             return bool(self.users)
 
-    def wipe(self, items):
+    def reset_users(self, keep=""):
+        """v1.9.7: بيمسح كل الحسابات ما عدا الحساب اللي بيعمل التفريغ، ويرجّعه
+        أدمن كامل. الباسورد مش بيتلمس."""
+        keep = str(keep or "").strip()
+        with self.lock:
+            target = None
+            for user in self.users:
+                if keep and user.get("username") == keep:
+                    target = user
+                    break
+            if target is None:
+                target = next((u for u in self.users if u.get("sensitive")), None) \
+                    or (self.users[0] if self.users else None)
+            if target is None:
+                return []
+            full = {}
+            for section, items in SECTION_ITEMS.items():
+                full[section] = PERM_WRITE
+                for item in items:
+                    full["%s.%s" % (section, item)] = PERM_WRITE
+            target["perms"] = _clean_perms(full)
+            target["sensitive"] = True
+            target["edit"] = True
+            target["disabled"] = False
+            removed = [u.get("username") for u in self.users if u is not target]
+            self.users = [target]
+            self.save_users()
+            return removed
+
+    def drop_tls_cert(self):
+        """v1.9.7: بيمسح شهادة HTTPS المولّدة — بتتولد تاني أول تشغيل."""
+        directory = os.path.join(DATA_DIR, "tls")
+        removed = []
+        for name in (tls_cert.CERT_FILE, tls_cert.KEY_FILE, tls_cert.DER_FILE):
+            path = os.path.join(directory, name)
+            try:
+                if os.path.exists(path):
+                    os.remove(path)
+                    removed.append(name)
+            except OSError as exc:
+                app_log("reset", "could not remove %s: %s" % (name, exc))
+        return removed
+
+    def wipe(self, items, keep_user=""):
         """v1.8.7: بيفرّغ البنود المختارة بالظبط، وكل بند على حاجته هو بس.
 
         الإعدادات ستة بنود (تنبيهات الأجهزة وتليجرام وSNMP ورسائل السوفوس
@@ -7171,6 +7279,24 @@ class Store:
             if "incidents" in wanted:
                 self.incidents = []
                 self.save_incidents()
+            if "activity" in wanted:
+                for path in (ACTIVITY_PATH, ACTIVITY_PATH + ".1"):
+                    try:
+                        if os.path.exists(path):
+                            os.remove(path)
+                    except OSError as exc:
+                        app_log("reset", "could not clear the activity log: %s" % exc)
+            if "applog" in wanted:
+                for path in [LOG_PATH] + ["%s.%d" % (LOG_PATH, i) for i in range(1, 5)]:
+                    try:
+                        if os.path.exists(path):
+                            os.remove(path)
+                    except OSError as exc:
+                        app_log("reset", "could not clear the program log: %s" % exc)
+            if "users" in wanted:
+                self.reset_users(keep_user)
+            if "tls" in wanted:
+                self.drop_tls_cert()
             if "readings" in wanted:
                 self.history = {}
                 self.rollup = {}
@@ -7491,8 +7617,8 @@ class Store:
                 return inc
         return None
 
-    def _open_incident_for(self, host):
-        started = now_ts()
+    def _open_incident_for(self, host, started=None):
+        started = float(started or now_ts())
         incident = {
             "id": "i-" + uuid.uuid4().hex[:8],
             "host_id": host["id"],
@@ -8057,8 +8183,14 @@ class Store:
             incident_changed = False
             event = None
             if not ok:
-                if not self._open_incident(host["id"]):
-                    self._open_incident_for(host)
+                host["fail_streak"] = int(host.get("fail_streak") or 0) + 1
+                if host["fail_streak"] == 1:
+                    host["first_fail_at"] = host["last"]["t"]
+                fails_needed = max(1, int(self.settings.get("incident_fails") or INCIDENT_FAILS))
+                if (not self._open_incident(host["id"])
+                        and host["fail_streak"] >= fails_needed):
+                    # البداية = أول فحص فاشل، مش الفحص اللي إحنا فيه
+                    self._open_incident_for(host, host.get("first_fail_at"))
                     incident_changed = True
                     # أول تنبيه متكرر بعد الفترة من وقت الوقوع
                     host["repeat_at"] = host["last"]["t"]
@@ -8073,6 +8205,8 @@ class Store:
                         "error": result.get("error"),
                     }
             else:
+                host["fail_streak"] = 0
+                host["first_fail_at"] = None
                 open_inc = self._open_incident(host["id"])
                 if open_inc:
                     self._close_incident(open_inc)
@@ -8253,6 +8387,14 @@ class Store:
                 if not (5 <= value <= 3600):
                     return None, t("فاصل فحص الإنترنت لازم يكون بين 5 و 3600 ثانية")
                 self.settings["net_check_interval"] = value
+            if "incident_fails" in payload:
+                try:
+                    value = int(payload.get("incident_fails") or 2)
+                except (TypeError, ValueError):
+                    return None, t("عدد الفشل المتتالي لازم يكون رقم")
+                if not (1 <= value <= 20):
+                    return None, t("عدد الفشل المتتالي لازم يكون بين 1 و 20")
+                self.settings["incident_fails"] = value
             if "net_check_fails" in payload:
                 try:
                     value = int(payload.get("net_check_fails") or 3)
@@ -9009,6 +9151,10 @@ class Handler(BaseHTTPRequestHandler):
         except (BrokenPipeError, ConnectionResetError):
             pass
 
+    def _actor(self):
+        """اسم المستخدم اللي عامل الطلب دلوقتي — للتنبيهات اللي بتقول مين عمل العملية."""
+        return ((getattr(self, "user", None) or {}).get("username") or "")
+
     def _log_activity(self, action, result="ok", detail="", target="", args=(), detail_en=None):
         """v1.8.0: سطر سجل نشاط بتفاصيل حقيقية من العملية نفسها.
 
@@ -9307,7 +9453,7 @@ class Handler(BaseHTTPRequestHandler):
             if not self._require_auth():
                 return
             res = STORE.clear_history()
-            alert_logs("history")
+            alert_logs("history", actor=self._actor())
             self._log_activity("act.hist_clear", "ok", "اتمسح سجل القراءات", args=())
             self._json(200, dict(res, ok=True))
         elif path == "/api/reports":
@@ -9600,14 +9746,6 @@ class Handler(BaseHTTPRequestHandler):
                 return
             self._json(200, {"restarting": True})
             return
-        if path == "/api/service/register":
-            ok, message = request_service_register()
-            self._log_activity("act.service_register", "ok" if ok else "failed", message or "")
-            if not ok:
-                self._json(400, {"error": message})
-                return
-            self._json(200, {"requested": True})
-
         if path == "/api/setup":
             self._handle_setup(payload)
             return
@@ -9783,11 +9921,17 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 result = factory_reset((payload or {}).get("scopes"),
                                        (payload or {}).get("confirm"),
-                                       bool((payload or {}).get("backup", True)))
+                                       bool((payload or {}).get("backup", True)),
+                                       keep_user=self._actor())
             except Exception as exc:
+                alert_factory(actor=self._actor(), ok=False, reason=str(exc))
                 app_log("reset", "the factory reset failed: %s" % exc)
                 self._json(500, {"error": t("المسح فشل: %s") % str(exc)[:200]})
                 return
+            scopes = (payload or {}).get("scopes")
+            scope_txt = ", ".join(str(x) for x in scopes) if isinstance(scopes, list) else ""
+            alert_factory(actor=self._actor(), ok=bool(result.get("ok")),
+                          reason=str(result.get("error") or ""), scopes=scope_txt)
             self._json(200 if result.get("ok") else 400, result)
             return
         if path == "/api/backup/export":
@@ -9797,10 +9941,10 @@ class Handler(BaseHTTPRequestHandler):
                                                  bool((payload or {}).get("protect")),
                                                  (payload or {}).get("password") or "", (payload or {}).get("password2") or "")
             except ValueError as exc:
-                alert_backup(False, "manual", str(exc))
+                alert_backup(False, "manual", str(exc), actor=self._actor())
                 self._json(400, {"error": str(exc)})
                 return
-            alert_backup(True, "manual")
+            alert_backup(True, "manual", actor=self._actor())
             self._send(200, blob, "application/octet-stream", headers=[
                 ("Content-Disposition", 'attachment; filename="%s"' % name),
                 ("X-Backup-Info", json.dumps(info)), ("Access-Control-Expose-Headers", "X-Backup-Info, Content-Disposition")])
@@ -9820,8 +9964,10 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 result = backup_import((payload or {}).get("token"))
             except ValueError as exc:
+                alert_restore(actor=self._actor(), ok=False, reason=str(exc))
                 self._json(400, {"error": str(exc)})
                 return
+            alert_restore(actor=self._actor(), ok=True)
             self._json(200, result)
             return
         if path == "/api/monitor/restart":
@@ -9854,12 +10000,12 @@ class Handler(BaseHTTPRequestHandler):
             self._json(200, res)
             return
         if path == "/api/incidents/clear":
-            alert_logs("incidents")
+            alert_logs("incidents", actor=self._actor())
             self._json(200, STORE.clear_incidents())
             self._log_activity("act.incidents_clear", "ok", "اتمسح سجل الانقطاعات")
             return
         if path == "/api/wan/events/clear":
-            alert_logs("lines")
+            alert_logs("lines", actor=self._actor())
             self._json(200, STORE.clear_wan_events())
             self._log_activity("act.wan_events_clear", "ok", "اتمسح سجل أحداث الخطوط")
             return
@@ -9898,11 +10044,15 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/hosts":
             host, error = STORE.add(payload)
             if error:
+                alert_host_change("add", str((payload or {}).get("name") or ""),
+                                  str((payload or {}).get("target") or ""),
+                                  actor=self._actor(), ok=False, reason=str(error))
                 self._json(400, {"error": error})
                 return
             # فحص فوري عشان الكارت يبان فيه حاجة على طول
             threading.Thread(target=MONITOR.check_now, args=(host["id"],), daemon=True).start()
-            alert_host_change("add", host.get("name") or "", host.get("target") or "")
+            alert_host_change("add", host.get("name") or "", host.get("target") or "",
+                              actor=self._actor())
             self._log_activity("act.host_add", "ok", "جهاز جديد: %s (%s)",
                                target=host.get("name") or "",
                                args=(host.get("name") or "?", host.get("target") or "?"))
@@ -10022,9 +10172,12 @@ class Handler(BaseHTTPRequestHandler):
         elif path == "/api/wan/lines":
             line, error = STORE.wan_add(payload)
             if error:
+                alert_line_change("add", str((payload or {}).get("name") or ""),
+                                  actor=self._actor(), ok=False, reason=str(error))
                 self._log_activity("act.line_add", "failed", str(error))
                 self._json(400, {"error": error})
                 return
+            alert_line_change("add", line.get("name") or "", actor=self._actor())
             self._log_activity("act.line_add", "ok", "خط جديد: %s (%s)",
                                target=line.get("name") or "",
                                args=(line.get("name") or "?", line.get("ifname") or "?"))
@@ -10061,7 +10214,7 @@ class Handler(BaseHTTPRequestHandler):
             directory = TLS_STATE.get("dir") or os.path.join(DATA_DIR, "tls")
             fresh = tls_cert.ensure(directory, force=True)
             if not fresh.get("ok"):
-                alert_cert(False, fresh.get("error") or "")
+                alert_cert(False, fresh.get("error") or "", actor=self._actor())
                 self._json(500, {"error": _lang_pick(
                     "مش قادر أولّد شهادة جديدة: %s" % (fresh.get("error") or "?"),
                     "Could not create a new certificate: %s" % (fresh.get("error") or "?"))})
@@ -10077,7 +10230,7 @@ class Handler(BaseHTTPRequestHandler):
             if SERVER_HTTPD is not None and hasattr(SERVER_HTTPD, "tls_context"):
                 SERVER_HTTPD.tls_context = context
             app_log("tls", "certificate regenerated for %s (%s)" % (TLS_STATE["host"], ", ".join(TLS_STATE["ips"])))
-            alert_cert(True)
+            alert_cert(True, actor=self._actor())
             self._json(200, tls_status())
             return
         elif path == "/api/settings":
@@ -10218,13 +10371,18 @@ class Handler(BaseHTTPRequestHandler):
             line_id = path[len("/api/wan/lines/"):].strip("/")
             line, error = STORE.wan_update(line_id, payload)
             if error:
+                alert_line_change("edit", str((payload or {}).get("name") or line_id),
+                                  actor=self._actor(), ok=False, reason=str(error))
                 self._json(400, {"error": error})
                 return
+            alert_line_change("edit", line.get("name") or "", actor=self._actor())
             self._json(200, {"line": line})
         elif path.startswith("/api/hosts/"):
             host_id = path[len("/api/hosts/"):].strip("/")
             host, error = STORE.update(host_id, payload)
             if error:
+                alert_host_change("edit", str((payload or {}).get("name") or host_id), "",
+                                  actor=self._actor(), ok=False, reason=str(error))
                 self._log_activity("act.host_edit", "failed", str(error))
                 self._json(400, {"error": error})
                 return
@@ -10234,7 +10392,7 @@ class Handler(BaseHTTPRequestHandler):
             if fields:
                 f_ar, f_en = act_pair(" · الخانات: %s", (", ".join(fields),))
                 d_ar, d_en = d_ar + f_ar, d_en + f_en
-            alert_host_change("edit", host.get("name") or "", "")
+            alert_host_change("edit", host.get("name") or "", "", actor=self._actor())
             self._log_activity("act.host_edit", "ok", d_ar,
                                target=host.get("name") or "", detail_en=d_en)
             self._json(200, {"host": host})
@@ -10263,8 +10421,11 @@ class Handler(BaseHTTPRequestHandler):
             line_id = path[len("/api/wan/lines/"):].strip("/")
             line, error = STORE.wan_delete(line_id)
             if error:
+                alert_line_change("delete", line_id, actor=self._actor(),
+                                  ok=False, reason=str(error))
                 self._json(404, {"error": error})
                 return
+            alert_line_change("delete", line.get("name") or "", actor=self._actor())
             self._log_activity("act.line_delete", "ok", "اتمسح خط: %s",
                                target=line.get("name") or "",
                                args=(line.get("name") or "?",))
@@ -10273,9 +10434,11 @@ class Handler(BaseHTTPRequestHandler):
             host_id = path[len("/api/hosts/"):].strip("/")
             host, error = STORE.delete(host_id)
             if error:
+                alert_host_change("delete", host_id, "", actor=self._actor(),
+                                  ok=False, reason=str(error))
                 self._json(404, {"error": error})
                 return
-            alert_host_change("delete", host.get("name") or "", "")
+            alert_host_change("delete", host.get("name") or "", "", actor=self._actor())
             self._log_activity("act.host_delete", "ok", "اتمسح جهاز: %s",
                                target=host.get("name") or "",
                                args=(host.get("name") or "?",))
@@ -10816,19 +10979,6 @@ def service_public():
     return info
 
 
-def _service_handoff_watch():
-    """بعد ما الخدمة تتسجل، العملية دي بتقفل عشان تسيب المقفول والبورت للخدمة."""
-    for _ in range(60):
-        time.sleep(0.5)
-        try:
-            if service_status().get("installed"):
-                app_log("service", "v1.8.5: the service is registered, this copy hands over and exits")
-                time.sleep(1.0)
-                os._exit(0)
-        except Exception:
-            pass
-
-
 SERVICE_STOP_FILE = "last_service_stop.json"
 
 
@@ -10852,6 +11002,137 @@ def _record_service_stop(reason="stop"):
                           t("\nالوقت: %s") % local_str(now_ts()), timeout=6)
     except Exception as exc:
         app_log("service", "stop alert failed: %s" % exc)
+
+
+SERVICE_START_FILE = "last_service_start.json"
+WATCHDOG_TASK = "LanMonitoringWatchdog"
+
+
+def _record_service_start():
+    """v1.9.7: علامة إن الخدمة قامت — المراقب بيقارنها بعلامة الوقفة عشان يفرّق
+    بين وقفة متعمدة (SCM طلبها) وعملية ماتت لوحدها."""
+    try:
+        path = os.path.join(DATA_DIR, SERVICE_START_FILE)
+        tmp = path + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as fh:
+            json.dump({"ts": time.time(), "pid": os.getpid()}, fh)
+        os.replace(tmp, path)
+    except OSError as exc:
+        app_log("service", "could not record the start time: %s" % exc)
+
+
+def last_service_start():
+    try:
+        with open(os.path.join(DATA_DIR, SERVICE_START_FILE), "r", encoding="utf-8") as fh:
+            data = json.load(fh)
+        ts = float((data or {}).get("ts") or 0)
+        return ts if ts > 0 else None
+    except (OSError, ValueError, TypeError):
+        return None
+
+
+def stopped_on_purpose():
+    """آخر انتقال للحالة كان وقفة نظام مش موت مفاجئ.
+
+    الوقفة المتعمدة (services.msc أو sc stop أو إلغاء التثبيت) بتمر على SCM،
+    والخدمة بتكتب علامة وقفة قبل ما تقفل. لو آخر علامة هي الوقفة — يبقى مقصودة.
+    """
+    stop = last_service_stop()
+    start = last_service_start()
+    if not stop:
+        return False
+    return start is None or stop >= start
+
+
+def service_watchdog():
+    """v1.9.7: مهمة ويندوز كل 5 دقايق — تقوم الخدمة لو وقعت من غير وقفة نظام.
+
+    شغالة: مفيش أي كتابة. متوقفة بشكل مقصود: مفيش أي كتابة. وقعت: بتقومها
+    وبتكتب سطر واحد في سجل النشاط.
+    """
+    if os.name != "nt":
+        return 0
+    info = service_status()
+    if not info.get("installed") or info.get("running"):
+        return 0
+    if stopped_on_purpose():
+        return 0
+    rc, detail = 1, ""
+    try:
+        proc = subprocess.run(["sc.exe", "start", SERVICE_NAME], capture_output=True, timeout=30)
+        rc = proc.returncode
+        detail = ((proc.stdout or b"") + (proc.stderr or b"")).decode("utf-8", "replace")[:200]
+    except Exception as exc:
+        detail = str(exc)
+    ok = rc == 0
+    ar = (t("الخدمة كانت واقفة من غير وقفة نظام — المراقب شغّلها")
+          if ok else t("المراقب حاول يشغّل الخدمة وفشل (كود %s): %s") % (rc, detail))
+    en = ("the service was down without a system stop - the watchdog started it"
+          if ok else "the watchdog tried to start the service and failed (code %s): %s" % (rc, detail))
+    try:
+        activity_append("act.service_watchdog", "", "ok" if ok else "failed", ar,
+                        user=t("المراقب"), target=SERVICE_NAME, detail_en=en)
+    except Exception as exc:
+        app_log("service", "watchdog activity line failed: %s" % exc)
+    app_log("service", "watchdog: %s" % (ar,))
+    return 0 if ok else 1
+
+
+def _schtasks(args, timeout=60):
+    return subprocess.run(["schtasks.exe"] + args, capture_output=True, timeout=timeout)
+
+
+def install_watchdog(data_dir=None):
+    """v1.9.7: مهمة مجدولة كل 5 دقايق بتشغّل --service-watchdog كـSYSTEM.
+
+    /TR بياخد فولدر البيانات بالكامل، لأن SYSTEM له %APPDATA% مختلف، ومن غيره
+    المراقب هيقرا ملفات مش بتاعة المستخدم.
+    """
+    if os.name != "nt":
+        return False, _lang_pick("المراقب شغال على ويندوز بس.", "The watchdog works on Windows only.")
+    if not FROZEN:
+        return False, _lang_pick("سجّل المراقب من نسخة الـexe مش من بايثون.",
+                                 "Install the watchdog from the exe, not from Python.")
+    exe = os.path.abspath(sys.executable)
+    folder = data_dir or DATA_DIR
+    action = '"%s" --service-watchdog --data-dir "%s"' % (exe, folder)
+    try:
+        proc = _schtasks(["/Create", "/F", "/TN", WATCHDOG_TASK, "/SC", "MINUTE", "/MO", "5",
+                          "/RU", "SYSTEM", "/RL", "HIGHEST", "/TR", action])
+    except Exception as exc:
+        return False, str(exc)
+    if proc.returncode != 0:
+        detail = ((proc.stdout or b"") + (proc.stderr or b"")).decode("utf-8", "replace").strip()
+        return False, detail[:300] or ("schtasks exit %s" % proc.returncode)
+    app_log("service", "watchdog task installed: every 5 minutes as SYSTEM")
+    return True, ""
+
+
+def remove_watchdog():
+    """بيشيل مهمة المراقب. مش موجودة = نجاح (إلغاء تثبيت نظيف)."""
+    if os.name != "nt":
+        return False, _lang_pick("المراقب شغال على ويندوز بس.", "The watchdog works on Windows only.")
+    try:
+        proc = _schtasks(["/Delete", "/F", "/TN", WATCHDOG_TASK])
+    except Exception as exc:
+        return False, str(exc)
+    if proc.returncode == 0:
+        app_log("service", "watchdog task removed")
+        return True, ""
+    detail = ((proc.stdout or b"") + (proc.stderr or b"")).decode("utf-8", "replace")
+    if "cannot find" in detail.lower() or "not exist" in detail.lower() or proc.returncode == 1:
+        return True, ""
+    return False, detail.strip()[:300]
+
+
+def watchdog_status():
+    if os.name != "nt":
+        return {"supported": False, "installed": False}
+    try:
+        proc = _schtasks(["/Query", "/TN", WATCHDOG_TASK])
+    except Exception as exc:
+        return {"supported": True, "installed": False, "detail": str(exc)}
+    return {"supported": True, "installed": proc.returncode == 0}
 
 
 def last_service_stop():
@@ -10929,47 +11210,6 @@ def request_service_restart():
         app_log("service", "restart request failed: %s: %s" % (type(exc).__name__, exc))
         return False, _lang_pick("مقدرتش أطلب إعادة التشغيل.", "Could not request the restart.")
     app_log("service", "restart requested from the dashboard; a detached helper will stop and start the service")
-    return True, ""
-
-
-def request_service_register(port=None):
-    """v1.8.5: تسجيل الخدمة من الواجهة — تصريح أدمن واحد، وبعدها الخدمة تقوم مكان البرنامج.
-
-    العملية الحالية ماسكة المقفول والبورت، فالخدمة مش هتقدر تقوم وهي شغالة.
-    بنسجلها من غير تشغيل، وبنقفل نفسنا، واللي رفع التصريح بيشغّلها بعد كده.
-    """
-    if os.name != "nt":
-        return False, _lang_pick("الخدمة شغالة على ويندوز بس.", "The service works on Windows only.")
-    if not FROZEN:
-        return False, _lang_pick("سجّل الخدمة من نسخة الـexe مش من بايثون.",
-                                 "Register the service from the exe, not from Python.")
-    exe = os.path.abspath(sys.executable)
-    data_dir = DATA_DIR.replace("'", "''")
-    exe_arg = exe.replace("'", "''")
-    script = (
-        "$ErrorActionPreference='Stop';"
-        "$exe='%s';$dir='%s';"
-        "$p = Start-Process -Verb RunAs -FilePath $exe "
-        "-ArgumentList @('--install-service','--no-start','--data-dir',$dir) -Wait -PassThru;"
-        "if($p.ExitCode -ne 0){ exit $p.ExitCode };"
-        "$proc = Get-Process -Id %d -ErrorAction SilentlyContinue;"
-        "if($proc){ $proc.WaitForExit(25000) | Out-Null };"
-        "Start-Sleep -Milliseconds 600;"
-        "try { Start-Service -Name '%s' } catch { Start-Process -FilePath $exe }"
-        "Start-Sleep -Seconds 2;"
-        "if((Get-Service -Name '%s').Status -ne 'Running'){ Start-Process -FilePath $exe }"
-        % (exe_arg, data_dir, os.getpid(), SERVICE_NAME, SERVICE_NAME)
-    )
-    try:
-        subprocess.Popen(
-            ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden",
-             "-Command", script],
-            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-            creationflags=0x00000008 | 0x08000000, env=_ps_env())
-    except Exception as exc:
-        return False, str(exc)
-    threading.Thread(target=_service_handoff_watch, daemon=True, name="lm-service-handoff").start()
-    app_log("service", "v1.8.5: the user asked to register the service from the page")
     return True, ""
 
 
@@ -11192,6 +11432,8 @@ def run_as_service(serve_func, host="0.0.0.0", port=8080, ready_timeout=90.0):
     def service_main(argc, argv):
         state["handle"] = advapi32.RegisterServiceCtrlHandlerExW(
             SERVICE_NAME, ctypes.cast(handler, ctypes.c_void_p), None)
+        # v1.9.7: علامة البدء — المراقب بيقارنها بعلامة الوقفة
+        _record_service_start()
         if not state["handle"]:
             return
         report(SERVICE_START_PENDING, 0, 20000, 1)
@@ -11695,26 +11937,51 @@ def factory_backup_write():
 
 # v1.8.7: خمسة بنود للبيانات، وستة اختيارية للإعدادات، كل واحد لوحده.
 # الباسورد والحسابات (users.json) بره التفريغ خالص.
-FACTORY_SCOPES = ("devices", "lines", "incidents", "line_events", "readings",
-                  "alerts", "telegram", "snmp", "syslog", "lan")
+# v1.9.7: كل حاجة البرنامج بيحفظها بقت بند لوحده — بيانات، سجلات، إعدادات،
+# حسابات، وشهادة. الباسورد والجلسات وتَسجيل الخدمة بره التفريغ (مش بيانات).
+FACTORY_SCOPES = ("devices", "lines", "lan",
+                  "incidents", "line_events", "readings", "activity", "applog",
+                  "monitoring", "netcheck",
+                  "alerts", "telegram", "syslog",
+                  "snmp",
+                  "appearance", "branding",
+                  "autobackup",
+                  "users", "tls")
 FACTORY_ITEMS = FACTORY_SCOPES
-SETTINGS_SCOPES = ("alerts", "telegram", "snmp", "syslog", "lan")
+SETTINGS_SCOPES = ("monitoring", "alerts", "telegram", "syslog", "snmp", "netcheck",
+                   "appearance", "branding", "autobackup", "lan")
 
 
 def _settings_group_keys():
-    """مفاتيح الإعدادات مقسومة على البنود الأربعة، من DEFAULT_SETTINGS نفسه."""
+    """مفاتيح الإعدادات مقسومة على بنود التفريغ، من DEFAULT_SETTINGS نفسه.
+
+    v1.9.7: كل مفتاح في DEFAULT_SETTINGS لازم يقع في بند واحد بالظبط، وإلا
+    التفريغ بيسيب إعداد وراه من غير ما حد ياخد باله.
+    """
     groups = {name: [] for name in SETTINGS_SCOPES}
+    exact = {
+        "interval": "monitoring", "slow_ms": "monitoring", "alerts": "monitoring",
+        "incident_fails": "monitoring",
+        "alert_repeat": "alerts", "alert_repeat_min": "alerts",
+        "digest_enabled": "alerts", "digest_time": "alerts",
+        "theme": "appearance", "lang": "appearance", "card_size": "appearance",
+        "nav_collapsed": "appearance",
+        "brand_name": "branding", "brand_logo": "branding", "user_name": "branding",
+        "allow_lan": "lan", "wan_err_pct": "snmp",
+    }
+    prefixes = (("snmp_", "snmp"), ("syslog_", "syslog"), ("tg_", "telegram"),
+                ("net_check_", "netcheck"), ("net_ping_", "netcheck"),
+                ("auto_backup", "autobackup"))
     for key in DEFAULT_SETTINGS:
-        if key in ("interval", "slow_ms", "alerts", "alert_repeat", "alert_repeat_min"):
-            groups["alerts"].append(key)
-        elif key.startswith("snmp_") or key == "wan_err_pct":
-            groups["snmp"].append(key)
-        elif key.startswith("syslog_"):
-            groups["syslog"].append(key)
-        elif key.startswith("tg_"):
-            groups["telegram"].append(key)
-        elif key == "allow_lan":
-            groups["lan"].append(key)
+        name = exact.get(key)
+        if not name:
+            for prefix, group in prefixes:
+                if key.startswith(prefix):
+                    name = group
+                    break
+        if not name:
+            continue          # مفتاح جديد مالوش بند: ما بيتفرغش، وبيبان في اختبار الإصدار
+        groups[name].append(key)
     return groups
 
 
@@ -11730,7 +11997,7 @@ def factory_items_wanted(items):
     return seen
 
 
-def factory_reset(scopes, confirm="", take_backup=True):
+def factory_reset(scopes, confirm="", take_backup=True, keep_user=""):
     """v1.7.2: بيمسح الاختيارات اللي المستخدم علّمها بس.
 
     الكلمة المكتوبة بالإيد (RESTORE) مطلوبة لما تكون كل الاختيارات متعلّمة —
@@ -11761,7 +12028,7 @@ def factory_reset(scopes, confirm="", take_backup=True):
             return {"ok": False, "error": _lang_pick(
                 "مقدرتش آخد النسخة الاحتياطية قبل المسح، فمفيش حاجة اتمسحت. جرّب تاني، أو شيل علامة النسخة الاحتياطية لو مش عايزها.",
                 "Could not take the backup before the wipe, so nothing was deleted. Try again, or untick the backup if you do not want one.")}
-    done = STORE.wipe(wanted)
+    done = STORE.wipe(wanted, keep_user)
     app_log("reset", "wiped %s (backup: %s)" % (", ".join(done) or "nothing", backup_path or "skipped by the user"))
     return {"ok": True, "wiped": done, "all": everything, "backup": backup_path,
             "backup_label": display_path(backup_path),
@@ -13478,6 +13745,10 @@ def main():
     parser.add_argument("--task-status", action="store_true", help="print the boot task state as JSON and exit")
     parser.add_argument("--data-dir", default="", help="data folder to use (the service passes the user's folder)")
     parser.add_argument("--install-service", action="store_true", help="register the Windows service (administrator shell)")
+    parser.add_argument("--install-watchdog", action="store_true", help="install the 5-minute service watchdog task (administrator shell)")
+    parser.add_argument("--remove-watchdog", action="store_true", help="remove the service watchdog task")
+    parser.add_argument("--watchdog-status", action="store_true", help="print the watchdog task state")
+    parser.add_argument("--service-watchdog", action="store_true", help="run the watchdog check once (used by the task)")
     parser.add_argument("--remove-service", action="store_true", help="stop and remove the Windows service (administrator shell)")
     parser.add_argument("--service-status", action="store_true", help="print the Windows service state as JSON and exit")
     parser.add_argument("--keep-task", action="store_true", help="do not remove the scheduled task when installing the service")
@@ -13536,6 +13807,25 @@ def main():
                 pass
         safe_print(line)
         return 0 if result.get("ok") else 3
+
+    if args.service_watchdog:
+        return service_watchdog()
+    if args.install_watchdog or args.remove_watchdog or args.watchdog_status:
+        if args.watchdog_status:
+            payload = dict(watchdog_status())
+            payload["ok"] = True
+        elif args.install_watchdog:
+            ok, message = install_watchdog(DATA_DIR)
+            payload = {"ok": bool(ok), "message": message, "task": WATCHDOG_TASK,
+                       "data_dir": DATA_DIR}
+        else:
+            ok, message = remove_watchdog()
+            payload = {"ok": bool(ok), "message": message, "task": WATCHDOG_TASK}
+        if args.json:
+            print(json.dumps(payload, ensure_ascii=False))
+        else:
+            print(payload)
+        return 0 if payload.get("ok") else 1
 
     if args.install_service or args.remove_service or args.service_status:
         if args.service_status:

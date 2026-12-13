@@ -1205,8 +1205,6 @@
   #tabs .subnav .setrow:hover{background:var(--hover);color:var(--txt)}
   #tabs .subnav .setrow .sicon{font-size:12px;line-height:1;flex:0 0 auto;opacity:.9}
   #tabs .subnav .setrow .sname{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  /* v1.9.6: صف «تسجيل الخدمة» سطر واحد — الاسم مايتكسرش والشارة قصيرة */
-  #tabs .subnav #svcRegRow .sname{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   #tabs .subnav .setrow .sstate{font-size:10px;padding:1px 6px;border:1px solid var(--line);border-radius:999px;
     max-width:86px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:0 0 auto}
   /* في العمود الضيق أسماء الإعدادات أهم من شريط الحالة، فالشريط بيتشال */
@@ -1385,6 +1383,23 @@
     /* v1.8.2: تصدير PDF لصفحات السجل — من غير أزرار ولا «عرض المزيد» */
     .log-tools,.log-more,.exp-menu,.log-kept,.diag-top{display:none !important}
   }
+  /* v1.9.7: تفاعل واحد لكل زرار في البرنامج — hover وactive وfocus من مكان واحد.
+     brightness() بيشتغل فوق أي لون موجود، فكل زرار بيدّي نفس الإحساس من غير ما
+     نلمس ألوان كل شاشة. :where() بيخلي الأولوية صفر، فالستايلات الخاصة بتفضل زي ما هي. */
+  :where(button, .btn, .icon, .tab, .setrow, .seg-btn, .chip, .fac-item label, .subrow, a[href]):not(:disabled){
+    transition: filter .12s ease, transform .12s ease, box-shadow .12s ease;
+  }
+  :where(button, .btn, .icon, .tab, .setrow, .seg-btn, .chip, .subrow, a[href]):not(:disabled):hover{
+    filter: brightness(1.14);
+  }
+  :where(button, .btn, .icon, .tab, .setrow, .seg-btn, .chip, .subrow, a[href]):not(:disabled):active{
+    filter: brightness(.92);
+    transform: translateY(.5px);
+  }
+  :where(button, .btn, .icon, .tab, .setrow, .seg-btn, .chip, .subrow, a[href]):focus-visible{
+    outline: 2px solid var(--acc, #4a9eff);
+    outline-offset: 2px;
+  }
 </style>
 <script src="/i18n.js"></script>
 </head>
@@ -1483,7 +1498,7 @@ setTimeout(function(){
         <nav class="snav">
           <button class="tab" id="updBtn" type="button" title="التحديث">
             <span class="ticon"><svg class="nic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v11M7.5 10.5 12 15l4.5-4.5M4 20h16"/></svg></span>
-            <span class="tlabel" id="updLabel" data-nt="1">الإصدار 1.9.6</span>
+            <span class="tlabel" id="updLabel" data-nt="1">الإصدار 1.9.7</span>
             <b class="tcnt upd-new hidden" id="updBadge" data-nt="1">1.5.6</b>
           </button>
         </nav>
@@ -1753,7 +1768,7 @@ setTimeout(function(){
             <button class="btn ghost small" id="wanEvMarkRead" type="button">تعليم كمقروء</button>
             <button class="btn ghost small" id="wanEvSelAll" type="button">تحديد الكل</button>
             <button class="btn danger small" id="wanEvDelSel" type="button">حذف المحدد</button>
-            <button class="btn danger small" id="wanEvClearBtn" data-perm="write:log:wan" type="button" title="امسح جدول أحداث الخطوط">مسح</button>
+            <button class="btn danger small" id="wanEvClearBtn" data-perm="write:log:wan" type="button" title="امسح جدول أحداث الخطوط">مسح كل الأحداث</button>
             <span class="exp-wrap">
               <button class="btn small" id="wanEvExport" type="button" aria-haspopup="true" aria-expanded="false"><svg class="bic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v11M7.5 10.5 12 15l4.5-4.5M4 20h16"/></svg> <span>تصدير</span></button>
               <span class="exp-menu hidden" id="wanEvExportMenu">
@@ -1934,7 +1949,7 @@ setTimeout(function(){
 
   <footer class="foot">
     الأداة بتفحص من الجهاز اللي شغالة عليه. لو الأجهزة في شبكة الشركة، شغّلها من جهاز جوّه نفس الشبكة.<br>
-    الإصدار 1.9.6<br>
+    الإصدار 1.9.7<br>
     البيانات محفوظة في <span class="mono">hosts.json</span> وسجل الانقطاعات في <span class="mono">incidents.json</span> وخطوط الإنترنت في <span class="mono">wan.json</span> — الصفحة بتحدّث نفسها كل 5 ثواني.
   </footer>
     </main>
@@ -2024,10 +2039,6 @@ setTimeout(function(){
           <button class="setrow" type="button" data-set="cert">
             <span class="sicon"><svg class="nic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 7h7v6h-7zM6 7V5.2a2 2 0 0 1 4 0V7"/></svg></span><span class="sname">شهادة HTTPS</span>
             <b class="sstate" data-for="cert" data-nt="1"></b>
-          </button>
-          <button class="setrow" type="button" id="svcRegRow" data-act="svc-register">
-            <span class="sicon"><svg class="nic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3.2v6.3M5.4 7.2 8 9.8l2.6-2.6M3.2 12.4h9.6"/></svg></span><span class="sname">تسجيل الخدمة</span>
-            <b class="sstate" id="svcRegState" data-nt="1"></b>
           </button>
         </div>
       </div>
@@ -2197,6 +2208,11 @@ setTimeout(function(){
         <label for="sInterval">الفاصل بين الفحوصات (بالثواني)</label>
         <input id="sInterval" name="interval" inputmode="numeric" dir="ltr" required>
         <div class="help">أقل حاجة 5 ثواني، الافتراضي 30.</div>
+      </div>
+      <div class="field" data-sec="monitoring">
+        <label for="sIncidentFails">عدد الفشل المتتالي قبل تسجيل انقطاع</label>
+        <input id="sIncidentFails" name="incident_fails" inputmode="numeric" dir="ltr" required>
+        <div class="help" id="sIncidentFailsHelp">الجهاز بيتحسب واقع بعد العدد ده من الفحوصات الفاشلة ورا بعض. بفاصل 10 ثواني: 3 فشل = حوالي 30 ثانية. الافتراضي 2.</div>
       </div>
       <div class="field" data-sec="monitoring">
         <label for="sSlow">حد البطء (بالمللي ثانية)</label>
@@ -4398,52 +4414,10 @@ setTimeout(function(){
     if(!canPage(cur) && $("homeView")) switchTab(canPage("home") ? "home" : (firstPage || "home"));
   }
 
-  // v1.8.5: حالة الخدمة — سطر واحد وزرار واحد بس
-  // v1.9.6: حالة الخدمة بقت صف في الإعدادات تحت «عام» بدل مؤشر الهيدر.
+  // v1.8.5: حالة الخدمة بتتقرا من السيرفر، ومفيش زرار تسجيل في الواجهة:
+  // المُثبِّت بيسجل الخدمة، ولو ويندوز رفض التصريح بيقول الأمر اللي يتنفّذ من شل أدمن.
   function renderService(d){
     window.__serviceState = d || null;
-    var row = $("svcRegRow"), st = $("svcRegState");
-    if(!row) return;
-    if(!d || d.supported === false){ row.classList.add("hidden"); return; }
-    row.classList.remove("hidden");
-    var running = !!d.running, installed = !!d.installed;
-    row.disabled = running;
-    row.setAttribute("title", running ? T("svc.pillServiceHint")
-                     : (installed ? T("svc.pillAppHint") : T("svc.register")));
-    if(st){
-      // مش متسجلة = من غير شارة خالص، والشرح في الـtitle
-      st.textContent = running ? T("svc.badgeService") : (installed ? T("svc.badgeApp") : "");
-      st.classList.toggle("hidden", !st.textContent);
-      st.classList.remove("on", "off");
-      if(running) st.classList.add("on");
-      else if(installed) st.classList.add("off");
-    }
-  }
-
-  // v1.9.6: نفس اللي كان بيعمله زرار المؤشر — تسجيل الخدمة والموافقة على تصريح الأدمن
-  function svcRegister(){
-    var row = $("svcRegRow"), st = $("svcRegState");
-    if(!row || row.disabled) return;
-    row.disabled = true;
-    if(st) st.textContent = T("svc.registering");
-    fetch("/api/service/register", {method:"POST"})
-      .then(function(r){ return r.json(); })
-      .then(function(d){
-        if(d && d.error){
-          toast(d.error, false);
-          row.disabled = false;
-          renderService(window.__serviceState);
-          return;
-        }
-        if(st) st.textContent = T("svc.handoff");
-        setTimeout(loadService, 4000);
-        setTimeout(function(){ row.disabled = false; }, 4500);
-      })
-      .catch(function(){
-        toast(T("svc.failed"), false);
-        row.disabled = false;
-        renderService(window.__serviceState);
-      });
   }
 
   function loadService(){
@@ -5592,70 +5566,40 @@ setTimeout(function(){
   function facTicked(){
     return FAC_ITEMS.filter(function(id){ return $(id) && $(id).checked; });
   }
-  // v1.8.7: خمسة بنود بس، بالأسماء اللي المستخدم حددها
-  var FAC_TREE = [
-    ["devices", "fac.i.devices"],
-    ["lines", "fac.i.lines"],
-    ["incidents", "fac.i.incidents"],
-    ["line_events", "fac.i.lineEvents"],
-    ["readings", "fac.i.readings"],
-    ["alerts", "fac.i.alerts"],
-    // v1.9.5: telegram وsnmp مش في الليستة — فيهم توكن البوت والـcommunity،
-    // والاتنين أسرار مش بيانات المفروض تتشال مع التفريغ.
-    ["syslog", "fac.i.syslog"],
-    ["lan", "fac.i.lan"]
+  // v1.9.7: كل حاجة البرنامج بيحفظها بقت بند لوحده، في ثمان مجموعات.
+  // الترتيب هنا هو ترتيب الشاشة، ومفيش بند بيتعلم لوحده.
+  var FAC_GROUPS = [
+    ["fac.g.net", ["devices", "lines", "lan"]],
+    ["fac.g.logs", ["incidents", "line_events", "readings", "activity", "applog"]],
+    ["fac.g.monitor", ["monitoring", "netcheck"]],
+    ["fac.g.alerts", ["alerts", "telegram", "syslog"]],
+    ["fac.g.firewall", ["snmp"]],
+    ["fac.g.look", ["appearance", "branding"]],
+    ["fac.g.backup", ["autobackup"]],
+    ["fac.g.security", ["users", "tls"]]
   ];
-  var FAC_SETTINGS_ITEMS = ["fac_alerts", "fac_syslog", "fac_lan"];
-  // v1.8.8: ترتيب بنود الإعدادات وتقسيمها بيتبعوا قايمة الإعدادات نفسها:
-  // الأقسام (عام / تنبيهات / الفايروال) وترتيب البنود جواها.
-  var FAC_SECTION = { alerts: "monitoring", snmp: "lines", syslog: "syslog",
-                      telegram: "telegram", lan: "network" };
-  var FAC_GROUP_OF_SECTION = { branding: "general", appearance: "general",
-                               network: "general", cert: "general",
-                               monitoring: "alerts", telegram: "alerts",
-                               lines: "firewall", syslog: "firewall" };
-  function facSidebarOrder(){
-    // بند لكل قسم في القايمة الجانبية، بترتيب الأقسام والبنود زي ما هي في الصفحة
-    var order = [];
-    try{
-      var heads = document.querySelectorAll("#setList .setgroup");
-      for(var i = 0; i < heads.length; i++){
-        var rows = heads[i].querySelectorAll(".setrow[data-set]");
-        for(var j = 0; j < rows.length; j++) order.push(rows[j].getAttribute("data-set"));
-      }
-      var loose = document.querySelectorAll("#setList > .setrow[data-set]");
-      for(var k = 0; k < loose.length; k++) order.push(loose[k].getAttribute("data-set"));
-    }catch(e){}
-    return order;
-  }
-  function facOrderTree(tree){
-    var order = facSidebarOrder();
-    var base = [], settings = [];
-    tree.forEach(function(it){ (FAC_SECTION[it[0]] ? settings : base).push(it); });
-    settings.sort(function(a, b){
-      var ia = order.indexOf(FAC_SECTION[a[0]]), ib = order.indexOf(FAC_SECTION[b[0]]);
-      if(ia < 0) ia = 999;
-      if(ib < 0) ib = 999;
-      return ia - ib;
+  var FAC_TREE = [];
+  FAC_GROUPS.forEach(function(group){
+    group[1].forEach(function(scope){
+      FAC_TREE.push([scope, "fac.i." + scope, group[0]]);
     });
-    return base.concat(settings);
-  }
-  function facGroupKey(scope){
-    var section = FAC_SECTION[scope];
-    return section ? (FAC_GROUP_OF_SECTION[section] || "") : "";
-  }
-  FAC_TREE = facOrderTree(FAC_TREE);
+  });
   var FAC_ITEMS = FAC_TREE.map(function(it){ return "fac_" + it[0]; });
+  // بنود الإعدادات والحسابات: عليها تحذير مختلف لأنها مش بيانات مراقبة
+  var FAC_SETTINGS_ITEMS = ["fac_monitoring", "fac_netcheck", "fac_alerts", "fac_telegram",
+                            "fac_syslog", "fac_snmp", "fac_appearance", "fac_branding",
+                            "fac_autobackup", "fac_lan", "fac_users", "fac_tls"];
+
   function facRenderTree(){
     var box = $("facTree");
     if(!box) return;
     var html = "", group = "", open = false;
     FAC_TREE.forEach(function(it){
-      var g = facGroupKey(it[0]) || "data";
+      var g = it[2] || "fac.g.data";
       if(g !== group){
         if(open) html += '</div>';
         group = g;
-        html += '<div class="fac-gname">' + esc(T("fac.g." + g)) + '</div><div class="fac-gbody">';
+        html += '<div class="fac-gname">' + esc(T(g)) + '</div><div class="fac-gbody">';
         open = true;
       }
       html += '<div class="fac-item">' +
@@ -6740,6 +6684,7 @@ setTimeout(function(){
     $("sSyslogEnabled").checked = !!state.settings.syslog_enabled;
     $("sSyslogPort").value = state.settings.syslog_port || 514;
     $("sWanErr").value = state.settings.wan_err_pct || 0;
+    $("sIncidentFails").value = state.settings.incident_fails || 2;
     $("sNetCheckEnabled").checked = state.settings.net_check_enabled !== false;
     $("sNetTargets").value = state.settings.net_check_targets || "";
     $("sNetInterval").value = state.settings.net_check_interval || 20;
@@ -6850,6 +6795,7 @@ setTimeout(function(){
       syslog_enabled: $("sSyslogEnabled").checked,
       syslog_port: $("sSyslogPort").value,
       wan_err_pct: $("sWanErr").value,
+      incident_fails: $("sIncidentFails").value,
       net_check_enabled: $("sNetCheckEnabled").checked,
       net_check_targets: $("sNetTargets").value,
       net_check_interval: $("sNetInterval").value,
@@ -7163,11 +7109,6 @@ setTimeout(function(){
         // v1.9.2: aria-expanded بيفضل مطابق للحالة عشان قاعدة السهم تتحسب منه
         head.setAttribute("aria-expanded", group.classList.contains("collapsed") ? "false" : "true");
       }
-      return;
-    }
-    var act = e.target.closest("[data-act]");
-    if(act){
-      if(act.getAttribute("data-act") === "svc-register") svcRegister();
       return;
     }
     var row = e.target.closest(".setrow");
@@ -8355,7 +8296,7 @@ setTimeout(function(){
   if($("wanEvDelSel")) $("wanEvDelSel").addEventListener("click", function(){
     var ids = wanEvSelected();
     if(!ids.length){ toast(T("k416"), false, "info"); return; }
-    if(!confirm(T("log.confirmClear", {n: ids.length}))) return;
+    if(!confirm(T("ev.confirmDelete", {n: ids.length}))) return;
     fetch("/api/wan/events/delete", {method:"POST", headers:{"Content-Type":"application/json"},
       body: JSON.stringify({ids: ids})})
       .then(function(r){ return r.json(); })
@@ -9222,6 +9163,34 @@ setTimeout(function(){
   load();
   setTimeout(applyPermGates, 1500);
   setInterval(function(){ load(); applyPermGates(); }, REFRESH_MS);
+
+  // v1.9.7: كل زرار أو عنصر بيتضغط بياخد تلميح من نصه هو لو مالوش تلميح.
+  // النص في الـDOM مترجم أصلاً، فالتلميح بيطلع بالعربي أو الإنجليزي زي الشاشة.
+  function applyTooltips(root){
+    var scope = root || document;
+    var nodes = scope.querySelectorAll('button, [role="button"], a[href], .icon, .tab, .setrow, .seg-btn');
+    for(var i = 0; i < nodes.length; i++){
+      var el = nodes[i];
+      if(el.getAttribute("title")) continue;
+      var label = (el.getAttribute("aria-label") || el.textContent || "").replace(/\s+/g, " ").trim();
+      if(!label){
+        var inner = el.querySelector("svg[aria-label], img[alt]");
+        if(inner) label = (inner.getAttribute("aria-label") || inner.getAttribute("alt") || "").trim();
+      }
+      if(label) el.setAttribute("title", label.slice(0, 120));
+    }
+  }
+  applyTooltips(document);
+  (function(){
+    var pending = false;
+    function schedule(){
+      if(pending) return;
+      pending = true;
+      setTimeout(function(){ pending = false; applyTooltips(document); }, 150);
+    }
+    try{ new MutationObserver(schedule).observe(document.body, {childList: true, subtree: true}); }catch(e){}
+    document.addEventListener("click", schedule, true);
+  })();
 })();
 </script>
 </body>

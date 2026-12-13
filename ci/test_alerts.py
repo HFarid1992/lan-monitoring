@@ -68,6 +68,11 @@ def main():
         host, error = store.add({"name": "سيرفر المبيعات", "target": "10.0.0.5", "kind": "ping", "port": ""})
         check(error is None, "a device is added (%s)" % error)
         host_id = host["id"]
+
+        # v1.9.7: الحادثة بقت بتتفتح بعد فشل متتالي ومدة استمرار (الافتراضي 2 و30 ثانية).
+        # القسم ده بيختبر التنبيه المتكرر مش عتبة الفتح، فبنخلي الفتح من أول فشل هنا،
+        # والقسم اللي بعده بيختبر العتبة نفسها بالافتراضي بتاعها.
+        store.settings["incident_fails"] = 1
         down = store.record(host_id, {"ok": False, "ms": None, "error": "timeout"})
         check(down and down["type"] == "down", "the first failed check raises a down event")
         with store.lock:
@@ -93,6 +98,43 @@ def main():
             store._find(host_id)["repeat_at"] = now - 31 * 60
         check(store.repeat_alert_events(now) == [], "turning the switch off stops the repeats")
         store.settings["alert_repeat"] = True
+
+        # ---------------- عتبة فتح الحادثة (v1.9.7) ----------------
+        store.settings["incident_fails"] = 3
+        host2, error = store.add({"name": "جهاز العتبة", "target": "10.0.0.9", "kind": "ping", "port": ""})
+        check(error is None, "a second device is added for the threshold checks (%s)" % error)
+        hid2 = host2["id"]
+        real_now = app.now_ts
+        clock = [real_now()]
+        app.now_ts = lambda: clock[0]
+        try:
+            first = store.record(hid2, {"ok": False, "ms": None, "error": "timeout"})
+            check(first is None, "one dropped packet raises no incident and no alert")
+            clock[0] += 10
+            second = store.record(hid2, {"ok": False, "ms": None, "error": "timeout"})
+            check(second is None, "two failures with the threshold at three raise nothing")
+            clock[0] += 10
+            third = store.record(hid2, {"ok": False, "ms": None, "error": "timeout"})
+            check(third and third["type"] == "down", "the third failure in a row opens the incident")
+            with store.lock:
+                inc = store._open_incident(hid2)
+                started = inc["started_at"] if inc else None
+            check(started is not None and abs(started - (clock[0] - 20)) < 0.5,
+                  "the incident starts at the first failed probe, not the third (%s)" % started)
+            clock[0] += 5
+            back = store.record(hid2, {"ok": True, "ms": 12})
+            check(back and back["type"] == "up", "the first success after that closes it")
+            # حزمة واحدة ضاعت ورجعت: مفيش حادثة ولا تنبيه
+            clock[0] += 60
+            store.record(hid2, {"ok": False, "ms": None, "error": "timeout"})
+            clock[0] += 5
+            store.record(hid2, {"ok": True, "ms": 11})
+            with store.lock:
+                mine = [inc for inc in store.incidents if inc["host_id"] == hid2]
+            check(len(mine) == 1, "a single blip logs nothing (incidents for this device: %d)" % len(mine))
+            store.delete(hid2)
+        finally:
+            app.now_ts = real_now
 
         # ---------------- الإيقاف المؤقت ----------------
         paused, error = store.pause_host(host_id, 60)
