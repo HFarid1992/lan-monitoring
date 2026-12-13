@@ -414,6 +414,13 @@ def main():
         time.sleep(0.8)
         report["factory_section"] = cdp.audit()
 
+        # v1.8.9: قسم النسخ بقى أربع بنود، وكل واحد شاشته لوحده. خانت الباسورد
+        # عايشة جوه «نسخة احتياطية تلقائية»، فلازم نرجع لها قبل ما نفحصها.
+        cdp.js("document.querySelector('[data-set=\"backup.auto\"]').click()")
+        wait_for(cdp, """(function(){var p=document.querySelector('[data-sec="backup"][data-sub="auto"]');
+            if(!p) return false; var r=p.getBoundingClientRect(); return r.width > 300;})()""", 20)
+        time.sleep(0.6)
+
         # ---- v1.7.3: the automatic backup password box. بنفتح المفتاح عشان
         # الخانتين يبانوا، وبنصوّرهم، وبنفشل لو النص فضل عربي في واجهة إنجليزي.
         cdp.js("""(function(){var t=document.querySelector('#sAutoBackupPw');

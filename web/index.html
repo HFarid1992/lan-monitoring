@@ -663,6 +663,8 @@
     background:transparent;border:0;border-inline-start:2px solid transparent;
     border-radius:var(--radius-sm);padding:7px 8px;margin:0;min-width:0;
   }
+  /* v1.9.1: فاصل رفيع بين البنود الرئيسية، فكل بند يبان لوحده */
+  #tabs > .tab ~ .tab{box-shadow:inset 0 1px 0 var(--line)}
   .snav .tab:hover{color:var(--txt);background:var(--hover)}
   .snav .tab.active{color:var(--txt);background:var(--accent-soft);border-inline-start-color:var(--accent)}
   .snav .ticon{flex:0 0 auto;width:17px;text-align:center;font-size:13px;line-height:1;filter:grayscale(.35)}
@@ -947,11 +949,24 @@
   .setgroup-body{display:flex;flex-direction:column;gap:6px;padding:6px 8px 8px}
   .setgroup.collapsed .setgroup-body{display:none}
   .setgroup-body .setrow{background:var(--panel)}
-  #tabs .subnav .setgroup{border:0;background:transparent}
-  #tabs .subnav .setgroup-head{padding:3px 2px;color:var(--muted2)}
-  #tabs .subnav .setgroup-head .sname{font-size:11.5px}
-  #tabs .subnav .setgroup-body{padding:0;gap:2px}
-  #tabs .subnav .setgroup-body .setrow{padding-inline-start:14px}
+  /* v1.9.1: أقسام الإعدادات في القايمة الجانبية بقت شجرة. القسم عنوانه بخط عريض
+     وأيقونته في مربع صغير، والبنود تحته متوصلة بخط رأسي رفيع زي شجرة ملفات،
+     فالمستوى الأول والتاني مش بيتلخبطوا. */
+  #tabs .subnav .setgroup{border:0;background:transparent;overflow:visible;margin:0 0 12px}
+  #tabs .subnav .setgroup-head{padding:6px;color:var(--txt);gap:9px}
+  #tabs .subnav .setgroup-head .sicon{width:20px;height:20px;flex:0 0 20px;border-radius:6px;
+    display:grid;place-items:center;font-size:11px;line-height:1;
+    background:rgba(255,255,255,.045);border:1px solid var(--line2)}
+  #tabs .subnav .setgroup-head .sname{font-size:12.5px;font-weight:700}
+  #tabs .subnav .setgroup-body{position:relative;padding:0 4px;gap:1px}
+  #tabs .subnav .setgroup-body::before{content:"";position:absolute;inset-inline-start:15px;
+    top:-6px;bottom:12px;width:1px;background:var(--line2)}
+  #tabs .subnav .setgroup-body .setrow{padding:7px 8px;padding-inline-start:30px;border:0;
+    border-radius:7px;font-size:11.5px;font-weight:400;color:var(--muted);position:relative}
+  #tabs .subnav .setgroup-body .setrow::after{content:"";position:absolute;inset-inline-start:15px;
+    top:50%;width:11px;height:1px;background:var(--line2)}
+  #tabs .subnav .setgroup-body .setrow:hover{background:var(--hover);color:var(--txt)}
+  #tabs .subnav .setgroup-body .setrow.active{background:var(--hover);color:var(--txt);font-weight:700}
   .setrow{
     display:flex;align-items:center;gap:9px;width:100%;font:inherit;font-size:12.5px;font-weight:600;
     color:var(--txt);background:var(--panel2);border:1px solid var(--line);border-radius:var(--radius-sm);
@@ -5105,6 +5120,24 @@ setTimeout(function(){
       return d.toLocaleTimeString(LANG === "ar" ? "ar-EG" : "en-GB", {hour:"2-digit", minute:"2-digit"});
     }catch(e){ return ""; }
   }
+  // v1.9.1: المدة بتتقسم أيام وساعات بدل ما تفضل ٢٥ ساعة، ووقت البداية بيبان بتاريخه.
+  function srvSpan(mins){
+    mins = Math.max(0, Math.round(mins));
+    if(mins < 60) return T("srv.mins", {n: mins});
+    var h = Math.floor(mins / 60), m = mins % 60;
+    if(h < 24) return m ? T("srv.hours", {h: h, m: m}) : T("srv.hours0", {h: h});
+    var d = Math.floor(h / 24), hh = h % 24;
+    if(!hh && !m) return T("srv.days0", {d: d});
+    if(!m) return T("srv.days", {d: d, h: hh});
+    return T("srv.daysMin", {d: d, h: hh, m: m});
+  }
+  function srvClockDay(sec){
+    try{
+      var d = new Date(sec * 1000);
+      var day = d.toLocaleDateString(LANG === "ar" ? "ar-EG" : "en-GB", {day: "2-digit", month: "2-digit"});
+      return day + " " + srvClock(sec);
+    }catch(e){ return srvClock(sec); }
+  }
   function srvPaint(ok){
     var box = $("srv");
     if(!box) return;
@@ -5138,8 +5171,7 @@ setTimeout(function(){
     }
     if(up && info.started_at){
       var mins = Math.max(0, Math.round((info.now || 0) - info.started_at));
-      var span = mins >= 60 ? T("srv.hours", {h: Math.floor(mins / 60), m: mins % 60}) : T("srv.mins", {n: mins});
-      lines.push(esc(T("srv.since", {time: srvClock(info.started_at), span: span})));
+      lines.push(esc(T("srv.since", {time: srvClockDay(info.started_at), span: srvSpan(mins)})));
     } else if(!up){
       lines.push(esc(T("srv.downSince", {time: srvClock(__srvDownAt / 1000)})));
     }
