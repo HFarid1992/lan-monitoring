@@ -313,6 +313,11 @@
   .tg-title{font-size:12px;font-weight:700;color:var(--txt);margin-bottom:8px;display:flex;align-items:center;gap:5px}
   /* v1.9.1: أيقونة تليجرام بقت اللوجو نفسه (SVG) بدل الطيارة */
   .tgl{width:13px;height:13px;display:block;flex:0 0 auto;color:inherit}
+  /* v1.9.1: أيقونات القايمة الجانبية بقت SVG بدل حروف الإيموجي — بعض الأجهزة
+     مش عندها الجليف فكانت بترسم مربع فاضي. */
+  .nic{width:13px;height:13px;display:block;flex:0 0 auto}
+  #tabs .subnav .setrow .nic{width:12px;height:12px}
+  #tabs .subnav .setgroup-head .sicon .nic{width:12px;height:12px}
   .tg-title .tgl{width:13px;height:13px;opacity:.9}
   .tg-test{display:flex;align-items:center;gap:9px;margin:2px 0 7px;flex-wrap:wrap}
   .tg-test .help{margin:0}
@@ -1376,26 +1381,26 @@ setTimeout(function(){
       <button class="side-toggle" id="sideToggle" type="button" aria-controls="side" aria-expanded="true"
               title="اقفل القائمة أو افتحها" aria-label="اقفل القائمة أو افتحها"><span class="chev">&#8249;</span></button>
       <nav class="snav" id="tabs">
-        <button class="tab active" data-tab="home" type="button"><span class="ticon">🏠</span><span class="tlabel">الرئيسية</span></button>
-        <button class="tab" data-tab="devices" data-sub="devices" type="button"><span class="ticon">🖥</span><span class="tlabel">الشبكة</span><b class="tcnt hidden" id="hostBadge"></b></button>
+        <button class="tab active" data-tab="home" type="button"><span class="ticon"><svg class="nic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7.5 8 3l5 4.5V13a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/></svg></span><span class="tlabel">الرئيسية</span></button>
+        <button class="tab" data-tab="devices" data-sub="devices" type="button"><span class="ticon"><svg class="nic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 3.5h11v7h-11zM6 13h4M8 10.5V13"/></svg></span><span class="tlabel">الشبكة</span><b class="tcnt hidden" id="hostBadge"></b></button>
         <div class="subnav hidden" data-sub="devices">
           <button class="setrow" type="button" id="addDeviceBtn"><span class="sicon">＋</span><span class="sname">إضافة جهاز</span></button>
-          <button class="setrow" type="button" id="discNavBtn" title="اكتشاف الأجهزة على الشبكة"><span class="sicon">🔍</span><span class="sname">اكتشاف الأجهزة</span></button>
+          <button class="setrow" type="button" id="discNavBtn" title="اكتشاف الأجهزة على الشبكة"><span class="sicon"><svg class="nic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 2.6a4.4 4.4 0 1 0 0 8.8 4.4 4.4 0 0 0 0-8.8zM10.3 10.3 14 14"/></svg></span><span class="sname">اكتشاف الأجهزة</span></button>
         </div>
-        <button class="tab" data-tab="lines" data-sub="lines" type="button"><span class="ticon">🛰</span><span class="tlabel" id="linesTabLabel" data-nt="1">خطوط الإنترنت</span><b class="tcnt hidden" id="wanBadge"></b></button>
+        <button class="tab" data-tab="lines" data-sub="lines" type="button"><span class="ticon"><svg class="nic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11zM2.5 8h11M8 2.5c2 1.7 2 9.3 0 11M8 2.5c-2 1.7-2 9.3 0 11"/></svg></span><span class="tlabel" id="linesTabLabel" data-nt="1">خطوط الإنترنت</span><b class="tcnt hidden" id="wanBadge"></b></button>
         <div class="subnav hidden" data-sub="lines">
           <button class="setrow" type="button" id="wanAddBtn"><span class="sicon">＋</span><span class="sname">إضافة خط</span></button>
         </div>
-        <button class="tab" data-tab="log" data-sub="log" type="button"><span class="ticon">📋</span><span class="tlabel">السجل</span><b class="tcnt hidden" id="logBadge"></b></button>
+        <button class="tab" data-tab="log" data-sub="log" type="button"><span class="ticon"><svg class="nic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4.5h10M3 8h10M3 11.5h10"/></svg></span><span class="tlabel">السجل</span><b class="tcnt hidden" id="logBadge"></b></button>
         <div class="subnav hidden" data-sub="log">
-          <button class="setrow active" type="button" data-logs="incidents"><span class="sicon">🚨</span><span class="sname">سجل الانقطاعات</span></button>
-          <button class="setrow" type="button" data-logs="wan"><span class="sicon">🛰</span><span class="sname">سجل خطوط الإنترنت</span></button>
-          <button class="setrow" type="button" data-logs="hist"><span class="sicon">⏱</span><span class="sname">سجل القراءات</span></button>
-          <button class="setrow" type="button" data-logs="app"><span class="sicon">📄</span><span class="sname">سجل البرنامج</span></button>
+          <button class="setrow active" type="button" data-logs="incidents"><span class="sicon"><svg class="nic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.8 14 13H2zM8 6.6v3.1M8 11.4h.01"/></svg></span><span class="sname">سجل الانقطاعات</span></button>
+          <button class="setrow" type="button" data-logs="wan"><span class="sicon"><svg class="nic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11zM2.5 8h11M8 2.5c2 1.7 2 9.3 0 11M8 2.5c-2 1.7-2 9.3 0 11"/></svg></span><span class="sname">سجل خطوط الإنترنت</span></button>
+          <button class="setrow" type="button" data-logs="hist"><span class="sicon"><svg class="nic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3.2a4.8 4.8 0 1 0 0 9.6 4.8 4.8 0 0 0 0-9.6zM8 5.6V8l1.9 1.2"/></svg></span><span class="sname">سجل القراءات</span></button>
+          <button class="setrow" type="button" data-logs="app"><span class="sicon"><svg class="nic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 2.5h5l3 3v8H4zM9 2.5v3h3"/></svg></span><span class="sname">سجل البرنامج</span></button>
         </div>
-        <button class="tab" data-tab="activity" type="button"><span class="ticon">🧾</span><span class="tlabel">النشاط</span></button>
-        <button class="tab" data-tab="reports" type="button"><span class="ticon">📈</span><span class="tlabel" id="repTabLabel">التقارير</span></button>
-        <button class="tab" id="setBtn" data-sub="settings" type="button"><span class="ticon">⚙</span><span class="tlabel">الإعدادات</span></button>
+        <button class="tab" data-tab="activity" type="button"><span class="ticon"><svg class="nic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 8h2.4l1.6-3.5 2 7 1.5-3.5h3.5"/></svg></span><span class="tlabel">النشاط</span></button>
+        <button class="tab" data-tab="reports" type="button"><span class="ticon"><svg class="nic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12.5V8M6.5 12.5V5M10 12.5V7M13.5 12.5V3.5"/></svg></span><span class="tlabel" id="repTabLabel">التقارير</span></button>
+        <button class="tab" id="setBtn" data-sub="settings" type="button"><span class="ticon"><svg class="nic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 5.7a2.3 2.3 0 1 0 0 4.6 2.3 2.3 0 0 0 0-4.6zM8 1.9l1.2 1.2 1.7-.4.8 1.5 1.6.8-.4 1.7L14.1 8l-1.2 1.3.4 1.7-1.6.8-.8 1.5-1.7-.4L8 14.1l-1.2-1.2-1.7.4-.8-1.5-1.6-.8.4-1.7L1.9 8l1.2-1.3-.4-1.7 1.6-.8.8-1.5 1.7.4z"/></svg></span><span class="tlabel">الإعدادات</span></button>
         <div class="subnav hidden" data-sub="settings"></div>
       </nav>
       <div class="side-foot">
@@ -1922,34 +1927,34 @@ setTimeout(function(){
     <div class="setlist" id="setList">
       <div class="setgroup" data-group="general">
         <button class="setgroup-head" type="button" data-group-toggle="general">
-          <span class="sicon">⚙️</span><span class="sname">عام</span><span class="sarrow">▾</span>
+          <span class="sicon"><svg class="nic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 5.7a2.3 2.3 0 1 0 0 4.6 2.3 2.3 0 0 0 0-4.6zM8 1.9l1.2 1.2 1.7-.4.8 1.5 1.6.8-.4 1.7L14.1 8l-1.2 1.3.4 1.7-1.6.8-.8 1.5-1.7-.4L8 14.1l-1.2-1.2-1.7.4-.8-1.5-1.6-.8.4-1.7L1.9 8l1.2-1.3-.4-1.7 1.6-.8.8-1.5 1.7.4z"/></svg></span><span class="sname">عام</span><span class="sarrow">▾</span>
         </button>
         <div class="setgroup-body">
           <button class="setrow" type="button" data-set="branding">
-            <span class="sicon">🏷️</span><span class="sname">هوية الشركة</span>
+            <span class="sicon"><svg class="nic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.5 2.5H13.5v4L7 13a1.4 1.4 0 0 1-2 0L2.5 10.5a1.4 1.4 0 0 1 0-2zM11.5 5h.01"/></svg></span><span class="sname">هوية الشركة</span>
             <b class="sstate" data-for="branding" data-nt="1"></b><span class="sarrow">›</span>
           </button>
           <button class="setrow" type="button" data-set="appearance">
-            <span class="sicon">🎨</span><span class="sname">الشكل واللغة</span>
+            <span class="sicon"><svg class="nic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.5a5.5 5.5 0 0 0 0 11c1 0 1.4-.8 1-1.5-.4-.8.2-1.5 1.1-1.5h1.4a2 2 0 0 0 2-2C13.5 5.2 11 2.5 8 2.5zM5.6 6.2h.01M8 4.9h.01M10.4 6.2h.01M5.2 9.2h.01"/></svg></span><span class="sname">الشكل واللغة</span>
             <b class="sstate" data-for="appearance" data-nt="1"></b><span class="sarrow">›</span>
           </button>
           <button class="setrow" type="button" data-set="network">
-            <span class="sicon">🌐</span><span class="sname">الوصول من الشبكة</span>
+            <span class="sicon"><svg class="nic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11zM2.5 8h11M8 2.5c2 1.7 2 9.3 0 11M8 2.5c-2 1.7-2 9.3 0 11"/></svg></span><span class="sname">الوصول من الشبكة</span>
             <b class="sstate" data-for="network" data-nt="1"></b><span class="sarrow">›</span>
           </button>
           <button class="setrow" type="button" data-set="cert">
-            <span class="sicon">🔒</span><span class="sname">شهادة HTTPS</span>
+            <span class="sicon"><svg class="nic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 7h7v6h-7zM6 7V5.2a2 2 0 0 1 4 0V7"/></svg></span><span class="sname">شهادة HTTPS</span>
             <b class="sstate" data-for="cert" data-nt="1"></b><span class="sarrow">›</span>
           </button>
         </div>
       </div>
       <div class="setgroup" data-group="alerts">
         <button class="setgroup-head" type="button" data-group-toggle="alerts">
-          <span class="sicon">🔔</span><span class="sname">تنبيهات</span><span class="sarrow">▾</span>
+          <span class="sicon"><svg class="nic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.5A3.5 3.5 0 0 0 4.5 6c0 3-1 4-1 4h9s-1-1-1-4A3.5 3.5 0 0 0 8 2.5zM6.8 12.4a1.3 1.3 0 0 0 2.4 0"/></svg></span><span class="sname">تنبيهات</span><span class="sarrow">▾</span>
         </button>
         <div class="setgroup-body">
           <button class="setrow" type="button" data-set="monitoring">
-            <span class="sicon">⏱️</span><span class="sname">تنبيهات الأجهزة</span>
+            <span class="sicon"><svg class="nic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3.2a4.8 4.8 0 1 0 0 9.6 4.8 4.8 0 0 0 0-9.6zM8 5.6V8l1.9 1.2"/></svg></span><span class="sname">تنبيهات الأجهزة</span>
             <b class="sstate" data-for="monitoring" data-nt="1"></b><span class="sarrow">›</span>
           </button>
           <button class="setrow" type="button" data-set="telegram">
@@ -1960,40 +1965,40 @@ setTimeout(function(){
       </div>
       <div class="setgroup" data-group="firewall">
         <button class="setgroup-head" type="button" data-group-toggle="firewall">
-          <span class="sicon">🛡️</span><span class="sname">الفايروال</span><span class="sarrow">▾</span>
+          <span class="sicon"><svg class="nic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.5 13 4.5v4c0 3-2.5 4.6-5 5.5-2.5-.9-5-2.5-5-5.5v-4z"/></svg></span><span class="sname">الفايروال</span><span class="sarrow">▾</span>
         </button>
         <div class="setgroup-body">
           <button class="setrow" type="button" data-set="lines">
-            <span class="sicon">🛰️</span><span class="sname">خطوط الإنترنت (SNMP)</span>
+            <span class="sicon"><svg class="nic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11zM2.5 8h11M8 2.5c2 1.7 2 9.3 0 11M8 2.5c-2 1.7-2 9.3 0 11"/></svg></span><span class="sname">خطوط الإنترنت (SNMP)</span>
             <b class="sstate" data-for="lines" data-nt="1"></b><span class="sarrow">›</span>
           </button>
           <button class="setrow" type="button" data-set="syslog">
-            <span class="sicon">📨</span><span class="sname">رسائل Sophos (syslog)</span>
+            <span class="sicon"><svg class="nic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 4.5h11v7h-11zM2.5 5.6 8 9l5.5-3.4"/></svg></span><span class="sname">رسائل Sophos (syslog)</span>
             <b class="sstate" data-for="syslog" data-nt="1"></b><span class="sarrow">›</span>
           </button>
         </div>
       </div>
       <div class="setgroup" data-group="backup">
         <button class="setgroup-head" type="button" data-group-toggle="backup">
-          <span class="sicon">🗄️</span><span class="sname">Backup</span><span class="sarrow">▾</span>
+          <span class="sicon"><svg class="nic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 4.5h11v3h-11zM3.5 7.5v5h9v-5M6.5 10h3"/></svg></span><span class="sname">Backup</span><span class="sarrow">▾</span>
         </button>
         <div class="setgroup-body">
           <button class="setrow" type="button" data-set="backup.manual">
-            <span class="sicon">💾</span><span class="sname">نسخة احتياطية يدوية</span><span class="sarrow">›</span>
+            <span class="sicon"><svg class="nic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.5v7M5 7l3 3 3-3M2.5 12.5h11"/></svg></span><span class="sname">نسخة احتياطية يدوية</span><span class="sarrow">›</span>
           </button>
           <button class="setrow" type="button" data-set="backup.auto">
-            <span class="sicon">🗓️</span><span class="sname">نسخة احتياطية تلقائية</span><span class="sarrow">›</span>
+            <span class="sicon"><svg class="nic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 4.5h11v9h-11zM2.5 7.5h11M5.5 3v2.4M10.5 3v2.4"/></svg></span><span class="sname">نسخة احتياطية تلقائية</span><span class="sarrow">›</span>
           </button>
           <button class="setrow" type="button" data-set="backup.restore">
-            <span class="sicon">♻️</span><span class="sname">استعادة</span><span class="sarrow">›</span>
+            <span class="sicon"><svg class="nic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8a5 5 0 1 0 1.6-3.7M3 3.2V6h2.6"/></svg></span><span class="sname">استعادة</span><span class="sarrow">›</span>
           </button>
           <button class="setrow" type="button" data-set="backup.factory">
-            <span class="sicon">⚠️</span><span class="sname">إعادة ضبط المصنع</span><span class="sarrow">›</span>
+            <span class="sicon"><svg class="nic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.8 14 13H2zM8 6.6v3.1M8 11.4h.01"/></svg></span><span class="sname">إعادة ضبط المصنع</span><span class="sarrow">›</span>
           </button>
         </div>
       </div>
       <button class="setrow" type="button" data-set="users" id="setUsersRow">
-        <span class="sicon">👥</span><span class="sname">المستخدمون</span>
+        <span class="sicon"><svg class="nic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 8.5a2.6 2.6 0 1 0 0-5.2 2.6 2.6 0 0 0 0 5.2zM3 13.5c.6-2.4 2.6-3.6 5-3.6s4.4 1.2 5 3.6"/></svg></span><span class="sname">المستخدمون</span>
         <b class="sstate" data-for="users" data-nt="1"></b><span class="sarrow">›</span>
       </button>
     </div>
