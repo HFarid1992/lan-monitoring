@@ -2004,7 +2004,7 @@ setTimeout(function(){
           </button>
         </div>
       </div>
-      <button class="setrow" type="button" data-set="users" id="setUsersRow">
+      <button class="setrow" type="button" data-set="users" id="setUsersRow" data-perm="write:settings:users.manage">
         <span class="sicon"><svg class="nic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 8.5a2.6 2.6 0 1 0 0-5.2 2.6 2.6 0 0 0 0 5.2zM3 13.5c.6-2.4 2.6-3.6 5-3.6s4.4 1.2 5 3.6"/></svg></span><span class="sname">المستخدمون</span>
         <b class="sstate" data-for="users" data-nt="1"></b><span class="sarrow">›</span>
       </button>
@@ -6138,10 +6138,36 @@ setTimeout(function(){
   function uShowPick(){
     var user = uSelected();
     var actions = $("uEditActions");
-    if(actions) actions.classList.toggle("hidden", !user);
+    // v1.9.2: حساب admin الأساسي بيبان بكارت من غير أي أزرار — والسيرفر بيرفض أي تعديل عليه
+    var lockedAdmin = !!user && String(user.username || "").toLowerCase() === "admin";
+    if(actions) actions.classList.toggle("hidden", !user || lockedAdmin);
     var help = $("uPickHelp");
     if(help) help.textContent = user ? (T("u.selected") + " " + user.username) : T("u.pickHint");
     if(!user) return;
+    if(lockedAdmin){
+      // v1.9.2: كارت admin من غير أي زرار: لا باسورد ولا صلاحيات ولا إيقاف ولا حذف
+      if($("uEditTree")) $("uEditTree").innerHTML = "";
+      if($("uEditPane")) $("uEditPane").classList.add("hidden");
+      var sideBtns = $("uList") && $("uList").parentNode &&
+                     $("uList").parentNode.querySelector(".u-side-btns");
+      if(sideBtns){
+        Array.prototype.forEach.call(sideBtns.querySelectorAll("button"), function(b){
+          if(b.id === "uAddOpen") return;   // إضافة مستخدم تفضل متاحة
+          b.classList.add("hidden");
+        });
+      }
+      if(help) help.textContent = T("u.adminLocked");
+      return;
+    }
+    var sideBtns2 = $("uList") && $("uList").parentNode &&
+                    $("uList").parentNode.querySelector(".u-side-btns");
+    if(sideBtns2){
+      Array.prototype.forEach.call(sideBtns2.querySelectorAll("button"), function(b){
+        if(b.id === "uAddOpen") return;
+        if(b.id === "uPassOpen" || b.id === "uPermsOpen") return;
+        b.classList.remove("hidden");
+      });
+    }
     uTreeBuild($("uEditTree"), user.perms || {});
     if($("uNewPass")) $("uNewPass").value = "";
     var toggle = $("uToggleBtn");

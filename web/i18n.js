@@ -874,6 +874,7 @@ var LM_T = {
   "srv.notWin": ["الجهاز مش ويندوز، فمفيش سيرفيس ويندوز", "This is not Windows, so there is no Windows service"],
   "srv.since": ["شغال من {time} ({span})", "Running since {time} ({span})"],
   "srv.sinceShort": ["شغال من {time}", "Running since {time}"],
+  "u.adminLocked": ["حساب admin الأساسي محمي: مفيش عليه أي تعديل", "The built-in admin account is protected: nothing on it can be changed"],
   "srv.downSince": ["مش بيرد من {time}", "Not responding since {time}"],
   "srv.mins": ["{n} دقيقة", "{n} min"],
   "srv.hours": ["{h} ساعة و{m} دقيقة", "{h} h {m} min"],

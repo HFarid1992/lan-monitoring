@@ -869,7 +869,8 @@ API_PERMISSIONS = (
     ("/api/applog", "log", "app", "app"),
     ("/api/reports", "reports", None, None),
     ("/api/activity", "activity", None, None),
-    ("/api/users", "settings", "users.change", "users.manage"),
+    # v1.9.2: صفحة المستخدمين محمية بصلاحية إدارة المستخدمين للقراءة والكتابة
+    ("/api/users", "settings", "users.manage", "users.manage"),
     ("/api/settings", "settings", None, None),
     ("/api/service", "settings", None, None),
     # v1.9.0: كل عملية نسخ بصلاحيتها هي — والتحقق على السيرفر نفسه
@@ -922,6 +923,11 @@ def permission_for(method, path):
         if path == prefix or path.startswith(prefix + "/"):
             return (section, write_item if write else read_item, write)
     return ("settings", None, write)
+
+
+def is_builtin_admin(user):
+    """v1.9.2: الحساب الأساسي اللي بيتعمل في أول تشغيل — اسمه admin."""
+    return str((user or {}).get("username") or "").strip().lower() == "admin"
 
 
 def perm_level(user, section, item=None):
@@ -6640,6 +6646,11 @@ class Store:
             for user in self.users:
                 if user["id"] != str(user_id):
                     continue
+                # v1.9.2: حساب admin الأساسي محمي من التعديل والوقف وتغيير الصلاحيات
+                if is_builtin_admin(user) and (perms is not None or disabled is not None
+                                               or (username is not None and str(username).strip()
+                                                   and str(username).strip().lower() != "admin")):
+                    return None, t("حساب admin محمي: مينفعش يتعدل أو يتوقف أو تتغير صلاحياته")
                 # v1.8.0: أي رفض بيرجّع الحساب زي ما كان.
                 before = dict(user)
                 before["perms"] = dict(user.get("perms") or {})
@@ -6683,6 +6694,9 @@ class Store:
             user = next((u for u in self.users if u["id"] == str(user_id)), None)
             if not user:
                 return None, t("الحساب مش موجود")
+            if is_builtin_admin(user):
+                # v1.9.2: حساب admin الأساسي محمي — لا يتوقف ولا يتمسح ولا تتغير صلاحياته
+                return None, t("حساب admin محمي: مينفعش يتمسح أو يتوقف أو تتغير صلاحياته")
             left = [u for u in self.users if u["id"] != user["id"]]
             if not any((not u.get("disabled")) and perm_allows(u, "settings", "users.manage", True) for u in left):
                 return None, t("مينفعش تمسح آخر حساب شغال عنده صلاحية إدارة المستخدمين")
@@ -9214,6 +9228,11 @@ class Handler(BaseHTTPRequestHandler):
             if action == "password":
                 me = getattr(self, "user", None) or {}
                 own = str(user_id) == str(me.get("id") or "")
+                target = STORE.user_by_id(user_id)
+                if is_builtin_admin(target) and not own:
+                    # v1.9.2: باسورد admin الأساسي مايتغيرش من حد تاني
+                    self._json(400, {"error": t("حساب admin محمي: باسورده يتغير من نفسه بس")})
+                    return
                 if not own and not perm_allows(me, "settings", "users.manage", True):
                     # v1.8.1: باسورد حد تاني محتاج «إدارة المستخدمين»
                     self._json(403, {"error": t("الحساب ده مش مسموح له بتغيير باسورد حساب تاني"),
@@ -9243,6 +9262,24 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(200, {"ok": True, "closed": gone, "users": STORE.users_public()})
                 return
             else:
+                me = getattr(self, "user", None) or {}
+                target = STORE.user_by_id(user_id)
+                if is_builtin_admin(target):
+                    # v1.9.2: كارت admin الأساسي بلا أزرار، والسيرفر يرفض أي تعديل عليه
+                    self._json(400, {"error": t("حساب admin محمي: مينفعش يتعدل أو يتوقف أو تتغير صلاحياته")})
+                    return
+                if target and str(user_id) == str(me.get("id") or ""):
+                    if payload.get("disabled") is True:
+                        self._json(400, {"error": t("مينفعش توقف حسابك انت")})
+                        return
+                    new_perms = payload.get("perms") if isinstance(payload.get("perms"), dict) else None
+                    if new_perms is not None and not perm_allows({"perms": _clean_perms(new_perms)},
+                                                                  "settings", "users.manage", True):
+                        others = [u for u in STORE.users_public()
+                                  if str(u.get("id")) != str(user_id) and not u.get("disabled")]
+                        if not any(perm_allows(u, "settings", "users.manage", True) for u in others):
+                            self._json(400, {"error": t("مينفعش تشيل صلاحية إدارة المستخدمين من حسابك وانت آخر واحد معاه")})
+                            return
                 user, error = STORE.update_user(
                     user_id,
                     username=payload.get("username"),
