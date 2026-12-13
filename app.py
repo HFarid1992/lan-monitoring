@@ -564,6 +564,10 @@ _I18N_EN = {
     '🔁 الترافيك اتحول بين الخطوط\n\nبقى شايل الترافيك: %s\nكان قبلها: %s\nنصيب الخط الجديد من الترافيك: %s%%\nالوقت: %s\nالمصدر: عدادات الواجهات (SNMP) — مش رسالة من السوفوس': '🔁 Traffic moved between the lines\n\nNow carrying the traffic: %s\nWas before: %s\nNew line share: %s%%\nTime: %s\nSource: interface counters (SNMP) - not a message from Sophos',
     '🔐 Lan Monitoring — كود استرجاع الباسورد\nالكود: %s\nصالح لمدة 10 دقايق.\nلو مش انت اللي طلبته، تجاهل الرسالة.': '🔐 Lan Monitoring - password recovery code\nThe code: %s\nValid for 10 minutes.\nIf you did not request it, ignore this message.',
     '🔴 الإنترنت واقع على الخط': '🔴 Internet is down on the line',
+    '🔴 الراوتر مش بيرد على الخط': '🔴 The router is not answering on the line',
+    '🟢 الراوتر رد تاني على الخط': '🟢 The router is answering again',
+    '\n\nالخط: %s\nعنوان الراوتر: %s\nالوقت: %s\n\nدي معلومة عن الراوتر نفسه — مش دليل على إن الإنترنت شغال أو واقع.':
+        '\n\nThe line: %s\nRouter address: %s\nTime: %s\n\nThis is about the router itself - it is not proof that the internet is up or down.',
     '🔴 الإنترنت واقع على الشبكة (اللينك نفسه شغال)\n\nالخط اللي شايل الترافيك: %s\nإزاي عرفناه: %s\nالفحص فشل %s ورا بعض في %s': '🔴 Internet is down on the network (the link itself is up)\n\nLine carrying the traffic: %s\nHow we know: %s\nCheck failed %s times in a row in %s',
     '🔴 السوفوس أعلن وقوع جيت واي (تحويل)\n\nالجيت واي: %s\nالوقت: %s\nالخط مش معروف: الرسالة مفيش فيها كلمة من كلمات أي خط عندك\nالحل: خلي اسم الخط في الأداة زي اسم الجيت واي ده بالظبط، أو ضيفه في «كلمات الرسالة»\nرسالة الفايروول: %s': '🔴 Sophos reported a gateway down (failover)\n\nGateway: %s\nTime: %s\nUnknown line: the message has no keyword from any of your lines\nFix: make the line name in the tool exactly this gateway name, or add it to "message keywords"\nFirewall message: %s',
     '🔴 لينك الواجهة واقع': '🔴 Interface link is down',
@@ -626,6 +630,11 @@ def set_lang(value):
 
 def get_lang():
     return _LANG["value"]
+
+
+# v1.8.5: وقت تشغيل العملية. الحالة اللي وصلت قبل كده (البرنامج كان مقفول)
+# بتتعرض «آخر حالة معروفة» بوقتها، مش حالة حالية.
+PROCESS_STARTED_AT = time.time()
 
 
 def t(text):
@@ -4555,6 +4564,10 @@ class Store:
         data["net_source"] = source
         data["net_at"] = net_at
         data["net_reason"] = "" if source else "no_syslog"
+        try:
+            data["net_stale"] = bool(net_at and float(net_at) < PROCESS_STARTED_AT)
+        except (TypeError, ValueError):
+            data["net_stale"] = False
         # v1.8.3: حالة السوفوس لوحدها (مصدر مستقل عن ifOperStatus وعن بينج الجيت وي)
         gateway = self.sophos_gateway_for(line)
         state = sophos_line_state(line, gateway)
@@ -4571,6 +4584,12 @@ class Store:
             "local": str(data.get("status") or "unknown"),
             "ping_ok": data.get("ping_ok"),
         }
+        # v1.8.5: الراوتر حاجة والإنترنت حاجة تانية — البينج معلومة عن الراوتر بس
+        data["net_msg_at"] = (gateway or {}).get("at") or data.get("net_msg_at")
+        data["router_ok"] = data.get("ping_ok")
+        data["router_at"] = data.get("ping_at")
+        data["router_target"] = data.get("ping_used")
+        data["router_since"] = data.get("router_since")
         pairing = self._wan_pairing(data.get("id"))
         data["last_down_at"] = pairing["last_down_at"]
         data["last_up_at"] = pairing["last_up_at"]
@@ -5286,8 +5305,7 @@ class Store:
                     "last_ok_at": previous.get("last_ok_at"),
                 }
                 self.save_wan()
-            self.wan_ping_all(settings)
-            return [], error
+            return self.wan_ping_all(settings) or [], error
         by_index = {item["ifindex"]: item for item in interfaces}
         err_limit = float(settings.get("wan_err_pct") or 0)
         events = []
@@ -5307,7 +5325,7 @@ class Store:
             self.wan["poll"] = {"at": now, "ok": True, "error": None, "missing": missing,
                                 "iface_count": len(interfaces), "fails": 0, "last_ok_at": now}
             self.save_wan()
-        self.wan_ping_all(settings)
+        events.extend(self.wan_ping_all(settings) or [])
         return events, None
 
     def wan_ping_all(self, settings):
@@ -5326,18 +5344,37 @@ class Store:
             ok, ms, err = check_ping(target, 1.5)
             results[line_id] = {"ok": bool(ok), "ms": ms, "error": err, "target": target, "at": now_ts()}
         if not results:
-            return
+            return []
+        events = []
         with self.lock:
             for line in self.wan["lines"]:
                 res = results.get(line.get("id"))
                 if not res:
                     continue
+                previous = line.get("ping_ok")
                 line["ping_ok"] = res["ok"]
                 line["ping_ms"] = res["ms"]
                 line["ping_error"] = res["error"]
                 line["ping_at"] = res["at"]
                 line["ping_used"] = res["target"]
+                # v1.8.5: تنبيه أول ما الراوتر يقع أو يرجع. أول قراءة بعد
+                # التشغيل مش تغيير، فمش بتنبه.
+                if previous is None or bool(previous) == bool(res["ok"]):
+                    continue
+                line["router_since"] = res["at"]
+                events.append({
+                    "type": "wan_router_up" if res["ok"] else "wan_router_down",
+                    "line_id": line.get("id"),
+                    "line": line.get("name"),
+                    "iface": line.get("ifname") or "",
+                    "ifindex": line.get("ifindex"),
+                    "at": res["at"],
+                    "cause": "router",
+                    "target": res["target"],
+                    "source": "ping",
+                })
             self.save_wan()
+        return events
 
     def _active_wan_line(self):
         """بيرجع (اسم الخط, سبب الترشيح) للخط اللي شايل الترافيك دلوقتي.
@@ -8162,6 +8199,20 @@ def build_wan_text(events):
     ups = [ev for ev in events if ev.get("type") == "wan_up"]
     errors = [ev for ev in events if ev.get("type") == "wan_error"]
     shifts = [ev for ev in events if ev.get("type") == "wan_failover"]
+    routers = [ev for ev in events if ev.get("type") in ("wan_router_down", "wan_router_up")]
+    for ev in routers:
+        if ev.get("type") == "wan_router_down":
+            title = t("🔴 الراوتر مش بيرد على الخط")
+        else:
+            title = t("🟢 الراوتر رد تاني على الخط")
+        parts.append(
+            title + t("\n\n"
+            "الخط: %s\n"
+            "عنوان الراوتر: %s\n"
+            "الوقت: %s\n\n"
+            "دي معلومة عن الراوتر نفسه — مش دليل على إن الإنترنت شغال أو واقع.")
+            % (ev.get("line"), ev.get("target") or "—", local_str(ev.get("at")))
+        )
     for ev in downs:
         title = t("🔴 الإنترنت واقع على الخط") if ev.get("cause") == "internet" else t("🔴 لينك الواجهة واقع")
         message = (

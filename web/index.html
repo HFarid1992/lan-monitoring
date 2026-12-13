@@ -3686,24 +3686,32 @@ setTimeout(function(){
     } else {
       outageTxt = '<span class="muted">—</span>';
     }
-    var netKey = line.net_effective || line.net_status || "unknown";
-    var net = NET[netKey] || NET.unknown;
-    var netWhen = line.net_at ? (' <span class="muted">' + clock(line.net_at) + '</span>') : '';
-    var netHint = "";
-    if(netKey === "unknown"){
-      netHint = ' <span class="muted">' + esc(T(line.net_reason === "no_syslog" ? "net.noSyslog" : "k120")) + '</span>';
-    } else if(line.net_source === "syslog"){
-      netHint = ' <span class="muted">' + esc(T("k122")) + '</span>';
+    // v1.8.5: خدمة الإنترنت من رسالة السوفوس بس، والراوتر من البينج — حاجتين مستقلتين
+    var netKey = line.net_effective || "unknown";
+    var netText, netCls;
+    if(netKey === "up"){ netText = T("net.up"); netCls = "wk-up"; }
+    else if(netKey === "down"){ netText = T("net.down"); netCls = "wk-down"; }
+    else { netText = T("net.none"); netCls = "wk-note"; }
+    if(line.net_stale && (netKey === "up" || netKey === "down")){
+      netText = T("net.lastKnown", {state: netText, time: line.net_at ? clock(line.net_at) : "—"});
+      netCls = "wk-note";
     }
-
-    var pingHtml = '<span class="muted">—</span>';
-    if(line.ping_at){
-      var pTarget = line.ping_used ? esc(line.ping_used) + " · " : "";
-      if(line.ping_ok){
-        pingHtml = '<span class="wk-up">' + pTarget + (line.ping_ms == null ? T("k123") : Math.round(line.ping_ms) + " ms") + '</span>';
-      } else {
-        pingHtml = '<span class="wk-down">' + esc(T("k3")) + '</span> <span class="muted">' + pTarget + '</span>';
-      }
+    var netHint = "";
+    if(line.net_msg_at){
+      netHint += ' <span class="muted">' + esc(T("net.lastMsg", {time: clock(line.net_msg_at)})) + '</span>';
+    } else if(netKey === "unknown"){
+      netHint += ' <span class="muted">' + esc(T("net.noMsg")) + '</span>';
+    }
+    if(line.net_at && !line.net_stale && netKey !== "unknown"){
+      netHint += ' <span class="muted">' + esc(T("net.lastChange", {time: clock(line.net_at)})) + '</span>';
+    }
+    var routerText, routerCls = "wk-note";
+    if(line.router_ok === true){ routerText = T("net.routerUp"); routerCls = "wk-up"; }
+    else if(line.router_ok === false){ routerText = T("net.routerDown"); routerCls = "wk-down"; }
+    else { routerText = T("net.routerNone"); }
+    var routerHint = "";
+    if(line.router_at){
+      routerHint = ' <span class="muted mono">' + esc((line.router_target ? line.router_target + " · " : "") + clock(line.router_at)) + '</span>';
     }
 
     var nameNote = "";
@@ -3726,12 +3734,12 @@ setTimeout(function(){
         '<div class="wan-metric"><span class="lbl">' + esc(T("k93")) + '</span><span class="num">' + (stale ? "—" : esc(errTxt)) + '</span><span class="unit">' + (stale ? "—" : esc(pctTxt)) + '</span></div>' +
       '</div>' +
       '<div class="wan-rows">' +
-        '<div><span>' + esc(T("k124")) + '</span><b class="' + net.cls + '">' + esc(L(net.ar, net.en)) + netWhen + '</b>' + netHint + '</div>' +
+        '<div><span>' + esc(T("net.service")) + '</span><b class="' + netCls + '">' + esc(netText) + '</b>' + netHint + '</div>' +
         '<div><span>' + esc(T("sph.row")) + '</span><b class="' + sp.cls + '">' + esc(T(sp.key)) + spWhen + '</b>' + spWho + '</div>' +
         '<div><span>' + esc(T("sph.lastDown")) + '</span><b>' + downTxt + '</b></div>' +
         '<div><span>' + esc(T("sph.lastUp")) + '</span><b>' + upTxt + '</b></div>' +
         '<div><span>' + esc(T("sph.lastOutage")) + '</span><b>' + outageTxt + '</b></div>' +
-        '<div><span>' + esc(T("k125")) + '</span><b>' + pingHtml + '</b></div>' +
+        '<div><span>' + esc(T("net.router")) + '</span><b class="' + routerCls + '">' + esc(routerText) + '</b>' + routerHint + '</div>' +
         '<div><span>' + esc(T("k126")) + '</span><b>' + esc(lastRead) + '</b></div>' +
         '<div><span>' + esc(T("k127")) + '</span><b>' + esc(changed) + '</b></div>' +
         '<div><span>' + esc(T("k128")) + '</span><b>' + lastEv + '</b></div>' +

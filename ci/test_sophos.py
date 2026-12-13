@@ -200,6 +200,41 @@ check(view.get("net_effective") == "down" and view.get("net_source") == "syslog"
       "the Sophos gateway message alone decides the internet state (%s/%s)"
       % (view.get("net_effective"), view.get("net_source")))
 
+# ---- تنبيه الراوتر (v1.8.5): البينج معلومة عن الراوتر، والإنترنت من السوفوس ----
+_real_ping = app.check_ping
+_answer = {"v": (True, 4.0, "")}
+app.check_ping = lambda target, timeout=None: _answer["v"]
+probe["ping_ok"] = True
+probe["net_status"] = "unknown"
+router_events = store.wan_ping_all({"snmp_host": "192.0.2.1"})
+check(router_events == [], "the first ping reading is not a change, so it does not alert")
+_answer["v"] = (False, None, "timeout")
+router_events = store.wan_ping_all({"snmp_host": "192.0.2.1"})
+check(any(ev.get("type") == "wan_router_down" and ev.get("line_id") == linked["id"]
+          for ev in router_events),
+      "the router going quiet raises its own alert (%s)" % [ev.get("type") for ev in router_events])
+view = [item for item in store.wan_public()["lines"] if item.get("id") == linked["id"]][0]
+check(view.get("router_ok") is False, "the card shows the router as not answering")
+check(view.get("net_effective") == "unknown",
+      "the router being quiet still says nothing about the internet (%s)" % view.get("net_effective"))
+_answer["v"] = (True, 3.0, "")
+router_events = store.wan_ping_all({"snmp_host": "192.0.2.1"})
+check(any(ev.get("type") == "wan_router_up" for ev in router_events),
+      "the router answering again raises its own alert too")
+app.check_ping = _real_ping
+router_text = app.build_wan_text([{"type": "wan_router_down", "line": "Port2",
+                                   "target": "192.0.2.1", "at": 1000.0}])
+check(("الراوتر" in router_text or "router" in router_text.lower())
+      and ("مش دليل" in router_text or "not proof" in router_text),
+      "the router alert says in words that it is about the router, not the internet")
+
+# الحالة اللي وصلت قبل تشغيل البرنامج بتتعرض «آخر حالة معروفة» مش حالة حالية
+probe["net_status"] = "down"
+probe["net_since"] = 1000.0
+view = [item for item in store.wan_public()["lines"] if item.get("id") == linked["id"]][0]
+check(view.get("net_stale") is True,
+      "a state that arrived before this run is marked as last known, not current")
+
 # ---- الحالة على الخط في الرد اللي الواجهة بتقراه ----
 payload = store.wan_public()
 names = [item.get("name") for item in payload.get("sophos_gateways") or []]
