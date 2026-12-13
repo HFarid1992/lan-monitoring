@@ -113,6 +113,7 @@ var LM_AR_EN = {
   "لأي جهاز ويندوز تاني: نزّل مثبّت الشهادة وشغّله مرة واحدة كمسؤول (كليك يمين ← Run with PowerShell). بيسطّب شهادة السيرفر على الجهاز ده لوحده.": "For any other Windows machine: download the installer and run it once as administrator (right-click -> Run with PowerShell). It installs the server certificate on that machine only.",
   "الوصول من الشبكة": "Network access",
   "شهادة HTTPS": "HTTPS certificate",
+  "تسجيل الخدمة": "Register the service",
   "🌐 الوصول من الشبكة": "🌐 Network access",
   "🔒 شهادة HTTPS": "🔒 HTTPS certificate",
   "السماح بالوصول من أجهزة تانية على الشبكة": "Allow access from other devices on the network",
@@ -335,7 +336,7 @@ var LM_AR_EN = {
   "الأرقام مش محدّثة:": "The numbers are not fresh:",
   "جيت وي مش مربوط بخط": "Gateway is not linked to a line",
   "السوفوس بعت رسالة باسم «%s»، ومفيش خط في البرنامج فيه الاسم ده. لو ده خط عندك، اكتب الاسم زي ما هو في خانة «كلمات من رسائل Sophos» في الخط.": "The firewall sent a message for «%s», and no line in the program carries that name. If this is one of your lines, type the name exactly as it is in the line's Sophos message words field.",
-  "الإصدار 1.9.5": "Version 1.9.5",
+  "الإصدار 1.9.6": "Version 1.9.6",
   "إيقاف مراقبة خط: %s": "monitoring paused for line: %s",
   "جيت وي البورت — لو مش معروف يفضل لسه": "port gateway - stays not yet if unknown",
   "بيتقري من السوفوس — لو مش معروف يفضل لسه": "read from the firewall - stays not yet if unknown",
@@ -973,6 +974,10 @@ var LM_T = {
   "svc.pillService": ["شغالة كخدمة", "running as a service"],
   "svc.pillApp": ["بتشتغل كبرنامج", "running as an app"],
   "svc.pillNone": ["مش متسجلة كخدمة", "not registered as a service"],
+  // v1.9.6: شارات قصيرة لصف «تسجيل الخدمة» في القايمة الجانبية — النص الطويل مش بيدخل
+  "svc.badgeService": ["خدمة", "service"],
+  "svc.badgeApp": ["برنامج", "app"],
+  "svc.badgeNone": ["مش متسجلة", "not registered"],
   "svc.pillServiceHint": ["البرنامج شغال كخدمة ويندوز — بيقوم لوحده مع الجهاز", "The program runs as a Windows service - it starts with the machine on its own"],
   "svc.pillAppHint": ["الخدمة متسجلة بس البرنامج شغال كبرنامج دلوقتي — دوس لتشغيلها كخدمة", "The service is registered but the program runs as an app now - click to run it as a service"],
 
