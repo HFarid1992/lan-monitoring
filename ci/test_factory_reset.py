@@ -194,7 +194,15 @@ def main():
         check(st == 200 and val.get("token"), "the app's own restore accepts that backup (%s %s)" % (st, val.get("error")))
 
         # ---- 4. delete all data needs the typed word
-        st, res = c.j("/api/reset/factory", {"scopes": {k: True for k in ("devices", "lines", "incidents", "line_events", "readings", "alerts", "telegram", "snmp", "syslog", "lan")},
+        # v1.9.7: الليستة بتيجي من /api/state (factory_items) — لو كبرت في إصدار
+        # جاي، الاختبار بيفضل بيجرّب «كل الداتا» فعلاً بدل ما يجرّب نصها.
+        st, state = c.j("/api/state")
+        ALL_ITEMS = state.get("factory_items") or [
+            "devices", "lines", "lan", "incidents", "line_events", "readings", "activity",
+            "applog", "monitoring", "netcheck", "alerts", "telegram", "syslog", "snmp",
+            "appearance", "branding", "autobackup", "users", "tls"]
+        check(len(ALL_ITEMS) >= 10, "the app reports the factory reset items (%d)" % len(ALL_ITEMS))
+        st, res = c.j("/api/reset/factory", {"scopes": {k: True for k in ALL_ITEMS},
                                              "confirm": "yes", "backup": True})
         check(st == 400 and res.get("needs_typed_confirm"),
               "delete all data without the typed word is refused (%s %s)" % (st, res.get("error")))
@@ -216,10 +224,10 @@ def main():
 
         # ---- 6. delete all data with RESTORE
         before = len(backups())
-        st, res = c.j("/api/reset/factory", {"scopes": {k: True for k in ("devices", "lines", "incidents", "line_events", "readings", "alerts", "telegram", "snmp", "syslog", "lan")},
+        st, res = c.j("/api/reset/factory", {"scopes": {k: True for k in ALL_ITEMS},
                                              "confirm": "RESTORE", "backup": True})
-        check(st == 200 and res.get("ok") and res.get("all"), "delete all data with the typed word succeeds")
-        check(sorted(res.get("wiped") or []) == sorted(("devices", "lines", "incidents", "line_events", "readings", "alerts", "telegram", "snmp", "syslog", "lan")),
+        check(st == 200 and res.get("ok") and res.get("all"), "delete all data with the typed word succeeds (%s)" % (res.get("error") or res.get("wiped")))
+        check(sorted(res.get("wiped") or []) == sorted(ALL_ITEMS),
               "every scope is named as wiped (%s)" % res.get("wiped"))
         st, state = c.j("/api/state")
         check((state.get("settings") or {}).get("interval") == 30, "the settings are back to their defaults")

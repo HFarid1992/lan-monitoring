@@ -7917,6 +7917,9 @@ class Store:
                        "windows": os.name == "nt"},
             "settings": self.public_settings(),
             "schedules": self.schedules_public(),
+            # v1.9.7: بنود التفريغ بتيجي من السيرفر، فالواجهة والاختبارات بيعرفوا
+            # «كل الداتا» من غير ما يكتبوا الليستة بإيدهم.
+            "factory_items": list(FACTORY_ITEMS),
             "hosts": hosts,
             "server_time": now,
             "monitor": {

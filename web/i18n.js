@@ -808,7 +808,7 @@ var LM_AR_EN = {
   "🗓️ نسخة لوحدها (كل يوم أو كل أسبوع)": "🗓️ A backup on its own (daily or weekly)",
   "🛰️ خطوط الإنترنت — SNMP من الفايروول": "🛰️ Internet lines — SNMP from the firewall",
   "🪟 البدء مع ويندوز": "🪟 Start with Windows",
-  "علّم على اللي عايز تفرّغه. مفيش حاجة بتتمسح غير اللي عليه علامة، والباسورد والحسابات مش بيتلمسوا.": "Tick what you want wiped. Nothing is deleted unless it is ticked, and the password and the accounts are never touched.",
+  "علّم على اللي عايز تفرّغه. مفيش حاجة بتتمسح غير اللي عليه علامة، وحسابك انت والباسورد بتاعه بيفضلوا زي ما هم.": "Tick what you want wiped. Nothing is deleted unless it is ticked, and your own account and its password stay as they are.",
   "امسح اللي عليه علامة": "Wipe what is ticked",
 };
 
