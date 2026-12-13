@@ -353,16 +353,32 @@ store.hosts = [{"id": "h1", "name": "Host"}]
 store.incidents = [{"id": "i1"}]
 store.history = {"h1": [{"at": 1}]}
 store.rollup = {"h1": [{"at": 1}]}
-check(app.FACTORY_ITEMS == ("devices", "lines", "incidents", "line_events", "readings", "settings"),
-      "the wipe tree is the five items plus the optional settings (%s)" % (app.FACTORY_ITEMS,))
+check(app.FACTORY_ITEMS == ("devices", "lines", "incidents", "line_events", "readings",
+                            "snmp", "syslog", "telegram", "lan", "netcheck"),
+      "the wipe tree is five data items plus five optional settings items (%s)" % (app.FACTORY_ITEMS,))
 store.settings = dict(app.DEFAULT_SETTINGS)
 store.settings.update({"snmp_host": "192.0.2.1", "tg_token": "t", "lang": "en"})
 store.users = [{"username": "admin", "hash": "h", "sensitive": True, "edit": True}]
-store.wipe(["settings"])
-check(store.settings.get("snmp_host") == "" and store.settings.get("tg_token") == "",
-      "wiping the settings clears SNMP and Telegram")
-check(store.settings.get("lang") == app.DEFAULT_SETTINGS["lang"], "and the language goes back to the default")
-check(len(store.users) == 1, "the accounts survive the settings wipe")
+store.wipe(["snmp"])
+check(store.settings.get("snmp_host") == "", "wiping the SNMP item clears the Sophos host")
+check(store.settings.get("tg_token") == "t", "and the Telegram token is left alone")
+store.settings["tg_token"] = "t"
+store.wipe(["telegram"])
+check(store.settings.get("tg_token") == "", "wiping the Telegram item clears the token")
+check(store.settings.get("lang") == "en", "and the language is left alone")
+store.settings["lang"] = "en"
+store.wipe(["lan"])
+check(store.settings.get("lang") == "en", "the language is not a wipe item any more")
+check(store.settings.get("syslog_port") == app.DEFAULT_SETTINGS["syslog_port"], "and the syslog port stays")
+store.settings["allow_lan"] = True
+store.settings["net_ping_target"] = "192.0.2.9"
+store.wipe(["lan"])
+check(store.settings.get("allow_lan") == app.DEFAULT_SETTINGS["allow_lan"], "wiping the network access item resets allow_lan")
+check(store.settings.get("net_ping_target") == "192.0.2.9", "and the internet check keeps its own target")
+store.wipe(["netcheck"])
+check(store.settings.get("net_ping_target") == app.DEFAULT_SETTINGS["net_ping_target"],
+      "wiping the internet check item resets its ping target")
+check(len(store.users) == 1, "the accounts survive every settings wipe")
 store.wipe(["lines"])
 check(store.wan["lines"] == [] and store.wan["sophos"] == {},
       "wiping the lines also drops the captured gateway names")
@@ -380,7 +396,8 @@ check(store.incidents, "and leaves the incidents")
 store.hosts = [{"id": "h1"}]
 store.wipe(["devices"])
 check(store.hosts == [], "wiping the devices empties the device list")
-check(app.factory_items_wanted(["settings"]) == ["settings"], "the settings item is optional and real")
+check(app.factory_items_wanted(["snmp", "netcheck"]) == ["snmp", "netcheck"],
+      "the settings items are optional and real")
 check(not app.factory_items_wanted(["activity", "program_log"]),
       "the activity and program logs are not wipe items any more")
 

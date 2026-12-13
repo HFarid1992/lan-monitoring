@@ -127,6 +127,26 @@ def _resolve_data_dir():
 
 
 DATA_DIR = _resolve_data_dir()
+
+# v1.8.7: من إمتى والسيرفر شغال (بيتعرض في الشريط العلوي)
+PROCESS_START = time.time()
+
+
+def display_path(path):
+    """مسار مقروء للمستخدم: %APPDATA%\LanMonitoring بدل المسار الكامل على ويندوز."""
+    if not path:
+        return ""
+    appdata = os.environ.get("APPDATA") or ""
+    if appdata:
+        low, base = path.replace("/", "\\").lower(), appdata.replace("/", "\\").lower()
+        if low == base:
+            return "%APPDATA%"
+        if low.startswith(base + "\\"):
+            return "%APPDATA%\\" + path.replace("/", "\\")[len(appdata):].lstrip("\\")
+        return ""
+    # v1.8.7: مش ويندوز؟ منعرضش مسار نظام خام للمستخدم؛ الواجهة بتقول «فولدر backups».
+    return ""
+
 try:
     os.makedirs(DATA_DIR, exist_ok=True)
 except Exception:
@@ -6661,9 +6681,11 @@ class Store:
             return bool(self.users)
 
     def wipe(self, items):
-        """v1.8.7: بيمسح البنود الخمسة المختارة بالظبط، وكل بند على حاجته هو بس.
+        """v1.8.7: بيفرّغ البنود المختارة بالظبط، وكل بند على حاجته هو بس.
 
-        الإعدادات (SNMP وتليجرام واللغة) والحسابات بره المسح خالص.
+        الإعدادات خمسة بنود (SNMP ورسائل السوفوس وتليجرام والوصول من الشبكة
+        وفحص الإنترنت)، والشهادة (tls) بره التفريغ،
+        والحسابات (users.json) بره التفريغ خالص.
         """
         wanted = set(factory_items_wanted(items))
         with self.lock:
@@ -6696,32 +6718,22 @@ class Store:
                 self._rollup_dirty = True
                 self.save_history()
                 self.save_rollup()
-            if "settings" in wanted:
-                # SNMP وتليجرام واللغة والقيم. الباسورد والحسابات بره التفريغ.
-                auth = self.settings.get("auth")
-                self.settings = dict(DEFAULT_SETTINGS)
-                if auth:
-                    self.settings["auth"] = auth
-                self.digest = {"last_sent": None, "attempts": 0, "attempt_date": None,
-                               "last_attempt_at": None, "last_error": None}
-                self.autobackup = {"last_run": None, "attempts": 0, "attempt_date": None,
-                                   "last_attempt_at": None, "last_error": None,
-                                   "dir": "", "created": [], "last_name": None}
-                self.tg_last = None
+            # v1.8.7: الإعدادات خمسة بنود، كل بند بيرجّع مفاتيحه هو بس للافتراضي.
+            # الباسورد والحسابات بره التفريغ.
+            if any(name in wanted for name in SETTINGS_SCOPES):
+                for name in SETTINGS_SCOPES:
+                    if name not in wanted:
+                        continue
+                    for key in SETTINGS_GROUP_KEYS.get(name, ()):
+                        self.settings[key] = DEFAULT_SETTINGS[key]
+                if "telegram" in wanted:
+                    self.digest = {"last_sent": None, "attempts": 0, "attempt_date": None,
+                                   "last_attempt_at": None, "last_error": None}
+                    self.tg_last = None
+                    self.save_digest()
                 self.save_settings()
-                self.save_digest()
-                self.save_autobackup()
-        if "settings" in wanted:
-            # الشهادة بتترجع لوحدها أول تشغيل بعد التفريغ
-            try:
-                folder = os.path.join(DATA_DIR, "tls")
-                for name in os.listdir(folder):
-                    try:
-                        os.remove(os.path.join(folder, name))
-                    except OSError:
-                        pass
-            except OSError:
-                pass
+        # v1.8.7: الشهادة (tls) بره التفريغ خالص — بترجع لوحدها وليست إعداد
+        # بيعيد المستخدم ضبطه.
         return [name for name in FACTORY_ITEMS if name in wanted]
 
     def set_user_name(self, name):
@@ -7313,6 +7325,10 @@ class Store:
             "version": APP_VERSION,
             # v1.7.1: مكان البيانات نفسه، عشان يبان في الإعدادات من غير ما يتخمّن.
             "data_dir": DATA_DIR,
+            "backup_dir_label": display_path(os.path.join(DATA_DIR, "backups")),
+            "server": {"started_at": PROCESS_START, "now": time.time(),
+                       "service": bool(SERVICE_RUNTIME.get("running")),
+                       "windows": os.name == "nt"},
             "settings": self.public_settings(),
             "schedules": self.schedules_public(),
             "hosts": hosts,
@@ -11016,10 +11032,32 @@ def factory_backup_write():
     return path
 
 
-# v1.8.7: خمسة بنود بس، بالأسماء اللي المستخدم حددها. الإعدادات والحسابات
-# بره المسح خالص.
-FACTORY_SCOPES = ("devices", "lines", "incidents", "line_events", "readings", "settings")
+# v1.8.7: خمسة بنود للبيانات، وخمسة اختيارية للإعدادات، كل واحد لوحده.
+# الباسورد والحسابات (users.json) بره التفريغ خالص.
+FACTORY_SCOPES = ("devices", "lines", "incidents", "line_events", "readings",
+                  "snmp", "syslog", "telegram", "lan", "netcheck")
 FACTORY_ITEMS = FACTORY_SCOPES
+SETTINGS_SCOPES = ("snmp", "syslog", "telegram", "lan", "netcheck")
+
+
+def _settings_group_keys():
+    """مفاتيح الإعدادات مقسومة على البنود الأربعة، من DEFAULT_SETTINGS نفسه."""
+    groups = {name: [] for name in SETTINGS_SCOPES}
+    for key in DEFAULT_SETTINGS:
+        if key.startswith("snmp_") or key == "wan_err_pct":
+            groups["snmp"].append(key)
+        elif key.startswith("syslog_"):
+            groups["syslog"].append(key)
+        elif key.startswith("tg_"):
+            groups["telegram"].append(key)
+        elif key == "allow_lan":
+            groups["lan"].append(key)
+        elif key.startswith("net_"):
+            groups["netcheck"].append(key)
+    return groups
+
+
+SETTINGS_GROUP_KEYS = _settings_group_keys()
 
 
 def factory_items_wanted(items):
@@ -11065,6 +11103,7 @@ def factory_reset(scopes, confirm="", take_backup=True):
     done = STORE.wipe(wanted)
     app_log("reset", "wiped %s (backup: %s)" % (", ".join(done) or "nothing", backup_path or "skipped by the user"))
     return {"ok": True, "wiped": done, "all": everything, "backup": backup_path,
+            "backup_label": display_path(backup_path),
             "backup_files": os.path.dirname(backup_path) if backup_path else "",
             "took_backup": bool(backup_path), "data_dir": DATA_DIR}
 

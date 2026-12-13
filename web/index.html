@@ -769,6 +769,18 @@
   .hlive i{width:5px;height:5px;border-radius:50%;background:var(--accent);animation:pulse 2s infinite}
   .hlive.off{color:var(--muted2);background:var(--panel2);border-color:var(--line2)}
   .hlive.off i{background:var(--muted2);animation:none}
+  /* v1.8.7: مؤشر حالة السيرفر */
+  .hlive.click{cursor:pointer;user-select:none}
+  .hlive.bad{color:#ffd9d9;background:#4a1717;border-color:#7d2626}
+  .hlive.bad i{background:#ff5d5d;animation:none}
+  .hsrv-pop{
+    position:fixed;top:44px;inset-inline-end:14px;z-index:90;min-width:230px;
+    background:var(--panel);border:1px solid var(--line);border-radius:10px;
+    padding:9px 12px;font-size:12px;line-height:1.85;
+    box-shadow:0 12px 34px rgba(0,0,0,.38);
+  }
+  .hsrv-pop b{font-weight:700}
+  .hsrv-pop .muted{color:var(--muted2)}
 
   .hseg{display:inline-flex;align-items:center;background:var(--panel3);border:1px solid var(--line);
     border-radius:var(--radius-xs);padding:1px;gap:1px;flex:0 0 auto}
@@ -1280,6 +1292,8 @@ setTimeout(function(){
     <div class="hspacer"></div>
     <div class="hclock"><span class="hc-time" id="hClock">--:--:--</span><span class="hc-sub" id="hSub">فحص كل 30 ث</span></div>
     <div class="hlive" id="live"><i></i><span id="liveText">مباشر</span></div>
+    <div class="hlive click" id="srv" role="button" tabindex="0" aria-label="حالة السيرفر"><i></i><span id="srvText">السيرفر شغال</span></div>
+    <div class="hsrv-pop hidden" id="srvPop"></div>
     <div class="hseg" id="hTheme" role="group">
       <button type="button" data-theme-set="dark" title="الوضع الغامق" aria-label="الوضع الغامق">☾</button>
       <button type="button" data-theme-set="light" title="الوضع الفاتح" aria-label="الوضع الفاتح">☀</button>
@@ -5001,6 +5015,63 @@ setTimeout(function(){
     if(txt) txt.textContent = ok ? T("k231") : T("k232");
   }
 
+  // v1.8.7: مؤشر حالة السيرفر. بيتغيّر لوحده: كل رد ناجح من /api/state بيخضّر،
+  // ولو السيرفر بطل يرد (فشل الفحص أو مرت ٣٠ ثانية من غير رد) بيحمّر.
+  var __srvSeen = 0, __srvInfo = null, __srvDownAt = 0;
+  function srvClock(sec){
+    try{
+      var d = new Date(sec * 1000);
+      return d.toLocaleTimeString(LANG === "ar" ? "ar-EG" : "en-GB", {hour:"2-digit", minute:"2-digit"});
+    }catch(e){ return ""; }
+  }
+  function srvPaint(ok){
+    var box = $("srv");
+    if(!box) return;
+    box.classList.toggle("bad", !ok);
+    var txt = $("srvText");
+    if(txt) txt.textContent = ok ? T("srv.up") : T("srv.down");
+    var pop = $("srvPop");
+    if(pop && !pop.classList.contains("hidden")) srvFill();
+  }
+  function srvOk(info){
+    __srvSeen = Date.now();
+    __srvDownAt = 0;
+    if(info) __srvInfo = info;
+    srvPaint(true);
+  }
+  function srvDown(){
+    if(!__srvDownAt) __srvDownAt = Date.now();
+    srvPaint(false);
+  }
+  function srvFill(){
+    var pop = $("srvPop");
+    if(!pop) return;
+    var up = !__srvDownAt;
+    var info = __srvInfo || {};
+    var lines = [];
+    lines.push('<b>' + esc(up ? T("srv.up") : T("srv.down")) + '</b>');
+    if(info.windows === false){
+      lines.push('<span class="muted">' + esc(T("srv.notWin")) + '</span>');
+    } else {
+      lines.push(esc(info.service ? T("srv.asService") : T("srv.asApp")));
+    }
+    if(up && info.started_at){
+      var mins = Math.max(0, Math.round((info.now || 0) - info.started_at));
+      var span = mins >= 60 ? T("srv.hours", {h: Math.floor(mins / 60), m: mins % 60}) : T("srv.mins", {n: mins});
+      lines.push(esc(T("srv.since", {time: srvClock(info.started_at), span: span})));
+    } else if(!up){
+      lines.push(esc(T("srv.downSince", {time: srvClock(__srvDownAt / 1000)})));
+    }
+    pop.innerHTML = lines.join("<br>");
+  }
+  function srvToggle(force){
+    var pop = $("srvPop");
+    if(!pop) return;
+    var show = (typeof force === "boolean") ? force : pop.classList.contains("hidden");
+    if(show){ srvFill(); pop.classList.remove("hidden"); }
+    else pop.classList.add("hidden");
+  }
+
   function toast(text, ok, kind){
     var box = $("toasts");
     var el = document.createElement("div");
@@ -5041,6 +5112,7 @@ setTimeout(function(){
           if(!__updStarted){ __updStarted = true; setTimeout(function(){ checkUpdate(false); }, 1500); }
           langApplied = true;
         }
+        srvOk(state.server);
         if(state.user) applyPermissions(state.user);
         if(state.settings) brandBadge(state.settings.brand_name);
         if(res[1]) incidents = res[1];
@@ -5050,7 +5122,7 @@ setTimeout(function(){
         setRefreshTimes();
         if(!hashApplied){ hashApplied = true; applyHash(); }
       })
-      .catch(function(){ setLive(false); });
+      .catch(function(){ setLive(false); srvDown(); });
   }
 
   // ---------- مودال الجهاز ----------
@@ -5136,8 +5208,10 @@ setTimeout(function(){
   // ---------- v1.7.2: استرجاع إعدادات المصنع ----------
   var FACTORY_WORD = "RESTORE";
   function facBackupFolder(){
-    var dir = (state && state.data_dir) || "";
-    return dir ? dir + "\\backups" : T("k244");
+    // v1.8.7: المسار الحقيقي على جهاز المستخدم (%APPDATA%\LanMonitoring\backups)،
+    // ومن غير مسار نظام خام: «فولدر backups جوّه فولدر بيانات الأداة».
+    if(state && state.backup_dir_label) return state.backup_dir_label;
+    return T("k244");
   }
   function facTicked(){
     return FAC_ITEMS.filter(function(id){ return $(id) && $(id).checked; });
@@ -5149,8 +5223,34 @@ setTimeout(function(){
     ["incidents", "fac.i.incidents"],
     ["line_events", "fac.i.lineEvents"],
     ["readings", "fac.i.readings"],
-    ["settings", "fac.i.settings"]
+    ["snmp", "fac.i.snmp"],
+    ["syslog", "fac.i.syslog"],
+    ["telegram", "fac.i.telegram"],
+    ["lan", "fac.i.lan"],
+    ["netcheck", "fac.i.netcheck"]
   ];
+  var FAC_SETTINGS_ITEMS = ["fac_snmp", "fac_syslog", "fac_telegram", "fac_lan", "fac_netcheck"];
+  // v1.8.7: ترتيب بنود الإعدادات بيتبع ترتيب أقسامها في قايمة الإعدادات
+  // (#setList .setrow[data-set]) — مش ترتيب مكتوب بإيد.
+  var FAC_SECTION = { snmp: "lines", syslog: "syslog", telegram: "telegram",
+                      netcheck: "net", lan: "network" };
+  function facOrderTree(tree){
+    var order = [];
+    try{
+      var rows = document.querySelectorAll("#setList .setrow[data-set]");
+      for(var i = 0; i < rows.length; i++) order.push(rows[i].getAttribute("data-set"));
+    }catch(e){}
+    var base = [], settings = [];
+    tree.forEach(function(it){ (FAC_SECTION[it[0]] ? settings : base).push(it); });
+    settings.sort(function(a, b){
+      var ia = order.indexOf(FAC_SECTION[a[0]]), ib = order.indexOf(FAC_SECTION[b[0]]);
+      if(ia < 0) ia = 999;
+      if(ib < 0) ib = 999;
+      return ia - ib;
+    });
+    return base.concat(settings);
+  }
+  FAC_TREE = facOrderTree(FAC_TREE);
   var FAC_ITEMS = FAC_TREE.map(function(it){ return "fac_" + it[0]; });
   function facRenderTree(){
     var box = $("facTree");
@@ -5200,7 +5300,8 @@ setTimeout(function(){
         ? T("k245")
         : T("k246");
     }
-    if($("fac_settings") && $("fac_settings").checked && help){
+    var anySettings = FAC_SETTINGS_ITEMS.some(function(id){ return $(id) && $(id).checked; });
+    if(anySettings && help){
       help.textContent = T("fac.settingsWarn");
       help.classList.add("warn");
       help.classList.remove("hidden");
@@ -5263,7 +5364,7 @@ setTimeout(function(){
         // v1.8.6: نتيجة المسح تفضل مقروءة، مش تختفي في نص ثانية
         if(err){
           err.textContent = res.d.took_backup
-            ? T("fac.wipedBackup", {what: done, dir: res.d.backup})
+            ? T("fac.wipedBackup", {what: done, dir: res.d.backup_label || T("k244")})
             : T("fac.wiped", {what: done});
           err.classList.remove("hidden");
           err.style.color = "";
@@ -5271,7 +5372,7 @@ setTimeout(function(){
         var goBtn2 = $("facGo");
         if(goBtn2){ goBtn2.disabled = false; goBtn2.textContent = everything ? T("k245") : T("k246"); }
         toast((res.d.took_backup
-          ? T("fac.wipedBackup", {what: done, dir: res.d.backup})
+          ? T("fac.wipedBackup", {what: done, dir: res.d.backup_label || T("k244")})
           : T("fac.wiped", {what: done})), true, "info");
         setTimeout(function(){ $("facModal").classList.add("hidden"); location.reload(); }, 4200);
       })
@@ -8380,6 +8481,20 @@ setTimeout(function(){
   tick();
   if(!location.hash && !location.search) switchTab("home");
   setInterval(tick, 1000);
+  setInterval(function(){ if(__srvSeen && (Date.now() - __srvSeen) > 30000) srvDown(); }, 5000);
+  (function(){
+    var box = $("srv");
+    if(box){
+      box.addEventListener("click", function(e){ e.stopPropagation(); srvToggle(); });
+      box.addEventListener("keydown", function(e){
+        if(e.key === "Enter" || e.key === " "){ e.preventDefault(); srvToggle(); }
+      });
+    }
+    document.addEventListener("click", function(e){
+      var pop = $("srvPop");
+      if(pop && !pop.classList.contains("hidden") && !(e.target.closest && e.target.closest("#srvPop"))) srvToggle(false);
+    });
+  })();
   load();
   setInterval(load, REFRESH_MS);
 })();
