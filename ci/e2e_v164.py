@@ -102,7 +102,10 @@ os.makedirs(BACKUPS, exist_ok=True)
 # منفذ مقفول على نفس الجهاز: الفحص بيفشل بسرعة، فالجهاز بيبقى واقع في أول دورة
 json.dump([{"id": "h-1", "name": "Paused Device", "target": "127.0.0.1", "kind": "tcp", "port": 9}],
           open(os.path.join(DATA, "hosts.json"), "w"))
-json.dump({"interval": 5, "slow_ms": 300, "brand_name": "EVAS", "tg_enabled": False},
+# v1.9.7: عتبة الانقطاع الافتراضية بقت فحصين، والاختبار ده عن الوقفة المؤقتة
+# مش عن العتبة — فبنسجّلها 1 عشان الانقطاع يفتح في أول فحص فاشل.
+json.dump({"interval": 5, "slow_ms": 300, "brand_name": "EVAS", "tg_enabled": False,
+           "incident_fails": 1},
           open(os.path.join(DATA, "settings.json"), "w"))
 
 start()
