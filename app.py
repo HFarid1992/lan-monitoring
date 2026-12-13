@@ -171,7 +171,7 @@ def _peek_setting(key, default=None):
         pass
     return default
 
-APP_VERSION = "1.8.8"
+APP_VERSION = "1.8.9"
 
 # --------------------------------------------------------------------------
 # الترجمة — عربي (افتراضي) وإنجليزي

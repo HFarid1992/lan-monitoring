@@ -119,6 +119,8 @@ NEUTRAL_WORDS = [
     "AAH", "Mbps", "min", "max", "services.msc", "msc", "Startup", "Chat ID",
     "crt", "pem", "der", "Backups", "https", "http", "README", "readme",
     "PowerShell", "Run with PowerShell", "powershell", "ps1",
+    # v1.8.9: اسم قسم النسخ الاحتياطي بيظهر «Backup» بالحروف اللاتينية في اللغتين
+    "Backup",
 ]
 
 
@@ -395,7 +397,8 @@ def main():
         # ---- Backup & Restore, and the factory default action inside it
         cdp.js("document.querySelector('#setBack').click()")
         time.sleep(0.6)
-        cdp.js("document.querySelector('[data-set=\"backup\"]').click()")
+        # v1.8.9: قسم النسخ بقى أربع بنود — بنفتح «نسخة احتياطية يدوية» وبنفحص القسم كله
+        cdp.js("document.querySelector('[data-set=\"backup.manual\"]').click()")
         time.sleep(0.8)
         # v1.7.3: القسم بيكمل رسمه بعد ما يتفتح، ولو الصورة اتاخدت قبل كده بتطلع
         # فاضية (خصوصًا في العربي، اللوحة بتقف على اليمين وبتفضل ضيقة).
@@ -406,7 +409,10 @@ def main():
         report["backup_section"] = cdp.audit()
         report["backup_section_text"] = cdp.js("document.querySelector('[data-sec=\"backup\"]').innerText")
         shot(cdp, os.path.join(args.out, "settings-backup.png"))
-        shot(cdp, os.path.join(args.out, "settings-wipe-zone.png"), ".wipe-zone")
+        # v1.8.9: شاشة إعادة ضبط المصنع بقت لوحدها
+        cdp.js("document.querySelector('[data-set=\"backup.factory\"]').click()")
+        time.sleep(0.8)
+        report["factory_section"] = cdp.audit()
 
         # ---- v1.7.3: the automatic backup password box. بنفتح المفتاح عشان
         # الخانتين يبانوا، وبنصوّرهم، وبنفشل لو النص فضل عربي في واجهة إنجليزي.

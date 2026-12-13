@@ -1381,7 +1381,7 @@ setTimeout(function(){
         <nav class="snav">
           <button class="tab" id="updBtn" type="button" title="التحديث">
             <span class="ticon">⬇</span>
-            <span class="tlabel" id="updLabel" data-nt="1">الإصدار 1.8.8</span>
+            <span class="tlabel" id="updLabel" data-nt="1">الإصدار 1.8.9</span>
             <b class="tcnt upd-new hidden" id="updBadge" data-nt="1">1.5.6</b>
           </button>
         </nav>
@@ -1829,7 +1829,7 @@ setTimeout(function(){
 
   <footer class="foot">
     الأداة بتفحص من الجهاز اللي شغالة عليه. لو الأجهزة في شبكة الشركة، شغّلها من جهاز جوّه نفس الشبكة.<br>
-    الإصدار 1.8.8<br>
+    الإصدار 1.8.9<br>
     البيانات محفوظة في <span class="mono">hosts.json</span> وسجل الانقطاعات في <span class="mono">incidents.json</span> وخطوط الإنترنت في <span class="mono">wan.json</span> — الصفحة بتحدّث نفسها كل 5 ثواني.
   </footer>
     </main>
@@ -1956,10 +1956,25 @@ setTimeout(function(){
           </button>
         </div>
       </div>
-      <button class="setrow" type="button" data-set="backup">
-        <span class="sicon">🗄️</span><span class="sname">نسخة احتياطية واستعادة</span>
-        <b class="sstate" data-for="backup" data-nt="1"></b><span class="sarrow">›</span>
-      </button>
+      <div class="setgroup" data-group="backup">
+        <button class="setgroup-head" type="button" data-group-toggle="backup">
+          <span class="sicon">🗄️</span><span class="sname">Backup</span><span class="sarrow">▾</span>
+        </button>
+        <div class="setgroup-body">
+          <button class="setrow" type="button" data-set="backup.manual">
+            <span class="sicon">💾</span><span class="sname">نسخة احتياطية يدوية</span><span class="sarrow">›</span>
+          </button>
+          <button class="setrow" type="button" data-set="backup.auto">
+            <span class="sicon">🗓️</span><span class="sname">نسخة احتياطية تلقائية</span><span class="sarrow">›</span>
+          </button>
+          <button class="setrow" type="button" data-set="backup.restore">
+            <span class="sicon">♻️</span><span class="sname">استعادة</span><span class="sarrow">›</span>
+          </button>
+          <button class="setrow" type="button" data-set="backup.factory">
+            <span class="sicon">⚠️</span><span class="sname">إعادة ضبط المصنع</span><span class="sarrow">›</span>
+          </button>
+        </div>
+      </div>
       <button class="setrow" type="button" data-set="users" id="setUsersRow">
         <span class="sicon">👥</span><span class="sname">المستخدمون</span>
         <b class="sstate" data-for="users" data-nt="1"></b><span class="sarrow">›</span>
@@ -2254,8 +2269,8 @@ setTimeout(function(){
       </div>
 
 
-      <div class="tg-box" data-sec="backup">
-        <div class="tg-title">🗄️ نسخة احتياطية</div>
+      <div class="tg-box" data-sec="backup" data-sub="manual">
+        <div class="tg-title">🗄️ نسخة احتياطية يدوية</div>
         <div class="help">النسخة بتشمل الأجهزة والإعدادات وخطوط الإنترنت وسجل الانقطاعات. تقدر تنقلها لأي جهاز تاني بنفس الإصدار أو أحدث.</div>
         <div class="field" style="margin-top:8px">
           <button class="btn" type="button" id="bkExportBtn">تصدير نسخة احتياطية</button>
@@ -2263,22 +2278,25 @@ setTimeout(function(){
       </div>
 
       <!-- v1.7.2: قسم الاستعادة لوحده، والمسح الكامل بعيد عن أي حاجة بتتستخدم كل يوم -->
-      <div class="tg-box" data-sec="backup">
+      <div class="tg-box" data-sec="backup" data-sub="restore">
         <div class="tg-title">♻️ استعادة</div>
         <div class="help">من ملف نسخة احتياطية: الملف بيتفحص الأول، وبيبان لك إيه اللي هيتغيّر وإيه اللي هيفضل زي ما هو، ومفيش حاجة بتتكتب قبل ما تأكد.</div>
         <div class="field" style="margin-top:8px">
           <button class="btn" type="button" id="bkImportBtn">استعادة من ملف</button>
         </div>
-        <div class="wipe-zone">
-          <div class="wipe-title">⚠️ استرجاع إعدادات المصنع</div>
-          <div class="help">بيمسح اللي تختاره من الأجهزة والسجلات وخطوط الإنترنت والإعدادات. الباسورد مش بيتلمس، ولو مش هياخد نسخة احتياطية الأول البيانات دي مش هترجع تاني.</div>
-          <button class="btn wipe" type="button" id="facBtn">استرجاع إعدادات المصنع</button>
+      </div>
+
+      <div class="tg-box" data-sec="backup" data-sub="factory">
+        <div class="tg-title">⚠️ إعادة ضبط المصنع</div>
+        <div class="help">بيفرّغ اللي تختاره من الأجهزة والسجلات وخطوط الإنترنت والإعدادات. الباسورد مش بيتلمس، ولو مش هياخد نسخة احتياطية الأول البيانات دي مش هترجع تاني.</div>
+        <div class="field" style="margin-top:8px">
+          <button class="btn wipe" type="button" id="facBtn">تفريغ البيانات</button>
         </div>
       </div>
 
       <!-- v1.6.4: نسخة أسبوعية لوحدها -->
-      <div class="tg-box" data-sec="backup">
-        <div class="tg-title">🗓️ نسخة لوحدها (كل يوم أو كل أسبوع)</div>
+      <div class="tg-box" data-sec="backup" data-sub="auto">
+        <div class="tg-title">🗓️ نسخة تلقائية (كل يوم أو كل أسبوع)</div>
         <div class="field">
           <label class="switch"><input type="checkbox" id="sAutoBackup"><span>خد نسخة لوحدها في الميعاد</span></label>
           <div class="help">بتتكتب في الفولدر اللي تختاره بنفس اسم ملف التصدير اليدوي، وبتشيل الأقدم منها بس — أي ملف تاني في الفولدر مش بيتلمس.</div>
@@ -5415,7 +5433,9 @@ setTimeout(function(){
   }
   function facDoReset(){
     // v1.8.6: السيرفر كان بياخد مفاتيح القاموس كلها فالمسح الجزئي يبقى «كل الداتا»
-    var scopes = facTicked(), ticked = facTicked();
+    // v1.8.9: كان بيتبعت الـid كامل (fac_lines) والسيرفر ميعرفوش، فالتنفيذ كان
+    // بيقول «مفيش حاجة مختارة» والمفاتيح متعلّمة. بنبعت أسماء البنود زي ما هي.
+    var scopes = facScopes(), ticked = facTicked();
     if(!ticked.length) return;
     var everything = ticked.length === FAC_ITEMS.length;
     var typed = ($("facType").value || "").trim();
@@ -6197,6 +6217,9 @@ setTimeout(function(){
     var form = $("setForm");
     if(!form) return;
     if($("setModal")) $("setModal").classList.toggle("wide", key === "users");
+    // v1.8.9: قسم «نسخة احتياطية واستعادة» بقى أربع بنود، كل واحد بيفتح صندوقه
+    var origKey = key, sub = "";
+    if(key.indexOf("backup.") === 0){ sub = key.slice(7); key = "backup"; }
     if($("setFoot")) $("setFoot").classList.toggle("hidden", key === "users");
     if(key === "users"){
       if(!canSensitive() && !canChangeOwnPassword()) return;
@@ -6223,7 +6246,14 @@ setTimeout(function(){
     for(var i = 0; i < blocks.length; i++){
       blocks[i].classList.toggle("hidden", blocks[i].getAttribute("data-sec") !== key);
     }
-    var row = document.querySelector('.setrow[data-set="' + key + '"]');
+    if(sub){
+      for(var j = 0; j < blocks.length; j++){
+        if(blocks[j].getAttribute("data-sec") === "backup"){
+          blocks[j].classList.toggle("hidden", blocks[j].getAttribute("data-sub") !== sub);
+        }
+      }
+    }
+    var row = document.querySelector('.setrow[data-set="' + origKey + '"]');
     if($("setTitle")) $("setTitle").textContent = row ? row.querySelector(".sname").textContent : "الإعدادات";
     if($("setBack")) $("setBack").classList.remove("hidden");
     var m = document.querySelector("#setModal .modal");

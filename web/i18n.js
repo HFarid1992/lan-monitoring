@@ -7,6 +7,17 @@
  * مفيش نص ظاهر بيتكتب في الكود على طول: ci/test_strings.py بيفشل لو حصل.
  */
 var LM_AR_EN = {
+  "نسخة احتياطية يدوية": "A manual backup",
+  "نسخة احتياطية تلقائية": "An automatic backup",
+  "استعادة": "Restore",
+  "إعادة ضبط المصنع": "Reset to factory settings",
+  "Backup": "النسخ الاحتياطي",
+  "نسخة تلقائية (كل يوم أو كل أسبوع)": "Automatic backup (daily or weekly)",
+  "🗄️ نسخة احتياطية يدوية": "🗄️ A manual backup",
+  "🗓️ نسخة تلقائية (كل يوم أو كل أسبوع)": "🗓️ Automatic backup (daily or weekly)",
+  "⚠️ إعادة ضبط المصنع": "⚠️ Reset to factory settings",
+  "تفريغ البيانات": "Clear the data",
+  "بيفرّغ اللي تختاره من الأجهزة والسجلات وخطوط الإنترنت والإعدادات. الباسورد مش بيتلمس، ولو مش هياخد نسخة احتياطية الأول البيانات دي مش هترجع تاني.": "Clears the items you tick from the devices, the logs, the internet lines and the settings. The password is not touched, and without a backup first this data does not come back.",
   "تعديل الباسورد": "Change the password",
   "تعديل الصلاحيات": "Edit the permissions",
   "إضافة مستخدم": "Add a user",
@@ -321,7 +332,7 @@ var LM_AR_EN = {
   "الأداة بتعمل ping للعنوان ده كل دورة عشان تعرف الراوتر نفسه شغال ولا لأ. بيتحسب لوحده من جيت وي البورت، ولو مفيش جيت وي للبورت بيبقى عنوان الفايروول من الإعدادات، وتقدر تغيّره.": "The tool pings this address every cycle so it knows whether the router itself is up. It fills itself from the port gateway, falls back to the firewall address from the settings when the port has no gateway, and you can change it.",
   "الأداة بتفحص من الجهاز اللي شغالة عليه. لو الأجهزة في شبكة الشركة، شغّلها من جهاز جوّه نفس الشبكة.": "The tool checks from the machine it runs on. If the devices are on the company network, run it from a machine inside that network.",
   "الأرقام مش محدّثة:": "The numbers are not fresh:",
-  "الإصدار 1.8.8": "Version 1.8.8",
+  "الإصدار 1.8.9": "Version 1.8.9",
   "الإعدادات": "Settings",
   "الإعدادات (اللغة والثيم وتليجرام وSNMP)": "Settings (language, theme, Telegram and SNMP)",
   "الإعدادات دي بتتطبق على كل الأجهزة.": "These settings apply to every device.",
@@ -1553,7 +1564,7 @@ var LM_T = {
   "item.settings.net": ["فحص الإنترنت", "internet check"],
   "item.settings.network": ["الوصول من الشبكة", "network access"],
   "item.settings.cert": ["شهادة HTTPS", "HTTPS certificate"],
-  "item.settings.backup": ["نسخة احتياطية واستعادة", "backup and restore"],
+  "item.settings.backup": ["Backup", "Backup"],
   "item.settings.users.change": ["تغيير الباسورد", "change the password"],
   "item.settings.users.manage": ["إدارة المستخدمين", "manage users"],
 
