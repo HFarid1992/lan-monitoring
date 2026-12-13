@@ -171,7 +171,7 @@ def _peek_setting(key, default=None):
         pass
     return default
 
-APP_VERSION = "1.9.2"
+APP_VERSION = "1.9.3"
 
 # --------------------------------------------------------------------------
 # الترجمة — عربي (افتراضي) وإنجليزي
@@ -212,6 +212,7 @@ _I18N_EN = {
     'موقوف مؤقتًا: %s': 'Paused: %s',
     'واقعة دلوقتي: %s': 'Down right now: %s',
     'مفيش جهاز واقع دلوقتي ✅': 'No device is down right now ✅',
+    'مفيش خط واقع دلوقتي ✅': 'No line is down right now ✅',
     'انقطاعات آخر ٢٤ ساعة: %d — إجمالي الوقوع: %s': 'Incidents in the last 24 hours: %d — total downtime: %s',
     'متوسط زمن الاستجابة: %s': 'Average response time: %s',
     'الخطوط: %s': 'Lines: %s',
@@ -961,6 +962,9 @@ def permission_for(method, path):
     # v1.9.2: «قراءة الآن» بتعمل POST على /api/wan وهي بتقرا الحالة بس
     if path == "/api/wan" or path.startswith("/api/wan/poll"):
         write = False
+    # v1.9.3: زرار «تحديث» في كارت الخط بيقرا الخط بس — مش كتابة
+    if path.startswith("/api/wan/lines/") and path.rstrip("/").endswith("/poll"):
+        write = False
     # v1.9.2: صفحة المستخدمين — فتحها وقراءتها متاح لأي حساب معاه «تغيير الباسورد»
     # (عشان يغيّر باسوره)، والسيرفر بيرجّع له نفسه بس. أي تعديل أو إدارة حساب تاني
     # محتاج «إدارة المستخدمين».
@@ -1636,8 +1640,12 @@ def build_digest_text(store, now=None):
         for line in lines:
             status = line.get("status")
             label = t("شغال") if status == "up" else (t("واقع") if status == "down" else t("مفيش قراءة"))
-            states.append("%s: %s" % (line.get("name") or ("#" + str(line.get("ifindex"))), label))
+            states.append("%s: %s" % (wan_display_name(line), label))
         out.append(t("الخطوط: %s") % " · ".join(states))
+        # v1.9.3: طمأنة تحت سطر الخطوط زي سطر الأجهزة — بس لما مفيش خط واقع.
+        # الأساس نفس الحالة اللي السطر فوقه بيعرضها (status)، فمفيش تناقض.
+        if not any(line.get("status") == "down" for line in lines):
+            out.append(t("مفيش خط واقع دلوقتي ✅"))
     else:
         out.append(t("مفيش خطوط مضافة."))
     return "\n".join(out)
@@ -2957,6 +2965,9 @@ IF_ALIAS = "1.3.6.1.2.1.31.1.1.1.18"
 SNMP_TIMEOUT = 1.5
 SNMP_WALK_MAX = 200
 AVG_PACKET_BYTES = 1200.0        # لتقدير نسبة الأخطاء من عدد البايتات
+# v1.9.3: عدادات الواجهات (اللي بتغذي التنزيل/الرفع في الكارت) بتتقرا كل
+# 5 ثواني. البينج وقراءة العناوين والمسارات بتفضل على فاصل snmp_interval.
+WAN_FAST_POLL_S = 5.0
 
 
 # ---- ترميز/فك ترميز BER (ASN.1) ----
@@ -3314,8 +3325,12 @@ def is_internal_iface(item):
     return False
 
 
-def snmp_interfaces(cfg):
-    """بيرجع (list of interfaces, error) من جدول ifTable."""
+def snmp_interfaces(cfg, with_addresses=True):
+    """بيرجع (list of interfaces, error) من جدول ifTable.
+
+    v1.9.3: with_addresses=False بيتخطى جدولي العناوين والمسارات — القراءة
+    السريعة للعدادات مش محتاجة لهم، وبيوفروا وقت وشغل على الفايروول.
+    """
     host = cfg.get("host") or ""
     community = cfg.get("community") or ""
     port = int(cfg.get("port") or 161)
@@ -3403,8 +3418,12 @@ def snmp_interfaces(cfg):
             }
         )
     result.sort(key=lambda item: item["ifindex"])
-    addresses, ip_source = snmp_interface_ips(host, community, port)
-    gateways, gateway_source = snmp_default_gateways(host, community, port)
+    if with_addresses:
+        addresses, ip_source = snmp_interface_ips(host, community, port)
+        gateways, gateway_source = snmp_default_gateways(host, community, port)
+    else:
+        addresses, ip_source = {}, "skipped"
+        gateways, gateway_source = {}, "skipped"
     # لو الجهاز مش مسمّي بورتاته Port1..PortN خالص، بنرجع لاستبعاد الداخلي
     # المعروف بدل ما القايمة تطلع فاضية.
     has_ports = any(is_physical_iface(item) for item in result)
@@ -3501,6 +3520,25 @@ def sophos_port_fields(ip, prefix, gateway, speed, alias, oper, name_hint,
         "sophos_name": {"value": name_hint or "",
                         "state": "read" if name_hint else "missing", "source": "sophos"},
     }
+
+
+def wan_display_name(line):
+    """v1.9.3: الاسم اللي بيتعرض — الاسم الشخصي اللي المستخدم كتبه، وإلا اسم البورت.
+
+    خانة الاسم اختيارية وبتبدأ فاضية. لو فاضية، الكارت والسجل وتليجرام
+    بيعرضوا اسم البورت (Port3) بدالها.
+    """
+    line = line or {}
+    name = str(line.get("name") or "").strip()
+    if name:
+        return name
+    label = str(line.get("port_label") or "").strip()
+    if label:
+        return label
+    try:
+        return "Port%d" % int(line.get("ifindex") or 0)
+    except (TypeError, ValueError):
+        return "—"
 
 
 def sophos_line_state(line, gateway=None, now=None):
@@ -4753,7 +4791,17 @@ class Store:
             data["net_stale"] = False
         # v1.8.3: حالة السوفوس لوحدها (مصدر مستقل عن ifOperStatus وعن بينج الجيت وي)
         gateway = self.sophos_gateway_for(line)
-        state = sophos_line_state(line, gateway)
+        # v1.9.3: البينج على عنوان الفايروول مش دليل على الراوتر — بنشيله من
+        # حساب الحالة، وبنعلّم الواجهة إن الهدف المحفوظ ده عنوان الفايروول.
+        host = str((self.settings or {}).get("snmp_host") or "").strip()
+        target = str(data.get("ping_target") or "").strip()
+        data["ping_is_firewall"] = bool(target and host and target == host)
+        ping_ok = data.get("ping_ok")
+        if not target:
+            ping_ok = None
+        line_for_state = dict(line)
+        line_for_state["ping_ok"] = ping_ok
+        state = sophos_line_state(line_for_state, gateway)
         data["name_source"] = str(data.get("name_source") or "auto")
         data["name_pending"] = (data["name_source"] == "auto" and not data.get("renamed_at"))
         data["name_new"] = str(data.get("sophos_name_new") or "")
@@ -4769,7 +4817,12 @@ class Store:
         }
         # v1.8.5: الراوتر حاجة والإنترنت حاجة تانية — البينج معلومة عن الراوتر بس
         data["net_msg_at"] = (gateway or {}).get("at") or data.get("net_msg_at")
-        data["router_ok"] = data.get("ping_ok")
+        data["gw_ip"] = str(data.get("gw_ip") or "").strip()
+        data["paused"] = bool(data.get("paused"))
+        data["display_name"] = wan_display_name(data)
+        data["gw_stale"] = bool(data.get("gw_stale"))
+        data["gw_ip_at"] = data.get("gw_ip_at")
+        data["router_ok"] = ping_ok
         data["router_at"] = data.get("ping_at")
         data["router_target"] = data.get("ping_used")
         data["router_since"] = data.get("router_since")
@@ -4925,7 +4978,8 @@ class Store:
             return None, t("اختار واجهة من القائمة الأول")
         if ifindex <= 0:
             return None, t("رقم الواجهة مش صحيح")
-        name = str(payload.get("name") or "").strip() or (t("خط %d") % ifindex)
+        # v1.9.3: الاسم الشخصي اختياري — بيفضل فاضي لو المستخدم مكتبوش
+        name = str(payload.get("name") or "").strip()
         if len(name) > 60:
             return None, t("اسم الخط طويل أوي (60 حرف بحد أقصى)")
         keywords = str(payload.get("keywords") or "").strip()
@@ -4935,7 +4989,7 @@ class Store:
         if ping_target and not re.match(r"^[A-Za-z0-9][A-Za-z0-9\.\-:]{0,118}$", ping_target):
             return None, t("هدف الـping مش صحيح (IP أو اسم جهاز)")
         ping_auto = str(payload.get("ping_auto") or "").strip()
-        if ping_auto not in ("gateway", "firewall", "user"):
+        if ping_auto not in ("gateway", "firewall", "user", "auto"):
             ping_auto = "user"
         with self.lock:
             # v1.8.4: الاسم المؤقت PortN بيتغيّر لوحده لاسم الجيت وي أول ما
@@ -4943,7 +4997,7 @@ class Store:
             port_label = str(payload.get("port_label") or "").strip() or ("Port%d" % ifindex)
             name_source = str(payload.get("name_source") or "").strip()
             if name_source not in ("auto", "user"):
-                name_source = "auto" if name.strip().lower() == port_label.lower() else "user"
+                name_source = "user" if name else "auto"
             # v1.8.3: اسم الخط لو مطابق لاسم جيت وي اتشاف في رسايل السوفوس،
             # بيتربط بيه تلقائي واسمه بيدخل كلمات المطابقة من غير كتابة.
             sophos_name = str(payload.get("sophos_name") or "").strip()
@@ -4953,11 +5007,7 @@ class Store:
                     if key.strip().lower() == name.strip().lower():
                         sophos_name = key
                         break
-            if sophos_name:
-                words = [w.strip() for w in keywords.split(",") if w.strip()]
-                if sophos_name not in words:
-                    words.append(sophos_name)
-                    keywords = ", ".join(words)[:200]
+            # v1.9.3: مفيش إضافة تلقائية لكلمات المطابقة عند الإضافة كمان
             for line in self.wan["lines"]:
                 if int(line.get("ifindex") or 0) == ifindex:
                     return None, t("الواجهة دي متضافة بالفعل")
@@ -4965,6 +5015,8 @@ class Store:
                 "id": "w-" + uuid.uuid4().hex[:8],
                 "seq": len(self.wan["lines"]) + 1,
                 "ifindex": ifindex,
+                # v1.9.3: اسم البورت (Port4.4) بيتخزن عشان يبقى اسم العرض لما مفيش اسم شخصي
+                "port_label": port_label,
                 "name": name,
                 "keywords": keywords,
                 "sophos_name": sophos_name,
@@ -5049,8 +5101,11 @@ class Store:
             "name_source": "sophos" if sophos_name else "auto",
             "sophos_name": sophos_name,
             "keywords": port_name,
-            "ping_target": gateway or host,
-            "ping_auto": "gateway" if gateway else "firewall",
+            # v1.9.3: هدف البينج هو جيت وي البورت بس. عنوان الفايروول نفسه
+            # مش هدف صالح: الفايروول بيرد دايمًا، فالبينج عليه مش دليل على
+            # إن الراوتر شغال. لو الجيت وي مش معروف، الهدف بيفضل فاضي.
+            "ping_target": gateway or "",
+            "ping_auto": "gateway" if gateway else "auto",
             "descr": descr,
             "ifname": ifname,
             "speed_mbps": item.get("speed_mbps"),
@@ -5104,21 +5159,32 @@ class Store:
                 return None, t("الخط مش موجود")
             if "name" in payload:
                 name = str(payload.get("name") or "").strip()
-                if not name:
-                    return None, t("اسم الخط مش فاضي")
                 if len(name) > 60:
                     return None, t("اسم الخط طويل أوي (60 حرف بحد أقصى)")
                 line["name"] = name
+                line["name_source"] = "user" if name else "auto"
             if "keywords" in payload:
                 keywords = str(payload.get("keywords") or "").strip()
                 if len(keywords) > 200:
                     return None, t("كلمات المطابقة طويلة أوي")
                 line["keywords"] = keywords
+            # v1.9.3: هدف الـping بيتكتب بإيد المستخدم (Gateway IP من صفحة
+            # البورت في السوفوس). فاضي = مفيش بينج والسطر «لسه».
             if "ping_target" in payload:
                 ping_target = str(payload.get("ping_target") or "").strip()
                 if ping_target and not re.match(r"^[A-Za-z0-9][A-Za-z0-9\.\-:]{0,118}$", ping_target):
                     return None, t("هدف الـping مش صحيح (IP أو اسم جهاز)")
+                old_target = str(line.get("ping_target") or "").strip()
                 line["ping_target"] = ping_target
+                line["ping_auto"] = "user"
+                if ping_target != old_target:
+                    try:
+                        self._wan_log_event({"line_id": line.get("id"), "line": line.get("name"),
+                                             "at": now_ts(), "kind": "note", "cause": None,
+                                             "source": "user",
+                                             "text": t("هدف الـping اتغيّر لـ%s") % (ping_target or "—")})
+                    except Exception:
+                        pass
             self.save_wan()
             return self._wan_public_line(line), None
 
@@ -5377,30 +5443,31 @@ class Store:
 
     def _wan_log_event(self, event):
         event = dict(event)
+        # v1.9.3: السجل بيعرض الاسم الشخصي، وإلا اسم البورت
+        if event.get("line_id"):
+            for item in self.wan.get("lines") or []:
+                if str(item.get("id")) == str(event.get("line_id")):
+                    event["line"] = wan_display_name(item)
+                    break
         event["id"] = "we-" + uuid.uuid4().hex[:8]
         # v1.8.0: بنسيب كل أحداث الخطوط. المستخدم هو اللي بيمسحها.
         self.wan["events"] = self.wan["events"] + [event]
         return event
 
-    def _wan_apply_sample(self, line, item, now, err_limit):
+    def _wan_apply_sample(self, line, item, now, err_limit, with_addresses=True):
         """بيحدّث خط من قراءة SNMP ويرجع الأحداث اللي لازم تتبعت."""
         events = []
-        # v1.8.6: هدف بينج اتحط على عنوان الفايروول بيتحدّث لوحده لجيت وي البورت
-        # أول ما يبقى معروف. اللي المستخدم كتبه بإيده مش بنلمسه.
-        if str(line.get("ping_auto") or "") == "firewall":
-            gateway = str(item.get("gateway") or "").strip()
-            old_target = str(line.get("ping_target") or "").strip()
-            if gateway and gateway != old_target:
-                line["ping_target"] = gateway
-                line["ping_auto"] = "gateway"
-                try:
-                    self._wan_log_event({"line_id": line.get("id"), "line": line.get("name"),
-                                         "at": now, "kind": "note", "cause": None,
-                                         "source": "snmp",
-                                         "text": t("هدف الـping اتغيّر من %s لجيت وي البورت: %s")
-                                                 % (old_target or "—", gateway)})
-                except Exception:
-                    pass
+        # v1.9.3: هدف الـping بيتكتب بإيد المستخدم دلوقتي. جيت وي البورت
+        # لسه بيتقرا من SNMP وبيتخزن (gw_ip) عشان أي مصدر تلقائي في المستقبل،
+        # بس مش بيغيّر الهدف اللي المستخدم كتبه.
+        gateway = str(item.get("gateway") or "").strip()
+        if with_addresses:
+            if gateway:
+                line["gw_ip"] = gateway
+                line["gw_ip_at"] = now
+                line["gw_stale"] = False
+            elif str(line.get("gw_ip") or "").strip():
+                line["gw_stale"] = True
         line["descr"] = item.get("descr") or line.get("descr") or ""
         line["ifname"] = item.get("name") or line.get("ifname") or ""
         if item.get("speed_mbps"):
@@ -5536,8 +5603,12 @@ class Store:
                 })
         return events
 
-    def wan_poll_now(self):
-        """بيقرا كل الخطوط من الجهاز. بيرجع (events, error)."""
+    def wan_poll_now(self, only_line_id=None, with_ping=True, with_addresses=True):
+        """بيقرا الخطوط من الجهاز. بيرجع (events, error).
+
+        v1.9.3: only_line_id بيقرا خط واحد بس (زرار «تحديث» في الكارت)،
+        والخطوط الموقوفة بتتخطى — مفيش قراءة ولا تنبيهات لحد ما ترجع.
+        """
         with self.lock:
             settings = dict(self.settings)
             line_count = len(self.wan["lines"])
@@ -5551,7 +5622,7 @@ class Store:
             "host": host,
             "community": community,
             "port": settings.get("snmp_port") or 161,
-        })
+        }, with_addresses=with_addresses)
         now = now_ts()
         if error:
             with self.lock:
@@ -5561,14 +5632,22 @@ class Store:
                     "fails": int(previous.get("fails") or 0) + 1,
                     "last_ok_at": previous.get("last_ok_at"),
                 }
+                # v1.9.3: القراءة فشلت — بنسيب آخر جيت وي معروف ونعلّمه
+                for line in self.wan["lines"]:
+                    if str(line.get("gw_ip") or "").strip():
+                        line["gw_stale"] = True
                 self.save_wan()
-            return self.wan_ping_all(settings) or [], error
+            return (self.wan_ping_all(settings, only_line_id) or []) if with_ping else [], error
         by_index = {item["ifindex"]: item for item in interfaces}
         err_limit = float(settings.get("wan_err_pct") or 0)
         events = []
         with self.lock:
             missing = []
             for line in self.wan["lines"]:
+                if line.get("paused"):
+                    continue
+                if only_line_id and str(line.get("id")) != str(only_line_id):
+                    continue
                 item = by_index.get(int(line.get("ifindex") or 0))
                 if item is None:
                     line["poll_error"] = t("الواجهة رقم %s مش موجودة على الجهاز") % line.get("ifindex")
@@ -5577,20 +5656,32 @@ class Store:
                                     "ifindex": line.get("ifindex")})
                     continue
                 line["ifindex_missing"] = False
-                events.extend(self._wan_apply_sample(line, item, now, err_limit))
+                events.extend(self._wan_apply_sample(line, item, now, err_limit,
+                                                     with_addresses=with_addresses))
             events.extend(self._wan_detect_shift(now))
             self.wan["poll"] = {"at": now, "ok": True, "error": None, "missing": missing,
                                 "iface_count": len(interfaces), "fails": 0, "last_ok_at": now}
             self.save_wan()
-        events.extend(self.wan_ping_all(settings) or [])
+        if with_ping:
+            events.extend(self.wan_ping_all(settings, only_line_id) or [])
         return events, None
 
-    def wan_ping_all(self, settings):
+    def wan_ping_all(self, settings, only_line_id=None):
         """بيعمل ping لهدف كل خط (الراوتر/الجيت واي) في نفس الدورة."""
         with self.lock:
             jobs = []
             for line in self.wan["lines"]:
-                target = str(line.get("ping_target") or "").strip() or str(settings.get("snmp_host") or "").strip()
+                if line.get("paused"):
+                    continue
+                if only_line_id and str(line.get("id")) != str(only_line_id):
+                    continue
+                # v1.9.3: مفيش fallback لعنوان الفايروول — من غير جيت وي
+                # معروف مفيش بينج خالص، والسطر بيفضل «لسه».
+                target = str(line.get("ping_target") or "").strip()
+                host = str(settings.get("snmp_host") or "").strip()
+                # v1.9.3: البينج على الهدف اللي المستخدم كتبه — مفيش هدف مفيش بينج
+                if not target:
+                    continue
                 jobs.append((line.get("id"), target))
         if not jobs:
             return
@@ -5632,6 +5723,26 @@ class Store:
                 })
             self.save_wan()
         return events
+
+    def wan_set_paused(self, line_id, paused):
+        """v1.9.3: إيقاف أو تشغيل مراقبة خط واحد.
+
+        الموقوف مش بيتقرا ومش بيتعمله ping ومش بيبعت تنبيهات، وحالته في
+        الكارت بتبقى «موقوف». الرجوع بيرجّعه زي ما كان.
+        """
+        with self.lock:
+            for line in self.wan["lines"]:
+                if str(line.get("id")) != str(line_id):
+                    continue
+                line["paused"] = bool(paused)
+                line["paused_at"] = now_ts() if paused else None
+                self.save_wan()
+                return self._wan_public_line(line), None
+        return None, t("الخط مش موجود")
+
+    def wan_poll_line(self, line_id):
+        """v1.9.3: قراءة فورية لخط واحد بس."""
+        return self.wan_poll_now(only_line_id=line_id)
 
     def _active_wan_line(self):
         """بيرجع (اسم الخط, سبب الترشيح) للخط اللي شايل الترافيك دلوقتي.
@@ -6192,6 +6303,10 @@ class Store:
         # الجديد من السوفوس ونعرضه في الكارت كسطر، وهو اللي يقرر.
         if str(target.get("name_source") or "auto") == "user":
             if old_name == name:
+                # v1.9.3: الاسم الشخصي مطابق لاسم الجيت وي — بنسجّل الربط
+                # عشان سطر «السوفوس شايفه»، ومش بنلمس الاسم.
+                if not str(target.get("sophos_name") or ""):
+                    target["sophos_name"] = name
                 target.pop("sophos_name_new", None)
                 target.pop("sophos_name_new_at", None)
                 return None
@@ -6211,14 +6326,11 @@ class Store:
             if not str(target.get("sophos_name") or ""):
                 target["sophos_name"] = name
             return None
-        target["name"] = name
-        target["name_source"] = "sophos"
-        target["renamed_at"] = now
+        # v1.9.3: اسم الجيت وي بيربط الخط بالسوفوس بس — اسم الخط بيفضل
+        # اللي المستخدم كتبه، أو اسم البورت لو الخانة فاضية.
+        # v1.9.3: اسم الجيت وي بيتسجل على الخط عشان سطر «السوفوس شايفه» بس.
+        # مفيش إضافة تلقائية لكلمات المطابقة — اللي المستخدم كتبه هو اللي يطابق.
         target["sophos_name"] = name
-        words = [w.strip() for w in str(target.get("keywords") or "").split(",") if w.strip()]
-        if name not in words:
-            words.append(name)
-            target["keywords"] = ", ".join(words)[:200]
         try:
             self._wan_log_event({"line_id": target.get("id"), "line": name, "at": now,
                                  "kind": "note", "cause": None, "source": "syslog",
@@ -6292,15 +6404,10 @@ class Store:
         best = None
         best_pos = None
         for line in self.wan["lines"]:
+            # v1.9.3: المطابقة بالكلمات اللي المستخدم كتبها في خانة
+            # «كلمات من رسائل Sophos» بس. اسم الخط بقى nickname شخصي،
+            # وهدف الـping مش بيظهر في رسايل السوفوس أصلاً.
             words = [w.strip().lower() for w in str(line.get("keywords") or "").split(",") if w.strip()]
-            # اسم الخط نفسه كمان (زي "VDSL We VAS HQ") — من غير ما يكتبه مرتين
-            name = str(line.get("name") or "").strip().lower()
-            if name and name not in words:
-                words.append(name)
-            # كمان بنطابق على عنوان الجيت واي بتاع الخط لو ظهر في الرسالة
-            gateway = str(line.get("ping_target") or "").strip().lower()
-            if gateway and gateway not in words:
-                words.append(gateway)
             for word in words:
                 pos = lowered.find(word)
                 if pos < 0:
@@ -6401,19 +6508,17 @@ class Store:
         # الرجوع مش بيتمنع أبدًا: لازم يعرف لحظة ما الخدمة رجعت.
         # الفاصل الزمني بيمنع تكرار تنبيهات الوقوع بس.
         outage = None
-        if kind == "down":
-            if now - float(self.wan.get("gw_alert_at") or 0) < WAN_SHIFT_GAP:
-                return []
-            self.wan["gw_alert_at"] = now
-            self.wan["gw_down_at"] = now
-        else:
-            down_at = self.wan.get("gw_down_at")
-            if down_at:
-                outage = round(max(0.0, now - float(down_at)), 1)
-            self.wan["gw_down_at"] = None
         names = [str(n) for n in (parsed.get("names") or []) if n]
         if not names:
             names = re.findall(r"\b\d{1,3}(?:\.\d{1,3}){3}\b", text or "")[:2]
+        # v1.9.3: تنبيه واحد لكل اسم جيت وي مش معروف. لو الاسم اتقال عليه
+        # قبل كده، بنسكت لحد ما الاسم يتغيّر.
+        seen_key = ", ".join(names) or "—"
+        alerted = dict(self.wan.get("gw_unmatched_alerted") or {})
+        if alerted.get(seen_key):
+            return []
+        alerted[seen_key] = now
+        self.wan["gw_unmatched_alerted"] = alerted
         short = (parsed.get("status") or text or "").strip()[:220]
         event = {
             "type": "wan_gateway",
@@ -8247,23 +8352,35 @@ class WanMonitor(threading.Thread):
         self.stop_event.set()
 
     def run(self):
+        last_slow = 0.0
         while not self.stop_event.is_set():
             started = time.time()
             try:
                 with self.store.lock:
                     enabled = bool(self.store.settings.get("snmp_enabled"))
                     has_lines = bool(self.store.wan["lines"])
+                    slow_every = float(self.store.settings.get("snmp_interval") or 30)
                 if enabled and has_lines:
-                    events, error = self.store.wan_poll_now()
+                    # v1.9.3: العدادات كل 5 ثواني. البينج وقراءة العناوين
+                    # والمسارات (اللي مش محتاجة سرعة) بيفضلوا على snmp_interval.
+                    slow_now = (time.time() - last_slow) >= max(1.0, slow_every)
+                    if slow_now:
+                        last_slow = time.time()
+                    events, error = self.store.wan_poll_now(with_ping=slow_now,
+                                                            with_addresses=slow_now)
                     if error:
-                        safe_print(t("[تنبيه] قراءة الخطوط: %s") % error)
-                    elif events and NOTIFIER is not None:
+                        # v1.9.3: الدورة بقت كل 5 ثواني — بنطبع نفس الخطأ مرة
+                        # واحدة لحد ما يتغيّر، بدل ما يزحم اللوج كل دورة
+                        if error != getattr(self, "_last_error", None):
+                            safe_print(t("[تنبيه] قراءة الخطوط: %s") % error)
+                        self._last_error = error
+                    else:
+                        self._last_error = None
+                    if not error and events and NOTIFIER is not None:
                         NOTIFIER.notify(events)
             except Exception as exc:  # أي مشكلة مايكسرش الأداة
                 safe_print(t("[تنبيه] مشكلة في قراءة الخطوط: %s") % exc)
-            with self.store.lock:
-                interval = float(self.store.settings.get("snmp_interval") or 30)
-            self.stop_event.wait(max(2.0, interval - (time.time() - started)))
+            self.stop_event.wait(max(1.0, WAN_FAST_POLL_S - (time.time() - started)))
 
 
 class DigestScheduler(threading.Thread):
@@ -8571,26 +8688,14 @@ def build_wan_text(events):
         )
     gateways = [ev for ev in events if ev.get("type") == "wan_gateway"]
     for ev in gateways:
-        if ev.get("kind") == "up":
-            message = (
-                t("🟢 السوفوس قال إن الجيت واي رجع\n\n"
-                "الجيت واي: %s\n"
-                "وقت الرجوع: %s\n"
-                "رسالة الفايروول: %s")
-                % (ev.get("iface") or "—", local_str(ev.get("at")), ev.get("text") or "—")
-            )
-            if ev.get("duration_s"):
-                message += t("\nمدة الانقطاع: %s") % human_duration(ev.get("duration_s"))
-        else:
-            message = (
-                t("🔴 السوفوس أعلن وقوع جيت واي (تحويل)\n\n"
-                "الجيت واي: %s\n"
-                "الوقت: %s\n"
-                "الخط مش معروف: الرسالة مفيش فيها كلمة من كلمات أي خط عندك\n"
-                "الحل: خلي اسم الخط في الأداة زي اسم الجيت واي ده بالظبط، أو ضيفه في «كلمات الرسالة»\n"
-                "رسالة الفايروول: %s")
-                % (ev.get("iface") or "—", local_str(ev.get("at")), ev.get("text") or "—")
-            )
+        # v1.9.3: رسالة جيت واي مش مربوطة بخط — نص واحد، والاسم زي ما جه من السوفوس
+        name = str(ev.get("iface") or "—").split(",")[0].strip() or "—"
+        message = (
+            t("جيت وي مش مربوط بخط") + "\n\n" +
+            t("السوفوس بعت رسالة باسم «%s»، ومفيش خط في البرنامج فيه الاسم ده. "
+              "لو ده خط عندك، اكتب الاسم زي ما هو في خانة «كلمات من رسائل Sophos» في الخط.")
+            % name
+        )
         parts.append(message)
     for ev in errors:
         parts.append(
@@ -9707,7 +9812,8 @@ class Handler(BaseHTTPRequestHandler):
                 names.sort(key=lambda key: -(float((known_gw.get(key) or {}).get("at") or 0)))
                 item["sophos_name"] = names[0] if names else ""
                 item["default_name"] = item["sophos_name"] or item.get("descr") or item.get("name") or ("Port%d" % item["ifindex"])
-                item["ping_plan"] = item.get("gateway") or host or ""
+                # v1.9.3: هدف الـping هو جيت وي البورت بس — مفيش عنوان فايروول
+                item["ping_plan"] = item.get("gateway") or ""
                 # v1.7.7: القائمة بتعرض البورتات الفيزيائية بس. أي خط قديم متربط
                 # بواجهة داخلية بيفضل ظاهر عشان ما يختفيش من تحت إيد المستخدم.
                 if item.get("physical") or item.get("added"):
@@ -9834,6 +9940,27 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(400, {"error": error})
                 return
             self._json(200, {"line": line})
+
+        elif path.startswith("/api/wan/lines/") and path.rstrip("/").endswith("/pause"):
+            line_id = path[len("/api/wan/lines/"):].strip("/")[:-len("/pause")].strip("/")
+            wanted = bool((payload or {}).get("paused", True))
+            line, error = STORE.wan_set_paused(line_id, wanted)
+            if error:
+                self._json(400, {"error": error})
+                return
+            self._log_activity("act.line", "ok",
+                               "إيقاف مراقبة خط: %s" if wanted else "تشغيل مراقبة خط: %s",
+                               target=line.get("name") or "",
+                               args=(line.get("name") or "?",))
+            self._json(200, {"line": line})
+
+        elif path.startswith("/api/wan/lines/") and path.rstrip("/").endswith("/poll"):
+            line_id = path[len("/api/wan/lines/"):].strip("/")[:-len("/poll")].strip("/")
+            events, error = STORE.wan_poll_line(line_id)
+            if error:
+                self._json(400, {"error": error})
+                return
+            self._json(200, {"ok": True, "events": events or []})
 
         elif path.startswith("/api/wan/lines/") and path.rstrip("/").endswith("/rebind"):
             line_id = path[len("/api/wan/lines/"):].strip("/")[:-len("/rebind")].strip("/")

@@ -343,6 +343,9 @@ def main():
     allow = data_strings(args.base, token) + [
         "read failed", "erp", "erp.company.local", "192.168.1.10", "192.168.1.11",
         "192.168.1.0/24", "aa:bb:cc:dd:ee:01", "Port1", "Port2", "lo", "WAN", "WAN2",
+        # v1.9.3: أسماء الشاشات في السوفوس نفسه — بيانات، مش نص واجهة عندنا
+        "Gateway IP", "Gateway name", "Network > Interfaces", "IPv4",
+        "VDSL Vodafone VAS HQ",
     ]
     browser = find_browser(args.browser)
     profile = tempfile.mkdtemp(prefix="uiaudit-")

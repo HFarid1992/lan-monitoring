@@ -235,8 +235,18 @@
   .bars-cap{display:flex;justify-content:space-between;font-size:11px;color:var(--muted2);margin-top:3px;
     font-family:"Cascadia Mono",Consolas,ui-monospace,monospace}
 
-  .card-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;
+  /* v1.9.3: أزرار الكارت مجموعة في آخر الكارت، أيقونات صغيرة بنفس المقاس */
+  .card-foot{display:flex;align-items:center;justify-content:flex-end;gap:8px;position:relative;
     border-top:1px solid var(--line);padding-top:7px;margin-top:auto}
+  .card-foot .acts{display:flex;gap:2px;align-items:center}
+  .acts-menu{position:fixed;min-width:150px;z-index:60;
+    background:var(--panel2);border:1px solid var(--line2);border-radius:10px;padding:6px;
+    box-shadow:0 10px 26px rgba(0,0,0,.28)}
+  .acts-menu .mi{display:block;width:100%;text-align:start;background:transparent;border:0;color:var(--txt);
+    font:inherit;font-size:12.5px;padding:6px 8px;border-radius:7px;cursor:pointer}
+  .acts-menu .mi:hover{background:var(--hover)}
+  .acts-menu .mi-empty{display:block;padding:6px 8px;font-size:12px;color:var(--muted2)}
+  .pill-paused{background:var(--panel2);color:var(--muted2);border-color:var(--line2)}
   .when{font-size:11.5px;color:var(--muted2)}
   .acts{display:flex;gap:2px}
   .icon{
@@ -270,6 +280,8 @@
   .modal .hint{color:var(--muted);font-size:12px;margin:0 0 13px}
   .field{margin-bottom:10px}
   .field label{display:block;font-size:12px;color:var(--muted2);margin-bottom:4px}
+  /* v1.9.3: علامة الحقل الإجباري — في آخر العنوان زي ما العين بتقرا */
+  .field label .req{color:var(--down-text);margin-inline-start:4px;font-weight:700}
   .field input,.field select{
     width:100%;font:inherit;font-size:13.5px;color:var(--txt);
     background:var(--input-bg);border:1px solid var(--line2);border-radius:var(--radius-sm);padding:7px 10px;
@@ -880,6 +892,8 @@
     overflow:hidden;margin-bottom:8px;
   }
   .strip.seven{grid-template-columns:repeat(7,minmax(0,1fr))}
+  /* v1.9.3: صف أرقام الخطوط في صفحة الخطوط — بيمتد بعرض الصفحة زي صف الأجهزة */
+  #wanStrip{width:100%;align-self:stretch}
   .cell{padding:11px 13px 10px;border-inline-start:1px solid var(--line);min-width:0;text-align:start;
     height:78px;box-sizing:border-box;display:flex;flex-direction:column;gap:2px}
   .cell:first-child{border-inline-start:0}
@@ -1451,9 +1465,9 @@ setTimeout(function(){
         </div>
         <button class="tab" data-tab="log" data-sub="log" type="button" data-perm="read:log"><span class="ticon"><svg class="nic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 2.5h5l3 3v8H4zM9 2.5v3h3"/></svg></span><span class="tlabel">السجل</span><b class="tcnt hidden" id="logBadge"></b><svg class="sarrow-i tab-arrow" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4.6 6 7.4 9 4.6"/></svg></button>
         <div class="subnav hidden" data-sub="log">
-          <button class="setrow active" type="button" data-logs="incidents"><span class="sicon"><svg class="nic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.8 14 13H2zM8 6.6v3.1M8 11.4h.01"/></svg></span><span class="sname">سجل الانقطاعات</span></button>
-          <button class="setrow" type="button" data-logs="wan"><span class="sicon"><svg class="nic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11zM2.5 8h11M8 2.5c2 1.7 2 9.3 0 11M8 2.5c-2 1.7-2 9.3 0 11"/></svg></span><span class="sname">سجل خطوط الإنترنت</span></button>
-          <button class="setrow" type="button" data-logs="hist"><span class="sicon"><svg class="nic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3.2a4.8 4.8 0 1 0 0 9.6 4.8 4.8 0 0 0 0-9.6zM8 5.6V8l1.9 1.2"/></svg></span><span class="sname">سجل القراءات</span></button>
+          <button class="setrow active" type="button" data-logs="incidents"><span class="sicon"><svg class="nic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.8 14 13H2zM8 6.6v3.1M8 11.4h.01"/></svg></span><span class="sname">سجل الانقطاعات</span><b class="tcnt hidden" data-logcnt="incidents"></b></button>
+          <button class="setrow" type="button" data-logs="wan"><span class="sicon"><svg class="nic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11zM2.5 8h11M8 2.5c2 1.7 2 9.3 0 11M8 2.5c-2 1.7-2 9.3 0 11"/></svg></span><span class="sname">سجل خطوط الإنترنت</span><b class="tcnt hidden" data-logcnt="wan"></b></button>
+          <button class="setrow" type="button" data-logs="hist"><span class="sicon"><svg class="nic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3.2a4.8 4.8 0 1 0 0 9.6 4.8 4.8 0 0 0 0-9.6zM8 5.6V8l1.9 1.2"/></svg></span><span class="sname">سجل القراءات</span><b class="tcnt hidden" data-logcnt="hist"></b></button>
           <button class="setrow" type="button" data-logs="app"><span class="sicon"><svg class="nic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 2.5h5l3 3v8H4zM9 2.5v3h3"/></svg></span><span class="sname">سجل البرنامج</span></button>
         </div>
         <button class="tab" data-tab="activity" type="button" data-perm="read:activity"><span class="ticon"><svg class="nic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 8h2.4l1.6-3.5 2 7 1.5-3.5h3.5"/></svg></span><span class="tlabel">النشاط</span></button>
@@ -1465,7 +1479,7 @@ setTimeout(function(){
         <nav class="snav">
           <button class="tab" id="updBtn" type="button" title="التحديث">
             <span class="ticon"><svg class="nic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v11M7.5 10.5 12 15l4.5-4.5M4 20h16"/></svg></span>
-            <span class="tlabel" id="updLabel" data-nt="1">الإصدار 1.9.2</span>
+            <span class="tlabel" id="updLabel" data-nt="1">الإصدار 1.9.3</span>
             <b class="tcnt upd-new hidden" id="updBadge" data-nt="1">1.5.6</b>
           </button>
         </nav>
@@ -1875,6 +1889,9 @@ setTimeout(function(){
       <button class="btn small" id="wanPollBtn" type="button">قراءة الآن</button>
     </div>
 
+    <!-- v1.9.3: صف أرقام الخطوط بنفس تنسيق صف الأجهزة -->
+    <section class="strip lines" id="wanStrip"></section>
+
     <section class="wan-grid" id="wanGrid"></section>
 
     <!-- v1.8.3: أسماء الجيت وي اللي السوفوس بيبعتها، حتى لو مش مربوطة بخط -->
@@ -1913,7 +1930,7 @@ setTimeout(function(){
 
   <footer class="foot">
     الأداة بتفحص من الجهاز اللي شغالة عليه. لو الأجهزة في شبكة الشركة، شغّلها من جهاز جوّه نفس الشبكة.<br>
-    الإصدار 1.9.2<br>
+    الإصدار 1.9.3<br>
     البيانات محفوظة في <span class="mono">hosts.json</span> وسجل الانقطاعات في <span class="mono">incidents.json</span> وخطوط الإنترنت في <span class="mono">wan.json</span> — الصفحة بتحدّث نفسها كل 5 ثواني.
   </footer>
     </main>
@@ -2676,21 +2693,22 @@ setTimeout(function(){
       <div id="wanFormFields">
       <div class="field">
         <label for="wName">اسم الخط</label>
-        <input id="wName" maxlength="60" placeholder="مثال: الخط الثابت - الشركة" list="wNameList" required>
+        <input id="wName" maxlength="60" placeholder="مثال: WE أو فودافون أو 5G" list="wNameList">
         <datalist id="wNameList"></datalist>
-        <div class="help">الاسم بيتكتب لوحده من اسم البورت اللي هتختاره، وبيتغيّر لاسم الجيت وي أول ما رسالة من السوفوس توصل للبورت. لو كتبت اسم بنفسك، البرنامج مش بيغيّره.</div>
+        <div class="help">اسم شخصي منك للتمييز بين خطوطك بس. مالوش أي علاقة بالقراءات ولا بالسوفوس ولا بيتغيّر لوحده. لو سيبته فاضي، البرنامج بيعرض اسم البورت زي Port3.</div>
         <div class="sph-name-src hidden" id="wNameSrc"></div>
       </div>
       <div class="field">
-        <label for="wPing">هدف ping للراوتر</label>
-        <input id="wPing" dir="ltr" maxlength="120" placeholder="افتراضي: عنوان الفايروول من الإعدادات">
-        <div class="help">الأداة بتعمل ping للعنوان ده كل دورة عشان تعرف الراوتر نفسه شغال ولا لأ. بيتحسب لوحده من جيت وي البورت، ولو مفيش جيت وي للبورت بيبقى عنوان الفايروول من الإعدادات، وتقدر تغيّره.</div>
+        <label for="wPing">هدف ping للراوتر<span class="req" aria-hidden="true">*</span></label>
+        <input id="wPing" dir="ltr" maxlength="120" placeholder="Gateway IP">
+        <div class="help">لازم تكتب Gateway IP البورت زي ما هو مكتوب في السوفوس في إعدادات البورت (أي بي الراوتر اللوكال). البينج بيتعمل عليه عشان تعرف الراوتر شغال لوكال ولا لأ.<br><br>تلاقيه في السوفوس: Network &gt; Interfaces، تختار البورت وتدوس Edit، وتحت IPv4 هتلاقي Gateway IP.<br><br>ملحوظة مهمة: لو غيّرت الـGateway IP في السوفوس، تحدّثه هنا في البرنامج.</div>
         <div class="sph-name-src hidden" id="wPingSrc"></div>
+        <div class="sph-name-src hidden" id="wPingWarn"></div>
       </div>
       <div class="field">
-        <label for="wKeywords">كلمات من رسائل Sophos</label>
-        <input id="wKeywords" dir="ltr" maxlength="200" placeholder="Port3" readonly required>
-        <div class="help">دي الكلمات اللي بتربط رسايل السوفوس بالخط. بتتملى لوحدها باسم البورت، واسم الجيت وي بيدخل فيها لوحده أول ما يوصل. مش محتاج تكتب حاجة.</div>
+        <label for="wKeywords">كلمات من رسائل Sophos<span class="req" aria-hidden="true">*</span></label>
+        <input id="wKeywords" dir="ltr" maxlength="200" placeholder="Gateway name">
+        <div class="help">اكتب هنا Gateway name ما هو مكتوب في السوفوس، والبرنامج بيدوّر بيه في لوج السوفوس عشان يعرف الرسالة دي بتاعة أنهي خط.<br>تلاقيه في السوفوس: Network &gt; Interfaces، تختار البورت وتدوس Edit، وتحت IPv4 هتلاقي Gateway name.<br><br>ملحوظة مهمة: لو غيّرت الـGateway name في السوفوس، تحدّثه هنا في البرنامج.</div>
       </div>
       </div>
       <div class="modal-foot">
@@ -3216,6 +3234,42 @@ setTimeout(function(){
     if(withWanPoll && $("wanPollBtn")) $("wanPollBtn").click();
   }
 
+  // v1.9.2: مكوّن واحد لكل كروت الأرقام — نفس صف صفحة الأجهزة بالحرف.
+  function statCell(c){
+    var tone = c[2] || "", unit = c[4] || "";
+    return '<div class="cell"><span class="clbl">' + (tone ? '<i class="' + tone + '"></i>' : '') +
+           esc(c[0]) + '</span>' +
+           '<span class="cval ' + tone + '">' + esc(String(c[1])) +
+           (unit ? '<em>' + esc(unit) + '</em>' : '') + '</span>' +
+           '<span class="ccap">' + esc(c[3] || "") + '</span></div>';
+  }
+  function cardsHtml(cards, cls){
+    return '<div class="strip ' + (cls || "") + (cards.length > 6 ? " seven" : "") + '">' +
+           cards.map(statCell).join("") + '</div>';
+  }
+  // v1.9.3: صف أرقام الخطوط — نفس صف الأجهزة بالحرف، ومستخدم في الرئيسية وصفحة الخطوط
+  function lineStatCards(lines){
+    lines = lines || [];
+    var lUp = 0, lDown = 0, rxSum = 0, txSum = 0, rxN = 0, txN = 0, errSum = 0, errN = 0, lastPoll = null;
+    lines.forEach(function(l){
+      if(l.status === "up") lUp++;
+      if(l.status === "down") lDown++;
+      if(l.rx_mbps != null && !isNaN(l.rx_mbps)){ rxSum += Number(l.rx_mbps); rxN++; }
+      if(l.tx_mbps != null && !isNaN(l.tx_mbps)){ txSum += Number(l.tx_mbps); txN++; }
+      if(l.err_pct != null && !isNaN(l.err_pct)){ errSum += Number(l.err_pct); errN++; }
+      if(l.last_poll && (!lastPoll || l.last_poll > lastPoll)) lastPoll = l.last_poll;
+    });
+    return [
+      [T("k69b"), lines.length, "", T("cap.linesTotal")],
+      [T("k69"), lUp, "up", T("cap.linesUp")],
+      [T("k70b"), lDown, "down", T("cap.linesDown")],
+      [T("k71"), rxN ? rxSum.toFixed(2) : "—", "", T("cap.rx"), rxN ? "Mbps" : ""],
+      [T("k72"), txN ? txSum.toFixed(2) : "—", "", T("cap.tx"), txN ? "Mbps" : ""],
+      [T("k73"), errN ? errSum.toFixed(2) : "—", "", T("cap.err"), errN ? "%" : ""],
+      [T("k74"), lastPoll ? ago(lastPoll) : T("k68"), "", T("cap.lastPoll")]
+    ];
+  }
+
   function renderHome(){
     var list = $("homeList");
     if(!list) return;
@@ -3242,45 +3296,13 @@ setTimeout(function(){
     var hostCards = [
       [T("k8"), hosts.length, "", T("k9")],
       [T("k2"), up, "up", T("k10")],
-      [T("k11"), down, down ? "down" : "", T("k7")],
+      [T("k11"), down, "down", T("k7")],
       [T("k12"), slow, slow ? "slow" : "", T("slow.than", {ms: slowMsHome})],
       [T("k66"), avg == null ? "—" : (avg + " " + T("k14")), ""],
       [T("k67"), lastInc ? clock(lastInc) : T("k68"), ""]
     ];
-    var rxSum = 0, txSum = 0, rxN = 0, txN = 0;
-    lines.forEach(function(l){
-      if(l.rx_mbps != null && !isNaN(l.rx_mbps)){ rxSum += Number(l.rx_mbps); rxN++; }
-      if(l.tx_mbps != null && !isNaN(l.tx_mbps)){ txSum += Number(l.tx_mbps); txN++; }
-    });
-    var errSum = 0, errN = 0, lastPoll = null;
-    lines.forEach(function(l){
-      if(l.err_pct != null && !isNaN(l.err_pct)){ errSum += Number(l.err_pct); errN++; }
-      if(l.last_poll && (!lastPoll || l.last_poll > lastPoll)) lastPoll = l.last_poll;
-    });
-    // v1.9.1: الخطوط بقت تلات كروت منفصلة برقم واحد كل واحد، مش كسر ٣/٣
-    var lineCards = [
-      [T("k69"), lUp, lUp ? "up" : "down", T("cap.linesUp")],
-      [T("k70b"), lDown, lDown ? "down" : "", T("cap.linesDown")],
-      [T("k69b"), lines.length, "", T("cap.linesTotal")],
-      [T("k71"), rxN ? rxSum.toFixed(2) : "—", "", T("cap.rx"), rxN ? "Mbps" : ""],
-      [T("k72"), txN ? txSum.toFixed(2) : "—", "", T("cap.tx"), txN ? "Mbps" : ""],
-      [T("k73"), errN ? errSum.toFixed(2) : "—", "", T("cap.err"), errN ? "%" : ""],
-      [T("k74"), lastPoll ? ago(lastPoll) : T("k68"), "", T("cap.lastPoll")]
-    ];
-    // v1.9.2: مكوّن واحد لكل كروت الأرقام — نفس صف صفحة الأجهزة بالحرف.
-    function statCell(c){
-      var tone = c[2] || "", unit = c[4] || "";
-      return '<div class="cell"><span class="clbl">' + (tone ? '<i class="' + tone + '"></i>' : '') +
-             esc(c[0]) + '</span>' +
-             '<span class="cval ' + tone + '">' + esc(String(c[1])) +
-             (unit ? '<em>' + esc(unit) + '</em>' : '') + '</span>' +
-             '<span class="ccap">' + esc(c[3] || "") + '</span></div>';
-    }
-    function cardsHtml(cards, cls){
-      return '<div class="strip ' + (cls || "") + (cards.length > 6 ? " seven" : "") + '">' +
-             cards.map(statCell).join("") + '</div>';
-    }
-
+    // v1.9.3: صف أرقام الخطوط من نفس المكوّن المستخدم في صفحة الخطوط
+    var lineCards = lineStatCards(lines);
     var out = [];
     out.push('<div class="hgroup-wrap">');
     out.push(cardsHtml(hostCards));
@@ -3644,7 +3666,17 @@ setTimeout(function(){
     });
     if(which === "incidents"){ renderLog(); markLogRead(); }
     else if(which === "wan"){ renderWanEvents(); }
-    else if(which === "hist"){ if(!histLoaded) histLoad(true); }
+    else if(which === "hist"){
+      if(!histLoaded) histLoad(true);
+      // فتح السجل بيعتبر اللي فيه مقروء
+      fetch("/api/history?limit=1", {credentials: "same-origin"}).then(function(r){ return r.json(); }).then(function(d){
+        if(d && d.total != null){
+          histSeen = Number(d.total) || 0; histTotalCache.n = histSeen; histTotalCache.at = Date.now();
+          try { localStorage.setItem(HIST_SEEN_KEY, String(histSeen)); } catch(e){}
+          paintLogBadges();
+        }
+      }).catch(function(){});
+    }
     else if(which === "app" && typeof loadAppLog === "function") loadAppLog(true);
     setLogHash(which);
   }
@@ -3800,10 +3832,17 @@ setTimeout(function(){
   }
 
   function wanCardHtml(line){
-    var st = (line.status === "down") ? STATUS.down : (line.status === "up" ? STATUS.up : STATUS.unknown);
+    // v1.9.3: الخط الموقوف مالوش قراءة ولا بينج ولا تنبيهات، وحالته «موقوف»
+    var paused = !!line.paused;
+    var st = paused ? STATUS.paused
+           : ((line.status === "down") ? STATUS.down : (line.status === "up" ? STATUS.up : STATUS.unknown));
     var iface = line.ifname || line.descr || "";
-    // v1.8.6: ifIndex والسرعة اتشالوا من الهيدر — تفاصيل تقنية مش محتاجة
-    var meta = (iface && iface !== line.name) ? iface : "";
+    // v1.9.3: ifIndex والسرعة رجعوا في الهيدر
+    var metaBits = [];
+    if(iface && iface !== line.name) metaBits.push(iface);
+    if(line.ifindex != null) metaBits.push("ifIndex " + line.ifindex);
+    if(line.speed_mbps) metaBits.push(line.speed_mbps + " Mbps");
+    var meta = metaBits.join(" · ");
     var errTxt = (line.in_errors == null ? "—" : line.in_errors) +
                  (line.out_errors ? "/" + line.out_errors : "");
     var pctTxt = (line.err_pct == null) ? "—" : (Number(line.err_pct).toFixed(2) + "%");
@@ -3823,7 +3862,7 @@ setTimeout(function(){
     var interval = (wan.snmp && wan.snmp.interval) || 30;
     var staleLimit = Math.max(3 * interval, 45);
     var age = (line.last_poll && wan.server_time) ? (wan.server_time - line.last_poll) : null;
-    var stale = (age == null) || (age > staleLimit);
+    var stale = !paused && ((age == null) || (age > staleLimit));
     // v1.8.6: بنقول اللي إحنا عارفينه بس — مفيش «يعني السبب كذا»
     var staleNote = "";
     if(stale){
@@ -3888,15 +3927,10 @@ setTimeout(function(){
       netText = T("net.none");
       netCls = "wk-note";
     }
-    // v1.8.6: مفيش أي شرح جوه الكارت — الحالة كلمة واحدة بس
-    var routerText, routerCls = "wk-note";
-    if(line.router_ok === true){ routerText = T("net.routerUp"); routerCls = "wk-up"; }
-    else if(line.router_ok === false){ routerText = T("net.routerDown"); routerCls = "wk-down"; }
-    else { routerText = T("net.routerNone"); }
-    var routerHint = "";
-    if(line.router_at){
-      routerHint = ' <span class="muted mono">' + esc((line.router_target ? line.router_target + " · " : "") + clock(line.router_at)) + '</span>';
-    }
+    // v1.9.3: سطر الراوتر بيعرض IP الراوتر بس — مفيش وقت ومفيش كلمة حالة هنا.
+    // المصدر: المسار الافتراضي للبورت من SNMP، ولو لسه مش معروف بنكتب «لسه».
+    // v1.9.3: سطر الراوتر بيعرض هدف الـping اللي المستخدم كتبه
+    var routerIp = String(line.ping_target || "").trim();
 
     // v1.8.6: مفيش شرح تحت الاسم. سطر «استخدم الاسم الجديد» بيفضل لأنه زرار.
     var nameNote = "";
@@ -3914,10 +3948,13 @@ setTimeout(function(){
     if(netStaleNote){
       rows.push('<div class="stale-note">' + esc(netStaleNote) + '</div>');
     }
-    if(line.router_ok === true || line.router_ok === false){
-      rows.push(rowHtml(T("net.router"), esc(routerText) +
-        (line.router_at ? ' <span class="muted mono">' + clock(line.router_at) + '</span>' : ""), routerCls));
-    }
+    // v1.9.3: «السوفوس شايفه» رجع — حالة الجيت وي من رسايل السوفوس ووقتها
+    rows.push(rowHtml(T("sph.row"), esc(T(sp.key)) + spWhen + spWho, sp.cls));
+    // v1.9.3: سطر الراوتر بيفضل ظاهر دايمًا — IP لو معروف، «لسه» لو لأ
+    rows.push(rowHtml(T("net.router"),
+      esc(routerIp || T("net.none")) +
+      (routerIp && line.gw_stale ? ' <span class="muted">' + esc(T("wan.gwStale")) + '</span>' : ""),
+      routerIp ? "mono" : "wk-note"));
     if(line.last_down_at){
       rows.push(rowHtml(T("sph.lastDown"), '<span class="mono">' + clock(line.last_down_at) + '</span>'));
     }
@@ -3929,12 +3966,14 @@ setTimeout(function(){
     } else if(line.last_outage_s != null){
       rows.push(rowHtml(T("sph.lastOutage"), esc(fmtDur(line.last_outage_s))));
     }
-    if(!stale){   // الشريط فوق بيقول نفس الكلام، فمفيش تكرار
-      rows.push(rowHtml(T("k126"), esc(lastRead)));
-    }
+    // v1.9.3: سطر آخر قراءة بيفضل ظاهر دايمًا كمان
+    rows.push(rowHtml(T("k126"), esc(lastRead)));
+    // v1.9.3: آخر تغيير للحالة وآخر حدث رجعوا زي ما كانوا
+    rows.push(rowHtml(T("k127"), esc(changed)));
+    rows.push(rowHtml(T("k128"), lastEv));
     return '<article class="card wan-card ' + st.cls + '" data-id="' + esc(line.id) + '">' +
       '<div class="card-head"><div>' +
-        '<h3 class="name">' + esc(line.name) + '</h3>' + nameNote +
+        '<h3 class="name">' + esc(line.display_name || line.name || "") + '</h3>' + nameNote +
         (meta ? '<div class="h-addr mono">' + esc(meta) + '</div>' : '') +
       '</div><span class="pill ' + st.pill + '">' + esc(statusText(st)) + '</span></div>' +
       '<div class="wan-metrics">' +
@@ -3945,8 +3984,15 @@ setTimeout(function(){
       '<div class="wan-rows">' + rows.join("") + '</div>' +
       staleNote + pollErr +
       '<div class="card-foot">' +
-        '<button class="btn ghost small" data-act="wedit" data-perm="write:lines:add" type="button">' + esc(T("k59")) + '</button>' +
-        '<button class="icon danger" data-act="wdel" data-perm="write:lines:add" title="' + esc(T("k60")) + '" type="button"><svg class="gic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg></button>' +
+        '<div class="acts">' +
+          '<button class="icon danger" data-act="wdel" data-perm="write:lines:add" title="' + esc(T("k60")) + '" type="button"><svg class="gic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg></button>' +
+          '<button class="icon" data-act="wedit" data-perm="write:lines:add" title="' + esc(T("k59")) + '" type="button"><svg class="gic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L20 8l-4-4L4 16z"/></svg></button>' +
+          (paused
+            ? '<button class="icon" data-act="wresume" data-perm="write:lines:add" title="' + esc(T("k57")) + '" type="button">▶</button>'
+            : '<button class="icon" data-act="wpause" data-perm="write:lines:add" title="' + esc(T("k58")) + '" type="button">⏸</button>') +
+          '<button class="icon" data-act="wpoll" data-perm="write:lines:add" title="' + esc(T("wan.refresh")) + '" type="button"><svg class="gic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.6-6.4M21 3v6h-6"/></svg></button>' +
+          '<button class="icon" data-act="wmenu" type="button" title="' + esc(T("wan.more")) + '" aria-haspopup="true"><svg class="gic" viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true"><circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/></svg></button>' +
+        '</div>' +
       '</div>' +
     '</article>';
   }
@@ -4024,6 +4070,13 @@ setTimeout(function(){
     $("wanStatus").innerHTML = wanStatusHtml();
 
     var lines = wan.lines || [];
+    // القسم نفسه هو الـstrip، فبنحط الخلايا جواه على طول (مش strip جوه strip)
+    if($("wanStrip")){
+      var cards = lineStatCards(lines);
+      $("wanStrip").innerHTML = cards.map(statCell).join("");
+      // سبع خلايا = عمود أضيق لكل واحدة، زي ما صف الرئيسية بيعمل
+      $("wanStrip").classList.toggle("seven", cards.length > 6);
+    }
     $("wanGrid").innerHTML = lines.map(wanCardHtml).join("");
     $("wanEmpty").classList.toggle("hidden", lines.length > 0);
     renderWanEvents();
@@ -5970,15 +6023,63 @@ setTimeout(function(){
   }
 
   // v1.7.3: مكان واحد بيكتب رقم السجل. صفر معناه مفيش شارة خالص — مش «0» باهت.
-  function setLogBadge(count){
-    var lb = $("logBadge");
-    if(!lb) return;
-    var n = Number(count) || 0;
-    lb.textContent = n > 0 ? String(n) : "";
-    lb.classList.toggle("hidden", n <= 0);
-    lb.classList.remove("zero");
-    lb.classList.toggle("red", n > 0);
-    lb.title = n > 0 ? T("inc.unread", {n: n}) : "";
+  // v1.9.3: عدّادات غير المقروء في قايمة السجل — الانقطاعات وخطوط الإنترنت من
+  // عدّاد السيرفر، وسجل القراءات من عدد السطور الجديدة بعد آخر مرة اتفتح.
+  // سجل البرنامج مالوش عدّاد خالص ومش داخل في الإجمالي.
+  var HIST_SEEN_KEY = "lm.histSeen";
+  var histSeen = null;
+  try { histSeen = parseInt(localStorage.getItem(HIST_SEEN_KEY) || "", 10); } catch(e){ histSeen = null; }
+  if(isNaN(histSeen)) histSeen = null;
+  var histTotalCache = {n: null, at: 0};
+
+  function logCounts(){
+    var inc = (incidents && incidents.unread_count) || 0;
+    var wn = (typeof wanEvUnread === "number") ? wanEvUnread : ((wan && wan.events_unread) || 0);
+    var hist = 0;
+    if(histSeen != null && histTotalCache.n != null){
+      hist = Math.max(0, histTotalCache.n - histSeen);
+    }
+    return {incidents: inc, wan: wn, hist: hist};
+  }
+
+  function paintLogBadges(){
+    var c = logCounts();
+    Array.prototype.forEach.call(document.querySelectorAll("#tabs .subnav .setrow[data-logs]"), function(row){
+      var key = row.getAttribute("data-logs");
+      var b = row.querySelector("[data-logcnt]");
+      if(!b) return;
+      var n = c[key] || 0;
+      // v1.9.3: صفر معناه مفيش شارة خالص — مش «0» مخفي
+      b.textContent = n > 0 ? (n > 99 ? "99+" : String(n)) : "";
+      b.classList.toggle("hidden", n <= 0);
+    });
+    var total = (c.incidents || 0) + (c.wan || 0) + (c.hist || 0);
+    var tb = $("logBadge");
+    if(tb){
+      tb.textContent = total > 0 ? (total > 99 ? "99+" : String(total)) : "";
+      tb.classList.toggle("hidden", total <= 0);
+    }
+  }
+
+  function histTotalRefresh(){
+    if(Date.now() - histTotalCache.at < 60000) return;
+    histTotalCache.at = Date.now();
+    fetch("/api/history?limit=1", {credentials: "same-origin"}).then(function(r){ return r.json(); }).then(function(d){
+      if(d && d.total != null){
+        histTotalCache.n = Number(d.total) || 0;
+        if(histSeen == null){
+          // أول مرة: بنعتبر اللي موجود دلوقتي مقروء، فالعدّاد يبدأ من الجديد
+          histSeen = histTotalCache.n;
+          try { localStorage.setItem(HIST_SEEN_KEY, String(histSeen)); } catch(e){}
+        }
+        paintLogBadges();
+      }
+    }).catch(function(){});
+  }
+
+  function setLogBadge(){
+    paintLogBadges();
+    histTotalRefresh();
   }
 
   function setChip(key, text, cls){
@@ -7386,11 +7487,10 @@ setTimeout(function(){
     var gateway = (row && row.fields && row.fields.gateway) || null;
     if(gateway && gateway.value){
       box.textContent = T("sph.pingFromRoute");
-    } else if((wanPorts && wanPorts.host) || ""){
-      box.textContent = T("sph.pingFromFirewall");
     } else {
       box.textContent = T("sph.pingMissing");
     }
+    if(box){ box.classList.remove("hidden"); }
     box.classList.remove("hidden");
   }
 
@@ -7400,9 +7500,12 @@ setTimeout(function(){
     wanPingKind = "user";
     $("wanErr").classList.add("hidden");
     $("wanModalTitle").textContent = line ? "تعديل الخط" : "إضافة خط إنترنت";
-    $("wName").value = line ? line.name : "";
+    // v1.9.3: الخانة فاضية لو المستخدم مكتبش اسم — مش بنحط اسم البورت فيها
+    $("wName").value = line ? (line.name || "") : "";
     $("wKeywords").value = line ? (line.keywords || "") : "";
     $("wPing").value = line ? (line.ping_target || "") : "";
+    // v1.9.3: هدف الـping بيتكتب بإيد المستخدم — Gateway IP من السوفوس
+    $("wPing").readOnly = false;
     $("wanWalkArea").classList.toggle("hidden", !!line);
     // v1.8.6: الإضافة بدوسة واحدة — مفيش خانات كتابة
     if($("wanFormFields")) $("wanFormFields").classList.toggle("hidden", !line);
@@ -7415,6 +7518,15 @@ setTimeout(function(){
     $("wanWalkMsg").className = "wan-walk-msg";
     wanNameAuto = "";
     if($("wPingSrc")) $("wPingSrc").classList.add("hidden");
+    if($("wPingWarn")){
+      // v1.9.3: هدف قديم اتحفظ بعنوان الفايروول من الـfallback القديم
+      if(line && line.ping_is_firewall){
+        $("wPingWarn").textContent = T("sph.pingIsFirewall");
+        $("wPingWarn").classList.remove("hidden");
+      } else {
+        $("wPingWarn").classList.add("hidden");
+      }
+    }
     if($("wNameSrc")) $("wNameSrc").classList.add("hidden");
     $("wanModal").classList.remove("hidden");
     if(!line){
@@ -7539,12 +7651,14 @@ setTimeout(function(){
   function submitWanLine(ev){
     ev.preventDefault();
     $("wanErr").classList.add("hidden");
+    // v1.9.3: اسم الخط اختياري — فاضي معناها إن الكارت يعرض اسم البورت
     var name = $("wName").value.trim();
-    if(!name){ wanErr("اكتب اسم للخط"); return; }
     // الخانة مقفولة ومربوطة بالبورت، فالحفظ بيتأكد منها وقت الإضافة بس.
     // في التعديل الخانة بتعرض الكلمات المحفوظة زي ما هي، وما ينفعش تتغير.
-    if(!wanEditId && !$("wKeywords").value.trim()){
+    // v1.9.3: كلمات السوفوس إجبارية — لازم المستخدم يكتبها
+    if(!$("wKeywords").value.trim()){
       wanErr(T("wan.keywordsRequired"));
+      $("wKeywords").focus();
       return;
     }
     if(!$("wPing").value.trim()){
@@ -8035,6 +8149,37 @@ setTimeout(function(){
       });
   });
 
+  // v1.9.3: قايمة خيارات الكارت — عنصر واحد على الصفحة، بيتفتح فوق الزرار
+  function toggleActsMenu(btn){
+    var m = $("actsMenu");
+    if(!m){
+      m = document.createElement("div");
+      m.id = "actsMenu";
+      m.className = "acts-menu hidden";
+      m.innerHTML = '<span class="mi-empty">' + esc(T("wan.menuEmpty")) + '</span>';
+      document.body.appendChild(m);
+    }
+    if(!m.classList.contains("hidden")){
+      m.classList.add("hidden");
+      return;
+    }
+    var r = btn.getBoundingClientRect();
+    m.classList.remove("hidden");
+    var w = m.offsetWidth, h = m.offsetHeight;
+    var left = Math.min(Math.max(8, r.left), window.innerWidth - w - 8);
+    var top = Math.max(8, r.top - h - 6);
+    m.style.left = left + "px";
+    m.style.top = top + "px";
+  }
+
+  // v1.9.3: أي دوسة بره قايمة الخيارات بتقفلها
+  document.addEventListener("click", function(e){
+    if(e.target.closest(".card-foot")) return;
+    Array.prototype.forEach.call(document.querySelectorAll(".acts-menu"), function(m){
+      m.classList.add("hidden");
+    });
+  });
+
   $("wanGrid").addEventListener("click", function(e){
     var btn = e.target.closest("[data-act]");
     if(!btn) return;
@@ -8050,6 +8195,39 @@ setTimeout(function(){
           toast(T("sph.nameTaken"), true); load();
         })
         .catch(function(){ toast(T("k324"), false); });
+      return;
+    }
+    var act = btn.getAttribute("data-act");
+    if(act === "wmenu"){
+      // v1.9.3: قايمة خيارات الكارت — فاضية لحد ما يتحدد محتواها
+      toggleActsMenu(btn);
+      return;
+    }
+    if(act === "wpause" || act === "wresume"){
+      btn.disabled = true;
+      fetch("/api/wan/lines/" + encodeURIComponent(id) + "/pause", {
+        method:"POST", headers:{"Content-Type":"application/json"},
+        body: JSON.stringify({paused: act === "wpause"})})
+        .then(function(r){ return r.json(); })
+        .then(function(d){
+          btn.disabled = false;
+          if(d && d.error){ toast(d.error, false); return; }
+          toast(T(act === "wpause" ? "wan.pausedToast" : "wan.resumedToast", {name: line.name}), true);
+          load();
+        })
+        .catch(function(){ btn.disabled = false; toast(T("k324"), false); });
+      return;
+    }
+    if(act === "wpoll"){
+      btn.classList.add("spin");
+      fetch("/api/wan/lines/" + encodeURIComponent(id) + "/poll", {method:"POST"})
+        .then(function(r){ return r.json(); })
+        .then(function(d){
+          btn.classList.remove("spin");
+          if(d && d.error){ toast(d.error, false); return; }
+          load();
+        })
+        .catch(function(){ btn.classList.remove("spin"); toast(T("k324"), false); });
       return;
     }
     if(btn.getAttribute("data-act") === "wedit"){

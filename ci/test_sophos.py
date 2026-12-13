@@ -129,8 +129,9 @@ check(bool(captured.get("at")), "the capture carries its time")
 store.wan_add({"ifindex": 4, "name": "DHCP_Port2_GW"})
 linked = [item for item in store.wan["lines"] if int(item.get("ifindex") or 0) == 4][0]
 check(linked.get("sophos_name") == "DHCP_Port2_GW", "a line named after the gateway links itself")
-check("DHCP_Port2_GW" in str(linked.get("keywords") or ""),
-      "the gateway name joins the line keywords, no typing needed")
+# v1.9.3: الكلمات بتتكتب بإيد المستخدم — مفيش إضافة تلقائية
+check(not str(linked.get("keywords") or "").strip(),
+      "the gateway name is not added to the keywords (%r)" % linked.get("keywords"))
 
 # رسالة الرجوع بتحول الحالة
 store.wan_syslog(UP_MSG)
@@ -147,10 +148,11 @@ RENAME_MSG = ('device="SFW" date=2026-12-13 time=01:20:00 log_id=063611517814 lo
               'log_component="Gateway" log_subtype="System" priority=Notice '
               'gatewayname="VDSL_Port9_GW" message="Gateway VDSL_Port9_GW is Up"')
 store.wan_syslog(RENAME_MSG)
-check(auto_line.get("name") == "VDSL_Port9_GW",
-      "the first gateway message for the port renames the line (%s)" % auto_line.get("name"))
-check(auto_line.get("name_source") == "sophos" and auto_line.get("renamed_at"),
-      "the rename is recorded once and marked as coming from Sophos")
+# v1.9.3: الاسم شخصي وبيفضل زي ما هو — السوفوس بيربط بس
+check(auto_line.get("name") == "Port9",
+      "the first gateway message does not overwrite the name (%r)" % auto_line.get("name"))
+check(auto_line.get("sophos_name") == "VDSL_Port9_GW",
+      "the gateway name is linked to the line instead (%s)" % auto_line.get("sophos_name"))
 
 # خط اتسمى بإيد المستخدم مش بيتغيّر
 store.wan_add({"ifindex": 10, "name": "My Own Name", "name_source": "user"})
@@ -181,8 +183,9 @@ for gw in ("FIRST_Port11_GW", "SECOND_Port11_GW"):
     store.wan_syslog('device="SFW" date=2026-12-13 time=01:30:00 log_id=063611517814 log_type="Event" '
                      'log_component="Gateway" log_subtype="System" priority=Notice '
                      'gatewayname="%s" message="Gateway %s is Up"' % (gw, gw))
-check(auto2.get("name") == "SECOND_Port11_GW",
-      "a different gateway name on the same port updates an automatic name (%s)" % auto2.get("name"))
+check(auto2.get("name") == "Port11" and auto2.get("sophos_name") == "SECOND_Port11_GW",
+      "a different gateway name updates the link, not the line name (%r/%s)"
+      % (auto2.get("name"), auto2.get("sophos_name")))
 
 # ---- بينج الجيت واي مش دليل على الإنترنت (v1.8.5) ----
 probe = [item for item in store.wan["lines"] if item.get("id") == linked["id"]][0]
@@ -212,6 +215,9 @@ check(view.get("net_effective") == "down" and view.get("net_source") == "syslog"
 _real_ping = app.check_ping
 _answer = {"v": (True, 4.0, "")}
 app.check_ping = lambda target, timeout=None: _answer["v"]
+# v1.9.3: البينج بيروح على جيت وي البورت بس — عنوان الفايروول مش هدف صالح
+probe["ping_target"] = "198.51.100.1"
+probe["ping_auto"] = "gateway"
 probe["ping_ok"] = True
 probe["net_status"] = "unknown"
 router_events = store.wan_ping_all({"snmp_host": "192.0.2.1"})
@@ -229,6 +235,16 @@ _answer["v"] = (True, 3.0, "")
 router_events = store.wan_ping_all({"snmp_host": "192.0.2.1"})
 check(any(ev.get("type") == "wan_router_up" for ev in router_events),
       "the router answering again raises its own alert too")
+# v1.9.3: مفيش هدف مكتوب = مفيش بينج خالص
+probe["ping_target"] = ""
+probe["ping_ok"] = True
+_none_events = store.wan_ping_all({"snmp_host": "192.0.2.1"}) or []
+check(not any(ev.get("line_id") == linked["id"] for ev in _none_events),
+      "an empty target means no ping at all (%s)" % [ev.get("type") for ev in _none_events])
+_none_view = [item for item in store.wan_public()["lines"] if item.get("id") == linked["id"]][0]
+check(_none_view.get("router_ok") is None,
+      "with no target the card shows no router state (%s)" % _none_view.get("router_ok"))
+probe["ping_target"] = "198.51.100.1"
 app.check_ping = _real_ping
 router_text = app.build_wan_text([{"type": "wan_router_down", "line": "Port2",
                                    "target": "192.0.2.1", "at": 1000.0}])
@@ -251,9 +267,11 @@ store._wan_apply_sample(auto_ping, {"descr": "Port12", "name": "eth12", "gateway
                                     "oper": "up", "in_octets": 1, "out_octets": 1,
                                     "in_errors": 0, "out_errors": 0, "counters": "64",
                                     "speed_mbps": 1000}, 5000.0, 0)
-check(auto_ping.get("ping_target") == "192.0.2.9",
-      "the ping target moves to the port gateway on its own (%s)" % auto_ping.get("ping_target"))
-check(auto_ping.get("ping_auto") == "gateway", "and it is marked as the gateway from then on")
+# v1.9.3: الهدف بيتكتب بإيد المستخدم — قراءة الجيت وي من SNMP مش بتغيّره
+check(auto_ping.get("ping_target") == "192.0.2.1",
+      "reading the gateway does not touch the typed ping target (%s)" % auto_ping.get("ping_target"))
+check(auto_ping.get("gw_ip") == "192.0.2.9",
+      "the gateway read is stored for later use (%s)" % auto_ping.get("gw_ip"))
 
 store.wan_add({"ifindex": 13, "name": "Port13", "name_source": "auto",
                "ping_target": "198.51.100.7", "ping_auto": "user"})
@@ -263,7 +281,7 @@ store._wan_apply_sample(mine, {"descr": "Port13", "name": "eth13", "gateway": "1
                                "in_errors": 0, "out_errors": 0, "counters": "64",
                                "speed_mbps": 1000}, 5000.0, 0)
 check(mine.get("ping_target") == "198.51.100.7",
-      "a target the user typed is never changed (%s)" % mine.get("ping_target"))
+      "a typed target stays exactly as the user wrote it (%s)" % mine.get("ping_target"))
 
 # ---- الحالة على الخط في الرد اللي الواجهة بتقراه ----
 payload = store.wan_public()
