@@ -875,6 +875,21 @@
   .set-head{display:flex;align-items:center;gap:8px;margin:0 0 3px}
   .set-head h2{margin:0;flex:1 1 auto;min-width:0}
   .setlist{display:flex;flex-direction:column;gap:6px;margin:2px 0 2px}
+  /* v1.8.6: سطور كارت الخط: مفيش لف، القيمة تقصر بنقط، والتخطيط ثابت */
+  .wan-card{min-width:0}
+  .wan-card .card-head{min-width:0}
+  .wan-card .card-head .name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+  .wan-rows > div{display:flex;align-items:baseline;justify-content:space-between;gap:10px;
+    white-space:nowrap;overflow:hidden;min-width:0}
+  .wan-rows .rl{flex:0 0 auto;color:var(--muted2);display:inline-flex;align-items:center;gap:4px}
+  .wan-rows .rv{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;text-align:end;font-weight:700}
+  .wan-rows .rv .muted,.wan-rows .rv span{white-space:nowrap}
+  .wan-rows .stale-note{color:var(--muted2);font-size:10.5px;white-space:nowrap;
+    overflow:hidden;text-overflow:ellipsis;margin-top:-4px}
+  .info{display:inline-grid;place-items:center;width:13px;height:13px;border-radius:50%;
+    border:1px solid var(--line2);color:var(--muted2);font-size:9px;font-style:normal;
+    font-weight:700;line-height:1;cursor:help;flex:0 0 auto}
+
   /* v1.8.5: سطر حالة الخدمة في الإعدادات */
   .svcline{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 10px;margin-bottom:8px;
     border:1px solid var(--line);border-radius:10px;background:var(--panel3);font-size:12px;color:var(--muted)}
@@ -1289,7 +1304,6 @@ setTimeout(function(){
         <button class="tab" data-tab="lines" data-sub="lines" type="button"><span class="ticon">🛰</span><span class="tlabel" id="linesTabLabel" data-nt="1">خطوط الإنترنت</span><b class="tcnt hidden" id="wanBadge"></b></button>
         <div class="subnav hidden" data-sub="lines">
           <button class="setrow" type="button" id="wanAddBtn"><span class="sicon">＋</span><span class="sname">إضافة خط</span></button>
-          <button class="setrow" type="button" id="diagBtn"><span class="sicon">🩺</span><span class="sname">تشخيص الواجهات</span></button>
         </div>
         <button class="tab" data-tab="log" data-sub="log" type="button"><span class="ticon">📋</span><span class="tlabel">السجل</span><b class="tcnt hidden" id="logBadge"></b></button>
         <div class="subnav hidden" data-sub="log">
@@ -1307,7 +1321,7 @@ setTimeout(function(){
         <nav class="snav">
           <button class="tab" id="updBtn" type="button" title="التحديث">
             <span class="ticon">⬇</span>
-            <span class="tlabel" id="updLabel" data-nt="1">الإصدار 1.8.5</span>
+            <span class="tlabel" id="updLabel" data-nt="1">الإصدار 1.8.6</span>
             <b class="tcnt upd-new hidden" id="updBadge" data-nt="1">1.5.6</b>
           </button>
         </nav>
@@ -1751,57 +1765,11 @@ setTimeout(function(){
     </div>
 
     <div id="diagBack"><a href="/">→ رجوع للداشبورد</a><span class="muted">صفحة التشخيص</span></div>
-    <section class="diag hidden" id="diagPanel">
-      <h3>التشخيص</h3>
-      <div class="diag-sub">دي كل الواجهات اللي الفايروول بيوريها بالـSNMP دلوقتي، وكل واحدة مربوطة بأنهي خط. لو الأرقام مش بتتحرك، شوف الواجهة الصح من هنا واربط الخط بيها.</div>
-      <div class="diag-top">
-        <label for="diagLine">الخط:</label>
-        <select id="diagLine"></select>
-        <button class="btn" id="diagRefresh" type="button">تحديث التشخيص</button>
-        <span class="diag-sub" id="diagNote"></span>
-      </div>
-      <div class="diag-sub" id="diagHealth"></div>
-      <div id="diagMissing"></div>
-      <div class="table-wrap">
-        <table>
-          <thead>
-            <tr><th>ifIndex</th><th>الواجهة</th><th>الحالة</th><th>السرعة</th><th>عداد التنزيل</th><th>عداد الرفع</th><th>مربوطة بخط</th><th></th></tr>
-          </thead>
-          <tbody id="diagBody"></tbody>
-        </table>
-      </div>
-
-      <h3 style="margin-top:18px">كشف التحويل بين الخطوط</h3>
-      <div class="diag-sub" id="shiftHealth"></div>
-      <div class="diag-top">
-        <button class="btn" id="selfTestBtn" type="button">شغّل الفحص الذاتي</button>
-        <span class="diag-sub" id="selfTestNote"></span>
-      </div>
-      <div id="shiftLiveRows"></div>
-      <div id="shiftLive"></div>
-      <div id="selfTestOut"></div>
-
-      <h3 style="margin-top:16px">رسائل syslog اللي وصلت</h3>
-      <div class="diag-sub" id="diagSysStats"></div>
-      <ul class="sys-list" id="diagSysList"></ul>
-      <div class="diag-sub" style="margin-top:10px">آخر الرسائل الخام زي ما وصلت بالظبط، والحكم على كل واحدة:</div>
-      <div class="diag-top" style="margin-top:10px">
-        <label class="diag-sub" for="sysRawLimit">عدد السطور المعروضة:</label>
-        <select id="sysRawLimit">
-          <option value="50">50</option>
-          <option value="100">100</option>
-          <option value="300">300</option>
-          <option value="600">600</option>
-        </select>
-        <span class="diag-sub" id="sysRawCount"></span>
-      </div>
-      <div id="diagSysRaw"></div>
-    </section>
   </div>
 
   <footer class="foot">
     الأداة بتفحص من الجهاز اللي شغالة عليه. لو الأجهزة في شبكة الشركة، شغّلها من جهاز جوّه نفس الشبكة.<br>
-    الإصدار 1.8.5<br>
+    الإصدار 1.8.6<br>
     البيانات محفوظة في <span class="mono">hosts.json</span> وسجل الانقطاعات في <span class="mono">incidents.json</span> وخطوط الإنترنت في <span class="mono">wan.json</span> — الصفحة بتحدّث نفسها كل 5 ثواني.
   </footer>
     </main>
@@ -2485,18 +2453,19 @@ setTimeout(function(){
 <div class="overlay hidden" id="wanModal">
   <div class="modal wide">
     <h2 id="wanModalTitle">إضافة خط إنترنت</h2>
-    <p class="hint">اختار الواجهة من الفايروول، وسمّي الخط، وحدّد الكلمات اللي بتظهر في رسائل Sophos عشان كل رسالة تتسجل على الخط الصح.</p>
+    <p class="hint">اختار البورت، والبرنامج بياخد الاسم وهدف البينج والكلمات من السوفوس لوحده. مفيش خانة تتكتب.</p>
     <div class="formerr hidden" id="wanErr"></div>
 
     <div id="wanWalkArea">
       <div class="wan-walk">
         <button class="btn primary" type="button" id="wanWalkBtn">اقرأ واجهات الفايروول (SNMP)</button>
+        <button class="btn hidden" type="button" id="wanAddAllBtn">أضف كل البورتات</button>
         <span class="wan-walk-msg" id="wanWalkMsg"></span>
       </div>
       <div class="table-wrap hidden" id="wanWalkWrap">
         <table class="disc">
           <thead>
-            <tr><th class="chk"></th><th>ifIndex</th><th>الواجهة</th><th>الوصف</th><th>العناوين</th><th>الحالة</th></tr>
+            <tr><th class="chk"></th><th>ifIndex</th><th>البورت</th><th>الوصف</th><th>العنوان</th><th>الحالة</th><th>الاسم اللي هيتحط</th><th>هدف البينج</th></tr>
           </thead>
           <tbody id="wanWalkBody"></tbody>
         </table>
@@ -2504,23 +2473,25 @@ setTimeout(function(){
     </div>
 
     <form id="wanForm" autocomplete="off">
+      <div id="wanFormFields">
       <div class="field">
         <label for="wName">اسم الخط</label>
         <input id="wName" maxlength="60" placeholder="مثال: الخط الثابت - الشركة" list="wNameList" required>
         <datalist id="wNameList"></datalist>
-        <div class="help">لو اسم الخط مطابق لاسم جيت وي جاي في رسايل السوفوس، بيتربط بيه تلقائي. تقدر تختار من القايمة أو تكتب اسم تاني.</div>
+        <div class="help">الاسم بيتكتب لوحده من اسم البورت اللي هتختاره، وبيتغيّر لاسم الجيت وي أول ما رسالة من السوفوس توصل للبورت. لو كتبت اسم بنفسك، البرنامج مش بيغيّره.</div>
         <div class="sph-name-src hidden" id="wNameSrc"></div>
       </div>
       <div class="field">
         <label for="wPing">هدف ping للراوتر</label>
         <input id="wPing" dir="ltr" maxlength="120" placeholder="افتراضي: عنوان الفايروول من الإعدادات">
-        <div class="help">الأداة بتعمل ping للهدف ده كل دورة، عشان تعرف الراوتر نفسه حي ولا لأ (مختلف عن SNMP). بيتحسب من المسار الافتراضي على الفايروول لو موجود، وتقدر تغيّره. الخانة إجبارية.</div>
+        <div class="help">الأداة بتعمل ping للعنوان ده كل دورة عشان تعرف الراوتر نفسه شغال ولا لأ. بيتحسب لوحده من جيت وي البورت، ولو مفيش جيت وي للبورت بيبقى عنوان الفايروول من الإعدادات، وتقدر تغيّره.</div>
         <div class="sph-name-src hidden" id="wPingSrc"></div>
       </div>
       <div class="field">
         <label for="wKeywords">كلمات من رسائل Sophos</label>
         <input id="wKeywords" dir="ltr" maxlength="200" placeholder="Port3" readonly required>
-        <div class="help">بتتملى لوحدها باسم البورت اللي تختاره، وبتتقفل. لو غيّرت البورت بتتغير معاه. الخط اللي كلمته بتظهر الأول في رسالة الـsyslog هو اللي الرسالة بتتسجل عليه.</div>
+        <div class="help">دي الكلمات اللي بتربط رسايل السوفوس بالخط. بتتملى لوحدها باسم البورت، واسم الجيت وي بيدخل فيها لوحده أول ما يوصل. مش محتاج تكتب حاجة.</div>
+      </div>
       </div>
       <div class="modal-foot">
         <button class="btn primary" type="submit" id="wanSaveBtn">حفظ الخط</button>
@@ -3622,8 +3593,8 @@ setTimeout(function(){
   function wanCardHtml(line){
     var st = (line.status === "down") ? STATUS.down : (line.status === "up" ? STATUS.up : STATUS.unknown);
     var iface = line.ifname || line.descr || "";
-    var meta = (iface ? iface + " · " : "") + "ifIndex " + line.ifindex +
-               (line.speed_mbps ? " · " + line.speed_mbps + " Mbps" : "");
+    // v1.8.6: ifIndex والسرعة اتشالوا من الهيدر — تفاصيل تقنية مش محتاجة
+    var meta = (iface && iface !== line.name) ? iface : "";
     var errTxt = (line.in_errors == null ? "—" : line.in_errors) +
                  (line.out_errors ? "/" + line.out_errors : "");
     var pctTxt = (line.err_pct == null) ? "—" : (Number(line.err_pct).toFixed(2) + "%");
@@ -3638,19 +3609,19 @@ setTimeout(function(){
     var lastEv = "—";
     if(line.last_event){
       var k = WAN_KIND[line.last_event.kind] || WAN_KIND.note;
-      lastEv = '<span class="' + k.cls + '">' + k.label + '</span> ' + clock(line.last_event.at);
+      lastEv = '<span class="' + k.cls + '">' + esc(T(k.key)) + '</span> ' + clock(line.last_event.at);
     }
     var interval = (wan.snmp && wan.snmp.interval) || 30;
     var staleLimit = Math.max(3 * interval, 45);
     var age = (line.last_poll && wan.server_time) ? (wan.server_time - line.last_poll) : null;
     var stale = (age == null) || (age > staleLimit);
+    // v1.8.6: بنقول اللي إحنا عارفينه بس — مفيش «يعني السبب كذا»
     var staleNote = "";
     if(stale){
-      staleNote = '<div class="err">' + T("k116") +
-        (line.last_poll ? (T("k117") +
-                          ago(line.last_poll) + ' (' + shortStamp(line.last_poll) + ')')
-                        : T("k118")) +
-        T("k119") + '</div>';
+      staleNote = '<div class="err">' + esc(T("wan.staleTitle")) +
+        (line.last_poll ? ' — ' + esc(T("wan.staleLast", {ago: ago(line.last_poll),
+                                                          time: shortStamp(line.last_poll)})) : '') +
+        ' · ' + esc(T("wan.staleHint")) + '</div>';
     }
     var pollErr = line.poll_error
       ? '<div class="err">' + esc(line.poll_error) + '</div>' : '';
@@ -3697,19 +3668,18 @@ setTimeout(function(){
     if(netKey === "up"){ netText = T("net.up"); netCls = "wk-up"; }
     else if(netKey === "down"){ netText = T("net.down"); netCls = "wk-down"; }
     else { netText = T("net.none"); netCls = "wk-note"; }
+    // v1.8.6: الحالة الجاية من الملف مش حالة حالية: القيمة «لسه» رمادي،
+    // وتحتها سطر باهت بالحالة المعروفة ووقتها.
+    var netStaleNote = "";
     if(line.net_stale && (netKey === "up" || netKey === "down")){
-      netText = T("net.lastKnown", {state: netText, time: line.net_at ? clock(line.net_at) : "—"});
+      netStaleNote = T("net.lastKnownLine", {
+        state: T(netKey === "up" ? "net.up" : "net.down"),
+        time: line.net_at ? clock(line.net_at) : "—"
+      });
+      netText = T("net.none");
       netCls = "wk-note";
     }
-    var netHint = "";
-    if(line.net_msg_at){
-      netHint += ' <span class="muted">' + esc(T("net.lastMsg", {time: clock(line.net_msg_at)})) + '</span>';
-    } else if(netKey === "unknown"){
-      netHint += ' <span class="muted">' + esc(T("net.noMsg")) + '</span>';
-    }
-    if(line.net_at && !line.net_stale && netKey !== "unknown"){
-      netHint += ' <span class="muted">' + esc(T("net.lastChange", {time: clock(line.net_at)})) + '</span>';
-    }
+    // v1.8.6: مفيش أي شرح جوه الكارت — الحالة كلمة واحدة بس
     var routerText, routerCls = "wk-note";
     if(line.router_ok === true){ routerText = T("net.routerUp"); routerCls = "wk-up"; }
     else if(line.router_ok === false){ routerText = T("net.routerDown"); routerCls = "wk-down"; }
@@ -3719,36 +3689,51 @@ setTimeout(function(){
       routerHint = ' <span class="muted mono">' + esc((line.router_target ? line.router_target + " · " : "") + clock(line.router_at)) + '</span>';
     }
 
+    // v1.8.6: مفيش شرح تحت الاسم. سطر «استخدم الاسم الجديد» بيفضل لأنه زرار.
     var nameNote = "";
     if(line.name_new){
-      nameNote = '<div class="sph-name-src">' + esc(T("sph.nameNewFromSophos", {name: line.name_new})) + '</div>' +
-        '<button class="btn ghost small" type="button" data-act="wnewname">' + esc(T("sph.useNewName")) + '</button>';
-    } else if(line.name_pending){
-      nameNote = '<div class="sph-name-src">' + esc(T("sph.namePending")) + '</div>';
-    } else if(line.name_source === "sophos"){
-      nameNote = '<div class="sph-name-src">' + esc(T("sph.nameFromSophos")) + '</div>';
+      nameNote = '<button class="btn ghost small" type="button" data-act="wnewname" title="' +
+        esc(T("sph.nameNewFromSophos", {name: line.name_new})) + '">' + esc(T("sph.useNewName")) + '</button>';
+    }
+
+    function rowHtml(label, valueHtml, valueCls){
+      return '<div><span class="rl">' + esc(label) + '</span>' +
+             '<b class="rv ' + (valueCls || "") + '">' + valueHtml + '</b></div>';
+    }
+    var rows = [];
+    rows.push(rowHtml(T("net.service"), esc(netText), netCls));
+    if(netStaleNote){
+      rows.push('<div class="stale-note">' + esc(netStaleNote) + '</div>');
+    }
+    if(line.router_ok === true || line.router_ok === false){
+      rows.push(rowHtml(T("net.router"), esc(routerText) +
+        (line.router_at ? ' <span class="muted mono">' + clock(line.router_at) + '</span>' : ""), routerCls));
+    }
+    if(line.last_down_at){
+      rows.push(rowHtml(T("sph.lastDown"), '<span class="mono">' + clock(line.last_down_at) + '</span>'));
+    }
+    if(line.last_up_at){
+      rows.push(rowHtml(T("sph.lastUp"), '<span class="mono">' + clock(line.last_up_at) + '</span>'));
+    }
+    if(line.open_since){
+      rows.push(rowHtml(T("sph.lastOutage"), esc(T("sph.stillDown", {time: clock(line.open_since)})), "wk-down"));
+    } else if(line.last_outage_s != null){
+      rows.push(rowHtml(T("sph.lastOutage"), esc(fmtDur(line.last_outage_s))));
+    }
+    if(!stale){   // الشريط فوق بيقول نفس الكلام، فمفيش تكرار
+      rows.push(rowHtml(T("k126"), esc(lastRead)));
     }
     return '<article class="card wan-card ' + st.cls + '" data-id="' + esc(line.id) + '">' +
       '<div class="card-head"><div>' +
         '<h3 class="name">' + esc(line.name) + '</h3>' + nameNote +
-        '<div class="h-addr mono">' + esc(meta) + '</div>' +
+        (meta ? '<div class="h-addr mono">' + esc(meta) + '</div>' : '') +
       '</div><span class="pill ' + st.pill + '">' + esc(statusText(st)) + '</span></div>' +
       '<div class="wan-metrics">' +
         '<div class="wan-metric"><span class="lbl">' + esc(T("k91")) + '</span><span class="num">' + (stale ? "—" : mbps(line.rx_mbps)) + '</span><span class="unit">Mbps</span></div>' +
         '<div class="wan-metric"><span class="lbl">' + esc(T("k92")) + '</span><span class="num">' + (stale ? "—" : mbps(line.tx_mbps)) + '</span><span class="unit">Mbps</span></div>' +
         '<div class="wan-metric"><span class="lbl">' + esc(T("k93")) + '</span><span class="num">' + (stale ? "—" : esc(errTxt)) + '</span><span class="unit">' + (stale ? "—" : esc(pctTxt)) + '</span></div>' +
       '</div>' +
-      '<div class="wan-rows">' +
-        '<div><span>' + esc(T("net.service")) + '</span><b class="' + netCls + '">' + esc(netText) + '</b>' + netHint + '</div>' +
-        '<div><span>' + esc(T("sph.row")) + '</span><b class="' + sp.cls + '">' + esc(T(sp.key)) + spWhen + '</b>' + spWho + '</div>' +
-        '<div><span>' + esc(T("sph.lastDown")) + '</span><b>' + downTxt + '</b></div>' +
-        '<div><span>' + esc(T("sph.lastUp")) + '</span><b>' + upTxt + '</b></div>' +
-        '<div><span>' + esc(T("sph.lastOutage")) + '</span><b>' + outageTxt + '</b></div>' +
-        '<div><span>' + esc(T("net.router")) + '</span><b class="' + routerCls + '">' + esc(routerText) + '</b>' + routerHint + '</div>' +
-        '<div><span>' + esc(T("k126")) + '</span><b>' + esc(lastRead) + '</b></div>' +
-        '<div><span>' + esc(T("k127")) + '</span><b>' + esc(changed) + '</b></div>' +
-        '<div><span>' + esc(T("k128")) + '</span><b>' + lastEv + '</b></div>' +
-      '</div>' +
+      '<div class="wan-rows">' + rows.join("") + '</div>' +
       staleNote + pollErr +
       '<div class="card-foot">' +
         '<button class="btn ghost small" data-act="wedit" type="button">' + esc(T("k59")) + '</button>' +
@@ -6683,6 +6668,7 @@ setTimeout(function(){
   }
 
   var wanPingAuto = "";
+  var wanPingKind = "user";   // gateway / firewall / user — عشان الهدف يتحدّث لوحده لو مكانه مش كتابة المستخدم
 
   // v1.8.3: أسماء الجيت وي اللي اتلقطت من رسايل السوفوس
   function renderSophosGateways(){
@@ -6742,12 +6728,18 @@ setTimeout(function(){
   function openWanModal(line){
     wanEditId = line ? line.id : null;
     wanPingAuto = "";
+    wanPingKind = "user";
     $("wanErr").classList.add("hidden");
     $("wanModalTitle").textContent = line ? "تعديل الخط" : "إضافة خط إنترنت";
     $("wName").value = line ? line.name : "";
     $("wKeywords").value = line ? (line.keywords || "") : "";
     $("wPing").value = line ? (line.ping_target || "") : "";
     $("wanWalkArea").classList.toggle("hidden", !!line);
+    // v1.8.6: الإضافة بدوسة واحدة — مفيش خانات كتابة
+    if($("wanFormFields")) $("wanFormFields").classList.toggle("hidden", !line);
+    if($("wanSaveBtn")) $("wanSaveBtn").classList.toggle("hidden", !line);
+    if($("wanCancel")) $("wanCancel").textContent = line ? L("إلغاء", "Cancel") : L("إغلاق", "Close");
+    if($("wanAddAllBtn")) $("wanAddAllBtn").classList.toggle("hidden", !!line);
     $("wanWalkWrap").classList.add("hidden");
     $("wanWalkBody").innerHTML = "";
     $("wanWalkMsg").textContent = "";
@@ -6756,7 +6748,10 @@ setTimeout(function(){
     if($("wPingSrc")) $("wPingSrc").classList.add("hidden");
     if($("wNameSrc")) $("wNameSrc").classList.add("hidden");
     $("wanModal").classList.remove("hidden");
-    if(!line) setTimeout(function(){ $("wName").focus(); }, 40);
+    if(!line){
+      // بنقرا البورتات على طول، والباقي بيتحسب من السوفوس
+      walkInterfaces();
+    }
   }
 
   function pickWalkRow(tr){
@@ -6779,6 +6774,7 @@ setTimeout(function(){
     var gateway = tr.getAttribute("data-gateway") || "";
     var pingFallback = (wanPorts && wanPorts.host) || "";
     var ping = $("wPing");
+    wanPingKind = gateway ? "gateway" : (pingFallback ? "firewall" : "user");
     // بنكتب بس لو الخانة فاضية أو فيها القيمة اللي حطيناها إحنا، عشان كلام
     // المستخدم لو كتبه بإيده يفضل زي ما هو.
     var pingWanted = gateway || pingFallback;
@@ -6842,7 +6838,9 @@ setTimeout(function(){
           return '<tr data-ifindex="' + it.ifindex + '" data-label="' + esc(label) + '" data-keywords="' + esc(keywords) + '"' +
                  ' data-gateway="' + esc(it.gateway || "") + '"' +
                  (it.added ? ' class="muted"' : '') + '>' +
-            '<td class="chk">' + (it.added ? '<span class="muted">' + esc(T("k329")) + '</span>' : '<input type="radio" name="wIf">') + '</td>' +
+            '<td class="chk">' + (it.added ? '<span class="muted">' + esc(T("k329")) + '</span>' :
+              (wanEditId ? '<input type="radio" name="wIf">' :
+               '<button class="btn small" type="button" data-add-port="' + it.ifindex + '">' + esc(T("wan.addOne")) + '</button>')) + '</td>' +
             '<td class="mono">' + it.ifindex + '</td>' +
             '<td class="mono">' + esc(it.descr || "") + '</td>' +
             '<td>' + esc(it.alias || "") + '</td>' +
@@ -6850,6 +6848,9 @@ setTimeout(function(){
               return ip.prefix ? ip.ip + "/" + ip.prefix : ip.ip;
             }).join(", ") || "—") + '</td>' +
             '<td>' + (it.oper === "up" ? esc(T("k2")) : (it.oper === "down" ? esc(T("k11")) : esc(it.oper || "—"))) + '</td>' +
+            '<td>' + esc(it.default_name || "") +
+              (it.sophos_name ? "" : ' <span class="muted">(' + esc(T("net.none")) + ')</span>') + '</td>' +
+            '<td class="mono">' + esc(it.ping_plan || "—") + '</td>' +
           '</tr>';
         }).join("");
         $("wanWalkBody").innerHTML = html;
@@ -6882,8 +6883,10 @@ setTimeout(function(){
       $("wPing").focus();
       return;
     }
+    var pingValue = $("wPing").value.trim();
     var payload = {name: name, keywords: $("wKeywords").value.trim(),
-                   ping_target: $("wPing").value.trim(),
+                   ping_auto: (wanPingAuto && pingValue === wanPingAuto) ? wanPingKind : "user",
+                   ping_target: pingValue,
                    // v1.8.4: الاسم المؤقت (اللي البرنامج كتبه) بيتغيّر لوحده بعدين
                    name_source: (wanNameAuto && name === wanNameAuto) ? "auto" : "user"};
     var url = "/api/wan/lines";
@@ -6914,6 +6917,54 @@ setTimeout(function(){
         wanErr("حصلت مشكلة في الحفظ، جرّب تاني");
       });
   }
+
+  if($("wPing")) $("wPing").addEventListener("input", function(){
+    if(this.value.trim() !== wanPingAuto) wanPingKind = "user";
+  });
+  // v1.8.6: إضافة خط بدوسة واحدة — البيانات كلها من السوفوس
+  function addPortRow(ifindex, btn){
+    if(btn) btn.disabled = true;
+    return fetch("/api/wan/port-add", {method:"POST", headers:{"Content-Type":"application/json"},
+                                       body: JSON.stringify({ifindex: ifindex})})
+      .then(function(r){ return r.json().then(function(d){ return {ok:r.ok, d:d}; }); })
+      .then(function(res){
+        if(!res.ok){ if(btn) btn.disabled = false; return res; }
+        if(btn){ btn.parentNode.innerHTML = '<span class="muted">' + esc(T("k329")) + '</span>'; }
+        return res;
+      })
+      .catch(function(e){ if(btn) btn.disabled = false; return {ok:false, d:{error:String(e)}}; });
+  }
+
+  if($("wanWalkBody")) $("wanWalkBody").addEventListener("click", function(e){
+    var b = e.target.closest ? e.target.closest("[data-add-port]") : null;
+    if(!b) return;
+    addPortRow(b.getAttribute("data-add-port"), b).then(function(res){
+      if(res && res.ok){ toast(T("wan.added", {name: (res.d.line || {}).name || ""}), true); load(); }
+      else { toast((res && res.d && res.d.error) || T("k324"), false); }
+    });
+  });
+
+  if($("wanAddAllBtn")) $("wanAddAllBtn").addEventListener("click", function(){
+    var btn = this;
+    var rows = Array.prototype.slice.call($("wanWalkBody").querySelectorAll("[data-add-port]"));
+    if(!rows.length){ toast(T("wan.nothingToAdd"), false); return; }
+    btn.disabled = true;
+    var i = 0, added = 0, failed = 0;
+    function step(){
+      if(i >= rows.length){
+        btn.disabled = false;
+        toast(T("wan.addedAll", {n: added}) + (failed ? " · " + T("wan.addedFailed", {n: failed}) : ""), added > 0);
+        load();
+        return;
+      }
+      var row = rows[i++];
+      addPortRow(row.getAttribute("data-add-port"), row).then(function(res){
+        if(res && res.ok) added++; else failed++;
+        step();
+      });
+    }
+    step();
+  });
 
   if($("svcBtn")) $("svcBtn").addEventListener("click", function(){
     var btn = $("svcBtn");
@@ -6988,6 +7039,7 @@ setTimeout(function(){
   }
 
   function renderDiag(){
+    if(!$("diagPanel")) return;
     var body = $("diagBody");
     if(!diagData){
       body.innerHTML = "";
@@ -7100,6 +7152,7 @@ setTimeout(function(){
   }
 
   function fillDiagLines(){
+    if(!$("diagLine")) return;
     var sel = $("diagLine");
     var current = sel.value;
     sel.innerHTML = (wan.lines || []).map(function(l){
@@ -7205,7 +7258,7 @@ setTimeout(function(){
       .catch(function(){ $("diagNote").textContent = T("k392"); });
   }
 
-  $("diagBtn").addEventListener("click", function(){
+  if($("diagBtn")) $("diagBtn").addEventListener("click", function(){
     window.open("/diag", "_blank");
   });
 
@@ -7260,12 +7313,12 @@ setTimeout(function(){
       .then(function(){ appLogBusy = false; });
   }
 
-  $("diagRefresh").addEventListener("click", function(){ loadDiag(); loadSysRaw(); });
+  if($("diagRefresh")) $("diagRefresh").addEventListener("click", function(){ loadDiag(); loadSysRaw(); });
   if($("appLogRefresh")) $("appLogRefresh").addEventListener("click", function(){ loadAppLog(true); });
   if($("appLogMore")) $("appLogMore").addEventListener("click", function(){ loadAppLog(false); });
   if($("sysRawLimit")){ $("sysRawLimit").addEventListener("change", loadSysRaw); }
 
-  $("selfTestBtn").addEventListener("click", function(){
+  if($("selfTestBtn")) $("selfTestBtn").addEventListener("click", function(){
     var btn = this;
     btn.disabled = true;
     btn.textContent = T("k398");
@@ -7285,7 +7338,7 @@ setTimeout(function(){
       });
   });
 
-  $("diagBody").addEventListener("click", function(e){
+  if($("diagBody")) $("diagBody").addEventListener("click", function(e){
     var btn = e.target.closest("[data-bind]");
     if(!btn) return;
     var ifindex = btn.getAttribute("data-bind");

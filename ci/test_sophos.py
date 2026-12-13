@@ -73,6 +73,14 @@ empty = app.sophos_port_fields("", None, "", None, "", "", "", "none", "none")
 check(empty["ip"]["state"] == "missing" and empty["gateway"]["state"] == "missing",
       "no data at all is said plainly as missing")
 
+# ---- الاسم المؤقت اسم البورت الحقيقي (v1.8.6) ----
+name4, src4 = app.sophos_default_line_name("", "", 9, "Port4", "eth9")
+check(name4 == "Port4", "the temporary name is the port name, not Port plus ifIndex (%s)" % name4)
+name44, _ = app.sophos_default_line_name("", "", 32, "Port4.4", "eth32")
+check(name44 == "Port4.4", "a sub port keeps its own name (%s)" % name44)
+name_none, _ = app.sophos_default_line_name("", "", 7, "", "")
+check(name_none == "Port7", "with no port name it falls back to Port plus ifIndex (%s)" % name_none)
+
 # ---- الاسم المؤقت (v1.8.4) ----
 check(app.sophos_default_line_name("Fiber HQ", "DHCP_Port2_GW", 3) == ("Port3", "auto"),
       "the temporary name is the port label, even when the alias is a real name")
@@ -234,6 +242,28 @@ probe["net_since"] = 1000.0
 view = [item for item in store.wan_public()["lines"] if item.get("id") == linked["id"]][0]
 check(view.get("net_stale") is True,
       "a state that arrived before this run is marked as last known, not current")
+
+# ---- هدف البينج بيتحدّث لوحده لجيت وي البورت (v1.8.6) ----
+store.wan_add({"ifindex": 12, "name": "Port12", "name_source": "auto",
+               "ping_target": "192.0.2.1", "ping_auto": "firewall"})
+auto_ping = [item for item in store.wan["lines"] if int(item.get("ifindex") or 0) == 12][0]
+store._wan_apply_sample(auto_ping, {"descr": "Port12", "name": "eth12", "gateway": "192.0.2.9",
+                                    "oper": "up", "in_octets": 1, "out_octets": 1,
+                                    "in_errors": 0, "out_errors": 0, "counters": "64",
+                                    "speed_mbps": 1000}, 5000.0, 0)
+check(auto_ping.get("ping_target") == "192.0.2.9",
+      "the ping target moves to the port gateway on its own (%s)" % auto_ping.get("ping_target"))
+check(auto_ping.get("ping_auto") == "gateway", "and it is marked as the gateway from then on")
+
+store.wan_add({"ifindex": 13, "name": "Port13", "name_source": "auto",
+               "ping_target": "198.51.100.7", "ping_auto": "user"})
+mine = [item for item in store.wan["lines"] if int(item.get("ifindex") or 0) == 13][0]
+store._wan_apply_sample(mine, {"descr": "Port13", "name": "eth13", "gateway": "198.51.100.9",
+                               "oper": "up", "in_octets": 1, "out_octets": 1,
+                               "in_errors": 0, "out_errors": 0, "counters": "64",
+                               "speed_mbps": 1000}, 5000.0, 0)
+check(mine.get("ping_target") == "198.51.100.7",
+      "a target the user typed is never changed (%s)" % mine.get("ping_target"))
 
 # ---- الحالة على الخط في الرد اللي الواجهة بتقراه ----
 payload = store.wan_public()

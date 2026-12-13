@@ -150,7 +150,7 @@ def _peek_setting(key, default=None):
         pass
     return default
 
-APP_VERSION = "1.8.5"
+APP_VERSION = "1.8.6"
 
 # --------------------------------------------------------------------------
 # الترجمة — عربي (افتراضي) وإنجليزي
@@ -564,6 +564,8 @@ _I18N_EN = {
     '🔁 الترافيك اتحول بين الخطوط\n\nبقى شايل الترافيك: %s\nكان قبلها: %s\nنصيب الخط الجديد من الترافيك: %s%%\nالوقت: %s\nالمصدر: عدادات الواجهات (SNMP) — مش رسالة من السوفوس': '🔁 Traffic moved between the lines\n\nNow carrying the traffic: %s\nWas before: %s\nNew line share: %s%%\nTime: %s\nSource: interface counters (SNMP) - not a message from Sophos',
     '🔐 Lan Monitoring — كود استرجاع الباسورد\nالكود: %s\nصالح لمدة 10 دقايق.\nلو مش انت اللي طلبته، تجاهل الرسالة.': '🔐 Lan Monitoring - password recovery code\nThe code: %s\nValid for 10 minutes.\nIf you did not request it, ignore this message.',
     '🔴 الإنترنت واقع على الخط': '🔴 Internet is down on the line',
+    'اسم الخط: %s': 'Line name: %s',
+    'هدف الـping اتغيّر من %s لجيت وي البورت: %s': 'The ping target moved from %s to the port gateway: %s',
     '🔴 الراوتر مش بيرد على الخط': '🔴 The router is not answering on the line',
     '🟢 الراوتر رد تاني على الخط': '🟢 The router is answering again',
     '\n\nالخط: %s\nعنوان الراوتر: %s\nالوقت: %s\n\nدي معلومة عن الراوتر نفسه — مش دليل على إن الإنترنت شغال أو واقع.':
@@ -829,6 +831,7 @@ API_PERMISSIONS = (
     ("/api/hosts", "devices", None, "add"),
     ("/api/discover", "devices", "discover", "discover"),
     ("/api/wan/ports", "lines", None, "add"),
+    ("/api/wan/port-add", "lines", None, "add"),
     ("/api/wan/lines", "lines", None, "add"),
     ("/api/wan/selftest", "lines", "diag", "diag"),
     ("/api/wan/interfaces", "lines", "diag", "diag"),
@@ -3314,7 +3317,12 @@ def sophos_default_line_name(alias, gateway_name, ifindex, descr="", ifname=""):
     وأول ما رسالة Gateway توصل للبورت ده الاسم بيتغيّر لاسم الجيت وي مرة
     واحدة. (الـalias واسم الجيت وي المتلقط بيتبعتوا للواجهة كمعلومة بس.)
     """
-    return "Port%d" % int(ifindex or 0), "auto"
+    # v1.8.6: الاسم المؤقت اسم البورت نفسه (Port4 / Port4.4) زي ما الجهاز بيسميه.
+    # «Port» + ifIndex كان بيطلع اسم غلط (Port9 لبورت اسمه Port4).
+    port = str(descr or "").strip() or str(ifname or "").strip()
+    if not port:
+        port = "Port%d" % int(ifindex or 0)
+    return port[:60], "auto"
 
 
 def sophos_port_fields(ip, prefix, gateway, speed, alias, oper, name_hint,
@@ -4753,10 +4761,13 @@ class Store:
         ping_target = str(payload.get("ping_target") or "").strip()
         if ping_target and not re.match(r"^[A-Za-z0-9][A-Za-z0-9\.\-:]{0,118}$", ping_target):
             return None, t("هدف الـping مش صحيح (IP أو اسم جهاز)")
+        ping_auto = str(payload.get("ping_auto") or "").strip()
+        if ping_auto not in ("gateway", "firewall", "user"):
+            ping_auto = "user"
         with self.lock:
             # v1.8.4: الاسم المؤقت PortN بيتغيّر لوحده لاسم الجيت وي أول ما
             # رسالة توصل للبورت ده — إلا لو المستخدم كتب الاسم بإيده.
-            port_label = "Port%d" % ifindex
+            port_label = str(payload.get("port_label") or "").strip() or ("Port%d" % ifindex)
             name_source = str(payload.get("name_source") or "").strip()
             if name_source not in ("auto", "user"):
                 name_source = "auto" if name.strip().lower() == port_label.lower() else "user"
@@ -4804,6 +4815,8 @@ class Store:
                 "last_event": None,
                 "source": None,
                 "ping_target": ping_target,
+                # v1.8.6: هل الهدف ده جيت وي البورت ولا عنوان الفايروول ولا كتابة المستخدم
+                "ping_auto": ping_auto,
                 "ping_used": None,
                 "ping_ok": None,
                 "ping_ms": None,
@@ -4817,6 +4830,59 @@ class Store:
             self.wan["lines"].append(line)
             self.save_wan()
             return self._wan_public_line(line), None
+
+    def wan_add_port(self, ifindex):
+        """v1.8.6: إضافة خط بدوسة واحدة — كل البيانات من السوفوس، مفيش كتابة.
+
+        الاسم من اسم الجيت وي لو معروف، وإلا اسم البورت مؤقتًا. هدف البينج من
+        جيت وي البورت، وإلا عنوان الفايروول. الكلمات من اسم البورت.
+        """
+        try:
+            index = int(ifindex)
+        except (TypeError, ValueError):
+            return None, t("اختار بورت من القائمة الأول")
+        with self.lock:
+            settings = dict(self.settings)
+        host = str(settings.get("snmp_host") or "").strip()
+        if not host:
+            return None, t("مفيش عنوان فايروول في الإعدادات")
+        interfaces, error = snmp_interfaces({
+            "host": host,
+            "community": settings.get("snmp_community") or "",
+            "port": settings.get("snmp_port") or 161,
+        })
+        if error:
+            return None, error
+        item = None
+        for entry in interfaces or []:
+            if int(entry.get("ifindex") or 0) == index:
+                item = entry
+                break
+        if item is None:
+            return None, t("البورت مش موجود على الجهاز دلوقتي")
+        descr = str(item.get("descr") or "").strip()
+        ifname = str(item.get("name") or "").strip()
+        gateway = str(item.get("gateway") or "").strip()
+        port_name = descr or ifname or ("Port%d" % index)
+        with self.lock:
+            known = dict(self.wan.get("sophos") or {})
+        names = [key for key, entry in known.items()
+                 if isinstance(entry, dict) and sophos_port_from_name(key) == index]
+        names.sort(key=lambda key: -(float((known.get(key) or {}).get("at") or 0)))
+        sophos_name = names[0] if names else ""
+        payload = {
+            "ifindex": index,
+            "name": sophos_name or port_name,
+            "name_source": "sophos" if sophos_name else "auto",
+            "sophos_name": sophos_name,
+            "keywords": port_name,
+            "ping_target": gateway or host,
+            "ping_auto": "gateway" if gateway else "firewall",
+            "descr": descr,
+            "ifname": ifname,
+            "speed_mbps": item.get("speed_mbps"),
+        }
+        return self.wan_add(payload)
 
     def wan_accept_name(self, line_id):
         """v1.8.4: المستخدم قبل الاسم الجديد اللي جه من السوفوس لخط سماّه بإيده."""
@@ -5146,6 +5212,22 @@ class Store:
     def _wan_apply_sample(self, line, item, now, err_limit):
         """بيحدّث خط من قراءة SNMP ويرجع الأحداث اللي لازم تتبعت."""
         events = []
+        # v1.8.6: هدف بينج اتحط على عنوان الفايروول بيتحدّث لوحده لجيت وي البورت
+        # أول ما يبقى معروف. اللي المستخدم كتبه بإيده مش بنلمسه.
+        if str(line.get("ping_auto") or "") == "firewall":
+            gateway = str(item.get("gateway") or "").strip()
+            old_target = str(line.get("ping_target") or "").strip()
+            if gateway and gateway != old_target:
+                line["ping_target"] = gateway
+                line["ping_auto"] = "gateway"
+                try:
+                    self._wan_log_event({"line_id": line.get("id"), "line": line.get("name"),
+                                         "at": now, "kind": "note", "cause": None,
+                                         "source": "snmp",
+                                         "text": t("هدف الـping اتغيّر من %s لجيت وي البورت: %s")
+                                                 % (old_target or "—", gateway)})
+                except Exception:
+                    pass
         line["descr"] = item.get("descr") or line.get("descr") or ""
         line["ifname"] = item.get("name") or line.get("ifname") or ""
         if item.get("speed_mbps"):
@@ -6088,6 +6170,13 @@ class Store:
             verdict = t("رسالة لينك/واجهة، بس مفيش خط مطابق (راجع كلمات الخط)")
         else:
             verdict = t("مش رسالة تحويل ولا لينك (لوج عادي، مش بيتحسب)")
+        # v1.8.6: صفحة التشخيص اتشالت، فالحكم على كل رسالة بيتكتب في سجل البرنامج
+        # عشان لو رسالة ما اتسجلتش على خط يبقى فيه مكان نشوف فيه السبب.
+        if wanish:
+            try:
+                app_log("syslog", "%s | %s" % ((text or "").strip()[:200], verdict))
+            except Exception:
+                pass
         raw_entry = {
             "at": now,
             "raw": (text or "").strip()[:260],
@@ -9337,14 +9426,32 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(400, {"error": error})
                 return
             existing = {int(line.get("ifindex") or 0) for line in STORE.wan["lines"]}
+            # v1.8.6: الاسم اللي هيتحط على الخط وهدف البينج، عشان تبان قبل الإضافة
+            with STORE.lock:
+                known_gw = dict(STORE.wan.get("sophos") or {})
             visible = []
             for item in interfaces:
                 item["added"] = item["ifindex"] in existing
+                names = [key for key, entry in known_gw.items()
+                         if isinstance(entry, dict) and sophos_port_from_name(key) == item["ifindex"]]
+                names.sort(key=lambda key: -(float((known_gw.get(key) or {}).get("at") or 0)))
+                item["sophos_name"] = names[0] if names else ""
+                item["default_name"] = item["sophos_name"] or item.get("descr") or item.get("name") or ("Port%d" % item["ifindex"])
+                item["ping_plan"] = item.get("gateway") or host or ""
                 # v1.7.7: القائمة بتعرض البورتات الفيزيائية بس. أي خط قديم متربط
                 # بواجهة داخلية بيفضل ظاهر عشان ما يختفيش من تحت إيد المستخدم.
                 if item.get("physical") or item.get("added"):
                     visible.append(item)
             self._json(200, {"host": host, "interfaces": visible})
+
+        elif path == "/api/wan/port-add":
+            line, error = STORE.wan_add_port((payload or {}).get("ifindex"))
+            if error:
+                self._log_activity("act.line_add", "failed", str(error))
+                self._json(400, {"error": error})
+                return
+            self._log_activity("act.line_add", "ok", "اسم الخط: %s", args=(line.get("name"),))
+            self._json(200, {"line": line})
 
         elif path == "/api/wan/lines/reorder":
             order, error = STORE.reorder_wan_lines((payload or {}).get("order"))
