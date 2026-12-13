@@ -5163,8 +5163,10 @@ setTimeout(function(){
     var go = $("facGo"), help = $("facBackupHelp"), box = $("facTypeBox");
     if($("facAll")) $("facAll").checked = everything;
     if(box){
+      // v1.8.6: الخانة مخفية خالص إلا لما مفتاح «مسح كل الداتا» يكون مفعّل
+      var master = $("facAll") ? $("facAll").checked : everything;
       var wasHidden = box.classList.contains("hidden");
-      box.classList.toggle("hidden", !everything);
+      box.classList.toggle("hidden", !master);
       // v1.7.6: الخانة كانت بتظهر تحت في نافذة طويلة، فالمستخدم مكنش شايفها
       // والزرار مقفول. بنزوّد عليها عشان تبقى قدامه على طول.
       if(everything && wasHidden){
@@ -5224,12 +5226,21 @@ setTimeout(function(){
           if(goBtn){ goBtn.disabled = false; goBtn.textContent = everything ? T("k245") : T("k246"); }
           return;
         }
-        $("facModal").classList.add("hidden");
         var done = (res.d.wiped || []).join(T("k250"));
+        // v1.8.6: نتيجة المسح تفضل مقروءة، مش تختفي في نص ثانية
+        if(err){
+          err.textContent = res.d.took_backup
+            ? T("fac.wipedBackup", {what: done, dir: res.d.backup})
+            : T("fac.wiped", {what: done});
+          err.classList.remove("hidden");
+          err.style.color = "";
+        }
+        var goBtn2 = $("facGo");
+        if(goBtn2){ goBtn2.disabled = false; goBtn2.textContent = everything ? T("k245") : T("k246"); }
         toast((res.d.took_backup
           ? T("fac.wipedBackup", {what: done, dir: res.d.backup})
           : T("fac.wiped", {what: done})), true, "info");
-        setTimeout(function(){ location.reload(); }, 2200);
+        setTimeout(function(){ $("facModal").classList.add("hidden"); location.reload(); }, 4200);
       })
       .catch(function(e){
         if(timer) clearTimeout(timer);
