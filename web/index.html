@@ -311,6 +311,9 @@
   /* ---------- تليجرام ---------- */
   .tg-box{border:1px solid var(--line);border-radius:var(--radius-sm);padding:10px 11px;margin:4px 0 6px;background:var(--panel3)}
   .tg-title{font-size:12px;font-weight:700;color:var(--txt);margin-bottom:8px;display:flex;align-items:center;gap:5px}
+  /* v1.9.1: أيقونة تليجرام بقت اللوجو نفسه (SVG) بدل الطيارة */
+  .tgl{width:13px;height:13px;display:block;flex:0 0 auto;color:inherit}
+  .tg-title .tgl{width:13px;height:13px;opacity:.9}
   .tg-test{display:flex;align-items:center;gap:9px;margin:2px 0 7px;flex-wrap:wrap}
   .tg-test .help{margin:0}
   .tg-msg{font-size:12px}
@@ -1950,7 +1953,7 @@ setTimeout(function(){
             <b class="sstate" data-for="monitoring" data-nt="1"></b><span class="sarrow">›</span>
           </button>
           <button class="setrow" type="button" data-set="telegram">
-            <span class="sicon">✈️</span><span class="sname">تنبيهات تليجرام</span>
+            <span class="sicon"><svg class="tgl" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M9.04 15.51l-.38 5.34c.54 0 .78-.23 1.06-.51l2.55-2.44 5.28 3.87c.97.54 1.65.26 1.91-.89L22.9 4.72c.32-1.43-.52-1.99-1.46-1.64L2.4 10.42c-1.4.54-1.38 1.32-.24 1.67l5.07 1.58L19.03 6.4c.53-.35 1.02-.16.62.19z"/></svg></span><span class="sname">تنبيهات تليجرام</span>
             <b class="sstate" data-for="telegram" data-nt="1"></b><span class="sarrow">›</span>
           </button>
         </div>
@@ -2122,7 +2125,7 @@ setTimeout(function(){
       </div>
 
       <div class="tg-box" data-sec="telegram">
-        <div class="tg-title">✈️ تنبيهات تليجرام</div>
+        <div class="tg-title"><svg class="tgl" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M9.04 15.51l-.38 5.34c.54 0 .78-.23 1.06-.51l2.55-2.44 5.28 3.87c.97.54 1.65.26 1.91-.89L22.9 4.72c.32-1.43-.52-1.99-1.46-1.64L2.4 10.42c-1.4.54-1.38 1.32-.24 1.67l5.07 1.58L19.03 6.4c.53-.35 1.02-.16.62.19z"/></svg><span>تنبيهات تليجرام</span></div>
         <div class="field">
           <label class="switch"><input type="checkbox" id="sTgEnabled"><span>ابعت رسالة على تليجرام لما جهاز يقع أو يرجع</span></label>
         </div>
