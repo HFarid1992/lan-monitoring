@@ -854,6 +854,14 @@
   .hlive i{width:5px;height:5px;border-radius:50%;background:var(--up);animation:pulse 2s infinite}
   .hlive.off{color:var(--muted2);background:var(--panel2);border-color:var(--line2)}
   .hlive.off i{background:var(--muted2);animation:none}
+  /* v1.9.5: مؤشر الخدمة في الهيدر — نفس شكل «مباشر»، وثلاث حالات واضحة */
+  #svcBtn{border-width:1px;font:inherit;font-size:11.5px;font-weight:700}
+  #svcBtn.ok{color:var(--up-text);background:var(--up-soft);border-color:var(--up-line,rgba(58,160,107,.45))}
+  #svcBtn.ok i{background:var(--up);animation:none}
+  #svcBtn.app{color:var(--slow-text);background:var(--slow-soft);border-color:var(--slow-line,rgba(224,161,58,.42))}
+  #svcBtn.app i{background:var(--slow);animation:none}
+  #svcBtn.none{color:var(--muted2);background:var(--panel2);border-color:var(--line2)}
+  #svcBtn.none i{background:var(--muted2);animation:none}
   /* v1.8.7: مؤشر حالة السيرفر */
   .hlive.click{cursor:pointer;user-select:none}
   .hlive.bad{color:var(--down-text);background:var(--down-soft);
@@ -972,11 +980,12 @@
   .card.paused{opacity:.86}
   .card.paused::after{content:"";position:absolute;inset:0;border:1px dashed rgba(150,160,175,.45);border-radius:inherit;pointer-events:none}
   .c-ago{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .c-acts{position:absolute;inset-inline:1px;bottom:0;height:22px;display:none;align-items:center;
-    justify-content:flex-end;gap:2px;padding:0 6px;background:var(--panel);border-top:1px solid var(--line)}
-  .card:hover .c-acts{display:flex}
-  .c-acts .icon{width:22px;height:20px;font-size:12px}
-  .c-acts .drag-handle{font-size:12.5px}
+  /* v1.9.5: صف أيقونات كارت الجهاز بقى زي كارت الخط بالحرف: نفس المقاس،
+     نفس المسافات، وظاهر على طول مش بس مع الهوفر */
+  .c-acts{position:absolute;inset-inline:1px;bottom:0;display:flex;align-items:center;
+    justify-content:flex-end;gap:8px;padding:3px 6px;background:var(--panel);border-top:1px solid var(--line)}
+  .c-acts .acts{display:flex;gap:2px;align-items:center}
+  .c-acts .drag-handle{font-size:12.5px;color:var(--muted2);cursor:grab}
 
   /* v1.5.6: قائمة أقسام الإعدادات تحت أيقونة الإعدادات */
   .set-head{display:flex;align-items:center;gap:8px;margin:0 0 3px}
@@ -1430,6 +1439,7 @@ setTimeout(function(){
     <div class="hspacer"></div>
     <div class="hclock"><span class="hc-time" id="hClock">--:--:--</span><span class="hc-sub" id="hSub">فحص كل 30 ث</span></div>
     <div class="hlive" id="live"><i></i><span id="liveText">مباشر</span></div>
+    <button class="hlive click hidden" id="svcBtn" type="button" data-nt="1"><i></i><span id="svcText"></span></button>
     <div class="hlive click" id="srv" role="button" tabindex="0" aria-label="حالة السيرفيس"><i></i><span id="srvText">السيرفيس شغال</span></div>
     <div class="hsrv-pop hidden" id="srvPop"></div>
     <div class="hseg" id="hTheme" role="group">
@@ -1479,7 +1489,7 @@ setTimeout(function(){
         <nav class="snav">
           <button class="tab" id="updBtn" type="button" title="التحديث">
             <span class="ticon"><svg class="nic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v11M7.5 10.5 12 15l4.5-4.5M4 20h16"/></svg></span>
-            <span class="tlabel" id="updLabel" data-nt="1">الإصدار 1.9.4</span>
+            <span class="tlabel" id="updLabel" data-nt="1">الإصدار 1.9.5</span>
             <b class="tcnt upd-new hidden" id="updBadge" data-nt="1">1.5.6</b>
           </button>
         </nav>
@@ -1930,7 +1940,7 @@ setTimeout(function(){
 
   <footer class="foot">
     الأداة بتفحص من الجهاز اللي شغالة عليه. لو الأجهزة في شبكة الشركة، شغّلها من جهاز جوّه نفس الشبكة.<br>
-    الإصدار 1.9.4<br>
+    الإصدار 1.9.5<br>
     البيانات محفوظة في <span class="mono">hosts.json</span> وسجل الانقطاعات في <span class="mono">incidents.json</span> وخطوط الإنترنت في <span class="mono">wan.json</span> — الصفحة بتحدّث نفسها كل 5 ثواني.
   </footer>
     </main>
@@ -2055,7 +2065,7 @@ setTimeout(function(){
       </div>
       <div class="setgroup" data-group="backup">
         <button class="setgroup-head" type="button" data-group-toggle="backup">
-          <span class="sicon"><svg class="nic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 4.5h11v3h-11zM3.5 7.5v5h9v-5M6.5 10h3"/></svg></span><span class="sname">Backup</span><svg class="sarrow-i" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4.6 6 7.4 9 4.6"/></svg>
+          <span class="sicon"><svg class="nic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 4.5h11v3h-11zM3.5 7.5v5h9v-5M6.5 10h3"/></svg></span><span class="sname">النسخ الاحتياطي</span><svg class="sarrow-i" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4.6 6 7.4 9 4.6"/></svg>
         </button>
         <div class="setgroup-body">
           <button class="setrow" type="button" data-set="backup.manual">
@@ -2079,10 +2089,6 @@ setTimeout(function(){
     </div>
     <div class="formerr hidden" id="setErr"></div>
     <!-- v1.9.1: سطر حالة الخدمة مش في القايمة الجانبية، مكانه جوه الإعدادات -->
-    <div class="svcline" id="svcLine">
-      <span class="svctext" id="svcText"></span>
-      <button class="btn ghost small hidden" id="svcBtn" type="button" data-nt="1"></button>
-    </div>
     <form id="setForm" class="hidden" autocomplete="off">
       <div class="tg-box" data-sec="users">
         <div class="tg-title">👥 المستخدمون</div>
@@ -2407,9 +2413,19 @@ setTimeout(function(){
 
       <div class="tg-box" data-sec="backup" data-sub="factory">
         <div class="tg-title">⚠️ إعادة ضبط المصنع</div>
-        <div class="help">بيفرّغ اللي تختاره من الأجهزة والسجلات وخطوط الإنترنت والإعدادات. الباسورد مش بيتلمس، ولو مش هياخد نسخة احتياطية الأول البيانات دي مش هترجع تاني.</div>
+        <div class="help">علّم على اللي عايز تفرّغه. مفيش حاجة بتتمسح غير اللي عليه علامة، والباسورد والحسابات مش بيتلمسوا.</div>
+        <div class="wipe-list" id="facTree"></div>
+        <div class="field">
+          <label class="switch"><input type="checkbox" id="facBackup" checked><span>خد نسخة احتياطية قبل التفريغ</span></label>
+          <div class="help" id="facBackupHelp"></div>
+        </div>
+        <div class="field hidden" id="facTypeBox">
+          <label for="facType">اكتب RESTORE عشان تأكد</label>
+          <input id="facType" dir="ltr" autocomplete="off" spellcheck="false" placeholder="RESTORE">
+        </div>
+        <div class="formerr hidden" id="facErr"></div>
         <div class="field" style="margin-top:8px">
-          <button class="btn wipe" type="button" id="facBtn" data-perm="write:settings:backup.factory">تفريغ البيانات</button>
+          <button class="btn wipe" type="button" id="facGo" data-perm="write:settings:backup.factory" disabled>امسح اللي عليه علامة</button>
         </div>
       </div>
 
@@ -2512,31 +2528,6 @@ setTimeout(function(){
   </div>
 </div>
 
-<!-- v1.7.2: استرجاع إعدادات المصنع — ليستة اللي هيتمسح، والتأكيد المكتوب لما تكون كلها -->
-<div class="overlay hidden" id="facModal">
-  <div class="modal">
-    <h2>⚠️ تفريغ البيانات</h2>
-    <p class="hint">علّم على اللي عايز تفرّغه. الباسورد مش بيتلمس، ولوحة التحكم تفضل محمية زي ما هي.</p>
-    <div class="fac-tools">
-      <button class="btn small" type="button" id="facPickAll">حدد الكل</button>
-      <button class="btn small" type="button" id="facPickNone">ألغِ الكل</button>
-    </div>
-    <div class="wipe-list" id="facTree"></div>
-    <div class="field">
-      <label class="switch"><input type="checkbox" id="facBackup" checked><span>خد نسخة احتياطية قبل التفريغ</span></label>
-      <div class="help" id="facBackupHelp"></div>
-    </div>
-    <div class="field hidden" id="facTypeBox">
-      <label for="facType">اكتب RESTORE عشان تأكد</label>
-      <input id="facType" dir="ltr" autocomplete="off" spellcheck="false" placeholder="RESTORE">
-    </div>
-    <div class="formerr hidden" id="facErr"></div>
-    <div class="modal-foot">
-      <button class="btn wipe" type="button" id="facGo" disabled>نفّذ</button>
-      <button class="btn" type="button" id="facCancel">إلغاء</button>
-    </div>
-  </div>
-</div>
 
 <!-- مودال تحديث البرنامج -->
 <div class="overlay hidden" id="updModal">
@@ -3146,15 +3137,16 @@ setTimeout(function(){
         '<span class="c-st ' + (h.status === "up" ? "up" : (h.status === "down" ? "down" : (h.status === "slow" ? "slow" : ""))) + '">' +
           '<i></i>' + esc(statusText(st)) + '</span>' +
       '</div>' +
-      '<div class="c-acts">' +
-        (canReorder() ? '<span class="drag-handle" title="' + esc(T("k55")) + '">⠿</span>' : '') +
-        '<button class="icon" data-act="check" type="button" title="' + esc(T("k56")) + '"><svg class="gic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.6-6.4M21 3v6h-6"/></svg></button>' +
+      '<div class="c-acts"><div class="acts">' +
+        // v1.9.5: نفس ترتيب كارت الخط بالحرف — تحديث، إيقاف/تشغيل، تعديل، حذف، وبعدهم خاص الكارت
+        '<button class="icon" data-act="check" type="button" title="' + esc(T("wan.refresh")) + '"><svg class="gic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.6-6.4M21 3v6h-6"/></svg></button>' +
         (paused
           ? '<button class="icon" data-act="resume" type="button" title="' + esc(T("k57")) + '" data-perm="write:devices:add">▶</button>'
           : '<button class="icon" data-act="pause" type="button" title="' + esc(T("k58")) + '" data-perm="write:devices:add">⏸</button>') +
         '<button class="icon" data-act="edit" type="button" title="' + esc(T("k59")) + '" data-perm="write:devices:add"><svg class="gic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L20 8l-4-4L4 16z"/></svg></button>' +
         '<button class="icon danger" data-act="del" type="button" title="' + esc(T("k60")) + '" data-perm="write:devices:add"><svg class="gic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg></button>' +
-      '</div>' +
+        (canReorder() ? '<span class="drag-handle" title="' + esc(T("k55")) + '">⠿</span>' : '') +
+      '</div></div>' +
     '</article>';
   }
 
@@ -3979,12 +3971,13 @@ setTimeout(function(){
       staleNote + pollErr +
       '<div class="card-foot">' +
         '<div class="acts">' +
-          '<button class="icon danger" data-act="wdel" data-perm="write:lines:add" title="' + esc(T("k60")) + '" type="button"><svg class="gic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg></button>' +
-          '<button class="icon" data-act="wedit" data-perm="write:lines:add" title="' + esc(T("k59")) + '" type="button"><svg class="gic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L20 8l-4-4L4 16z"/></svg></button>' +
+          // v1.9.5: نفس ترتيب أي كارت تاني — تحديث، إيقاف/تشغيل، تعديل، حذف، وبعدهم خاص الكارت
+          '<button class="icon" data-act="wpoll" data-perm="write:lines:add" title="' + esc(T("wan.refresh")) + '" type="button"><svg class="gic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.6-6.4M21 3v6h-6"/></svg></button>' +
           (paused
             ? '<button class="icon" data-act="wresume" data-perm="write:lines:add" title="' + esc(T("k57")) + '" type="button">▶</button>'
             : '<button class="icon" data-act="wpause" data-perm="write:lines:add" title="' + esc(T("k58")) + '" type="button">⏸</button>') +
-          '<button class="icon" data-act="wpoll" data-perm="write:lines:add" title="' + esc(T("wan.refresh")) + '" type="button"><svg class="gic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.6-6.4M21 3v6h-6"/></svg></button>' +
+          '<button class="icon" data-act="wedit" data-perm="write:lines:add" title="' + esc(T("k59")) + '" type="button"><svg class="gic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L20 8l-4-4L4 16z"/></svg></button>' +
+          '<button class="icon danger" data-act="wdel" data-perm="write:lines:add" title="' + esc(T("k60")) + '" type="button"><svg class="gic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg></button>' +
           '<button class="icon" data-act="wmenu" type="button" title="' + esc(T("wan.more")) + '" aria-haspopup="true"><svg class="gic" viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true"><circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/></svg></button>' +
         '</div>' +
       '</div>' +
@@ -4108,6 +4101,16 @@ setTimeout(function(){
         sel.setAttribute("data-built", opts);
       }
     }
+    // v1.9.5: التحديد بيفضل موجود بعد إعادة الرسم الدورية — بناخد اللي متحدد
+    // قبل ما الجدول يتبني، ونرجّعه بعده. بيتشال بس لما المستخدم ينفّذ أمر.
+    var keep = {};
+    if(!wanEvDropSel){
+      Array.prototype.forEach.call(document.querySelectorAll("#wanEvBody .wevck"), function(c){
+        var id = c.getAttribute("data-id");
+        if(c.checked && id) keep[id] = 1;
+      });
+    }
+    wanEvDropSel = false;
     var rows = "";
     var shown = 0;
     wanEvRows.forEach(function(ev){
@@ -4137,6 +4140,9 @@ setTimeout(function(){
       '</tr>';
     });
     $("wanEvBody").innerHTML = rows;
+    Array.prototype.forEach.call(document.querySelectorAll("#wanEvBody .wevck"), function(c){
+      if(keep[c.getAttribute("data-id")]) c.checked = true;
+    });
     $("wanEvEmpty").classList.toggle("hidden", shown > 0);
     if($("wanEvSummary")){
       $("wanEvSummary").innerHTML = T("wanEv.total", {total: wanEvTotal, unread: wanEvUnread});
@@ -4150,10 +4156,31 @@ setTimeout(function(){
     if(all) all.checked = false;
   }
 
+  var wanEvDropSel = false;
   function wanEvReload(){
-    wanEvRows = [];
-    wanEvSeed();
-    renderWanEvents();
+    // v1.9.5: بعد تعليم مقروء أو حذف بنقرا الجدول من السيرفر تاني، مش من
+    // الحالة القديمة اللي في الذاكرة — عشان الصفوف نفسها تبان مقروءة فورًا.
+    wanEvDropSel = true;
+    var limit = Math.max(100, wanEvRows.length || 0);
+    var q = "/api/wan/events?offset=0&limit=" + limit +
+            (wanEvLine ? "&line=" + encodeURIComponent(wanEvLine) : "");
+    fetch(q, {cache: "no-store"})
+      .then(function(r){ return r.json(); })
+      .then(function(d){
+        wanEvRows = (d && d.events) || [];
+        if(d && d.total != null) wanEvTotal = d.total;
+        if(d && d.unread_count != null){
+          wanEvUnread = d.unread_count;
+          if(wan) wan.events_unread = d.unread_count;
+        }
+        renderWanEvents();
+        paintLogBadges();
+      })
+      .catch(function(){
+        wanEvRows = [];
+        wanEvSeed();
+        renderWanEvents();
+      });
   }
 
   function wanEvLoadMore(){
@@ -4382,15 +4409,18 @@ setTimeout(function(){
       if(btn) btn.classList.add("hidden");
       return;
     }
-    var text = d.running ? T("svc.running") : T("svc.notRunning");
-    if(!d.running && d.reason){
-      text += " — " + T(d.reason === "port" ? "svc.reasonPort" : "svc.reasonInstance");
-    }
-    box.textContent = text;
-    if(btn){
-      btn.textContent = T("svc.register");
-      btn.classList.toggle("hidden", !!d.running);
-    }
+    var running = !!d.running;
+    var installed = !!d.installed;
+    box.textContent = running ? T("svc.pillService")
+                    : (installed ? T("svc.pillApp") : T("svc.pillNone"));
+    if(!btn) return;
+    btn.classList.remove("hidden", "ok", "app", "none");
+    btn.classList.add(running ? "ok" : (installed ? "app" : "none"));
+    // الحالة اللي مش خدمة: الزرار بيسجلها. ولما تكون شغالة كخدمة مفيش حاجة تتعمل.
+    btn.disabled = running;
+    btn.classList.toggle("click", !running);
+    btn.setAttribute("title", running ? T("svc.pillServiceHint")
+                     : (installed ? T("svc.pillAppHint") : T("svc.register")));
   }
 
   function loadService(){
@@ -5547,12 +5577,12 @@ setTimeout(function(){
     ["line_events", "fac.i.lineEvents"],
     ["readings", "fac.i.readings"],
     ["alerts", "fac.i.alerts"],
-    ["telegram", "fac.i.telegram"],
-    ["snmp", "fac.i.snmp"],
+    // v1.9.5: telegram وsnmp مش في الليستة — فيهم توكن البوت والـcommunity،
+    // والاتنين أسرار مش بيانات المفروض تتشال مع التفريغ.
     ["syslog", "fac.i.syslog"],
     ["lan", "fac.i.lan"]
   ];
-  var FAC_SETTINGS_ITEMS = ["fac_alerts", "fac_snmp", "fac_syslog", "fac_telegram", "fac_lan"];
+  var FAC_SETTINGS_ITEMS = ["fac_alerts", "fac_syslog", "fac_lan"];
   // v1.8.8: ترتيب بنود الإعدادات وتقسيمها بيتبعوا قايمة الإعدادات نفسها:
   // الأقسام (عام / تنبيهات / الفايروال) وترتيب البنود جواها.
   var FAC_SECTION = { alerts: "monitoring", snmp: "lines", syslog: "syslog",
@@ -5605,8 +5635,12 @@ setTimeout(function(){
         html += '<div class="fac-gname">' + esc(T("fac.g." + g)) + '</div><div class="fac-gbody">';
         open = true;
       }
-      html += '<label class="switch"><input type="checkbox" id="fac_' + it[0] + '"><span>' +
-              esc(T(it[1])) + '</span></label>';
+      html += '<div class="fac-item">' +
+              '<label class="switch"><input type="checkbox" id="fac_' + it[0] + '"><span>' +
+              esc(T(it[1])) + '</span></label>' +
+              '<div class="help">' + esc(T("fac.d." + it[0])) + '</div>' +
+              '<div class="help fac-note hidden" id="facn_' + it[0] + '">' +
+              esc(T("fac.d.backupNote")) + '</div></div>';
     });
     if(open) html += '</div>';
     box.innerHTML = html;
@@ -5623,10 +5657,15 @@ setTimeout(function(){
     var err = $("facErr");
     if(err){ err.textContent = ""; err.classList.add("hidden"); }
     facRefresh();
-    $("facModal").classList.remove("hidden");
   }
   function facRefresh(){
     var ticked = facTicked();
+    // v1.9.5: البند اللي عليه علامة وبيتاخد في النسخة الاحتياطية بيقول كده جنبه
+    FAC_TREE.forEach(function(it){
+      var note = $("facn_" + it[0]), box = $("fac_" + it[0]);
+      if(!note || !box) return;
+      note.classList.toggle("hidden", !(box.checked && $("facBackup") && $("facBackup").checked));
+    });
     // v1.7.6: رسالة الخطأ القديمة كانت بتفضل ظاهرة بعد ما المستخدم يغيّر اختياره،
     // فتبقى بتطالب بتأكيد مكتوب وهو مش شايف خانة. بتتشال أول ما الاختيار يتغير.
     var errBox = $("facErr");
@@ -5647,16 +5686,18 @@ setTimeout(function(){
     if($("facType") && !everything) $("facType").value = "";
     if(go){
       go.disabled = !ticked.length || (everything && (($("facType").value || "").trim().toUpperCase() !== FACTORY_WORD));
+      // v1.9.5: الزرار بيقول اللي بيعمله — «امسح اللي عليه علامة» في العادي،
+      // و«نفّذ تفريغ كل البيانات» لما كل البنود تكون متعلّمة
       go.textContent = everything
         ? T("k245")
-        : T("k246");
+        : T("facGoLabel");
     }
     var anySettings = FAC_SETTINGS_ITEMS.some(function(id){ return $(id) && $(id).checked; });
     if(anySettings && help){
       help.textContent = T("fac.settingsWarn");
       help.classList.add("warn");
       help.classList.remove("hidden");
-      if(go) go.textContent = everything ? T("k245") : T("k246");
+      if(go) go.textContent = everything ? T("k245") : T("facGoLabel");
       return;
     }
     if(help){
@@ -5723,11 +5764,11 @@ setTimeout(function(){
           err.style.color = "";
         }
         var goBtn2 = $("facGo");
-        if(goBtn2){ goBtn2.disabled = false; goBtn2.textContent = everything ? T("k245") : T("k246"); }
+        if(goBtn2){ goBtn2.disabled = false; goBtn2.textContent = everything ? T("k245") : T("facGoLabel"); }
         toast((res.d.took_backup
           ? T("fac.wipedBackup", {what: done, dir: res.d.backup_label || T("k244")})
           : T("fac.wiped", {what: done})), true, "info");
-        setTimeout(function(){ $("facModal").classList.add("hidden"); location.reload(); }, 4200);
+        setTimeout(function(){ location.reload(); }, 4200);
       })
       .catch(function(e){
         if(timer) clearTimeout(timer);
@@ -7341,19 +7382,10 @@ setTimeout(function(){
 
   $("bkExportBtn").addEventListener("click", openBkExport);
   $("bkImportBtn").addEventListener("click", openBkImport);
-  // v1.7.2: استرجاع إعدادات المصنع — تأكيد مكتوب بالإيد، والنسخة الاحتياطية اختيارية
-  $("facBtn").addEventListener("click", openFactory);
-  $("facCancel").addEventListener("click", function(){ $("facModal").classList.add("hidden"); });
+  // v1.9.5: الاختيارات بقت في صفحة «إعادة ضبط المصنع» نفسها، مش في مودال
+  openFactory();
   $("facType").addEventListener("input", facRefresh);
   $("facBackup").addEventListener("change", facRefresh);
-  if($("facPickAll")) $("facPickAll").addEventListener("click", function(){
-    FAC_ITEMS.forEach(function(id){ if($(id)) $(id).checked = true; });
-    facRefresh();
-  });
-  if($("facPickNone")) $("facPickNone").addEventListener("click", function(){
-    FAC_ITEMS.forEach(function(id){ if($(id)) $(id).checked = false; });
-    facRefresh();
-  });
   $("facGo").addEventListener("click", facDoReset);
   $("bkExpCancel").addEventListener("click", function(){ $("bkExpModal").classList.add("hidden"); });
   $("bkExpGo").addEventListener("click", bkDoExport);
@@ -7676,19 +7708,26 @@ setTimeout(function(){
 
   if($("svcBtn")) $("svcBtn").addEventListener("click", function(){
     var btn = $("svcBtn");
+    if(btn.disabled) return;
     btn.disabled = true;
-    btn.textContent = T("svc.registering");
+    // v1.9.5: المؤشر نفسه هو الزرار — بنغيّر النص جواه بس، مش محتواه كله
+    if($("svcText")) $("svcText").textContent = T("svc.registering");
     fetch("/api/service/register", {method:"POST"})
       .then(function(r){ return r.json(); })
       .then(function(d){
-        if(d && d.error){ toast(d.error, false); btn.disabled = false; btn.textContent = T("svc.register"); return; }
-        $("svcText").textContent = T("svc.handoff");
+        if(d && d.error){
+          toast(d.error, false);
+          if($("svcText")) $("svcText").textContent = T("svc.pillNone");
+          btn.disabled = false;
+          return;
+        }
+        if($("svcText")) $("svcText").textContent = T("svc.handoff");
         setTimeout(loadService, 4000);
       })
       .catch(function(){
         toast(T("svc.failed"), false);
         btn.disabled = false;
-        btn.textContent = T("svc.register");
+        loadService();
       });
   });
   $("wanAddBtn").addEventListener("click", function(){ openWanModal(null); });
@@ -8285,7 +8324,17 @@ setTimeout(function(){
     if(!ids.length){ toast(T("k416"), false, "info"); return; }
     fetch("/api/wan/events/read", {method:"POST", headers:{"Content-Type":"application/json"},
       body: JSON.stringify({ids: ids})})
-      .then(function(){ wanEvReload(); })
+      .then(function(r){ return r.json(); })
+      .then(function(d){
+        // v1.9.5: العدد بيتحدّث في نفس اللحظة — من رد السيرفر نفسه
+        if(d && d.unread_count != null){
+          wanEvUnread = d.unread_count;
+          // seed() بيقرا من wan.events_unread، فلازم يتحدّث هو كمان
+          if(wan) wan.events_unread = d.unread_count;
+        }
+        wanEvReload();
+        paintLogBadges();
+      })
       .catch(function(){ toast(T("k417"), false); });
   });
   if($("wanEvDelSel")) $("wanEvDelSel").addEventListener("click", function(){
@@ -8294,7 +8343,15 @@ setTimeout(function(){
     if(!confirm(T("log.confirmClear", {n: ids.length}))) return;
     fetch("/api/wan/events/delete", {method:"POST", headers:{"Content-Type":"application/json"},
       body: JSON.stringify({ids: ids})})
-      .then(function(){ wanEvReload(); })
+      .then(function(r){ return r.json(); })
+      .then(function(d){
+        if(d && d.unread_count != null){
+          wanEvUnread = d.unread_count;
+          if(wan) wan.events_unread = d.unread_count;
+        }
+        wanEvReload();
+        paintLogBadges();
+      })
       .catch(function(){ toast(T("k417"), false); });
   });
   if($("logSelAll")) $("logSelAll").addEventListener("click", function(){
@@ -8318,7 +8375,14 @@ setTimeout(function(){
     }
     fetch("/api/incidents/read", {method:"POST", headers:{"Content-Type":"application/json"},
       body: JSON.stringify({ids: ids})})
-      .then(function(){ logRefresh(); })
+      .then(function(r){ return r.json(); })
+      .then(function(d){
+        // v1.9.5: شارة القايمة والعداد على الصفحة بيتحدّثوا فورًا
+        if(d && d.unread_count != null && incidents) incidents.unread_count = d.unread_count;
+        renderLog();
+        paintLogBadges();
+        logRefresh();
+      })
       .catch(function(){ toast(T("k417"), false); });
   });
   if($("logDelSel")) $("logDelSel").addEventListener("click", function(){
@@ -8336,6 +8400,10 @@ setTimeout(function(){
         if(res && res.skipped_open){
           toast(T("k418"), false, "info");
         }
+        // v1.9.5: العدد بيتحدّث مع الحذف كمان، مش بعد تنقّل
+        if(res && res.unread_count != null && incidents) incidents.unread_count = res.unread_count;
+        renderLog();
+        paintLogBadges();
         logRefresh();
       })
       .catch(function(){ toast(T("k419"), false); });

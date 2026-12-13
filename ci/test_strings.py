@@ -295,6 +295,59 @@ def markup_arabic(html, keys):
     return sorted(set(found))
 
 
+# v1.9.5: ولا كلمة إنجليزي في ماركب الواجهة العربي.
+#
+# رأس قسم «Backup» في القايمة الجانبية عدّى كل الفحوص: test_strings بيدوّر على
+# نص عربي مالوش ترجمة، وui_audit كان بيعدّي الكلمة لأنها كانت في قايمة الكلمات
+# المحايدة. النتيجة إن المستخدم شاف رأس قسم إنجليزي وسط واجهة عربي. الفحص ده
+# بيمشي على نص الماركب الساكن في الاتجاه التاني: أي كلمة لاتينية مش بيانات
+# (اسم ملف، مسار، إصدار، رقم، أو كلمة محايدة زي SNMP) بتبقى غلط.
+LATIN_OK = {
+    "Lan Monitoring", "EN", "logs/", "lanmonitoring.log", "public",
+    "Lan", "Monitoring", "EVAS", "logo",
+}
+# كلمة إنجليزي جوه جملة عربي (Gateway، Windows، Chat ID) مش تسمية سايبة —
+# الجملة نفسها مترجمة بالكامل. اللي بيهمنا: نص لاتيني لوحده من غير أي عربي.
+LATIN_SKIP_TAGS = {"CODE", "PRE", "KBD", "SAMP", "SCRIPT", "STYLE"}
+LATIN_WORD = re.compile(r"[A-Za-z]{2,}")
+
+
+def markup_latin(html, neutral):
+    """نصوص لاتينية ظاهرة في الماركب ومش بيانات — يعني تسمية مش مترجمة."""
+    neutral = set(neutral or ())
+    body = re.sub(r"<script(?![^>]*src=)[^>]*>.*?</script>", " ", html, flags=re.S | re.I)
+    body = re.sub(r"<style.*?</style>", " ", body, flags=re.S | re.I)
+    body = re.sub(r"<!--.*?-->", " ", body, flags=re.S)
+    found = []
+    for m in re.finditer(r"<([a-zA-Z][\w-]*)([^>]*)>([^<>]+)</\1>", body):
+        tag, attrs, text = m.group(1), m.group(2), " ".join(m.group(3).split())
+        if not text or "data-nt" in attrs:
+            continue
+        if tag.upper() in LATIN_SKIP_TAGS or AR_RE.search(text):
+            continue
+        if text in LATIN_OK or not LATIN_WORD.search(text):
+            continue
+        if re.search(r"[\d/\\]|:\/\/|\.\w", text):
+            continue
+        words = [w for w in LATIN_WORD.findall(text) if w not in neutral]
+        if words:
+            found.append(text[:60])
+    for m in re.finditer(r'<([a-zA-Z][\w-]*)([^>]*)>', body):
+        attrs = m.group(2)
+        if "data-nt" in attrs:
+            continue
+        for am in re.finditer(r'(?:title|placeholder|aria-label|alt)\s*=\s*"([^"]*)"', attrs):
+            text = " ".join(am.group(1).split())
+            if not text or AR_RE.search(text) or text in LATIN_OK or not LATIN_WORD.search(text):
+                continue
+            if re.search(r"[\d/\\]|:\/\/|\.\w", text):
+                continue
+            words = [w for w in LATIN_WORD.findall(text) if w not in neutral]
+            if words:
+                found.append(text[:60])
+    return sorted(set(found))
+
+
 def main():
     path = sys.argv[1] if len(sys.argv) > 1 else "web/index.html"
     html = io.open(path, encoding="utf-8").read()
@@ -366,6 +419,22 @@ def main():
         total += len(bare)
         check(not bare, "every Arabic text in the markup of %s has an English form (%d bare%s)"
               % (page, len(bare), (": " + " | ".join(bare[:6])) if bare else ""))
+
+    # ---- v1.9.5: ولا تسمية إنجليزي سايبة في الماركب العربي
+    try:
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        from ui_audit import NEUTRAL_WORDS
+    except Exception:
+        NEUTRAL_WORDS = []
+    for page in pages:
+        try:
+            body = io.open(page, encoding="utf-8").read()
+        except OSError:
+            continue
+        latin = markup_latin(body, NEUTRAL_WORDS)
+        total += len(latin)
+        check(not latin, "no Latin label is left in the markup of %s (%d%s)"
+              % (page, len(latin), (": " + " | ".join(latin[:6])) if latin else ""))
 
     if FAILS:
         print("\n%d check(s) failed" % len(FAILS))

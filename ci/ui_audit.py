@@ -119,8 +119,8 @@ NEUTRAL_WORDS = [
     "AAH", "Mbps", "min", "max", "services.msc", "msc", "Startup", "Chat ID",
     "crt", "pem", "der", "Backups", "https", "http", "README", "readme",
     "PowerShell", "Run with PowerShell", "powershell", "ps1",
-    # v1.8.9: اسم قسم النسخ الاحتياطي بيظهر «Backup» بالحروف اللاتينية في اللغتين
-    "Backup",
+    # v1.9.5: «Backup» اتشال من هنا — دي كانت تسمية قسم مش كلمة محايدة، وكانت
+    # بتخلي الفحص يعدي على رأس قسم إنجليزي في واجهة عربي.
 ]
 
 
@@ -495,14 +495,16 @@ def main():
         report["folder_field_after_use"] = cdp.js("document.querySelector('#sAutoBackupDir').value")
         report["folder_modal_closed"] = cdp.js("document.querySelector('#dirModal').classList.contains('hidden')")
 
-        # ---- the factory default confirmation: nothing ticked, a partial pick, then all of it
-        cdp.js("document.querySelector('#facBtn').click()")
-        wait_for(cdp, "!document.querySelector('#facModal').classList.contains('hidden')", 15)
+        # ---- v1.9.5: the factory default choices are on the page itself, not in a modal
+        cdp.js("document.querySelector('[data-set=\"backup.factory\"]').click()")
+        wait_for(cdp, "!!document.querySelector('#facTree .fac-item')", 15)
         time.sleep(0.5)
         report["factory_dialog"] = cdp.audit()
-        report["factory_dialog_text"] = cdp.js("document.querySelector('#facModal').innerText")
+        report["factory_dialog_text"] = cdp.js(
+            "document.querySelector('[data-sec=\"backup\"][data-sub=\"factory\"]').innerText")
         report["factory_nothing_ticked_disabled"] = cdp.js("document.querySelector('#facGo').disabled")
-        shot(cdp, os.path.join(args.out, "factory-default-empty.png"), "#facModal")
+        shot(cdp, os.path.join(args.out, "factory-default-empty.png"),
+             '[data-sec="backup"][data-sub="factory"]')
 
         cdp.js("""(function(){
             ['fac_devices','fac_readings'].forEach(function(id){
@@ -517,10 +519,15 @@ def main():
             "button_enabled": cdp.js("!document.querySelector('#facGo').disabled"),
             "button_label": cdp.js("document.querySelector('#facGo').textContent.trim()"),
         }
-        shot(cdp, os.path.join(args.out, "factory-default-partial.png"), "#facModal")
+        shot(cdp, os.path.join(args.out, "factory-default-partial.png"),
+             '[data-sec="backup"][data-sub="factory"]')
 
         cdp.js("""(function(){
-            document.querySelector('#facPickAll').click();
+            var boxes = document.querySelectorAll('#facTree input[type=checkbox]');
+            for(var i = 0; i < boxes.length; i++){
+                boxes[i].checked = true;
+                boxes[i].dispatchEvent(new Event('change', {bubbles: true}));
+            }
         })()""")
         time.sleep(0.4)
         report["factory_all"] = {
@@ -528,7 +535,8 @@ def main():
             "button_disabled_before_typing": cdp.js("document.querySelector('#facGo').disabled"),
             "button_label": cdp.js("document.querySelector('#facGo').textContent.trim()"),
         }
-        shot(cdp, os.path.join(args.out, "factory-default-all.png"), "#facModal")
+        shot(cdp, os.path.join(args.out, "factory-default-all.png"),
+             '[data-sec="backup"][data-sub="factory"]')
         cdp.js("""(function(){
             var t = document.querySelector('#facType');
             t.value = 'RESTORE';
@@ -536,8 +544,16 @@ def main():
         })()""")
         time.sleep(0.3)
         report["factory_all"]["button_enabled_after_typing"] = cdp.js("!document.querySelector('#facGo').disabled")
-        shot(cdp, os.path.join(args.out, "factory-default-typed.png"), "#facModal")
-        cdp.js("document.querySelector('#facCancel').click()")
+        shot(cdp, os.path.join(args.out, "factory-default-typed.png"),
+             '[data-sec="backup"][data-sub="factory"]')
+        # نرجّع الاختيارات زي ما كانت قبل ما نكمل
+        cdp.js("""(function(){
+            var boxes = document.querySelectorAll('#facTree input[type=checkbox]');
+            for(var i = 0; i < boxes.length; i++){
+                boxes[i].checked = false;
+                boxes[i].dispatchEvent(new Event('change', {bubbles: true}));
+            }
+        })()""")
         cdp.js("document.querySelector('#setModal').classList.add('hidden')")
         time.sleep(0.4)
 
