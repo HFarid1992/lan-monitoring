@@ -91,7 +91,19 @@ def read_action_ok(base, token, path, method):
 
 
 def users_api_denied(base, token):
+    """حساب قراءة فقط: يقدر يفتح الصفحة (عشان باسوره) لكن يشوف نفسه بس،
+    وأي كتابة على المستخدمين بترفض."""
     req = urllib.request.Request(base + "/api/users", headers={"Cookie": "nw_session=" + token})
+    try:
+        body = json.loads(U._opener().open(req, timeout=30).read().decode())
+    except urllib.error.HTTPError as exc:
+        return exc.code == 403
+    users = body.get("users") or []
+    if len(users) > 1:
+        return False
+    body = json.dumps({"username": "x-new", "password": "X-Pass-1234"}).encode()
+    req = urllib.request.Request(base + "/api/users", data=body, method="POST",
+                                 headers={"Content-Type": "application/json", "Cookie": "nw_session=" + token})
     try:
         U._opener().open(req, timeout=30).read()
         return False

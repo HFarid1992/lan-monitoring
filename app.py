@@ -961,8 +961,14 @@ def permission_for(method, path):
     # v1.9.2: «قراءة الآن» بتعمل POST على /api/wan وهي بتقرا الحالة بس
     if path == "/api/wan" or path.startswith("/api/wan/poll"):
         write = False
-    # v1.9.2: صفحة المستخدمين بتحتاج «إدارة المستخدمين» حتى للقراءة
-    if path == "/api/users" or path.startswith("/api/users/"):
+    # v1.9.2: صفحة المستخدمين — فتحها وقراءتها متاح لأي حساب معاه «تغيير الباسورد»
+    # (عشان يغيّر باسوره)، والسيرفر بيرجّع له نفسه بس. أي تعديل أو إدارة حساب تاني
+    # محتاج «إدارة المستخدمين».
+    if path == "/api/users":
+        if not write:
+            return ("settings", "users.change", False)
+        return ("settings", "users.manage", True)
+    if path.startswith("/api/users/"):
         return ("settings", "users.manage", True)
     for prefix, section, read_item, write_item in API_PERMISSIONS:
         if path == prefix or path.startswith(prefix + "/"):
@@ -8952,8 +8958,9 @@ class Handler(BaseHTTPRequestHandler):
                 return
             me = getattr(self, "user", None) or {}
             listed = STORE.users_public()
-            if not perm_allows(me, "settings", "users.manage", False):
-                # v1.8.1: من غير «إدارة المستخدمين» الحساب بيشوف نفسه بس
+            # v1.9.2: القايمة كلها محتاجة «إدارة المستخدمين» بكتابة. غير كده
+            # الحساب بيشوف نفسه بس (عشان يغيّر باسوره).
+            if not perm_allows(me, "settings", "users.manage", True):
                 listed = [u for u in listed if u["id"] == me.get("id")]
             self._json(200, {"users": listed,
                              "me": me.get("id") or "",
