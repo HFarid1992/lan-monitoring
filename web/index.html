@@ -1365,7 +1365,7 @@ setTimeout(function(){
     <div class="hspacer"></div>
     <div class="hclock"><span class="hc-time" id="hClock">--:--:--</span><span class="hc-sub" id="hSub">فحص كل 30 ث</span></div>
     <div class="hlive" id="live"><i></i><span id="liveText">مباشر</span></div>
-    <div class="hlive click" id="srv" role="button" tabindex="0" aria-label="حالة السيرفر"><i></i><span id="srvText">السيرفر شغال</span></div>
+    <div class="hlive click" id="srv" role="button" tabindex="0" aria-label="حالة السيرفيس"><i></i><span id="srvText">السيرفيس شغال</span></div>
     <div class="hsrv-pop hidden" id="srvPop"></div>
     <div class="hseg" id="hTheme" role="group">
       <button type="button" data-theme-set="dark" title="الوضع الغامق" aria-label="الوضع الغامق">☾</button>
@@ -5137,7 +5137,8 @@ setTimeout(function(){
   function srvClock(sec){
     try{
       var d = new Date(sec * 1000);
-      return d.toLocaleTimeString(LANG === "ar" ? "ar-EG" : "en-GB", {hour:"2-digit", minute:"2-digit"});
+      return d.toLocaleTimeString(LANG === "ar" ? "ar-EG" : "en-US",
+        {hour:"2-digit", minute:"2-digit", hour12:true});
     }catch(e){ return ""; }
   }
   // v1.9.1: المدة بتتقسم أيام وساعات بدل ما تفضل ٢٥ ساعة، ووقت البداية بيبان بتاريخه.
@@ -5182,20 +5183,16 @@ setTimeout(function(){
     if(!pop) return;
     var up = !__srvDownAt;
     var info = __srvInfo || {};
-    var lines = [];
-    lines.push('<b>' + esc(up ? T("srv.up") : T("srv.down")) + '</b>');
-    if(info.windows === false){
-      lines.push('<span class="muted">' + esc(T("srv.notWin")) + '</span>');
-    } else {
-      lines.push(esc(info.service ? T("srv.asService") : T("srv.asApp")));
-    }
+    // v1.9.1: سطر واحد بس في البوب أب: وقت البداية بتاريخه. الحالة نفسها في البادج.
+    var line;
     if(up && info.started_at){
-      var mins = Math.max(0, Math.round((info.now || 0) - info.started_at));
-      lines.push(esc(T("srv.since", {time: srvClockDay(info.started_at), span: srvSpan(mins)})));
+      line = T("srv.sinceShort", {time: srvClockDay(info.started_at)});
     } else if(!up){
-      lines.push(esc(T("srv.downSince", {time: srvClock(__srvDownAt / 1000)})));
+      line = T("srv.downSince", {time: srvClock(__srvDownAt / 1000)});
+    } else {
+      line = T("srv.up");
     }
-    pop.innerHTML = lines.join("<br>");
+    pop.textContent = line;
   }
   function srvToggle(force){
     var pop = $("srvPop");
