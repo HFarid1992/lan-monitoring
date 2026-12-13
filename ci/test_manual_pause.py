@@ -52,6 +52,8 @@ host = store.add({"name": "Router WE", "target": "192.0.2.1", "kind": "ping", "p
 hid = host["id"]
 
 # ---- الجهاز واقع الأول، عشان نشوف الحادثة بتتقفل وقت الإيقاف
+# v1.9.7: الاختبار ده عن الإيقاف مش عن عتبة الحادثة، فبنخلي الفتح من أول فشل هنا
+store.settings["incident_fails"] = 1
 store.record(hid, {"ok": False, "ms": None, "error": "timeout"})
 open_before = [i for i in store.incidents if i.get("ended_at") is None]
 check(len(open_before) == 1, "the down device has one open incident (%d)" % len(open_before))
