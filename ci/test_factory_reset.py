@@ -107,7 +107,9 @@ def backups():
     folder = os.path.join(DATA, "backups")
     if not os.path.isdir(folder):
         return []
-    return sorted(os.path.join(folder, name) for name in os.listdir(folder))
+    # v1.8.7: النسخة بقت ملفين — JSON للبيانات وzip للسجلات — فبنعدّ نسخ البيانات بس
+    return sorted(os.path.join(folder, name) for name in os.listdir(folder)
+                  if name.endswith(".json") or name.endswith(".json.gz"))
 
 
 def start():
@@ -163,16 +165,16 @@ def main():
 
         # ---- 2. the logs only: a partial wipe
         before = len(backups())
-        st, res = c.j("/api/reset/factory", {"scopes": {"logs": True}, "backup": True})
-        check(st == 200 and res.get("ok"), "wiping the logs only succeeds (%s)" % (res.get("error") or res.get("wiped")))
-        check(res.get("wiped") == ["logs"], "only the logs are named as wiped (%s)" % res.get("wiped"))
+        st, res = c.j("/api/reset/factory", {"scopes": {"incidents": True}, "backup": True})
+        check(st == 200 and res.get("ok"), "wiping the incident log only succeeds (%s)" % (res.get("error") or res.get("wiped")))
+        check(res.get("wiped") == ["incidents"], "only the incident log is named as wiped (%s)" % res.get("wiped"))
         check(res.get("took_backup") and os.path.exists(res.get("backup") or ""), "the offered backup was written")
         st, state = c.j("/api/state")
-        check(len(state.get("hosts") or []) == 3, "the devices survived a logs-only wipe")
+        check(len(state.get("hosts") or []) == 3, "the devices survived an incident-log-only wipe")
         st, wan = c.j("/api/wan")
         st, incidents = c.j("/api/incidents")
-        check(len((wan or {}).get("lines") or []) == 1, "the internet lines survived a logs-only wipe")
-        check((state.get("settings") or {}).get("interval") == 45, "the settings survived a logs-only wipe")
+        check(len((wan or {}).get("lines") or []) == 1, "the internet lines survived an incident-log-only wipe")
+        check((state.get("settings") or {}).get("interval") == 45, "the settings survived an incident-log-only wipe")
         # الأجهزة اللي في الملف مش موصولة، فالمونيتور بيكتب حوادث جديدة على طول —
         # المهم إن الحوادث القديمة اللي كانت متسجلة قبل المسح اختفت.
         left = {item.get("id") for item in ((incidents or {}).get("incidents") or [])}
@@ -192,7 +194,7 @@ def main():
         check(st == 200 and val.get("token"), "the app's own restore accepts that backup (%s %s)" % (st, val.get("error")))
 
         # ---- 4. delete all data needs the typed word
-        st, res = c.j("/api/reset/factory", {"scopes": {k: True for k in ("devices", "lines", "logs", "settings")},
+        st, res = c.j("/api/reset/factory", {"scopes": {k: True for k in ("devices", "lines", "incidents", "line_events", "readings", "alerts", "telegram", "snmp", "syslog", "netcheck", "lan")},
                                              "confirm": "yes", "backup": True})
         check(st == 400 and res.get("needs_typed_confirm"),
               "delete all data without the typed word is refused (%s %s)" % (st, res.get("error")))
@@ -214,11 +216,11 @@ def main():
 
         # ---- 6. delete all data with RESTORE
         before = len(backups())
-        st, res = c.j("/api/reset/factory", {"scopes": {k: True for k in ("devices", "lines", "logs", "settings")},
+        st, res = c.j("/api/reset/factory", {"scopes": {k: True for k in ("devices", "lines", "incidents", "line_events", "readings", "alerts", "telegram", "snmp", "syslog", "netcheck", "lan")},
                                              "confirm": "RESTORE", "backup": True})
         check(st == 200 and res.get("ok") and res.get("all"), "delete all data with the typed word succeeds")
-        check(sorted(res.get("wiped") or []) == ["devices", "lines", "logs", "settings"],
-              "all four scopes are named as wiped (%s)" % res.get("wiped"))
+        check(sorted(res.get("wiped") or []) == sorted(("devices", "lines", "incidents", "line_events", "readings", "alerts", "telegram", "snmp", "syslog", "netcheck", "lan")),
+              "every scope is named as wiped (%s)" % res.get("wiped"))
         st, state = c.j("/api/state")
         check((state.get("settings") or {}).get("interval") == 30, "the settings are back to their defaults")
         check((state.get("settings") or {}).get("tg_enabled") is False, "the Telegram settings are back to their defaults")
