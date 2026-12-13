@@ -395,7 +395,7 @@
 
   /* ---------- السجل ---------- */
   .log-head{display:flex;align-items:center;justify-content:space-between;gap:9px;flex-wrap:wrap;margin-bottom:10px}
-  .log-tools{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+  .log-tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
   .log-summary{font-size:12.5px;color:var(--muted)}
   .log-summary b{color:var(--txt)}
   .log-summary b.bad{color:var(--down-text)}
@@ -492,7 +492,7 @@
 
   /* ---------- تبويب الخطوط ---------- */
   .wan-top{display:flex;align-items:center;justify-content:space-between;gap:9px;flex-wrap:wrap;margin-bottom:11px}
-  .wan-tools{display:flex;align-items:center;gap:8px}
+  .wan-tools{display:flex;align-items:center;gap:8px;margin-inline-start:auto}
   .wan-status{color:var(--muted);font-size:12px;line-height:1.9}
   .wan-status b{color:var(--txt)}
   .wan-actions{display:flex;gap:7px;flex-wrap:wrap}
@@ -792,10 +792,10 @@
   .upd-box .upd-row b{font-family:"Cascadia Mono",Consolas,ui-monospace,monospace;direction:ltr}
   .upd-box .upd-note{color:var(--muted);font-size:11.5px;margin-top:6px}
 
-  /* v1.9.2: اسم الحساب اللي فاتح البرنامج جنب اسم المنتج */
-  .huser{font-size:11.5px;font-weight:600;color:var(--muted2);white-space:nowrap;max-width:180px;
-    overflow:hidden;text-overflow:ellipsis}
-  .huser:not(:empty)::before{content:"— ";color:var(--line2)}
+  /* v1.9.2: اسم الحساب في بوكس زي بوكس اسم الشركة بالظبط وجنبه */
+  .hev.huser{letter-spacing:0;max-width:180px;white-space:nowrap;overflow:hidden;
+    text-overflow:ellipsis;margin-inline-start:5px}
+  .hev.huser:empty{display:none}
   .hspacer{flex:1 1 auto;min-width:8px}
   .hclock{display:flex;flex-direction:column;align-items:flex-end;line-height:1.15;flex:0 0 auto}
   .hc-time{font-family:"Cascadia Mono",Consolas,ui-monospace,monospace;font-size:13.5px;font-weight:700;
@@ -805,15 +805,16 @@
   .hlive{
     display:inline-flex;align-items:center;gap:5px;flex:0 0 auto;
     font-size:11.5px;font-weight:700;padding:2px 9px;border-radius:var(--radius-xs);
-    color:var(--accent-ink);background:var(--accent-soft);border:1px solid var(--accent-line);
+    color:var(--up-text);background:var(--up-soft);border:1px solid var(--up-line,rgba(58,160,107,.45));
   }
-  .hlive i{width:5px;height:5px;border-radius:50%;background:var(--accent);animation:pulse 2s infinite}
+  .hlive i{width:5px;height:5px;border-radius:50%;background:var(--up);animation:pulse 2s infinite}
   .hlive.off{color:var(--muted2);background:var(--panel2);border-color:var(--line2)}
   .hlive.off i{background:var(--muted2);animation:none}
   /* v1.8.7: مؤشر حالة السيرفر */
   .hlive.click{cursor:pointer;user-select:none}
-  .hlive.bad{color:#ffd9d9;background:#4a1717;border-color:#7d2626}
-  .hlive.bad i{background:#ff5d5d;animation:none}
+  .hlive.bad{color:var(--down-text);background:var(--down-soft);
+    border-color:var(--down-line,rgba(225,29,42,.45))}
+  .hlive.bad i{background:var(--down);animation:none}
   .hsrv-pop{
     position:fixed;top:44px;inset-inline-end:14px;z-index:90;min-width:230px;
     background:var(--panel);border:1px solid var(--line);border-radius:10px;
@@ -1170,6 +1171,7 @@
     background:var(--panel3);border-bottom:1px solid var(--line);display:flex;justify-content:space-between;
     align-items:center;gap:10px}
   #homeView .hsec .hsec-t{display:inline-flex;align-items:center;gap:6px;min-width:0}
+  #homeView .hsec .hsec-act{display:inline-flex;align-items:center;gap:8px;margin-inline-start:auto}
   #homeView .hsec .hsec-n{font-family:"Cascadia Mono",Consolas,ui-monospace,monospace;color:var(--txt);
     background:transparent;font-weight:700}
   #homeView .hsec .hsec-act{display:inline-flex;align-items:center;gap:8px;font-weight:400;min-width:0}
@@ -1194,7 +1196,8 @@
   #homeView .hrow .hs.slow{color:#f2c14e;border-color:rgba(242,193,78,.45);background:rgba(242,193,78,.12)}
   #homeView .hrow .hs.paused{color:#9aa4b2;border-color:rgba(150,160,175,.45);background:rgba(150,160,175,.12)}
   #homeView .hnote{padding:12px;color:var(--muted);font-size:12px}
-  #homeView .hhead{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+  /* v1.9.2: «تحديث الآن» + «آخر تحديث» في آخر صف الهيدر في كل الصفحات */
+  #homeView .hhead{display:flex;align-items:center;justify-content:flex-end;gap:8px;margin-bottom:10px}
   #homeView .hhead .hmeta{color:var(--muted);font-size:11.5px}
   .hmeta{color:var(--muted);font-size:11.5px;white-space:nowrap}
   #homeView .hrow .hcell{min-width:0;text-align:center;font-size:12px;color:var(--txt);
@@ -1362,8 +1365,8 @@ setTimeout(function(){
   <header class="hdr">
     <div class="hbrand">
       <span class="hmark"><img src="/logo" alt="" onload="this.parentNode.classList.add('has-img')" onerror="this.remove()"></span>
-      <span class="hname">Lan Monitoring</span><span class="huser" id="hUser"></span>
-      <span class="hev" id="brandBadge">EVAS</span>
+      <span class="hname">Lan Monitoring</span>
+      <span class="hev" id="brandBadge">EVAS</span><span class="hev huser" id="hUser"></span>
     </div>
     <div class="hspacer"></div>
     <div class="hclock"><span class="hc-time" id="hClock">--:--:--</span><span class="hc-sub" id="hSub">فحص كل 30 ث</span></div>
