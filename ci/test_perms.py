@@ -46,6 +46,41 @@ def make_readonly(base, token):
         return exc.code == 400
 
 
+def legacy_mapping_kept(base, admin_token):
+    """صلاحيات قديمة بصيغة البنود (settings.backup.manual=write وقسمه read) لازم تفضل شغالة."""
+    user = "legacy-check"
+    password = "Legacy-Check-9"
+    perms = {"home": "read", "devices": "read", "lines": "read", "log": "none",
+             "activity": "none", "reports": "read", "settings": "read",
+             "settings.backup.manual": "write"}
+    body = json.dumps({"username": user, "password": password, "perms": perms}).encode()
+    req = urllib.request.Request(base + "/api/users", data=body, method="POST",
+                                 headers={"Content-Type": "application/json", "Cookie": "nw_session=" + admin_token})
+    try:
+        U._opener().open(req, timeout=30).read()
+    except urllib.error.HTTPError:
+        pass
+    tok = login_as(base, user, password)
+    # البند اللي كان write لازم يسمح بعملية الكتابة بتاعته
+    allowed = not urllib.error.HTTPError
+    req = urllib.request.Request(base + "/api/backup/export", data=b"{}", method="POST",
+                                 headers={"Content-Type": "application/json", "Cookie": "nw_session=" + tok})
+    try:
+        U._opener().open(req, timeout=30).read()
+        export_ok = True
+    except urllib.error.HTTPError as exc:
+        export_ok = exc.code != 403
+    # والقسم اللي كان read لازم يفضل مقفول على الكتابة
+    req = urllib.request.Request(base + "/api/hosts", data=b"{}", method="POST",
+                                 headers={"Content-Type": "application/json", "Cookie": "nw_session=" + tok})
+    try:
+        U._opener().open(req, timeout=30).read()
+        write_ok = True
+    except urllib.error.HTTPError as exc:
+        write_ok = exc.code == 403
+    return export_ok and write_ok
+
+
 def read_action_ok(base, token, path, method):
     req = urllib.request.Request(base + path, data=(b"{}" if method == "POST" else None), method=method,
                                  headers={"Content-Type": "application/json", "Cookie": "nw_session=" + token})
@@ -114,7 +149,7 @@ def main():
     if args.cafile:
         U.use_tls(args.base, args.cafile)
 
-    admin = U.login(args.base, args.password)
+    admin = login_as(args.base, "admin", args.password)
     make_readonly(args.base, admin)
     token = login_as(args.base, READONLY_USER, READONLY_PASS)
 
@@ -137,6 +172,11 @@ def main():
         print("ok   the built-in admin account refuses edits, disable and delete")
     else:
         print("FAIL the built-in admin account accepted an edit")
+        fail += 1
+    if legacy_mapping_kept(args.base, admin):
+        print("ok   a legacy item permission still grants its action after the radio model")
+    else:
+        print("FAIL a legacy item permission lost its access")
         fail += 1
     if server_rejects_write(args.base, token):
         print("ok   the server refuses a write from a read-only account")

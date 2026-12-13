@@ -1564,7 +1564,7 @@ var LM_T = {
   "u.never": ["لسه ما دخلش", "never"],
   "u.read": ["قراءة فقط", "read only"],
   "u.write": ["قراءة وكتابة", "read and write"],
-  "u.none": ["ممنوع", "no access"],
+  "u.none": ["لا وصول", "no access"],
   "u.permsSaved": ["اتحفظت صلاحيات {name}", "Permissions saved for {name}"],
   "u.confirmDisable": ["توقف حساب {name}؟ هيفضل موجود بصلاحياته بس مش هيقدر يدخل.", "Disable the account {name}? It stays with its permissions but cannot sign in."],
   "u.disabledDone": ["اتوقف حساب {name}", "Account disabled: {name}"],
