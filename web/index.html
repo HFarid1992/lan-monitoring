@@ -800,11 +800,33 @@
     text-overflow:ellipsis;font-size:11px;font-weight:700;line-height:1;color:var(--muted2);
     border:1px solid var(--line2);border-radius:var(--radius-xs);background:transparent;flex:0 0 auto}
   .huser:empty{display:none}
-  /* v1.9.2: صفوف الصلاحيات بالراديو */
-  .u-radios{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
-  .u-radio{display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--muted);
-    cursor:pointer;white-space:nowrap}
-  .u-radio input[type="radio"]{accent-color:var(--accent);width:13px;height:13px;margin:0;cursor:pointer}
+  /* v1.9.2: صفوف الصلاحيات — سيجمنت واحدة (لا وصول | قراءة | كتابة) بدل تلات راديو،
+     والمختار بس هو اللي بيتملى. «لا وصول» المختارة رمادي، مش أزرق، عشان الصف
+     الممنوع ما يبانش كأنه مفعّل. */
+  /* v1.9.2: تحديد/إلغاء الكل لمجموعات تنبيهات تليجرام — نصوص صغيرة على سطر العنوان */
+  .tg-allrow{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:12px 0 2px}
+  .tg-alltitle{font-size:11.5px;font-weight:700;color:var(--muted2)}
+  .tg-allacts{display:flex;gap:12px}
+  .linkbtn{border:0;background:transparent;color:var(--accent);font:inherit;font-size:11px;
+    padding:2px 0;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+  .linkbtn:hover{color:var(--txt)}
+  .u-radios{display:inline-flex;align-items:center;gap:2px;flex:0 0 auto;background:var(--panel3);
+    border:1px solid var(--line);border-radius:999px;padding:2px}
+  .u-radio{position:relative;display:inline-flex;align-items:center;justify-content:center;
+    font-size:10.5px;line-height:1;padding:6px 8px;border-radius:999px;color:var(--muted);
+    cursor:pointer;white-space:nowrap;border:1px solid transparent;transition:background .12s,color .12s}
+  .u-radio:hover{color:var(--txt)}
+  .u-radio input[type="radio"]{position:absolute;opacity:0;width:0;height:0;margin:0;pointer-events:none}
+  .u-radio.on{background:var(--accent-soft);border-color:var(--accent-line);color:var(--accent-ink);font-weight:700}
+  .u-radio.on.off{background:#23272c;border-color:#3b4147;color:#c6ccd2;font-weight:600}
+  /* v1.9.2: القسم بوزن عادي، عنوان المجموعة أوضح، والبنود تحته أصغر وأبهت + خط شجرة */
+  .u-tree-sec .u-tree-name{font-weight:600;font-size:13px}
+  .u-gname{font-size:12px;font-weight:600;color:#b9c0c7;margin:8px 0 2px;padding-inline-start:2px;position:relative}
+  .u-tree-item{position:relative}
+  .u-tree-item .u-tree-name{font-size:11.5px;color:var(--muted)}
+  .u-tree-items > .u-tree-item::before,.u-tree-items > .u-gname::before{content:"";position:absolute;
+    inset-inline-start:-10px;top:50%;width:7px;height:1px;background:var(--line)}
+  .u-tree-items > .u-gname::before{top:16px}
   .hev.huser:empty{display:none}
   .hspacer{flex:1 1 auto;min-width:8px}
   .hclock{display:flex;flex-direction:column;align-items:flex-end;line-height:1.15;flex:0 0 auto}
@@ -994,6 +1016,11 @@
   .sarrow-i{width:11px;height:11px;flex:0 0 auto;color:var(--muted2);transition:transform .15s}
   .collapsed .sarrow-i,[aria-expanded="false"] .sarrow-i{transform:rotate(-90deg)}
   html[dir="rtl"] .collapsed .sarrow-i,html[dir="rtl"] [aria-expanded="false"] .sarrow-i{transform:rotate(90deg)}
+  /* v1.9.2: نفس القاعدة على صفوف التابات اللي ليها بنود فرعية: مفتوحة = تحت،
+     مقفولة = ناحية آخر حرف في السطر (شمال في العربي، يمين في الإنجليزي). */
+  #tabs .tab .tab-arrow{width:9px;height:9px;margin-inline-start:3px;flex:0 0 auto}
+  #tabs .tab[data-sub]:not(.sub-open) .tab-arrow{transform:rotate(-90deg)}
+  html[dir="rtl"] #tabs .tab[data-sub]:not(.sub-open) .tab-arrow{transform:rotate(90deg)}
   .setgroup-body{display:flex;flex-direction:column;gap:6px;padding:6px 8px 8px}
   .setgroup.collapsed .setgroup-body{display:none}
   .setgroup-body .setrow{background:var(--panel)}
@@ -1413,16 +1440,16 @@ setTimeout(function(){
               title="اقفل القائمة أو افتحها" aria-label="اقفل القائمة أو افتحها"><span class="chev">&#8249;</span></button>
       <nav class="snav" id="tabs">
         <button class="tab active" data-tab="home" type="button" data-perm="read:home"><span class="ticon"><svg class="nic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7.5 8 3l5 4.5V13a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/></svg></span><span class="tlabel">الرئيسية</span></button>
-        <button class="tab" data-tab="devices" data-sub="devices" type="button" data-perm="read:devices"><span class="ticon"><svg class="nic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 3.5h11v7h-11zM6 13h4M8 10.5V13"/></svg></span><span class="tlabel">الشبكة</span><b class="tcnt hidden" id="hostBadge"></b></button>
+        <button class="tab" data-tab="devices" data-sub="devices" type="button" data-perm="read:devices"><span class="ticon"><svg class="nic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 3.5h11v7h-11zM6 13h4M8 10.5V13"/></svg></span><span class="tlabel">الشبكة</span><b class="tcnt hidden" id="hostBadge"></b><svg class="sarrow-i tab-arrow" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4.6 6 7.4 9 4.6"/></svg></button>
         <div class="subnav hidden" data-sub="devices">
           <button class="setrow" type="button" id="addDeviceBtn" data-perm="write:devices:add"><span class="sicon">＋</span><span class="sname">إضافة جهاز</span></button>
           <button class="setrow" type="button" id="discNavBtn" data-perm="write:devices:discover" title="اكتشاف الأجهزة على الشبكة"><span class="sicon"><svg class="nic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 2.6a4.4 4.4 0 1 0 0 8.8 4.4 4.4 0 0 0 0-8.8zM10.3 10.3 14 14"/></svg></span><span class="sname">اكتشاف الأجهزة</span></button>
         </div>
-        <button class="tab" data-tab="lines" data-sub="lines" type="button" data-perm="read:lines"><span class="ticon"><svg class="nic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11zM2.5 8h11M8 2.5c2 1.7 2 9.3 0 11M8 2.5c-2 1.7-2 9.3 0 11"/></svg></span><span class="tlabel" id="linesTabLabel" data-nt="1">خطوط الإنترنت</span><b class="tcnt hidden" id="wanBadge"></b></button>
+        <button class="tab" data-tab="lines" data-sub="lines" type="button" data-perm="read:lines"><span class="ticon"><svg class="nic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11zM2.5 8h11M8 2.5c2 1.7 2 9.3 0 11M8 2.5c-2 1.7-2 9.3 0 11"/></svg></span><span class="tlabel" id="linesTabLabel" data-nt="1">خطوط الإنترنت</span><b class="tcnt hidden" id="wanBadge"></b><svg class="sarrow-i tab-arrow" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4.6 6 7.4 9 4.6"/></svg></button>
         <div class="subnav hidden" data-sub="lines">
           <button class="setrow" type="button" id="wanAddBtn" data-perm="write:lines:add"><span class="sicon">＋</span><span class="sname">إضافة خط</span></button>
         </div>
-        <button class="tab" data-tab="log" data-sub="log" type="button" data-perm="read:log"><span class="ticon"><svg class="nic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 2.5h5l3 3v8H4zM9 2.5v3h3"/></svg></span><span class="tlabel">السجل</span><b class="tcnt hidden" id="logBadge"></b></button>
+        <button class="tab" data-tab="log" data-sub="log" type="button" data-perm="read:log"><span class="ticon"><svg class="nic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 2.5h5l3 3v8H4zM9 2.5v3h3"/></svg></span><span class="tlabel">السجل</span><b class="tcnt hidden" id="logBadge"></b><svg class="sarrow-i tab-arrow" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4.6 6 7.4 9 4.6"/></svg></button>
         <div class="subnav hidden" data-sub="log">
           <button class="setrow active" type="button" data-logs="incidents"><span class="sicon"><svg class="nic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.8 14 13H2zM8 6.6v3.1M8 11.4h.01"/></svg></span><span class="sname">سجل الانقطاعات</span></button>
           <button class="setrow" type="button" data-logs="wan"><span class="sicon"><svg class="nic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11zM2.5 8h11M8 2.5c2 1.7 2 9.3 0 11M8 2.5c-2 1.7-2 9.3 0 11"/></svg></span><span class="sname">سجل خطوط الإنترنت</span></button>
@@ -2185,6 +2212,23 @@ setTimeout(function(){
           <span class="tg-msg" id="tgTestMsg"></span>
         </div>
         <div class="help">التجربة بتستخدم البيانات المحفوظة، يعني احفظ الإعدادات الأول وبعدين جرّب.</div>
+        <div class="tg-allrow" id="tgAllRow">
+          <span class="tg-alltitle">مجموعات التنبيهات</span>
+          <span class="tg-allacts">
+            <button class="linkbtn" type="button" id="tgAllOn">تحديد الكل</button>
+            <button class="linkbtn" type="button" id="tgAllOff">إلغاء الكل</button>
+          </span>
+        </div>
+        <div class="field"><label class="switch"><input type="checkbox" id="sTgDevices"><span>الأجهزة: وقع / رجع / تنبيه متكرر</span></label></div>
+        <div class="field"><label class="switch"><input type="checkbox" id="sTgNet"><span>الإنترنت وقع / رجع</span></label></div>
+        <div class="field"><label class="switch"><input type="checkbox" id="sTgWan"><span>خطوط الإنترنت والسوفوس</span></label></div>
+        <div class="field"><label class="switch"><input type="checkbox" id="sTgService"><span>السيرفيس بدأ ووقف</span></label></div>
+        <div class="field"><label class="switch"><input type="checkbox" id="sTgBackup"><span>النسخ الاحتياطي: يدوي وتلقائي</span></label></div>
+        <div class="field"><label class="switch"><input type="checkbox" id="sTgHosts"><span>الأجهزة: إضافة / تعديل / حذف</span></label></div>
+        <div class="field"><label class="switch"><input type="checkbox" id="sTgLogs"><span>تفريغ السجلات</span></label></div>
+        <div class="field"><label class="switch"><input type="checkbox" id="sTgCert"><span>شهادة HTTPS اتجددت</span></label></div>
+        <div class="field"><label class="switch"><input type="checkbox" id="sTgLogin"><span>تسجيل الدخول: ناجح وفاشل</span></label></div>
+        <div class="field"><label class="switch"><input type="checkbox" id="sTgUsers"><span>تغييرات الحسابات: إضافة / تعديل / باسورد / إيقاف / حذف</span></label></div>
       </div>
 
       <!-- v1.6.4: التنبيه المتكرر والملخص اليومي -->
@@ -5978,6 +6022,15 @@ setTimeout(function(){
     return level === "write" ? T("u.write") : (level === "read" ? T("u.read") : T("u.none"));
   }
 
+  // v1.9.2: كل سيجمنت بتترسم من اللي متحدد فيها فعلاً — المختار بس هو اللي بيتملى
+  function uPaintSeg(seg){
+    if(!seg) return;
+    Array.prototype.forEach.call(seg.children, function(c){
+      var inp = c.querySelector ? c.querySelector('input.uRadio') : null;
+      c.classList.toggle("on", !!(inp && inp.checked));
+    });
+  }
+
   // v1.8.8: بنود الإعدادات في شجرة الصلاحيات بقت متقسّمة زي القايمة الجانبية،
   // والبنود اللي اتشالت من الإعدادات (فحص الإنترنت) مش بتتعرض، وقيمها المحفوظة
   // بتفضل زي ما هي لأن القراءة بتبدأ من صلاحيات المستخدم الحالية.
@@ -6005,7 +6058,7 @@ setTimeout(function(){
     head.appendChild(box);
     ["none", "read", "write"].forEach(function(lv){
       var lab = document.createElement("label");
-      lab.className = "u-radio";
+      lab.className = "u-radio" + (lv === "none" ? " off" : "") + (level === lv ? " on" : "");
       var input = document.createElement("input");
       input.type = "radio";
       input.name = "perm-" + value;
@@ -6013,13 +6066,17 @@ setTimeout(function(){
       input.setAttribute("data-level", lv);
       input.setAttribute(attr, value);
       input.checked = (level === lv);
-      if(onPick) input.addEventListener("change", onPick);
+      input.addEventListener("change", function(){
+        uPaintSeg(box);
+        if(onPick) onPick();
+      });
       lab.appendChild(input);
       var txt = document.createElement("span");
       txt.textContent = uLevelName(lv);
       lab.appendChild(txt);
       box.appendChild(lab);
     });
+    uPaintSeg(box);
     return row;
   }
 
@@ -6053,11 +6110,13 @@ setTimeout(function(){
     var secLevel = secRow.getAttribute("data-level");
     if(anyWrite && secLevel !== "write"){
       var w = box.querySelector('.uRadio[data-sec="' + section + '"][data-level="write"]');
-      if(w) w.checked = true;
+      if(w){ w.checked = true; uPaintSeg(w.parentNode.parentNode); }
     } else if(anyAccess && secLevel === "none"){
       var rd = box.querySelector('.uRadio[data-sec="' + section + '"][data-level="read"]');
-      if(rd) rd.checked = true;
+      if(rd){ rd.checked = true; uPaintSeg(rd.parentNode.parentNode); }
     }
+    var secWrap = box.querySelector('.u-tree-items[data-sec="' + section + '"]');
+    if(secWrap && secLevel === "none") secWrap.classList.remove("hidden");
   }
 
   function uGroupName(text){
@@ -6086,7 +6145,7 @@ setTimeout(function(){
       var secLevel = uLevelOf(perms, section, section);
       ["none", "read", "write"].forEach(function(lv){
         var lab = document.createElement("label");
-        lab.className = "u-radio";
+        lab.className = "u-radio" + (lv === "none" ? " off" : "");
         var input = document.createElement("input");
         input.type = "radio";
         input.name = "perm-sec-" + section;
@@ -6095,12 +6154,16 @@ setTimeout(function(){
         input.setAttribute("data-sec", section);
         input.checked = (secLevel === lv);
         input.addEventListener("change", function(){
-          // «لا وصول» على القسم بيقفل بنوده كلها
+          uPaintSeg(rbox);
+          // «لا وصول» على القسم بيقفل بنوده كلها (كل بند يبقى لا وصول) وبيخفيها
           if(lv === "none"){
             Array.prototype.forEach.call(box.querySelectorAll('.uRadio[data-key^="' + section + '."]'), function(r){
               if(r.getAttribute("data-level") === "none") r.checked = true;
+              if(r.parentNode) uPaintSeg(r.parentNode.parentNode);
             });
           }
+          var wrap = box.querySelector('.u-tree-items[data-sec="' + section + '"]');
+          if(wrap) wrap.classList.toggle("hidden", lv === "none");
         });
         lab.appendChild(input);
         var txt = document.createElement("span");
@@ -6108,6 +6171,7 @@ setTimeout(function(){
         lab.appendChild(txt);
         rbox.appendChild(lab);
       });
+      uPaintSeg(rbox);
       row.setAttribute("data-sec", section);
       box.appendChild(row);
 
@@ -6520,6 +6584,17 @@ setTimeout(function(){
     $("sAlertRepeat").checked = state.settings.alert_repeat !== false;
     $("sAlertRepeatMin").value = state.settings.alert_repeat_min || 30;
     $("sDigest").checked = state.settings.digest_enabled !== false;
+    // v1.9.2: مفاتيح مجموعات تنبيهات تليجرام (افتراضي مفتوح)
+    $("sTgDevices").checked = state.settings.tg_devices !== false;
+    $("sTgNet").checked = state.settings.tg_net !== false;
+    $("sTgWan").checked = state.settings.tg_wan !== false;
+    $("sTgService").checked = state.settings.tg_service !== false;
+    $("sTgBackup").checked = state.settings.tg_backup !== false;
+    $("sTgHosts").checked = state.settings.tg_hosts !== false;
+    $("sTgLogs").checked = state.settings.tg_logs !== false;
+    $("sTgCert").checked = state.settings.tg_cert !== false;
+    $("sTgLogin").checked = state.settings.tg_login !== false;
+    $("sTgUsers").checked = state.settings.tg_user_changes !== false;
     $("sDigestTime").value = state.settings.digest_time || "08:00";
     $("sAutoBackup").checked = !!state.settings.auto_backup;
     $("sAutoBackupDir").value = state.settings.auto_backup_dir || "";
@@ -6588,6 +6663,16 @@ setTimeout(function(){
       theme: document.documentElement.getAttribute("data-theme") || "dark",
       lang: LANG,
       tg_enabled: $("sTgEnabled").checked,
+      tg_devices: $("sTgDevices").checked,
+      tg_net: $("sTgNet").checked,
+      tg_wan: $("sTgWan").checked,
+      tg_service: $("sTgService").checked,
+      tg_backup: $("sTgBackup").checked,
+      tg_hosts: $("sTgHosts").checked,
+      tg_logs: $("sTgLogs").checked,
+      tg_cert: $("sTgCert").checked,
+      tg_login: $("sTgLogin").checked,
+      tg_user_changes: $("sTgUsers").checked,
       tg_chat: $("sTgChat").value,
       snmp_enabled: $("sSnmpEnabled").checked,
       snmp_host: $("sSnmpHost").value.trim(),
@@ -8516,7 +8601,13 @@ setTimeout(function(){
     if(e.target.closest("#actRefresh")){ loadActivity(); return; }
 
     var btn = e.target.closest("[data-tab]");
-    if(btn) switchTab(btn.getAttribute("data-tab"));
+    if(!btn) return;
+    var tab = btn.getAttribute("data-tab");
+    // v1.9.2: ضغطة تانية على نفس التاب وهي مفتوحة بتقفل بنودها الفرعية.
+    // قبل كده switchTab كانت بتنادي showSub كل مرة، فالقايمة كانت بتفضل مفتوحة.
+    var sub = subFor(tab);
+    if(tab === activeTab && sub && !sub.classList.contains("hidden")){ closeSubs(); return; }
+    switchTab(tab);
   });
 
   $("logFilter").addEventListener("change", function(){
@@ -8617,6 +8708,13 @@ setTimeout(function(){
         note.textContent = T("k234");
       });
   });
+
+  // v1.9.2: تحديد/إلغاء الكل لمجموعات التنبيهات — المفتاح الرئيسي مش بيتأثر
+  function tgSetAll(on){
+    ["sTgDevices","sTgNet","sTgWan","sTgService","sTgBackup","sTgHosts","sTgLogs","sTgCert","sTgLogin","sTgUsers"].forEach(function(id){ var b = $(id); if(b) b.checked = on; });
+  }
+  if($("tgAllOn")) $("tgAllOn").addEventListener("click", function(){ tgSetAll(true); });
+  if($("tgAllOff")) $("tgAllOff").addEventListener("click", function(){ tgSetAll(false); });
 
   $("tgTestBtn").addEventListener("click", function(){
     var btn = this;

@@ -149,7 +149,8 @@ def main():
     if args.cafile:
         U.use_tls(args.base, args.cafile)
 
-    admin = login_as(args.base, "admin", args.password)
+    # v1.9.2: الدخول بحساب admin بيبعت الباسورد بس (زي ما الواجهة بتعمل)، مش يوزرنيم
+    admin = U.login(args.base, args.password)
     make_readonly(args.base, admin)
     token = login_as(args.base, READONLY_USER, READONLY_PASS)
 

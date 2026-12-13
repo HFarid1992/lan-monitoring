@@ -185,6 +185,29 @@ _I18N_EN = {
     '• %s — %s — واقعة من %s (%s)': '• %s — %s — down since %s (%s)',
     '📋 ملخص Lan Monitoring اليومي': '📋 Lan Monitoring daily digest',
     'الوقت: %s': 'Time: %s',
+    # v1.9.2: رسايل تليجرام الجديدة
+    'Lan Monitoring — السيرفيس بدأ': 'Lan Monitoring — the service started',
+    'Lan Monitoring — السيرفيس وقف': 'Lan Monitoring — the service stopped',
+    'نسخة احتياطية يدوية': 'A manual backup',
+    'نسخة احتياطية تلقائية': 'An automatic backup',
+    'استعادة نسخة احتياطية': 'A backup restore',
+    '\nتمت بنجاح\nالوقت: %s': '\nFinished successfully\nTime: %s',
+    '\nفشلت: %s\nالوقت: %s': '\nFailed: %s\nTime: %s',
+    'جهاز جديد': 'A new device',
+    'تعديل جهاز': 'A device was edited',
+    'حذف جهاز': 'A device was deleted',
+    'تغيير جهاز': 'A device changed',
+    '\nالجهاز: %s\nالوقت: %s': '\nDevice: %s\nTime: %s',
+    '\nالجهاز: %s\nالعنوان: %s\nالوقت: %s': '\nDevice: %s\nAddress: %s\nTime: %s',
+    'تفريغ السجلات': 'The logs were cleared',
+    'سجل الانقطاعات': 'the incident log',
+    'سجل الأجهزة': 'the device history',
+    'سجل الخطوط': 'the line events log',
+    'سجل النشاط': 'the activity log',
+    '\nالسجل: %s\nالوقت: %s': '\nLog: %s\nTime: %s',
+    'شهادة HTTPS اتجددت': 'The HTTPS certificate was renewed',
+    'تجديد شهادة HTTPS فشل': 'Renewing the HTTPS certificate failed',
+    '\nالسبب: %s\nالوقت: %s': '\nReason: %s\nTime: %s',
     'الأجهزة: %d — شغال %d — بطيء %d — واقع %d': 'Devices: %d — up %d — slow %d — down %d',
     'موقوف مؤقتًا: %s': 'Paused: %s',
     'واقعة دلوقتي: %s': 'Down right now: %s',
@@ -763,6 +786,18 @@ DEFAULT_SETTINGS = {
     "tg_enabled": False,
     "tg_token": "",
     "tg_chat": "",
+    # v1.9.2: كل مجموعة تنبيهات ليها مفتاح لوحدها. الافتراضي مفتوح زي ما كان،
+    # والمفتاح الرئيسي tg_enabled بيمسك الكل.
+    "tg_devices": True,
+    "tg_net": True,
+    "tg_wan": True,
+    "tg_login": True,
+    "tg_user_changes": True,
+    "tg_service": True,
+    "tg_backup": True,
+    "tg_hosts": True,
+    "tg_logs": True,
+    "tg_cert": True,
     # ---- خطوط الإنترنت ----
     "snmp_enabled": False,
     "snmp_host": "",
@@ -901,6 +936,10 @@ SETTING_ITEM = {
     "interval": "monitoring", "slow_ms": "monitoring", "alerts": "monitoring",
     "alert_repeat": "monitoring", "alert_repeat_min": "monitoring",
     "digest_enabled": "monitoring", "digest_time": "monitoring",
+    "tg_enabled": "telegram", "tg_devices": "telegram", "tg_net": "telegram",
+    "tg_wan": "telegram", "tg_login": "telegram", "tg_user_changes": "telegram",
+    "tg_service": "telegram", "tg_backup": "telegram", "tg_hosts": "telegram",
+    "tg_logs": "telegram", "tg_cert": "telegram",
     "allow_lan": "network", "net_check_enabled": "net", "net_check_targets": "net",
     "net_check_interval": "net", "net_check_fails": "net", "net_check_min_down": "net",
     "net_ping_enabled": "net", "net_ping_target": "net", "net_ping_interval": "net",
@@ -2217,6 +2256,106 @@ def notify_user_change(action, username, actor=""):
         app_log("telegram", "user change alert failed: %s: %s" % (type(exc).__name__, exc))
 
 
+# v1.9.2: مجموعات تنبيهات تليجرام — كل مجموعة ليها مفتاح لوحدها، والمفتاح
+# الرئيسي (tg_enabled) بيمسك الكل. الافتراضي لكل مجموعة مفتوح.
+TG_GROUPS = ("tg_devices", "tg_net", "tg_wan", "tg_login", "tg_user_changes",
+             "tg_service", "tg_backup", "tg_hosts", "tg_logs", "tg_cert")
+
+
+def tg_target(group=None):
+    """(token, chat) لو الإرسال مسموح للمجموعة دي دلوقتي، وغير كده (None, None)."""
+    try:
+        with STORE.lock:
+            settings = dict(STORE.settings)
+    except Exception:
+        return None, None
+    if not settings.get("tg_enabled"):
+        return None, None
+    if group and not settings.get(group, True):
+        return None, None
+    token = (settings.get("tg_token") or "").strip()
+    chat = (settings.get("tg_chat") or "").strip()
+    if not token or not chat:
+        return None, None
+    return token, chat
+
+
+def tg_send(group, text):
+    """بيبعت رسالة تليجرام في الخلفية لمجموعة معينة ويسجل النتيجة."""
+    token, chat = tg_target(group)
+    if not token:
+        return False
+
+    def _run():
+        try:
+            ok, detail = send_telegram(token, chat, text)
+            try:
+                STORE.set_tg_last(ok, detail)
+            except Exception:
+                pass
+            if not ok:
+                safe_print(t("[تنبيه] تليجرام: %s") % detail)
+        except Exception as exc:
+            safe_print(t("[تنبيه] مشكلة في تنبيه تليجرام: %s") % exc)
+
+    try:
+        threading.Thread(target=_run, daemon=True, name="lanmonitoring-tg-%s" % (group or "msg")).start()
+    except Exception:
+        pass
+    return True
+
+
+def alert_service(action):
+    """السيرفيس بدأ أو وقف."""
+    head = t("Lan Monitoring — السيرفيس بدأ") if action == "start" else t("Lan Monitoring — السيرفيس وقف")
+    tg_send("tg_service", head + t("\nالوقت: %s") % local_str(now_ts()))
+
+
+def alert_backup(ok, kind="manual", detail=""):
+    """نتيجة نسخة احتياطية يدوية أو تلقائية."""
+    if kind == "auto":
+        head = t("نسخة احتياطية تلقائية")
+    elif kind == "restore":
+        head = t("استعادة نسخة احتياطية")
+    else:
+        head = t("نسخة احتياطية يدوية")
+    if ok:
+        text = head + t("\nتمت بنجاح\nالوقت: %s") % local_str(now_ts())
+    else:
+        text = head + t("\nفشلت: %s\nالوقت: %s") % (detail or t("غير معروف"), local_str(now_ts()))
+    tg_send("tg_backup", text)
+
+
+def alert_host_change(action, name, target=""):
+    """إضافة أو تعديل أو حذف جهاز."""
+    heads = {"add": t("جهاز جديد"), "edit": t("تعديل جهاز"), "delete": t("حذف جهاز")}
+    head = heads.get(action, t("تغيير جهاز"))
+    if target:
+        text = head + t("\nالجهاز: %s\nالعنوان: %s\nالوقت: %s") % (name or "?", target, local_str(now_ts()))
+    else:
+        text = head + t("\nالجهاز: %s\nالوقت: %s") % (name or "?", local_str(now_ts()))
+    tg_send("tg_hosts", text)
+
+
+def alert_logs(kind):
+    """تفريغ سجل من السجلات."""
+    labels = {"incidents": t("سجل الانقطاعات"), "history": t("سجل الأجهزة"),
+              "lines": t("سجل الخطوط"), "activity": t("سجل النشاط")}
+    text = t("تفريغ السجلات") + t("\nالسجل: %s\nالوقت: %s") % (
+        labels.get(kind, kind), local_str(now_ts()))
+    tg_send("tg_logs", text)
+
+
+def alert_cert(ok, detail=""):
+    """تجديد شهادة HTTPS."""
+    if ok:
+        text = t("شهادة HTTPS اتجددت") + t("\nالوقت: %s") % local_str(now_ts())
+    else:
+        text = t("تجديد شهادة HTTPS فشل") + t("\nالسبب: %s\nالوقت: %s") % (
+            detail or t("غير معروف"), local_str(now_ts()))
+    tg_send("tg_cert", text)
+
+
 def alert_login(ip, ok, username=""):
     """تنبيه تليجرام على كل محاولة دخول — نجحت أو فشلت."""
     try:
@@ -2224,11 +2363,8 @@ def alert_login(ip, ok, username=""):
             settings = dict(STORE.settings)
     except Exception:
         settings = {}
-    if not settings.get("tg_enabled") or not settings.get("tg_login", True):
-        return
-    token = (settings.get("tg_token") or "").strip()
-    chat = (settings.get("tg_chat") or "").strip()
-    if not token or not chat:
+    token, chat = tg_target("tg_login")
+    if not token:
         return
     when = local_str(now_ts())
     # v1.8.0: اسم المستخدم في التنبيه كمان
@@ -2240,18 +2376,7 @@ def alert_login(ip, ok, username=""):
     if who:
         text += t("\nالمستخدم: %s") % who
 
-    def _run():
-        try:
-            sent, detail = send_telegram(token, chat, text)
-            if not sent:
-                safe_print(t("[تنبيه] تليجرام: %s") % detail)
-        except Exception as exc:
-            safe_print(t("[تنبيه] مشكلة في تنبيه تليجرام: %s") % exc)
-
-    try:
-        threading.Thread(target=_run, daemon=True, name="lanmonitoring-login-alert").start()
-    except Exception:
-        pass
+    tg_send("tg_login", text)
 
 
 USER_CHANGE_KEYS = {
@@ -2271,29 +2396,15 @@ def alert_user_change(action, username, actor=""):
             settings = dict(STORE.settings)
     except Exception:
         settings = {}
-    if not settings.get("tg_enabled") or not settings.get("tg_user_changes", True):
-        return
-    token = (settings.get("tg_token") or "").strip()
-    chat = (settings.get("tg_chat") or "").strip()
-    if not token or not chat:
+    token, chat = tg_target("tg_user_changes")
+    if not token:
         return
     key = USER_CHANGE_KEYS.get(action)
     if not key:
         return
     text = t(key) % (username or "?", actor or t("غير معروف"), local_str(now_ts()))
 
-    def _run():
-        try:
-            sent, detail = send_telegram(token, chat, text)
-            if not sent:
-                safe_print(t("[تنبيه] تليجرام: %s") % detail)
-        except Exception as exc:
-            safe_print(t("[تنبيه] مشكلة في تنبيه تليجرام: %s") % exc)
-
-    try:
-        threading.Thread(target=_run, daemon=True, name="lanmonitoring-user-alert").start()
-    except Exception:
-        pass
+    tg_send("tg_user_changes", text)
 
 
 def app_log(kind, text):
@@ -4392,6 +4503,9 @@ class Store:
         self.settings["tg_token"] = str(self.settings.get("tg_token") or "").strip()
         self.settings["tg_chat"] = str(self.settings.get("tg_chat") or "").strip()
         self.settings["tg_enabled"] = bool(self.settings.get("tg_enabled", False))
+        # v1.9.2: مفاتيح مجموعات التنبيهات — الافتراضي مفتوح
+        for _k in TG_GROUPS:
+            self.settings[_k] = bool(self.settings.get(_k, True))
         # ---- خطوط الإنترنت ----
         self.settings["snmp_enabled"] = bool(self.settings.get("snmp_enabled", False))
         self.settings["snmp_host"] = str(self.settings.get("snmp_host") or "").strip()
@@ -7750,6 +7864,10 @@ class Store:
                 chat = candidate
             if "tg_enabled" in payload:
                 enabled = bool(payload["tg_enabled"])
+            # v1.9.2: مفاتيح مجموعات التنبيهات
+            for _k in TG_GROUPS:
+                if _k in payload:
+                    self.settings[_k] = bool(payload[_k])
             if enabled and not (token and chat):
                 return None, t("اكتب bot token و chat id الأول قبل ما تفعّل تنبيهات تليجرام")
             self.settings["tg_token"] = token
@@ -8077,17 +8195,25 @@ class Notifier(threading.Thread):
             self.store.record_alert_result(False, "tg_off")
             return
 
-        wan_events = [e for e in events if str(e.get("type", "")).startswith("wan_")]
+        # v1.9.2: كل نوع تنبيه ليه مفتاح مجموعته. المفتاح المقفول بيتخطى الحدث
+        # بتاعه بس، والباقي بيتبعت عادي.
+        def on(key):
+            return bool(settings.get(key, True))
+
+        wan_events = [e for e in events if str(e.get("type", "")).startswith("wan_")] if on("tg_wan") else []
         if wan_events:
             texts = [build_wan_text(wan_events)]
         else:
             texts = []
-        net_events = [e for e in events if e.get("type") in ("net_down", "net_up")]
+        net_events = [e for e in events if e.get("type") in ("net_down", "net_up")] if on("tg_net") else []
         if net_events:
             texts.append(build_net_text(net_events))
-        downs = [e for e in events if e["type"] == "down"]
-        ups = [e for e in events if e["type"] == "up"]
-        repeats = [e for e in events if e["type"] == "down_repeat"]
+        if not on("tg_devices"):
+            downs, ups, repeats = [], [], []
+        else:
+            downs = [e for e in events if e["type"] == "down"]
+            ups = [e for e in events if e["type"] == "up"]
+            repeats = [e for e in events if e["type"] == "down_repeat"]
         if downs:
             texts.append(build_down_text(downs))
         if ups:
@@ -8213,6 +8339,11 @@ class AutoBackupScheduler(threading.Thread):
         if not ok:
             self.store.mark_autobackup_error(detail)
             app_log("backup", "weekly backup failed: %s" % detail)
+        # v1.9.2: نتيجة النسخة التلقائية بتوصل تليجرام
+        try:
+            alert_backup(ok, "auto", detail)
+        except Exception as exc:
+            app_log("backup", "auto backup alert failed: %s" % exc)
         return ok
 
 
@@ -8880,6 +9011,7 @@ class Handler(BaseHTTPRequestHandler):
             if not self._require_auth():
                 return
             res = STORE.clear_history()
+            alert_logs("history")
             self._log_activity("act.hist_clear", "ok", "اتمسح سجل القراءات", args=())
             self._json(200, dict(res, ok=True))
         elif path == "/api/reports":
@@ -9369,8 +9501,10 @@ class Handler(BaseHTTPRequestHandler):
                                                  bool((payload or {}).get("protect")),
                                                  (payload or {}).get("password") or "", (payload or {}).get("password2") or "")
             except ValueError as exc:
+                alert_backup(False, "manual", str(exc))
                 self._json(400, {"error": str(exc)})
                 return
+            alert_backup(True, "manual")
             self._send(200, blob, "application/octet-stream", headers=[
                 ("Content-Disposition", 'attachment; filename="%s"' % name),
                 ("X-Backup-Info", json.dumps(info)), ("Access-Control-Expose-Headers", "X-Backup-Info, Content-Disposition")])
@@ -9424,10 +9558,12 @@ class Handler(BaseHTTPRequestHandler):
             self._json(200, res)
             return
         if path == "/api/incidents/clear":
+            alert_logs("incidents")
             self._json(200, STORE.clear_incidents())
             self._log_activity("act.incidents_clear", "ok", "اتمسح سجل الانقطاعات")
             return
         if path == "/api/wan/events/clear":
+            alert_logs("lines")
             self._json(200, STORE.clear_wan_events())
             self._log_activity("act.wan_events_clear", "ok", "اتمسح سجل أحداث الخطوط")
             return
@@ -9470,6 +9606,7 @@ class Handler(BaseHTTPRequestHandler):
                 return
             # فحص فوري عشان الكارت يبان فيه حاجة على طول
             threading.Thread(target=MONITOR.check_now, args=(host["id"],), daemon=True).start()
+            alert_host_change("add", host.get("name") or "", host.get("target") or "")
             self._log_activity("act.host_add", "ok", "جهاز جديد: %s (%s)",
                                target=host.get("name") or "",
                                args=(host.get("name") or "?", host.get("target") or "?"))
@@ -9627,6 +9764,7 @@ class Handler(BaseHTTPRequestHandler):
             directory = TLS_STATE.get("dir") or os.path.join(DATA_DIR, "tls")
             fresh = tls_cert.ensure(directory, force=True)
             if not fresh.get("ok"):
+                alert_cert(False, fresh.get("error") or "")
                 self._json(500, {"error": _lang_pick(
                     "مش قادر أولّد شهادة جديدة: %s" % (fresh.get("error") or "?"),
                     "Could not create a new certificate: %s" % (fresh.get("error") or "?"))})
@@ -9642,6 +9780,7 @@ class Handler(BaseHTTPRequestHandler):
             if SERVER_HTTPD is not None and hasattr(SERVER_HTTPD, "tls_context"):
                 SERVER_HTTPD.tls_context = context
             app_log("tls", "certificate regenerated for %s (%s)" % (TLS_STATE["host"], ", ".join(TLS_STATE["ips"])))
+            alert_cert(True)
             self._json(200, tls_status())
             return
         elif path == "/api/settings":
@@ -9777,6 +9916,7 @@ class Handler(BaseHTTPRequestHandler):
             if fields:
                 f_ar, f_en = act_pair(" · الخانات: %s", (", ".join(fields),))
                 d_ar, d_en = d_ar + f_ar, d_en + f_en
+            alert_host_change("edit", host.get("name") or "", "")
             self._log_activity("act.host_edit", "ok", d_ar,
                                target=host.get("name") or "", detail_en=d_en)
             self._json(200, {"host": host})
@@ -9817,6 +9957,7 @@ class Handler(BaseHTTPRequestHandler):
             if error:
                 self._json(404, {"error": error})
                 return
+            alert_host_change("delete", host.get("name") or "", "")
             self._log_activity("act.host_delete", "ok", "اتمسح جهاز: %s",
                                target=host.get("name") or "",
                                args=(host.get("name") or "?",))
@@ -10375,6 +10516,15 @@ SERVICE_STOP_FILE = "last_service_stop.json"
 
 def _record_service_stop(reason="stop"):
     """v1.9.2: بنسجل وقت آخر وقفة للسيرفيس عندنا، عشان يبان في تفاصيل الحالة."""
+    # v1.9.2: تنبيه الوقفة بيتبعت هنا وبشكل متزامن — العملية بتقفل، فخيط في
+    # الخلفية ممكن ما يلحقش يبعت.
+    try:
+        token, chat = tg_target("tg_service")
+        if token:
+            send_telegram(token, chat, t("Lan Monitoring — السيرفيس وقف") +
+                          t("\nالوقت: %s") % local_str(now_ts()), timeout=6)
+    except Exception as exc:
+        app_log("service", "stop alert failed: %s" % exc)
     try:
         path = os.path.join(DATA_DIR, SERVICE_STOP_FILE)
         tmp = path + ".tmp"
@@ -12874,6 +13024,11 @@ def serve(args):
     SYSLOG = SyslogServer(STORE)
     NETDOG = LanMonitoringDog(STORE)
     NOTIFIER.start()
+    # v1.9.2: تنبيه إن السيرفيس بدأ (لو تليجرام متظبط ومفتاح السيرفيس مفتوح)
+    try:
+        alert_service("start")
+    except Exception as exc:
+        app_log("service", "start alert failed: %s" % exc)
     SYSLOG.start()
     SUPERVISOR = Supervisor(
         STORE,
