@@ -171,7 +171,7 @@ def _peek_setting(key, default=None):
         pass
     return default
 
-APP_VERSION = "1.8.9"
+APP_VERSION = "1.9.0"
 
 # --------------------------------------------------------------------------
 # الترجمة — عربي (افتراضي) وإنجليزي
@@ -841,8 +841,10 @@ SECTION_ITEMS = {
     "log": ("incidents", "wan", "hist", "app"),
     "activity": (),
     "reports": (),
+    # v1.9.0: النسخ الاحتياطي بقى أربع صلاحيات، كل عملية بصلاحيتها
     "settings": ("branding", "appearance", "monitoring", "telegram", "lines", "syslog",
-                 "net", "network", "cert", "backup", "users.change", "users.manage"),
+                 "net", "network", "cert", "backup.manual", "backup.auto", "backup.restore",
+                 "backup.factory", "users.change", "users.manage"),
 }
 
 # (بادئة المسار، القسم، بند القراءة، بند الكتابة) — None معناه القسم نفسه.
@@ -870,11 +872,15 @@ API_PERMISSIONS = (
     ("/api/users", "settings", "users.change", "users.manage"),
     ("/api/settings", "settings", None, None),
     ("/api/service", "settings", None, None),
-    ("/api/backup", "settings", "backup", "backup"),
-    ("/api/autobackup", "settings", "backup", "backup"),
-    ("/api/fs/list", "settings", "backup", "backup"),
-    ("/api/pick-folder", "settings", "backup", "backup"),
-    ("/api/reset/factory", "settings", None, None),
+    # v1.9.0: كل عملية نسخ بصلاحيتها هي — والتحقق على السيرفر نفسه
+    ("/api/backup/export", "settings", "backup.manual", "backup.manual"),
+    ("/api/backup/validate", "settings", "backup.restore", "backup.restore"),
+    ("/api/backup/import", "settings", "backup.restore", "backup.restore"),
+    ("/api/backup", "settings", "backup.manual", "backup.manual"),
+    ("/api/autobackup", "settings", "backup.auto", "backup.auto"),
+    ("/api/fs/list", "settings", "backup.auto", "backup.auto"),
+    ("/api/pick-folder", "settings", "backup.auto", "backup.auto"),
+    ("/api/reset/factory", "settings", "backup.factory", "backup.factory"),
     ("/api/tls", "settings", "cert", "cert"),
     ("/api/telegram", "settings", "telegram", "telegram"),
     ("/api/update", "settings", "monitoring", "monitoring"),
@@ -3592,6 +3598,15 @@ def _clean_perms(perms):
                 key = "log." + item
                 if str(perms.get(key) or PERM_NONE) == PERM_NONE:
                     perms[key] = value
+    # v1.9.0: اللي كان معاه صلاحية النسخ القديمة (settings.backup) بياخد الأربعة،
+    # عشان محدش يفقد وصوله بعد الترقية.
+    legacy_backup = str(perms.get("settings.backup") or "")
+    if legacy_backup in PERM_LEVELS and legacy_backup != PERM_NONE:
+        for item in ("backup.manual", "backup.auto", "backup.restore", "backup.factory"):
+            key = "settings." + item
+            if str(perms.get(key) or PERM_NONE) == PERM_NONE:
+                perms[key] = legacy_backup
+    perms.pop("settings.backup", None)
     clean = {}
     for section, items in SECTION_ITEMS.items():
         value = str((perms or {}).get(section) or PERM_NONE)
