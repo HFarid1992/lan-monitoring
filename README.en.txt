@@ -1,6 +1,6 @@
 ﻿==========================================================
  Lan Monitoring - network and server monitoring
- Version 1.8.4
+ Version 1.9.7
 ==========================================================
 
 This file explains the tool from the first install (or the first
@@ -1166,9 +1166,10 @@ data folder.
      - Set it while you are sitting at the machine, before you
        leave the tool running in the office.
 
-  5. After you log in you will see 3 example devices (from
-     seed.json) so you can see the tool working. Delete them with
-     the delete button on each card and start adding your own.
+  5. After you log in you will see the example device from
+     seed.json (it is called "This machine") so you can see the
+     tool working. Delete it with the delete button on its card and
+     start adding your own devices.
 
   6. A session stays open for 7 days in the same browser. To close
      it yourself, click the exit button (the small power symbol at
@@ -1843,13 +1844,19 @@ Anything that goes wrong with the icon is written to
         protected your PC" the first time. Press More info and then
         Run anyway. That is normal for an internal, unsigned tool.
      5. The in-app update works on the installed copy as usual.
-     6. To uninstall: Start Menu -> Uninstall Lan Monitoring. The
+     6. The setup also installs the watchdog task: every five minutes,
+        as SYSTEM, it checks that the service is running and starts it
+        again if it stopped without a shutdown or a deliberate stop,
+        and it writes one line to the activity log when it does. A
+        stop you asked for (services.msc, an uninstall) is left alone.
+     7. To uninstall: Start Menu -> Uninstall Lan Monitoring. The
         program is removed and %APPDATA%\LanMonitoring stays exactly
         as it is, so a later reinstall finds your data.
-     7. The uninstaller stops and removes the service itself, before
-        it deletes the files. Only the SYSTEM task from c3, if you
-        registered it by hand, has to be removed first: that one needs
-        an administrator shell and the uninstaller cannot remove it.
+     8. The uninstaller stops and removes the service and the
+        watchdog task itself, before it deletes the files. Only the
+        SYSTEM task from c3, if you registered it by hand, has to be
+        removed first: that one needs an administrator shell and the
+        uninstaller cannot remove it.
 
   c2b) The portable copy: no install
 
@@ -1949,11 +1956,10 @@ Anything that goes wrong with the icon is written to
      8. Worth knowing:
         - One copy only: the service, the tray copy and the scheduled
           task share one lock, so a second one exits quietly. With the
-          service running you do not need the tray icon or the
-          start-with-Windows switch. If the tray copy is already
-          running when the service starts, the service stops again
-          instead of fighting it: close the tray copy, or turn the
-          start-with-Windows switch off, then start the service.
+          service running you do not need the tray icon. If the tray
+          copy is already running when the service starts, the service
+          stops again instead of fighting it: close the tray copy, then
+          start the service.
         - The service points at the exe you installed it from, so
           install it from the folder you are going to keep.
         - The data is still written in your own %APPDATA%\LanMonitoring,

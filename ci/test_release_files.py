@@ -163,6 +163,23 @@ import re as _re
 stale = _re.findall(r"LanMonitoring-\d+\.\d+\.\d+-setup\.exe", guide_en + guide_ar + md)
 check(not stale, "the docs never pin an old setup file name (%s)" % stale[:3])
 
+# v1.9.7: الدليلين بيشحنوا مع البرنامج، فلازم يحملوا نفس الإصدار اللي في
+# app.py، ويوصفوا اللي بيتسجل فعلاً (الخدمة ومهمة المراقب) من غير ما يورّطوا
+# القارئ في حاجة اتشالت (مفتاح «تشغيل مع ويندوز» أو أجهزة الأمثلة القديمة).
+check("Version 1.9.7" in guide_en and "الإصدار 1.9.7" in guide_ar,
+      "both guides carry the current version")
+check("--install-service" in guide_en and "--install-service" in guide_ar
+      and "--remove-service" in guide_en and "--service-status" in guide_en,
+      "both guides give the service commands")
+check("watchdog" in guide_en and "مهمة المراقب" in guide_ar,
+      "both guides describe the watchdog task the setup installs")
+check("3 example devices" not in guide_en and "3 أجهزة أمثلة" not in guide_ar,
+      "the guides do not promise example devices that are no longer there")
+check("start-with-Windows switch" not in guide_en,
+      "the English guide never sends anyone to the removed switch")
+check("--install-service" in md and "--service-status" in md and "--remove-service" in md,
+      "README.md lists the service commands")
+
 if FAILS:
     print("\n%d check(s) failed:" % len(FAILS))
     for f in FAILS:

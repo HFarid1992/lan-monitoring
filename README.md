@@ -4,7 +4,7 @@ Network and server monitoring: ping/port checks, incident log, WAN lines over SN
 
 Current version: 1.9.7.
 
-There are two ways to run it. Pick one; everything after that is the same.
+Install it with the setup, which is the supported way in. If you would rather not install anything, the same release also carries a portable copy. Everything after that is the same.
 
 ## Normal install: the setup and the Windows service
 
@@ -13,6 +13,7 @@ Download `LanMonitoring-<version>-setup.exe` from the [latest release](../../rel
 - The files go into `%LOCALAPPDATA%\Programs\LanMonitoring` for the current user. The service is what runs the app: Automatic, as LocalSystem, so monitoring starts at boot with nobody logged in and keeps running after you close the browser. There is nothing to switch on in Settings: the service is the start-with-Windows.
 - "Lan Monitoring" appears in the Start Menu, with "Uninstall Lan Monitoring" next to it. To stop, start or restart the monitoring, use `services.msc` (service name `LanMonitoring`), or the tray icon.
 - If you refuse the administrator prompt, the program is still installed but no service is registered, so it only runs while you start it. Register the service later from an administrator command line: `LanMonitoring.exe --install-service`.
+- The service commands: `--install-service` registers it and starts it now, and `--remove-service` stops it and removes it without touching the data; both need an administrator command line. `--service-status` reads its state and needs no administrator.
 - The setup also installs a watchdog task that runs every five minutes as SYSTEM: if the service is stopped without a shutdown or a deliberate stop, it starts it again and writes one line to the activity log. It is removed on uninstall.
 - Your data stays in `%APPDATA%\LanMonitoring`. The setup and the uninstaller never touch it.
 - The exe is not code-signed, so SmartScreen may say "Windows protected your PC" the first time. Press More info, then Run anyway.
@@ -20,7 +21,7 @@ Download `LanMonitoring-<version>-setup.exe` from the [latest release](../../rel
 
 ## Portable copy: run it from a folder
 
-The same release also carries `LanMonitoring-<version>-windows.zip` and `LanMonitoring-onefile-<version>.exe`.
+The same release also carries `LanMonitoring-<version>-windows.zip` and `LanMonitoring-onefile-<version>.exe`. These are alternatives to the setup, not another kind of install: nothing is registered and nothing starts with the machine.
 
 - Unzip the whole archive into a fixed folder, for example `C:\Lan Monitoring`, and double-click `LanMonitoring.exe`. Never run it from inside the zip, and keep the exe next to the `_internal` folder. The single-file exe is the same thing in one file: it unpacks itself into a temporary folder when it starts.
 - Nothing is installed and no service is registered. It runs under the account that started it, it stops when you sign out or close it, and it does not start with Windows by itself. If you need it monitoring at boot with nobody logged in, use the setup above.
@@ -36,7 +37,7 @@ A fresh install starts in English with the light theme. Change both in Settings 
 - Settings -> "Backup & Restore": export a backup (devices, settings, internet lines, incidents; the Telegram token and SNMP settings are opt-in, password protection on by default), restore one from a file, and below a divider the factory default action.
 - The automatic backup can be password protected (1.7.3): tick "Protect the automatic backup with a password", and every run writes an encrypted file. The password is saved in the settings file, like the Telegram token, because the run has no one at the keyboard; a run that cannot encrypt fails and says why instead of writing a plain file.
 - The Activity tab lists every operation with its time, the address of the device that did it and the result, filtered by date and type, with an export that offers PDF and CSV. Passwords are never recorded. Every sign-in attempt also sends a Telegram message when Telegram alerts are on.
-- Factory default deletes whichever of devices, logs, internet lines and settings you tick, or all of them with "Delete all data". It offers a backup first (yes preselected, and if you skip it you get a warning that the data cannot be recovered), and deleting all data requires typing RESTORE. The dashboard password is never deleted.
+- Factory default deletes whichever of its 19 items you tick, from the devices and the logs through the settings groups to the accounts and the HTTPS certificate, or all of them with "Delete all data". The account you are signed in with and its password are kept. It offers a backup first (yes preselected, and if you skip it you get a warning that the data cannot be recovered), and deleting all data requires typing RESTORE. The dashboard password is never deleted.
 
 ## Run from source
 
