@@ -770,7 +770,7 @@ var LM_AR_EN = {
   "✓ تمت إضافة الجهاز": "✓ Device added",
   "🌍 فحص الإنترنت الحقيقي (HTTP)": "🌍 Real internet check (HTTP)",
   "🏷️ هوية الشركة": "🏷️ Company branding",
-  "📁 اختيار فولدر": "📁 Pick a folder",
+  "اختيار فولدر": "Pick a folder",
   "📨 رسائل syslog من Sophos": "📨 syslog messages from Sophos",
   "🔁 التنبيه المتكرر والملخص اليومي": "🔁 Repeated alert and daily digest",
   "🗄️ نسخة احتياطية": "🗄️ Backup",

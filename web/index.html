@@ -319,6 +319,8 @@
   /* v1.9.1: أيقونة التحديث SVG متسنترة مع النص بدل الحرف المقطوع */
   .bic{width:13px;height:13px;display:inline-block;vertical-align:-2px;flex:0 0 auto;margin-inline-end:5px}
   .btn .bic{opacity:.9}
+  .hic svg,.icon svg{width:14px;height:14px;display:block}
+  .gic{width:14px;height:14px;display:block}
   #tabs .subnav .setrow .nic{width:12px;height:12px}
   #tabs .subnav .setgroup-head .sicon .nic{width:12px;height:12px}
   .tg-title .tgl{width:13px;height:13px;opacity:.9}
@@ -1376,7 +1378,7 @@ setTimeout(function(){
       <button type="button" data-card-set="md" data-short="1" data-nt="1" title="متوسط" aria-label="متوسط">م</button>
       <button type="button" data-card-set="lg" data-short="1" data-nt="1" title="كبير" aria-label="كبير">ك</button>
     </div>
-    <button class="hicon" id="logoutBtn" type="button" title="تسجيل الخروج" aria-label="تسجيل الخروج">⏻</button>
+    <button class="hicon" id="logoutBtn" type="button" title="تسجيل الخروج" aria-label="تسجيل الخروج"><svg class="hic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v9M7.5 6.2a8 8 0 1 0 9 0"/></svg></button>
   </header>
 
   <div class="shell" id="shell">
@@ -1409,7 +1411,7 @@ setTimeout(function(){
       <div class="side-foot">
         <nav class="snav">
           <button class="tab" id="updBtn" type="button" title="التحديث">
-            <span class="ticon">⬇</span>
+            <span class="ticon"><svg class="nic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v11M7.5 10.5 12 15l4.5-4.5M4 20h16"/></svg></span>
             <span class="tlabel" id="updLabel" data-nt="1">الإصدار 1.9.1</span>
             <b class="tcnt upd-new hidden" id="updBadge" data-nt="1">1.5.6</b>
           </button>
@@ -1480,7 +1482,7 @@ setTimeout(function(){
       <span class="hspacer"></span>
       <select id="repHost" class="filter" aria-label="الجهاز"></select>
       <span class="exp-wrap">
-        <button class="btn primary small" id="repExport" type="button" aria-haspopup="true" aria-expanded="false"><span aria-hidden="true">⤓</span> <span>تصدير</span></button>
+        <button class="btn primary small" id="repExport" type="button" aria-haspopup="true" aria-expanded="false"><svg class="bic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v11M7.5 10.5 12 15l4.5-4.5M4 20h16"/></svg> <span>تصدير</span></button>
         <span class="exp-menu hidden" id="repExportMenu">
           <button class="btn ghost small" type="button" data-exp="pdf">PDF</button>
           <button class="btn ghost small" type="button" data-exp="csv">CSV</button>
@@ -1640,7 +1642,7 @@ setTimeout(function(){
             <button class="btn danger small" id="logDelSel" type="button">حذف المحدد</button>
             <button class="btn danger small" id="logClearBtn" type="button" title="امسح جدول الانقطاعات">مسح</button>
             <span class="exp-wrap">
-              <button class="btn small" id="logExport" type="button" aria-haspopup="true" aria-expanded="false"><span aria-hidden="true">⤓</span> <span>تصدير</span></button>
+              <button class="btn small" id="logExport" type="button" aria-haspopup="true" aria-expanded="false"><svg class="bic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v11M7.5 10.5 12 15l4.5-4.5M4 20h16"/></svg> <span>تصدير</span></button>
               <span class="exp-menu hidden" id="logExportMenu">
                 <button class="btn ghost small" type="button" data-exp="pdf">PDF</button>
                 <button class="btn ghost small" type="button" data-exp="csv">CSV</button>
@@ -1682,7 +1684,7 @@ setTimeout(function(){
             <button class="btn danger small" id="wanEvDelSel" type="button">حذف المحدد</button>
             <button class="btn danger small" id="wanEvClearBtn" type="button" title="امسح جدول أحداث الخطوط">مسح</button>
             <span class="exp-wrap">
-              <button class="btn small" id="wanEvExport" type="button" aria-haspopup="true" aria-expanded="false"><span aria-hidden="true">⤓</span> <span>تصدير</span></button>
+              <button class="btn small" id="wanEvExport" type="button" aria-haspopup="true" aria-expanded="false"><svg class="bic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v11M7.5 10.5 12 15l4.5-4.5M4 20h16"/></svg> <span>تصدير</span></button>
               <span class="exp-menu hidden" id="wanEvExportMenu">
                 <button class="btn ghost small" type="button" data-exp="pdf">PDF</button>
                 <button class="btn ghost small" type="button" data-exp="csv">CSV</button>
@@ -1721,7 +1723,7 @@ setTimeout(function(){
             </select>
             <button class="btn danger small" id="histClearBtn" type="button" title="امسح سجل القراءات">مسح</button>
             <span class="exp-wrap">
-              <button class="btn small" id="histExport" type="button" aria-haspopup="true" aria-expanded="false"><span aria-hidden="true">⤓</span> <span>تصدير</span></button>
+              <button class="btn small" id="histExport" type="button" aria-haspopup="true" aria-expanded="false"><svg class="bic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v11M7.5 10.5 12 15l4.5-4.5M4 20h16"/></svg> <span>تصدير</span></button>
               <span class="exp-menu hidden" id="histExportMenu">
                 <button class="btn ghost small" type="button" data-exp="pdf">PDF</button>
                 <button class="btn ghost small" type="button" data-exp="csv">CSV</button>
@@ -1756,7 +1758,7 @@ setTimeout(function(){
           <span class="diag-sub" id="appLogNote"></span>
           <span class="log-kept">كل الأحداث محفوظة</span>
           <span class="exp-wrap">
-            <button class="btn small" id="appLogExport" type="button" aria-haspopup="true" aria-expanded="false"><span aria-hidden="true">⤓</span> <span>تصدير</span></button>
+            <button class="btn small" id="appLogExport" type="button" aria-haspopup="true" aria-expanded="false"><svg class="bic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v11M7.5 10.5 12 15l4.5-4.5M4 20h16"/></svg> <span>تصدير</span></button>
             <span class="exp-menu hidden" id="appLogExportMenu">
               <button class="btn ghost small" type="button" data-exp="pdf">PDF</button>
               <button class="btn ghost small" type="button" data-exp="csv">CSV</button>
@@ -1786,7 +1788,7 @@ setTimeout(function(){
         <input id="actSearch" class="filter" type="search" placeholder="بحث في التفاصيل" aria-label="بحث في التفاصيل">
         <button class="btn small" id="actRefresh" type="button"><svg class="bic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8M21 3v5h-5M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16M8 16H3v5"/></svg> <span>تحديث الآن</span></button>
         <span class="exp-wrap">
-          <button class="btn small" id="actExport" type="button" aria-haspopup="true" aria-expanded="false"><span aria-hidden="true">⤓</span> <span>تصدير</span></button>
+          <button class="btn small" id="actExport" type="button" aria-haspopup="true" aria-expanded="false"><svg class="bic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v11M7.5 10.5 12 15l4.5-4.5M4 20h16"/></svg> <span>تصدير</span></button>
           <span class="exp-menu hidden" id="actExportMenu">
             <button class="btn ghost small" type="button" data-exp="pdf">PDF</button>
             <button class="btn ghost small" type="button" data-exp="csv">CSV</button>
@@ -2412,7 +2414,7 @@ setTimeout(function(){
 <!-- v1.7.2: تصفح الفولدرات جوّه الداشبورد (النافذة الأصلية مش بتظهر من الخدمة) -->
 <div class="overlay hidden" id="dirModal">
   <div class="modal">
-    <h2>📁 اختيار فولدر</h2>
+    <h2><svg class="bic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h6l2 2h10v11H3z"/></svg> اختيار فولدر</h2>
     <div class="dirpath" id="dirPath" dir="ltr"></div>
     <div class="dirlist" id="dirList"></div>
     <div class="formerr hidden" id="dirErr"></div>
@@ -3069,12 +3071,12 @@ setTimeout(function(){
       '</div>' +
       '<div class="c-acts">' +
         (canReorder() ? '<span class="drag-handle" title="' + esc(T("k55")) + '">⠿</span>' : '') +
-        '<button class="icon" data-act="check" type="button" title="' + esc(T("k56")) + '">⟳</button>' +
+        '<button class="icon" data-act="check" type="button" title="' + esc(T("k56")) + '"><svg class="gic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.6-6.4M21 3v6h-6"/></svg></button>' +
         (paused
           ? '<button class="icon" data-act="resume" type="button" title="' + esc(T("k57")) + '">▶</button>'
           : '<button class="icon" data-act="pause" type="button" title="' + esc(T("k58")) + '">⏸</button>') +
-        '<button class="icon" data-act="edit" type="button" title="' + esc(T("k59")) + '">✎</button>' +
-        '<button class="icon danger" data-act="del" type="button" title="' + esc(T("k60")) + '">🗑</button>' +
+        '<button class="icon" data-act="edit" type="button" title="' + esc(T("k59")) + '"><svg class="gic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L20 8l-4-4L4 16z"/></svg></button>' +
+        '<button class="icon danger" data-act="del" type="button" title="' + esc(T("k60")) + '"><svg class="gic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg></button>' +
       '</div>' +
     '</article>';
   }
@@ -3865,7 +3867,7 @@ setTimeout(function(){
       staleNote + pollErr +
       '<div class="card-foot">' +
         '<button class="btn ghost small" data-act="wedit" type="button">' + esc(T("k59")) + '</button>' +
-        '<button class="icon danger" data-act="wdel" title="' + esc(T("k60")) + '" type="button">🗑</button>' +
+        '<button class="icon danger" data-act="wdel" title="' + esc(T("k60")) + '" type="button"><svg class="gic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg></button>' +
       '</div>' +
     '</article>';
   }
@@ -6857,7 +6859,7 @@ setTimeout(function(){
         if(!dirState.path){
           roots.forEach(function(root){ list.appendChild(dirRow("💽 " + root, root, false)); });
         }
-        (d.dirs || []).forEach(function(item){ list.appendChild(dirRow("📁 " + item.name, item.path, false)); });
+        (d.dirs || []).forEach(function(item){ list.appendChild(dirRow(item.name, item.path, false)); });
         if(!list.children.length){
           list.innerHTML = '<div class="dirrow">' + T("k316") + '</div>';
         }
