@@ -7357,6 +7357,7 @@ class Store:
             "backup_dir_label": display_path(os.path.join(DATA_DIR, "backups")),
             "server": {"started_at": PROCESS_START, "now": time.time(),
                        "service": bool(SERVICE_RUNTIME.get("running")),
+                       "last_stop": last_service_stop(),
                        "windows": os.name == "nt"},
             "settings": self.public_settings(),
             "schedules": self.schedules_public(),
@@ -9150,6 +9151,16 @@ class Handler(BaseHTTPRequestHandler):
             self._json(400, {"error": t("صيغة البيانات مش صحيحة")})
             return
 
+        if path == "/api/service/restart":
+            if not self._require_auth():
+                return
+            ok, message = request_service_restart()
+            self._log_activity("act.service_restart", "ok" if ok else "failed", message or "")
+            if not ok:
+                self._json(400, {"error": message})
+                return
+            self._json(200, {"restarting": True})
+            return
         if path == "/api/service/register":
             ok, message = request_service_register()
             self._log_activity("act.service_register", "ok" if ok else "failed", message or "")
@@ -10348,6 +10359,64 @@ def _service_handoff_watch():
             pass
 
 
+SERVICE_STOP_FILE = "last_service_stop.json"
+
+
+def _record_service_stop(reason="stop"):
+    """v1.9.2: بنسجل وقت آخر وقفة للسيرفيس عندنا، عشان يبان في تفاصيل الحالة."""
+    try:
+        path = os.path.join(DATA_DIR, SERVICE_STOP_FILE)
+        tmp = path + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as fh:
+            json.dump({"ts": time.time(), "reason": reason}, fh)
+        os.replace(tmp, path)
+    except OSError as exc:
+        app_log("service", "could not record the stop time: %s: %s" % (type(exc).__name__, exc))
+
+
+def last_service_stop():
+    try:
+        with open(os.path.join(DATA_DIR, SERVICE_STOP_FILE), "r", encoding="utf-8") as fh:
+            data = json.load(fh)
+        ts = float((data or {}).get("ts") or 0)
+        return ts if ts > 0 else None
+    except (OSError, ValueError, TypeError):
+        return None
+
+
+def request_service_restart():
+    """v1.9.2: إعادة تشغيل السيرفيس من البادج.
+
+    العملية اللي بتخدم الصفحة هي السيرفيس نفسه (SYSTEM)، فتقدر تتحكم في السيرفيس
+    بتاعها من غير UAC. بنشغّل عملية مساعدة منفصلة تعمل stop ثم start بعد ثانيتين،
+    والرد بيرجع فورًا — لأن العملية نفسها هتتوقف.
+    """
+    if os.name != "nt":
+        return False, _lang_pick("إعادة التشغيل شغالة على ويندوز بس.", "Restart works on Windows only.")
+    if not SERVICE_RUNTIME.get("running"):
+        return False, _lang_pick("البرنامج مش شغال كسيرفيس، فمفيش سيرفيس يتعاد تشغيله من هنا.",
+                                 "The app is not running as a service, so there is no service to restart from here.")
+    script = (
+        "Start-Sleep -Seconds 2;"
+        "Stop-Service -Name '%s' -Force -ErrorAction SilentlyContinue;"
+        "$n=0; while(((Get-Service -Name '%s').Status -ne 'Stopped') -and $n -lt 40){ Start-Sleep -Milliseconds 500; $n++ };"
+        "Start-Sleep -Milliseconds 800;"
+        "Start-Service -Name '%s' -ErrorAction SilentlyContinue;"
+    ) % (SERVICE_NAME, SERVICE_NAME, SERVICE_NAME)
+    try:
+        CREATE_NO_WINDOW = 0x08000000
+        DETACHED_PROCESS = 0x00000008
+        subprocess.Popen(["powershell.exe", "-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden",
+                          "-Command", script],
+                         creationflags=CREATE_NO_WINDOW | DETACHED_PROCESS, close_fds=True,
+                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except Exception as exc:
+        app_log("service", "restart request failed: %s: %s" % (type(exc).__name__, exc))
+        return False, _lang_pick("مقدرتش أطلب إعادة التشغيل.", "Could not request the restart.")
+    app_log("service", "restart requested from the dashboard; a detached helper will stop and start the service")
+    return True, ""
+
+
 def request_service_register(port=None):
     """v1.8.5: تسجيل الخدمة من الواجهة — تصريح أدمن واحد، وبعدها الخدمة تقوم مكان البرنامج.
 
@@ -10597,6 +10666,7 @@ def run_as_service(serve_func, host="0.0.0.0", port=8080, ready_timeout=90.0):
         if control in (SERVICE_CONTROL_STOP, SERVICE_CONTROL_SHUTDOWN):
             report(SERVICE_STOP_PENDING, 0, 20000, 1)
             app_log("service", "SCM asked the service to stop")
+            _record_service_stop("shutdown" if control == SERVICE_CONTROL_SHUTDOWN else "stop")
             request_shutdown()
         return 0
 

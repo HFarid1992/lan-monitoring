@@ -635,8 +635,10 @@
   .hmark img{position:relative;height:22px;width:auto;max-width:52px;object-fit:contain;display:block}
   .hname{font-size:13.5px;font-weight:700;letter-spacing:.1px;white-space:nowrap;
     overflow:hidden;text-overflow:ellipsis;min-width:0}
-  .hev{font-size:11px;font-weight:700;letter-spacing:.9px;color:var(--muted2);
-    border:1px solid var(--line2);border-radius:3px;padding:0 4px;line-height:14px}
+  /* v1.9.2: البوكس flex بارتفاع ثابت عشان النص يبقى في نصه بالظبط فوق وتحت */
+  .hev{display:inline-flex;align-items:center;justify-content:center;height:19px;box-sizing:border-box;
+    padding:2px 5px 0;font-size:11px;font-weight:700;letter-spacing:.9px;line-height:1;color:var(--muted2);
+    border:1px solid var(--line2);border-radius:3px}
 
   .htabs{display:flex;align-items:center;height:46px;gap:2px}
   .htabs .tab{
@@ -792,9 +794,12 @@
   .upd-box .upd-row b{font-family:"Cascadia Mono",Consolas,ui-monospace,monospace;direction:ltr}
   .upd-box .upd-note{color:var(--muted);font-size:11.5px;margin-top:6px}
 
-  /* v1.9.2: اسم الحساب في بوكس زي بوكس اسم الشركة بالظبط وجنبه */
-  .hev.huser{letter-spacing:0;max-width:180px;white-space:nowrap;overflow:hidden;
-    text-overflow:ellipsis;margin-inline-start:5px}
+  /* v1.9.2: اسم الحساب شيب صغير جنب زرار الخروج، بنفس شكل أدوات الهيدر */
+  .huser{display:inline-flex;align-items:center;justify-content:center;height:19px;box-sizing:border-box;
+    padding:2px 7px 0;margin-inline-end:4px;max-width:170px;white-space:nowrap;overflow:hidden;
+    text-overflow:ellipsis;font-size:11px;font-weight:700;line-height:1;color:var(--muted2);
+    border:1px solid var(--line2);border-radius:var(--radius-xs);background:transparent;flex:0 0 auto}
+  .huser:empty{display:none}
   .hev.huser:empty{display:none}
   .hspacer{flex:1 1 auto;min-width:8px}
   .hclock{display:flex;flex-direction:column;align-items:flex-end;line-height:1.15;flex:0 0 auto}
@@ -815,6 +820,9 @@
   .hlive.bad{color:var(--down-text);background:var(--down-soft);
     border-color:var(--down-line,rgba(225,29,42,.45))}
   .hlive.bad i{background:var(--down);animation:none}
+  .hlive.busy{color:var(--slow-text);background:var(--slow-soft);
+    border-color:var(--slow-line,rgba(224,161,58,.42))}
+  .hlive.busy i{background:var(--slow);animation:pulse 1.2s infinite}
   .hsrv-pop{
     position:fixed;top:44px;inset-inline-end:14px;z-index:90;min-width:230px;
     background:var(--panel);border:1px solid var(--line);border-radius:10px;
@@ -1366,7 +1374,7 @@ setTimeout(function(){
     <div class="hbrand">
       <span class="hmark"><img src="/logo" alt="" onload="this.parentNode.classList.add('has-img')" onerror="this.remove()"></span>
       <span class="hname">Lan Monitoring</span>
-      <span class="hev" id="brandBadge">EVAS</span><span class="hev huser" id="hUser"></span>
+      <span class="hev" id="brandBadge">EVAS</span>
     </div>
     <div class="hspacer"></div>
     <div class="hclock"><span class="hc-time" id="hClock">--:--:--</span><span class="hc-sub" id="hSub">فحص كل 30 ث</span></div>
@@ -1386,7 +1394,7 @@ setTimeout(function(){
       <button type="button" data-card-set="md" data-short="1" data-nt="1" title="متوسط" aria-label="متوسط">م</button>
       <button type="button" data-card-set="lg" data-short="1" data-nt="1" title="كبير" aria-label="كبير">ك</button>
     </div>
-    <button class="hicon" id="logoutBtn" type="button" title="تسجيل الخروج" aria-label="تسجيل الخروج"><svg class="hic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v9M7.5 6.2a8 8 0 1 0 9 0"/></svg></button>
+    <span class="huser" id="hUser"></span><button class="hicon" id="logoutBtn" type="button" title="تسجيل الخروج" aria-label="تسجيل الخروج"><svg class="hic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v9M7.5 6.2a8 8 0 1 0 9 0"/></svg></button>
   </header>
 
   <div class="shell" id="shell">
@@ -5214,16 +5222,23 @@ setTimeout(function(){
     if(!pop) return;
     var up = !__srvDownAt;
     var info = __srvInfo || {};
-    // v1.9.1: سطر واحد بس في البوب أب: وقت البداية بتاريخه. الحالة نفسها في البادج.
-    var line;
+    // v1.9.2: سطرين — وقت البداية بتاريخه، وآخر مرة السيرفيس وقف.
+    var out = [];
     if(up && info.started_at){
-      line = T("srv.sinceShort", {time: srvClockDay(info.started_at)});
+      out.push(T("srv.sinceShort", {time: srvClockDay(info.started_at)}));
     } else if(!up){
-      line = T("srv.downSince", {time: srvClock(__srvDownAt / 1000)});
+      out.push(T("srv.downSince", {time: srvClock(__srvDownAt / 1000)}));
     } else {
-      line = T("srv.up");
+      out.push(T("srv.up"));
     }
-    pop.textContent = line;
+    out.push(info.last_stop ? T("srv.lastStop", {time: srvClockDay(info.last_stop)})
+                            : T("srv.noStop"));
+    pop.textContent = "";
+    out.forEach(function(txt){
+      var line = document.createElement("div");
+      line.textContent = txt;
+      pop.appendChild(line);
+    });
   }
   function srvToggle(force){
     var pop = $("srvPop");
@@ -5231,6 +5246,52 @@ setTimeout(function(){
     var show = (typeof force === "boolean") ? force : pop.classList.contains("hidden");
     if(show){ srvFill(); pop.classList.remove("hidden"); }
     else pop.classList.add("hidden");
+  }
+
+  // v1.9.2: إعادة تشغيل السيرفيس من البادج: تأكيد، ثم متابعة /api/state لحد ما يرجع.
+  var __srvRestarting = false;
+  function srvRestartUI(on){
+    __srvRestarting = !!on;
+    var box = $("srv"), txt = $("srvText");
+    if(!box || !txt) return;
+    box.classList.toggle("busy", !!on);
+    box.classList.remove("bad");
+    if(on){ txt.textContent = T("srv.restarting"); return; }
+    txt.textContent = __srvDownAt ? T("srv.down") : T("srv.up");
+  }
+  function srvRestart(){
+    if(__srvRestarting) return;
+    var info = __srvInfo || {};
+    if(!info.service){ toast(T("srv.restartNoService"), false, "info"); return; }
+    if(!window.confirm(T("srv.restartConfirm"))) return;
+    srvToggle(false);
+    srvRestartUI(true);
+    var deadline = Date.now() + 60000;
+    fetch("/api/service/restart", {method:"POST", headers:{"Content-Type":"application/json"}, body:"{}"})
+      .then(function(r){ return r.json().then(function(j){ return {ok:r.ok, j:j}; }); })
+      .then(function(res){
+        if(!res.ok){
+          srvRestartUI(false);
+          toast((res.j && res.j.error) ? res.j.error : T("srv.restartFail"), false);
+          return;
+        }
+        srvPollBack(deadline);
+      })
+      .catch(function(){ srvPollBack(deadline); });   // الاتصال بيقطع وده متوقع
+  }
+  function srvPollBack(deadline){
+    fetch("/api/state", {cache:"no-store"})
+      .then(function(r){ if(!r.ok) throw new Error("down"); return r.json(); })
+      .then(function(st){
+        srvRestartUI(false);
+        if(st && st.server){ __srvInfo = st.server; srvOk(st.server); }
+        toast(T("srv.restarted"), true);
+        load();
+      })
+      .catch(function(){
+        if(Date.now() > deadline){ srvRestartUI(false); srvDown(); toast(T("srv.restartFail"), false); return; }
+        setTimeout(function(){ srvPollBack(deadline); }, 1200);
+      });
   }
 
   function toast(text, ok, kind){
@@ -8801,10 +8862,12 @@ setTimeout(function(){
   (function(){
     var box = $("srv");
     if(box){
-      box.addEventListener("click", function(e){ e.stopPropagation(); srvToggle(); });
+      box.addEventListener("click", function(e){ e.stopPropagation(); srvRestart(); });
       box.addEventListener("keydown", function(e){
-        if(e.key === "Enter" || e.key === " "){ e.preventDefault(); srvToggle(); }
+        if(e.key === "Enter" || e.key === " "){ e.preventDefault(); srvRestart(); }
       });
+      box.addEventListener("mouseenter", function(){ srvToggle(true); });
+      box.addEventListener("mouseleave", function(){ srvToggle(false); });
     }
     document.addEventListener("click", function(e){
       var pop = $("srvPop");
