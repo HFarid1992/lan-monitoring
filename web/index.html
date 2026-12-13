@@ -1154,7 +1154,7 @@
 
   /* v1.5.8: تاب الرئيسية */
   #homeView .hsum{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px}
-  #homeView .hsum.lines{grid-template-columns:repeat(6,minmax(0,1fr))}
+  #homeView .hsum.lines{grid-template-columns:repeat(7,minmax(0,1fr))}
   #homeView .hcard{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
   #homeView .hcard .hl{font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   #homeView .hcard .hv{font-size:17px;font-weight:700;margin-top:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -3188,9 +3188,11 @@ setTimeout(function(){
       if(l.err_pct != null && !isNaN(l.err_pct)){ errSum += Number(l.err_pct); errN++; }
       if(l.last_poll && (!lastPoll || l.last_poll > lastPoll)) lastPoll = l.last_poll;
     });
+    // v1.9.1: الخطوط بقت تلات كروت منفصلة برقم واحد كل واحد، مش كسر ٣/٣
     var lineCards = [
-      [T("k69"), lUp + " / " + lines.length, lDown ? "down" : "", "ltr"],
-      [T("k70"), lDown, lDown ? "down" : ""],
+      [T("k69"), lUp, lUp ? "" : "down"],
+      [T("k70b"), lDown, lDown ? "down" : ""],
+      [T("k69b"), lines.length, ""],
       [T("k71"), rxN ? (rxSum.toFixed(2) + " Mbps") : "—", ""],
       [T("k72"), txN ? (txSum.toFixed(2) + " Mbps") : "—", ""],
       [T("k73"), errN ? (errSum.toFixed(2) + "%") : "—", ""],
