@@ -10815,7 +10815,8 @@ def backup_check_payload(obj):
     data = obj.get("data")
     inc = obj.get("included")
     if not isinstance(data, dict) or not isinstance(inc, dict) \
-            or not set(data) <= {"hosts", "settings", "wan", "incidents", "users"} \
+            or not set(data) <= {"hosts", "settings", "wan", "incidents", "users",
+                                 "history", "rollup"} \
             or not {"hosts", "settings", "wan", "incidents"} <= set(data) \
             or not all(isinstance(inc.get(k), bool) for k in ("telegram", "snmp")):
         raise bad("بنية الملف غلط أو ناقصة.", "The file structure is wrong or incomplete.")
@@ -10849,6 +10850,10 @@ def backup_check_payload(obj):
         if not any((not u["disabled"]) and perm_allows(u, "settings", "users.manage", True) for u in clean_users):
             raise bad("الملف مفيهوش حساب شغال عنده صلاحية إدارة المستخدمين.",
                       "The file has no enabled account with the user management right.")
+    for extra in ("history", "rollup"):
+        # v1.8.7: سجل القراءات والتلخيص بيسافروا في النسخة (اختياريين للنسخ القديمة).
+        if data.get(extra) is not None and not isinstance(data.get(extra), dict):
+            raise bad("سجل القراءات في الملف مش صحيح.", "The readings log in the file is not valid.")
     hosts, settings, wan, incidents = data["hosts"], data["settings"], data["wan"], data["incidents"]
     if not isinstance(hosts, list) or len(hosts) > BACKUP_MAX_HOSTS:
         raise bad("قائمة الأجهزة مش صحيحة.", "The device list is not valid.")
@@ -10900,6 +10905,7 @@ def backup_check_payload(obj):
         raise bad("سجل الانقطاعات في الملف مش صحيح.", "The incident log in the file is not valid.")
     clean = {"hosts": hosts, "settings": clean_settings, "wan": {"lines": wan["lines"], "events": wan["events"]},
              "incidents": incidents, "users": clean_users,
+             "history": data.get("history"), "rollup": data.get("rollup"),
              "included": {"telegram": inc["telegram"], "snmp": inc["snmp"]}}
     with STORE.lock:
         cur = {"hosts": len(STORE.hosts), "lines": len(STORE.wan.get("lines") or []), "incidents": len(STORE.incidents)}
@@ -10957,13 +10963,17 @@ def backup_import(token):
     with STORE.lock:
         os.makedirs(backup_dir, exist_ok=True)
         for path in (STORE.hosts_path, STORE.settings_path, STORE.wan_path, STORE.incidents_path,
-                     STORE.users_path):
+                     STORE.users_path, STORE.history_path, STORE.rollup_path):
             if os.path.exists(path):
                 shutil.copy2(path, os.path.join(backup_dir, os.path.basename(path)))
         new_settings = dict(STORE.settings)
         new_settings.update(clean["settings"])
         paths = {"hosts": STORE.hosts_path, "settings": STORE.settings_path, "wan": STORE.wan_path,
                  "incidents": STORE.incidents_path}
+        if clean.get("history") is not None:
+            paths["history"] = STORE.history_path
+        if clean.get("rollup") is not None:
+            paths["rollup"] = STORE.rollup_path
         if clean.get("users"):
             paths["users"] = STORE.users_path
             STORE.users = [dict(u) for u in clean["users"]]
@@ -10971,6 +10981,10 @@ def backup_import(token):
         atomic_write_json(paths["settings"], new_settings)
         atomic_write_json(paths["wan"], clean["wan"])
         atomic_write_json(paths["incidents"], {"version": 1, "incidents": clean["incidents"]})
+        if clean.get("history") is not None:
+            atomic_write_json(STORE.history_path, {"version": 2, "hosts": clean["history"]})
+        if clean.get("rollup") is not None:
+            atomic_write_json(STORE.rollup_path, {"version": 2, "hosts": clean["rollup"]})
         if clean.get("users"):
             atomic_write_json(STORE.users_path, {"version": 1, "users": STORE.users})
         IMPORT_PENDING["on"] = True      # لحد إعادة التشغيل: الأداة متكتبش فوق البيانات المستوردة
