@@ -1642,7 +1642,7 @@ setTimeout(function(){
             <button class="btn ghost small" id="logMarkRead" type="button">تعليم كمقروء</button>
             <button class="btn ghost small" id="logSelAll" type="button">تحديد الكل</button>
             <button class="btn danger small" id="logDelSel" type="button">حذف المحدد</button>
-            <button class="btn danger small" id="logClearBtn" type="button" title="امسح جدول الانقطاعات">مسح</button>
+            <button class="btn danger small" id="logClearBtn" data-perm="write:log:incidents" type="button" title="امسح جدول الانقطاعات">مسح</button>
             <span class="exp-wrap">
               <button class="btn small" id="logExport" type="button" aria-haspopup="true" aria-expanded="false"><svg class="bic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v11M7.5 10.5 12 15l4.5-4.5M4 20h16"/></svg> <span>تصدير</span></button>
               <span class="exp-menu hidden" id="logExportMenu">
@@ -1684,7 +1684,7 @@ setTimeout(function(){
             <button class="btn ghost small" id="wanEvMarkRead" type="button">تعليم كمقروء</button>
             <button class="btn ghost small" id="wanEvSelAll" type="button">تحديد الكل</button>
             <button class="btn danger small" id="wanEvDelSel" type="button">حذف المحدد</button>
-            <button class="btn danger small" id="wanEvClearBtn" type="button" title="امسح جدول أحداث الخطوط">مسح</button>
+            <button class="btn danger small" id="wanEvClearBtn" data-perm="write:log:wan" type="button" title="امسح جدول أحداث الخطوط">مسح</button>
             <span class="exp-wrap">
               <button class="btn small" id="wanEvExport" type="button" aria-haspopup="true" aria-expanded="false"><svg class="bic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v11M7.5 10.5 12 15l4.5-4.5M4 20h16"/></svg> <span>تصدير</span></button>
               <span class="exp-menu hidden" id="wanEvExportMenu">
@@ -1723,7 +1723,7 @@ setTimeout(function(){
             <select id="histFilter" class="filter" aria-label="فلتر بالجهاز">
               <option value="">كل الأجهزة</option>
             </select>
-            <button class="btn danger small" id="histClearBtn" type="button" title="امسح سجل القراءات">مسح</button>
+            <button class="btn danger small" id="histClearBtn" data-perm="write:log:hist" type="button" title="امسح سجل القراءات">مسح</button>
             <span class="exp-wrap">
               <button class="btn small" id="histExport" type="button" aria-haspopup="true" aria-expanded="false"><svg class="bic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v11M7.5 10.5 12 15l4.5-4.5M4 20h16"/></svg> <span>تصدير</span></button>
               <span class="exp-menu hidden" id="histExportMenu">
@@ -1912,11 +1912,11 @@ setTimeout(function(){
           <button class="btn" type="button" data-pause="manual">إيقاف يدوي</button>
         </div>
         <div class="row2" style="margin-top:6px">
-          <button class="btn hidden" type="button" data-pause="0" id="hostResumeBtn">تشغيل الآن</button>
+          <button class="btn hidden" type="button" data-pause="0" id="hostResumeBtn" data-perm="write:devices:add">تشغيل الآن</button>
         </div>
       </div>
       <div class="modal-foot">
-        <button class="btn primary" type="submit" id="saveBtn">حفظ</button>
+        <button class="btn primary" type="submit" id="saveBtn" data-perm="write:settings">حفظ</button>
         <button class="btn" type="button" id="cancelBtn">إلغاء</button>
       </div>
     </form>
@@ -2027,8 +2027,8 @@ setTimeout(function(){
               <button class="btn small" type="button" id="uPassOpen">تعديل الباسورد</button>
               <button class="btn small" type="button" id="uPermsOpen">تعديل الصلاحيات</button>
               <button class="btn small" type="button" id="uAddOpen">إضافة مستخدم</button>
-              <button class="btn ghost small" type="button" id="uToggleBtn">إيقاف مستخدم</button>
-              <button class="btn ghost small" type="button" id="uDeleteBtn">حذف مستخدم</button>
+              <button class="btn ghost small" type="button" id="uToggleBtn" data-perm="write:settings:users.manage">إيقاف مستخدم</button>
+              <button class="btn ghost small" type="button" id="uDeleteBtn" data-perm="write:settings:users.manage">حذف مستخدم</button>
             </div>
           </div>
           <div class="u-main">
@@ -2047,7 +2047,7 @@ setTimeout(function(){
                 <div class="help">علّم القسم اللي الحساب يشوفه، وبعدين اختار لكل بند «قراءة فقط» أو «قراءة وكتابة». من غير علامة = ممنوع.</div>
                 <div class="u-tree" id="uAddTree"></div>
               </div>
-              <button class="btn small" type="button" id="uAddBtn">حفظ الحساب</button>
+              <button class="btn small" type="button" id="uAddBtn" data-perm="write:settings:users.manage">حفظ الحساب</button>
             </div>
             <div class="u-pane hidden" id="uEditPane">
               <div class="field hidden" id="uPickField">
@@ -2066,7 +2066,7 @@ setTimeout(function(){
                   <button class="btn small" type="button" id="uPassSave">تغيير الباسورد</button>
                 </div>
                 <div class="u-row-actions">
-                  <button class="btn ghost small" type="button" id="uSessionsBtn">اطلع من كل الأجهزة</button>
+                  <button class="btn ghost small" type="button" id="uSessionsBtn" data-perm="write:settings:users.manage">اطلع من كل الأجهزة</button>
                 </div>
               </div>
             </div>
@@ -2150,14 +2150,14 @@ setTimeout(function(){
           <label for="sTgChat">معرّف المحادثة (Chat ID)</label>
           <div class="row-get">
             <input id="sTgChat" dir="ltr" placeholder="123456789">
-            <button class="btn" type="button" id="tgChatsBtn">جلب المحادثات</button>
+            <button class="btn" type="button" id="tgChatsBtn" data-perm="write:settings:telegram">جلب المحادثات</button>
           </div>
           <div class="help">رقم المحادثة اللي البوت هيبعت عليها. تقدر تكتبه بإيدك، أو تضغط الزرار وتختار من المحادثات اللي البوت شافها.</div>
           <div class="tg-msg" id="tgChatsNote"></div>
           <div class="tg-chats hidden" id="tgChatsList"></div>
         </div>
         <div class="tg-test">
-          <button class="btn" type="button" id="tgTestBtn">ابعت رسالة تجربة</button>
+          <button class="btn" type="button" id="tgTestBtn" data-perm="write:settings:telegram">ابعت رسالة تجربة</button>
           <span class="tg-msg" id="tgTestMsg"></span>
         </div>
         <div class="help">التجربة بتستخدم البيانات المحفوظة، يعني احفظ الإعدادات الأول وبعدين جرّب.</div>
@@ -2307,7 +2307,7 @@ setTimeout(function(){
         <div class="tg-title">🗄️ نسخة احتياطية يدوية</div>
         <div class="help">النسخة بتشمل الأجهزة والإعدادات وخطوط الإنترنت وسجل الانقطاعات. تقدر تنقلها لأي جهاز تاني بنفس الإصدار أو أحدث.</div>
         <div class="field" style="margin-top:8px">
-          <button class="btn" type="button" id="bkExportBtn">تصدير نسخة احتياطية</button>
+          <button class="btn" type="button" id="bkExportBtn" data-perm="write:settings:backup.manual">تصدير نسخة احتياطية</button>
         </div>
       </div>
 
@@ -2316,7 +2316,7 @@ setTimeout(function(){
         <div class="tg-title">♻️ استعادة</div>
         <div class="help">من ملف نسخة احتياطية: الملف بيتفحص الأول، وبيبان لك إيه اللي هيتغيّر وإيه اللي هيفضل زي ما هو، ومفيش حاجة بتتكتب قبل ما تأكد.</div>
         <div class="field" style="margin-top:8px">
-          <button class="btn" type="button" id="bkImportBtn">استعادة من ملف</button>
+          <button class="btn" type="button" id="bkImportBtn" data-perm="write:settings:backup.restore">استعادة من ملف</button>
         </div>
       </div>
 
@@ -2324,7 +2324,7 @@ setTimeout(function(){
         <div class="tg-title">⚠️ إعادة ضبط المصنع</div>
         <div class="help">بيفرّغ اللي تختاره من الأجهزة والسجلات وخطوط الإنترنت والإعدادات. الباسورد مش بيتلمس، ولو مش هياخد نسخة احتياطية الأول البيانات دي مش هترجع تاني.</div>
         <div class="field" style="margin-top:8px">
-          <button class="btn wipe" type="button" id="facBtn">تفريغ البيانات</button>
+          <button class="btn wipe" type="button" id="facBtn" data-perm="write:settings:backup.factory">تفريغ البيانات</button>
         </div>
       </div>
 
@@ -2552,7 +2552,7 @@ setTimeout(function(){
     <div class="disc-top">
       <label for="dSubnet">الشبكة</label>
       <input id="dSubnet" dir="ltr" placeholder="192.168.1.0/24" autocomplete="off" spellcheck="false">
-      <button class="btn primary" type="button" id="dScanBtn">ابدأ الاكتشاف</button>
+      <button class="btn primary" type="button" id="dScanBtn" data-perm="write:devices:discover">ابدأ الاكتشاف</button>
     </div>
     <div class="help">سيبها فاضية = شبكة الجهاز اللي شغال عليه البرنامج (/24). أوسع من /24 مرفوض.</div>
     <div class="help warn">تأكد إن الشبكة دي بتاعتك قبل ما تفحصها.</div>
@@ -2575,7 +2575,7 @@ setTimeout(function(){
       </table>
     </div>
     <div class="modal-foot">
-      <button class="btn primary" type="button" id="dAddBtn" disabled>إضافة المحدد</button>
+      <button class="btn primary" type="button" id="dAddBtn" data-perm="write:devices:add" disabled>إضافة المحدد</button>
       <button class="btn" type="button" id="dClose">إغلاق</button>
     </div>
   </div>
@@ -2590,8 +2590,8 @@ setTimeout(function(){
 
     <div id="wanWalkArea">
       <div class="wan-walk">
-        <button class="btn primary" type="button" id="wanWalkBtn">اقرأ واجهات الفايروول (SNMP)</button>
-        <button class="btn hidden" type="button" id="wanAddAllBtn">أضف كل البورتات</button>
+        <button class="btn primary" type="button" id="wanWalkBtn" data-perm="write:lines:diag">اقرأ واجهات الفايروول (SNMP)</button>
+        <button class="btn hidden" type="button" id="wanAddAllBtn" data-perm="write:lines:add">أضف كل البورتات</button>
         <span class="wan-walk-msg" id="wanWalkMsg"></span>
       </div>
       <div class="table-wrap hidden" id="wanWalkWrap">
@@ -2626,7 +2626,7 @@ setTimeout(function(){
       </div>
       </div>
       <div class="modal-foot">
-        <button class="btn primary" type="submit" id="wanSaveBtn">حفظ الخط</button>
+        <button class="btn primary" type="submit" id="wanSaveBtn" data-perm="write:lines:add">حفظ الخط</button>
         <button class="btn" type="button" id="wanCancel">إلغاء</button>
       </div>
     </form>
@@ -3075,10 +3075,10 @@ setTimeout(function(){
         (canReorder() ? '<span class="drag-handle" title="' + esc(T("k55")) + '">⠿</span>' : '') +
         '<button class="icon" data-act="check" type="button" title="' + esc(T("k56")) + '"><svg class="gic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.6-6.4M21 3v6h-6"/></svg></button>' +
         (paused
-          ? '<button class="icon" data-act="resume" type="button" title="' + esc(T("k57")) + '">▶</button>'
-          : '<button class="icon" data-act="pause" type="button" title="' + esc(T("k58")) + '">⏸</button>') +
-        '<button class="icon" data-act="edit" type="button" title="' + esc(T("k59")) + '"><svg class="gic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L20 8l-4-4L4 16z"/></svg></button>' +
-        '<button class="icon danger" data-act="del" type="button" title="' + esc(T("k60")) + '"><svg class="gic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg></button>' +
+          ? '<button class="icon" data-act="resume" type="button" title="' + esc(T("k57")) + '" data-perm="write:devices:add">▶</button>'
+          : '<button class="icon" data-act="pause" type="button" title="' + esc(T("k58")) + '" data-perm="write:devices:add">⏸</button>') +
+        '<button class="icon" data-act="edit" type="button" title="' + esc(T("k59")) + '" data-perm="write:devices:add"><svg class="gic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L20 8l-4-4L4 16z"/></svg></button>' +
+        '<button class="icon danger" data-act="del" type="button" title="' + esc(T("k60")) + '" data-perm="write:devices:add"><svg class="gic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg></button>' +
       '</div>' +
     '</article>';
   }
