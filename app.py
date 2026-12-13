@@ -10097,8 +10097,10 @@ def service_status():
 
 
 def _service_reason_from_log():
-    """v1.8.5: آخر سطر في لوج البرنامج بيشرح ليه مش شغال كخدمة (لو فيه)."""
-    markers = ("مش قادر أفتح البورت", "نسخة شغالة بالفعل", "single instance", "cannot create")
+    """v1.8.5: كود سبب مختصر ليه البرنامج مش شغال كخدمة.
+
+    بنرجّع كود مش سطر اللوج، عشان الواجهة تكتبه بلغتها هي من غير نص لاتيني.
+    """
     try:
         with open(LOG_PATH, "r", encoding="utf-8", errors="replace") as fh:
             lines = fh.readlines()[-200:]
@@ -10106,8 +10108,10 @@ def _service_reason_from_log():
         return ""
     for raw in reversed(lines):
         text = raw.strip()
-        if any(marker in text for marker in markers):
-            return text[:220]
+        if "مش قادر أفتح البورت" in text or "cannot bind" in text.lower():
+            return "port"
+        if "single instance" in text.lower() or "نسخة شغالة بالفعل" in text:
+            return "instance"
     return ""
 
 

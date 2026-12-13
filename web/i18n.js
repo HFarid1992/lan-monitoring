@@ -827,6 +827,8 @@ var LM_T = {
   "act.service_register": ["تسجيل خدمة ويندوز", "Windows service registered"],
   "svc.running": ["شغالة كخدمة Windows", "running as a Windows service"],
   "svc.notRunning": ["مش شغالة كخدمة", "not running as a service"],
+  "svc.reasonInstance": ["فيه نسخة تانية من البرنامج كانت شغالة", "another copy of the program was running"],
+  "svc.reasonPort": ["البورت كان محجوز", "the port was taken"],
   "svc.register": ["سجّل الخدمة وشغّلها", "register the service and start it"],
   "svc.registering": ["بيسجل الخدمة… وافق على تصريح الأدمن", "registering... approve the administrator prompt"],
   "svc.handoff": ["اتسجلت — البرنامج هيفتح تاني من الخدمة في ثانية", "registered - the app comes back from the service in a moment"],

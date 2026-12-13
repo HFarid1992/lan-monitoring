@@ -4124,7 +4124,9 @@ setTimeout(function(){
       return;
     }
     var text = d.running ? T("svc.running") : T("svc.notRunning");
-    if(!d.running && d.reason) text += " — " + d.reason;
+    if(!d.running && d.reason){
+      text += " — " + T(d.reason === "port" ? "svc.reasonPort" : "svc.reasonInstance");
+    }
     box.textContent = text;
     if(btn){
       btn.textContent = T("svc.register");
