@@ -163,6 +163,47 @@ if ($firstPid -gt 0) {
     Check $false 'no process id to kill'
 }
 
+Write-Host '--- 5b. restart from the dashboard button (v1.9.2)'
+# الزرار في البادج بيطلب من endpoint جوه السيرفيس، والعملية المساعدة بتعمل stop/start.
+# هنا بنتأكد إن الطلب اتنفّذ فعلاً: PID جديد، والداشبورد ردّ تاني، ووقت الوقفة اتسجل.
+$restartPass = 'Restart-Check-123'
+$sess = $null
+try {
+    Invoke-RestMethod -Uri "http://127.0.0.1:$Port/api/setup" -Method Post -ContentType 'application/json' `
+        -Body (@{ password = $restartPass; password2 = $restartPass } | ConvertTo-Json) -SessionVariable sess -ErrorAction Stop | Out-Null
+} catch { }
+try {
+    Invoke-RestMethod -Uri "http://127.0.0.1:$Port/api/login" -Method Post -ContentType 'application/json' `
+        -Body (@{ password = $restartPass } | ConvertTo-Json) -SessionVariable sess -ErrorAction Stop | Out-Null
+} catch { }
+$beforePid = 0
+$svc = Svc
+if ($svc) { $beforePid = [int]$svc.ProcessId }
+$asked = $null
+try {
+    $asked = Invoke-RestMethod -Uri "http://127.0.0.1:$Port/api/service/restart" -Method Post `
+        -ContentType 'application/json' -Body '{}' -WebSession $sess -ErrorAction Stop
+} catch {
+    Check $false "the restart request is accepted ($($_.Exception.Message))"
+}
+Check ([bool]$asked -and $asked.restarting -eq $true) "the dashboard accepted the restart request ($($asked | ConvertTo-Json -Compress))"
+$afterPid = 0
+for ($i = 0; $i -lt 90; $i++) {
+    Start-Sleep -Seconds 1
+    $svc = Svc
+    if ($svc -and $svc.State -eq 'Running' -and [int]$svc.ProcessId -gt 0 -and [int]$svc.ProcessId -ne $beforePid) {
+        $afterPid = [int]$svc.ProcessId; break
+    }
+}
+Check ($afterPid -gt 0 -and $afterPid -ne $beforePid) "the service came back with a new process ($beforePid -> $afterPid)"
+$upAgain = $false
+for ($i = 0; $i -lt 90; $i++) {
+    if (Port-Open) { $upAgain = $true; break }
+    Start-Sleep -Seconds 1
+}
+Check $upAgain 'the dashboard answers again after the restart'
+Check (Test-Path (Join-Path $DataDir 'last_service_stop.json')) 'the stop time was recorded in the data folder'
+
 Write-Host '--- 6. a copy started by hand must not become a second instance'
 $second = Start-Process -FilePath $Exe -ArgumentList @('--server', '--no-browser', '--port', "$Port", '--data-dir', $DataDir) -PassThru -WindowStyle Hidden
 $exited = $second.WaitForExit(90000)
