@@ -8632,6 +8632,14 @@ class Handler(BaseHTTPRequestHandler):
                 return False
         return True
 
+    def _account_label(self):
+        """v1.9.2: اسم الحساب اللي فاتح البرنامج دلوقتي (الاسم الظاهر، وإلا اسم المستخدم)."""
+        try:
+            user = self._current_user() or {}
+        except Exception:
+            return ""
+        return str(user.get("name") or user.get("username") or "")
+
     def _session_cookie_header(self, token):
         return (
             "Set-Cookie",
@@ -8733,6 +8741,8 @@ class Handler(BaseHTTPRequestHandler):
                 "multi_user": len(STORE.users_public()) > 1,
                 "user_name": str(STORE.settings.get("user_name") or ""),
                 "authenticated": self._is_authed(),
+                # v1.9.2: اسم الحساب اللي فاتح البرنامج، عشان يبان في الهيدر
+                "account": self._account_label(),
                 "has_logo": bool(brand_logo_bytes()[1]),
                 "tool_name": TOOL_NAME,
                 "tagline": brand_name(),

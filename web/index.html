@@ -792,6 +792,10 @@
   .upd-box .upd-row b{font-family:"Cascadia Mono",Consolas,ui-monospace,monospace;direction:ltr}
   .upd-box .upd-note{color:var(--muted);font-size:11.5px;margin-top:6px}
 
+  /* v1.9.2: اسم الحساب اللي فاتح البرنامج جنب اسم المنتج */
+  .huser{font-size:11.5px;font-weight:600;color:var(--muted2);white-space:nowrap;max-width:180px;
+    overflow:hidden;text-overflow:ellipsis}
+  .huser:not(:empty)::before{content:"— ";color:var(--line2)}
   .hspacer{flex:1 1 auto;min-width:8px}
   .hclock{display:flex;flex-direction:column;align-items:flex-end;line-height:1.15;flex:0 0 auto}
   .hc-time{font-family:"Cascadia Mono",Consolas,ui-monospace,monospace;font-size:13.5px;font-weight:700;
@@ -833,18 +837,22 @@
   .hicon:hover{color:var(--txt);background:var(--hover);border-color:var(--line2)}
 
   /* ---------- شريط الإحصاءات: 6 خلايا ---------- */
+  /* v1.9.2: مكوّن واحد لكروت الأرقام في كل الصفحات (الماستر: صف صفحة الأجهزة) */
   .strip{
     display:grid;grid-template-columns:repeat(6,minmax(0,1fr));
     background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);
     overflow:hidden;margin-bottom:8px;
   }
-  .cell{padding:11px 13px 10px;border-inline-start:1px solid var(--line);min-width:0;text-align:start}
+  .strip.seven{grid-template-columns:repeat(7,minmax(0,1fr))}
+  .cell{padding:11px 13px 10px;border-inline-start:1px solid var(--line);min-width:0;text-align:start;
+    height:78px;box-sizing:border-box;display:flex;flex-direction:column;gap:2px}
   .cell:first-child{border-inline-start:0}
   .clbl{display:flex;align-items:center;gap:5px;font-size:11.5px;color:var(--muted2);white-space:nowrap}
   .clbl i{width:5px;height:5px;border-radius:1px;background:var(--line2);flex:0 0 auto}
   .clbl i.up{background:var(--up)} .clbl i.down{background:var(--down)} .clbl i.slow{background:var(--slow)}
   .cval{display:block;font-family:"Cascadia Mono",Consolas,ui-monospace,monospace;font-size:21px;
-    font-weight:700;line-height:24px;font-variant-numeric:tabular-nums;letter-spacing:-.2px}
+    font-weight:700;line-height:24px;font-variant-numeric:tabular-nums;letter-spacing:-.2px;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .cval em{font-style:normal;font-family:"Segoe UI",Tahoma,"Noto Sans Arabic","Dubai",sans-serif;
     font-size:11.5px;font-weight:600;color:var(--muted2);margin-inline-start:4px}
   .cval.up{color:var(--up-text)} .cval.down{color:var(--down-text)} .cval.slow{color:var(--slow-text)}
@@ -1153,13 +1161,8 @@
   #wanActions{display:flex;margin:2px 0 10px}
 
   /* v1.5.8: تاب الرئيسية */
-  #homeView .hsum{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px}
-  #homeView .hsum.lines{grid-template-columns:repeat(7,minmax(0,1fr))}
-  #homeView .hcard{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
-  #homeView .hcard .hl{font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  #homeView .hcard .hv{font-size:17px;font-weight:700;margin-top:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  #homeView .hcard .hv.up{color:var(--up-text)}
-  #homeView .hcard .hv.down{color:#ff9b9b}
+  /* v1.9.2: كروت الرئيسية بقت نفس مكوّن .strip/.cell */
+  #homeView .hsum{margin-bottom:0}
   #homeView .hlist{display:flex;flex-direction:column;gap:16px}
   #homeView .hgroup-wrap{display:flex;flex-direction:column;gap:10px}
   #homeView .hpanel{background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden}
@@ -1359,7 +1362,7 @@ setTimeout(function(){
   <header class="hdr">
     <div class="hbrand">
       <span class="hmark"><img src="/logo" alt="" onload="this.parentNode.classList.add('has-img')" onerror="this.remove()"></span>
-      <span class="hname">Lan Monitoring</span>
+      <span class="hname">Lan Monitoring</span><span class="huser" id="hUser"></span>
       <span class="hev" id="brandBadge">EVAS</span>
     </div>
     <div class="hspacer"></div>
@@ -3170,11 +3173,12 @@ setTimeout(function(){
     lines.forEach(function(l){ if(l.status === "up") lUp++; if(l.status === "down") lDown++; });
 
     // كل مجموعة كروتها فوق الجدول بتاعها: الأجهزة فوق جدول الأجهزة، والخطوط فوق جدول الخطوط
+    var slowMsHome = (state.settings && state.settings.slow_ms) || 300;
     var hostCards = [
-      [T("k8"), hosts.length, ""],
-      [T("k2"), up, "up"],
-      [T("k11"), down, down ? "down" : ""],
-      [T("k12"), slow, ""],
+      [T("k8"), hosts.length, "", T("k9")],
+      [T("k2"), up, "up", T("k10")],
+      [T("k11"), down, down ? "down" : "", T("k7")],
+      [T("k12"), slow, slow ? "slow" : "", T("slow.than", {ms: slowMsHome})],
       [T("k66"), avg == null ? "—" : (avg + " " + T("k14")), ""],
       [T("k67"), lastInc ? clock(lastInc) : T("k68"), ""]
     ];
@@ -3190,20 +3194,26 @@ setTimeout(function(){
     });
     // v1.9.1: الخطوط بقت تلات كروت منفصلة برقم واحد كل واحد، مش كسر ٣/٣
     var lineCards = [
-      [T("k69"), lUp, lUp ? "" : "down"],
-      [T("k70b"), lDown, lDown ? "down" : ""],
-      [T("k69b"), lines.length, ""],
-      [T("k71"), rxN ? (rxSum.toFixed(2) + " Mbps") : "—", ""],
-      [T("k72"), txN ? (txSum.toFixed(2) + " Mbps") : "—", ""],
-      [T("k73"), errN ? (errSum.toFixed(2) + "%") : "—", ""],
-      [T("k74"), lastPoll ? ago(lastPoll) : T("k68"), ""]
+      [T("k69"), lUp, lUp ? "up" : "down", T("cap.linesUp")],
+      [T("k70b"), lDown, lDown ? "down" : "", T("cap.linesDown")],
+      [T("k69b"), lines.length, "", T("cap.linesTotal")],
+      [T("k71"), rxN ? rxSum.toFixed(2) : "—", "", T("cap.rx"), rxN ? "Mbps" : ""],
+      [T("k72"), txN ? txSum.toFixed(2) : "—", "", T("cap.tx"), txN ? "Mbps" : ""],
+      [T("k73"), errN ? errSum.toFixed(2) : "—", "", T("cap.err"), errN ? "%" : ""],
+      [T("k74"), lastPoll ? ago(lastPoll) : T("k68"), "", T("cap.lastPoll")]
     ];
+    // v1.9.2: مكوّن واحد لكل كروت الأرقام — نفس صف صفحة الأجهزة بالحرف.
+    function statCell(c){
+      var tone = c[2] || "", unit = c[4] || "";
+      return '<div class="cell"><span class="clbl">' + (tone ? '<i class="' + tone + '"></i>' : '') +
+             esc(c[0]) + '</span>' +
+             '<span class="cval ' + tone + '">' + esc(String(c[1])) +
+             (unit ? '<em>' + esc(unit) + '</em>' : '') + '</span>' +
+             '<span class="ccap">' + esc(c[3] || "") + '</span></div>';
+    }
     function cardsHtml(cards, cls){
-      return '<div class="hsum ' + (cls || "") + '">' + cards.map(function(c){
-        return '<div class="hcard"><div class="hl">' + esc(c[0]) + '</div>' +
-               '<div class="hv ' + (c[2] || "") + '"' + (c[3] ? ' dir="ltr"' : '') + '>' +
-               esc(String(c[1])) + '</div></div>';
-      }).join("") + '</div>';
+      return '<div class="strip ' + (cls || "") + (cards.length > 6 ? " seven" : "") + '">' +
+             cards.map(statCell).join("") + '</div>';
     }
 
     var out = [];
@@ -8797,6 +8807,16 @@ setTimeout(function(){
       var pop = $("srvPop");
       if(pop && !pop.classList.contains("hidden") && !(e.target.closest && e.target.closest("#srvPop"))) srvToggle(false);
     });
+  })();
+  // v1.9.2: اسم الحساب من الجلسة نفسها، فكل مستخدم بيشوف اسمه هو
+  (function accountLabel(){
+    fetch("/api/auth-state", {cache:"no-store"})
+      .then(function(r){ return r.ok ? r.json() : null; })
+      .then(function(d){
+        var el = $("hUser");
+        if(el && d && d.account) el.textContent = d.account;
+      })
+      .catch(function(){});
   })();
   load();
   setTimeout(applyPermGates, 1500);
