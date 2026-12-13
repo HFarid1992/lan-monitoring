@@ -171,7 +171,7 @@ def _peek_setting(key, default=None):
         pass
     return default
 
-APP_VERSION = "1.9.3"
+APP_VERSION = "1.9.4"
 
 # --------------------------------------------------------------------------
 # الترجمة — عربي (افتراضي) وإنجليزي
@@ -3257,6 +3257,144 @@ def snmp_interface_ips(host, community, port=161):
     return {}, "none"
 
 
+# v1.9.4: جيت وي كل خط من جدول الـARP (ipNetToMediaTable). جداول التوجيه على
+# السوفوس بترجّع الشبكات المتصلة بس بـnext hop 0.0.0.0، فمفيش مسار افتراضي
+# يتقرا منها. الـARP هو اللي بيقول مين الجيران على كل بورت.
+IP_NET_TO_MEDIA_ADDR = "1.3.6.1.2.1.4.22.1.3"
+ARP_WALK_MAX = 600
+
+
+def ip_to_int(value):
+    """رقم IPv4 كعدد صحيح، أو None لو النص مش عنوان."""
+    parts = str(value or "").strip().split(".")
+    if len(parts) != 4:
+        return None
+    try:
+        numbers = [int(part) for part in parts]
+    except (TypeError, ValueError):
+        return None
+    if any(number < 0 or number > 255 for number in numbers):
+        return None
+    return (numbers[0] << 24) | (numbers[1] << 16) | (numbers[2] << 8) | numbers[3]
+
+
+def local_ipv4_all():
+    """كل عناوين الجهاز اللي البرنامج شغال عليه — بنستثنيها من جيران الـARP.
+
+    الجهاز ممكن يكون عليه أكتر من عنوان (كارت تاني، أو عنوان على نفس الكارت)،
+    والـARP على الفايروول بيشوف كل واحد منهم على الواجهة اللي هو عليها. عشان
+    كده بنجمع من أكتر من مصدر: اسم الجهاز (بيرجّع كل العناوين على ويندوز)،
+    والـFQDN، وعنوان المصدر اللي بيتحسب لكل وجهة.
+    """
+    found = set()
+    for name in (socket.gethostname(), socket.getfqdn()):
+        try:
+            for info in socket.getaddrinfo(name, None, socket.AF_INET):
+                ip = info[4][0]
+                if ip and not ip.startswith("127."):
+                    found.add(ip)
+        except OSError:
+            pass
+    try:
+        for ip in socket.gethostbyname_ex(socket.gethostname())[2]:
+            if ip and not ip.startswith("127."):
+                found.add(ip)
+    except OSError:
+        pass
+    for probe in ("8.8.8.8", "1.1.1.1", "192.168.1.1", "192.168.60.10", "10.0.0.1"):
+        sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        try:
+            sock.settimeout(0.4)
+            sock.connect((probe, 53))
+            ip = sock.getsockname()[0]
+        except OSError:
+            ip = ""
+        finally:
+            try:
+                sock.close()
+            except OSError:
+                pass
+        if ip and not ip.startswith("127."):
+            found.add(ip)
+    return found
+
+
+def snmp_arp_neighbours(host, community, port=161):
+    """جيران كل واجهة من ipNetToMediaTable: (dict {ifindex: [ip, ...]}, error).
+
+    الفهرس في الجدول ده هو رقم الواجهة وبعده عنوان IP، فبنقراه من الـOID نفسه.
+    """
+    rows, error = snmp_walk(host, community, IP_NET_TO_MEDIA_ADDR, port, max_rows=ARP_WALK_MAX)
+    if error:
+        return {}, error
+    found = {}
+    for oid, _tag, value in rows:
+        suffix = oid[len(IP_NET_TO_MEDIA_ADDR) + 1:] if oid.startswith(IP_NET_TO_MEDIA_ADDR + ".") else ""
+        parts = suffix.split(".")
+        if len(parts) < 5:
+            continue
+        try:
+            index = int(parts[0])
+        except (TypeError, ValueError):
+            continue
+        ip = ".".join(parts[1:5])
+        if ip_to_int(ip) is None:
+            ip = str(value or "").strip()
+        if not index or ip_to_int(ip) is None:
+            continue
+        found.setdefault(index, [])
+        if ip not in found[index]:
+            found[index].append(ip)
+    return found, None
+
+
+def pick_wan_gateway(candidates, own_ips, own_nets, exclude_ips):
+    """يختار جيت وي البورت من جيران الـARP: {"ip", "rule", "candidates"}.
+
+    القاعدة بالترتيب:
+    1. بنشيل عنوان الفايروول نفسه (من ipAddrTable) وعناوين جهاز المراقبة.
+    2. لو فيه جار جوه شبكة البورت نفسه (من عنوان البورت والـnetmask) بناخده.
+    3. لو لسه أكتر من واحد، بناخد الأصغر رقميًا وقاعدة الاختيار بتبقى "lowest"
+       عشان الكارت يقول إن ده اختيار من أكتر من جار.
+    4. لو مفيش ولا واحد، بيرجع فاضي — مفيش تخمين.
+    """
+    excluded = set()
+    for ip in list(own_ips or []) + list(exclude_ips or []):
+        text = str(ip or "").strip()
+        if text:
+            excluded.add(text)
+    rest = []
+    for ip in candidates or []:
+        text = str(ip or "").strip()
+        if not text or text in excluded or text in rest:
+            continue
+        rest.append(text)
+    picked = {"ip": "", "rule": "none", "candidates": rest}
+    if not rest:
+        return picked
+    if len(rest) == 1:
+        picked["ip"] = rest[0]
+        picked["rule"] = "only"
+        return picked
+    inside = []
+    for ip in rest:
+        number = ip_to_int(ip)
+        if number is None:
+            continue
+        for net, mask in (own_nets or []):
+            if (number & mask) == (net & mask):
+                inside.append(ip)
+                break
+    if len(inside) == 1:
+        picked["ip"] = inside[0]
+        picked["rule"] = "subnet"
+        return picked
+    pool = inside or rest
+    picked["ip"] = sorted(pool, key=lambda ip: ip_to_int(ip) or 0)[0]
+    picked["rule"] = "lowest"
+    return picked
+
+
 def snmp_default_gateways(host, community, port=161):
     """جيت واي كل واجهة من المسار الافتراضي في جدول التوجيه.
 
@@ -3420,17 +3558,36 @@ def snmp_interfaces(cfg, with_addresses=True):
     result.sort(key=lambda item: item["ifindex"])
     if with_addresses:
         addresses, ip_source = snmp_interface_ips(host, community, port)
-        gateways, gateway_source = snmp_default_gateways(host, community, port)
+        # v1.9.4: جيت وي البورت من جدول الـARP، مش من جداول التوجيه (اللي
+        # بترجّع الشبكات المتصلة بس من غير مسار افتراضي على السوفوس).
+        neighbours, arp_error = snmp_arp_neighbours(host, community, port)
+        gateway_source = "none" if arp_error else "ipNetToMediaTable"
     else:
         addresses, ip_source = {}, "skipped"
-        gateways, gateway_source = {}, "skipped"
+        neighbours, gateway_source = {}, "skipped"
+    firewall_ips = {entry.get("ip") for entries in addresses.values()
+                    for entry in entries if entry.get("ip")}
+    monitor_ips = local_ipv4_all() if with_addresses else set()
     # لو الجهاز مش مسمّي بورتاته Port1..PortN خالص، بنرجع لاستبعاد الداخلي
     # المعروف بدل ما القايمة تطلع فاضية.
     has_ports = any(is_physical_iface(item) for item in result)
     for item in result:
         item["ips"] = addresses.get(item["ifindex"], [])
         item["ip_source"] = ip_source
-        item["gateway"] = gateways.get(item["ifindex"], "")
+        own = [entry.get("ip") for entry in item["ips"] if entry.get("ip")]
+        nets = []
+        for entry in item["ips"]:
+            number = ip_to_int(entry.get("ip"))
+            prefix = entry.get("prefix")
+            if number is None or prefix is None:
+                continue
+            mask = (0xFFFFFFFF << (32 - int(prefix))) & 0xFFFFFFFF if int(prefix) else 0
+            nets.append((number, mask))
+        pick = pick_wan_gateway(neighbours.get(item["ifindex"], []), own, nets,
+                                set(firewall_ips) | set(monitor_ips))
+        item["gateway"] = pick["ip"]
+        item["gateway_rule"] = pick["rule"]
+        item["gateway_candidates"] = pick["candidates"]
         item["gateway_source"] = gateway_source
         item["physical"] = is_physical_iface(item) if has_ports else not is_internal_iface(item)
     return result, None
@@ -3520,6 +3677,34 @@ def sophos_port_fields(ip, prefix, gateway, speed, alias, oper, name_hint,
         "sophos_name": {"value": name_hint or "",
                         "state": "read" if name_hint else "missing", "source": "sophos"},
     }
+
+
+def sophos_traffic_gateway(parsed):
+    """(out_interface, gateway name) من سطر لوج ترافيك، أو None.
+
+    v1.9.3: سطور Firewall rules في السوفوس بتحمل اسم الجيت وي اللي الترافيك
+    خرج منه، ومعاها اسم البورت الخارجي. دي بنستخدمها نتعلم اسم الجيت وي لكل
+    خط من غير ما المستخدم يكتبه.
+    """
+    fields = (parsed or {}).get("fields") or {}
+    out_iface = str(fields.get("out_interface") or "").strip()
+    if not out_iface:
+        return None
+    name = ""
+    for key in ("gw_name", "gatewayname", "gateway_name", "gateway"):
+        value = str(fields.get(key) or "").strip()
+        if value:
+            name = value
+            break
+    if not name:
+        for key, value in fields.items():
+            if "gw" in key and "name" in key:
+                name = str(value or "").strip()
+                if name:
+                    break
+    if not name:
+        return None
+    return out_iface, name
 
 
 def wan_display_name(line):
@@ -4821,6 +5006,8 @@ class Store:
         data["paused"] = bool(data.get("paused"))
         data["display_name"] = wan_display_name(data)
         data["gw_stale"] = bool(data.get("gw_stale"))
+        data["gw_rule"] = str(data.get("gw_rule") or "")
+        data["gw_candidates"] = list(data.get("gw_candidates") or [])
         data["gw_ip_at"] = data.get("gw_ip_at")
         data["router_ok"] = ping_ok
         data["router_at"] = data.get("ping_at")
@@ -4929,18 +5116,20 @@ class Store:
         interfaces, error = snmp_interfaces({"host": host, "community": community, "port": port})
         if error:
             return None, error
-        ips, ip_source = snmp_interface_ips(host, community, port)
-        gateways, gateway_source = snmp_default_gateways(host, community, port)
+        # v1.9.4: العناوين والجيت وي جايين مع قايمة الواجهات نفسها (ARP)، مش
+        # قراءة تانية لجداول التوجيه.
+        ip_source = (interfaces[0].get("ip_source") if interfaces else "none") or "none"
+        gateway_source = (interfaces[0].get("gateway_source") if interfaces else "none") or "none"
         used = {int(line.get("ifindex") or 0) for line in lines}
         rows = []
         for item in interfaces or []:
             index = int(item.get("ifindex") or 0)
             if not item.get("physical"):
                 continue
-            addrs = ips.get(index) or []
+            addrs = item.get("ips") or []
             ip = str((addrs[0] or {}).get("ip") or "") if addrs else ""
             prefix = (addrs[0] or {}).get("prefix") if addrs else None
-            gateway = str(gateways.get(index) or "")
+            gateway = str(item.get("gateway") or "")
             names = sorted([key for key, entry in known.items()
                             if sophos_port_from_name(key) == index and isinstance(entry, dict)])
             name_hint = names[0] if len(names) == 1 else ""
@@ -4956,6 +5145,8 @@ class Store:
                 "ip": ip,
                 "prefix": prefix,
                 "gateway": gateway,
+                "gateway_rule": str(item.get("gateway_rule") or ""),
+                "gateway_candidates": item.get("gateway_candidates") or [],
                 "sophos_name": name_hint,
                 "sophos_names": names,
                 "default_name": default_name,
@@ -5101,11 +5292,12 @@ class Store:
             "name_source": "sophos" if sophos_name else "auto",
             "sophos_name": sophos_name,
             "keywords": port_name,
-            # v1.9.3: هدف البينج هو جيت وي البورت بس. عنوان الفايروول نفسه
-            # مش هدف صالح: الفايروول بيرد دايمًا، فالبينج عليه مش دليل على
-            # إن الراوتر شغال. لو الجيت وي مش معروف، الهدف بيفضل فاضي.
+            # v1.9.4: هدف البينج هو جيت وي البورت اللي اتقرا من جدول الـARP.
+            # عنوان الفايروول نفسه مش هدف صالح: الفايروول بيرد دايمًا، فالبينج
+            # عليه مش دليل على إن الراوتر شغال. لو الجيت وي مش معروف، الهدف
+            # بيفضل فاضي لحد ما يتقرا.
             "ping_target": gateway or "",
-            "ping_auto": "gateway" if gateway else "auto",
+            "ping_auto": "arp" if gateway else "auto",
             "descr": descr,
             "ifname": ifname,
             "speed_mbps": item.get("speed_mbps"),
@@ -5466,6 +5658,12 @@ class Store:
                 line["gw_ip"] = gateway
                 line["gw_ip_at"] = now
                 line["gw_stale"] = False
+                # v1.9.4: البينج على الجيت وي اللي اتقرا من الـARP — مفيش خانة
+                # بيكتبها المستخدم، فالهدف بيتحدّث لوحده كل ما القراءة تتغير.
+                line["ping_target"] = gateway
+                line["ping_auto"] = "arp"
+                line["gw_rule"] = str(item.get("gateway_rule") or "")
+                line["gw_candidates"] = list(item.get("gateway_candidates") or [])
             elif str(line.get("gw_ip") or "").strip():
                 line["gw_stale"] = True
         line["descr"] = item.get("descr") or line.get("descr") or ""
@@ -6277,6 +6475,42 @@ class Store:
         self._sophos_rename_line(name, entry.get("port"), now)
         return entry
 
+    def _wan_learn_gateway(self, parsed, now):
+        """v1.9.3: اسم الجيت وي بيتعلم من سطر ترافيك، بالبورت الخارجي.
+
+        الاسم بيتحفظ في كلمات الخط وفي sophos_name. لو الاسم اتغيّر في
+        السوفوس، السطر الجاي بيمسح القديم ويحل محلّه — فالاسم القديم بيبطّل
+        يطابق على طول.
+        """
+        got = sophos_traffic_gateway(parsed)
+        if not got:
+            return None
+        out_iface, name = got
+        target = None
+        for line in self.wan.get("lines") or []:
+            keys = {str(line.get(k) or "").strip() for k in ("name", "port_label", "ifname", "descr")}
+            if out_iface in keys:
+                target = line
+                break
+        if target is None:
+            return None
+        old_name = str(target.get("keywords") or "").strip()
+        if old_name == name and str(target.get("sophos_name") or "") == name:
+            target["gw_name_at"] = now
+            return target
+        target["keywords"] = name
+        target["gw_words"] = name
+        target["gw_name_at"] = now
+        target["sophos_name"] = name
+        try:
+            self._wan_log_event({"line_id": target.get("id"), "line": wan_display_name(target),
+                                 "at": now, "kind": "note", "cause": None, "source": "syslog",
+                                 "text": t("اسم الجيت وي من سطر الترافيك: %s") % name})
+        except Exception:
+            pass
+        self.save_wan()
+        return target
+
     def _sophos_rename_line(self, gateway_name, gateway_port, now):
         """v1.8.4: اسم الخط بيتاخد من اسم الجيت وي اللي في رسايل السوفوس.
 
@@ -6498,50 +6732,9 @@ class Store:
                 "raw": raw[:limit]}
 
     def _wan_unmatched_event(self, parsed, text, now):
-        """رسالة جيت واي من السوفوس مش عارفين نربطها بخط: ننبّه برضه بدل ما نسكت."""
-        if parsed.get("scope") != "gateway":
-            return []
-        direction = parsed.get("direction")
-        if direction not in ("down", "up", "failover"):
-            return []
-        kind = "down" if direction in ("down", "failover") else "up"
-        # الرجوع مش بيتمنع أبدًا: لازم يعرف لحظة ما الخدمة رجعت.
-        # الفاصل الزمني بيمنع تكرار تنبيهات الوقوع بس.
-        outage = None
-        names = [str(n) for n in (parsed.get("names") or []) if n]
-        if not names:
-            names = re.findall(r"\b\d{1,3}(?:\.\d{1,3}){3}\b", text or "")[:2]
-        # v1.9.3: تنبيه واحد لكل اسم جيت وي مش معروف. لو الاسم اتقال عليه
-        # قبل كده، بنسكت لحد ما الاسم يتغيّر.
-        seen_key = ", ".join(names) or "—"
-        alerted = dict(self.wan.get("gw_unmatched_alerted") or {})
-        if alerted.get(seen_key):
-            return []
-        alerted[seen_key] = now
-        self.wan["gw_unmatched_alerted"] = alerted
-        short = (parsed.get("status") or text or "").strip()[:220]
-        event = {
-            "type": "wan_gateway",
-            "line_id": None,
-            "line": t("خط مش معروف"),
-            "iface": ", ".join(names) or "—",
-            "at": now,
-            "kind": kind,
-            "cause": "internet",
-            "source": "syslog",
-            "duration_s": outage,
-            "text": short,
-        }
-        self._wan_log_event({"line_id": None, "line": t("خط مش معروف"), "at": now,
-                             "kind": "gateway", "cause": "internet", "source": "syslog",
-                             "duration_s": outage, "text": short})
-        health = dict(self.wan.get("alert_health") or {})
-        health["last_event_at"] = now
-        health["last_event_type"] = "wan_gateway"
-        health["last_event_text"] = short
-        self.wan["alert_health"] = health
-        self.save_wan()
-        return [event]
+        """v1.9.3: اتشال. رسالة جيت وي مش مربوطة بخط مبقاش ليها تنبيه ولا سطر
+        في السجل — الاسم بيتعلم لوحده من سطور الترافيك."""
+        return []
 
     def wan_syslog(self, text):
         """بياخد رسالة syslog من Sophos ويحوّلها لحدث على الخط المناسب."""
@@ -6549,6 +6742,7 @@ class Store:
         now = now_ts()
         with self.lock:
             self._sophos_capture(parsed, text, now)
+            self._wan_learn_gateway(parsed, now)
             target = self._wan_match_line(text) if parsed.get("is_event") else None
             self._record_syslog(text, parsed, target, now)
             if not parsed.get("is_event"):
@@ -8686,17 +8880,7 @@ def build_wan_text(events):
                 local_str(ev.get("at")),
             )
         )
-    gateways = [ev for ev in events if ev.get("type") == "wan_gateway"]
-    for ev in gateways:
-        # v1.9.3: رسالة جيت واي مش مربوطة بخط — نص واحد، والاسم زي ما جه من السوفوس
-        name = str(ev.get("iface") or "—").split(",")[0].strip() or "—"
-        message = (
-            t("جيت وي مش مربوط بخط") + "\n\n" +
-            t("السوفوس بعت رسالة باسم «%s»، ومفيش خط في البرنامج فيه الاسم ده. "
-              "لو ده خط عندك، اكتب الاسم زي ما هو في خانة «كلمات من رسائل Sophos» في الخط.")
-            % name
-        )
-        parts.append(message)
+    # v1.9.3: مفيش تنبيه «جيت وي مش مربوط بخط» خلاص
     for ev in errors:
         parts.append(
             t("⚠️ أخطاء عالية على خط الإنترنت\n\n"

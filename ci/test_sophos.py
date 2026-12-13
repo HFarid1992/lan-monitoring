@@ -267,11 +267,12 @@ store._wan_apply_sample(auto_ping, {"descr": "Port12", "name": "eth12", "gateway
                                     "oper": "up", "in_octets": 1, "out_octets": 1,
                                     "in_errors": 0, "out_errors": 0, "counters": "64",
                                     "speed_mbps": 1000}, 5000.0, 0)
-# v1.9.3: الهدف بيتكتب بإيد المستخدم — قراءة الجيت وي من SNMP مش بتغيّره
-check(auto_ping.get("ping_target") == "192.0.2.1",
-      "reading the gateway does not touch the typed ping target (%s)" % auto_ping.get("ping_target"))
-check(auto_ping.get("gw_ip") == "192.0.2.9",
-      "the gateway read is stored for later use (%s)" % auto_ping.get("gw_ip"))
+# v1.9.4: مفيش خانة هدف ping — البينج بيتبع الجيت وي المقروء من الـARP
+check(auto_ping.get("ping_target") == "192.0.2.9",
+      "the ping target follows the discovered gateway (%s)" % auto_ping.get("ping_target"))
+check(auto_ping.get("gw_ip") == "192.0.2.9" and auto_ping.get("ping_auto") == "arp",
+      "the gateway read is stored and marked as the ARP pick (%s/%s)"
+      % (auto_ping.get("gw_ip"), auto_ping.get("ping_auto")))
 
 store.wan_add({"ifindex": 13, "name": "Port13", "name_source": "auto",
                "ping_target": "198.51.100.7", "ping_auto": "user"})
@@ -280,8 +281,8 @@ store._wan_apply_sample(mine, {"descr": "Port13", "name": "eth13", "gateway": "1
                                "oper": "up", "in_octets": 1, "out_octets": 1,
                                "in_errors": 0, "out_errors": 0, "counters": "64",
                                "speed_mbps": 1000}, 5000.0, 0)
-check(mine.get("ping_target") == "198.51.100.7",
-      "a typed target stays exactly as the user wrote it (%s)" % mine.get("ping_target"))
+check(mine.get("ping_target") == "198.51.100.9",
+      "an old typed target is replaced by the discovered gateway (%s)" % mine.get("ping_target"))
 
 # ---- الحالة على الخط في الرد اللي الواجهة بتقراه ----
 payload = store.wan_public()

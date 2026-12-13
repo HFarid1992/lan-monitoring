@@ -1479,7 +1479,7 @@ setTimeout(function(){
         <nav class="snav">
           <button class="tab" id="updBtn" type="button" title="التحديث">
             <span class="ticon"><svg class="nic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v11M7.5 10.5 12 15l4.5-4.5M4 20h16"/></svg></span>
-            <span class="tlabel" id="updLabel" data-nt="1">الإصدار 1.9.3</span>
+            <span class="tlabel" id="updLabel" data-nt="1">الإصدار 1.9.4</span>
             <b class="tcnt upd-new hidden" id="updBadge" data-nt="1">1.5.6</b>
           </button>
         </nav>
@@ -1930,7 +1930,7 @@ setTimeout(function(){
 
   <footer class="foot">
     الأداة بتفحص من الجهاز اللي شغالة عليه. لو الأجهزة في شبكة الشركة، شغّلها من جهاز جوّه نفس الشبكة.<br>
-    الإصدار 1.9.3<br>
+    الإصدار 1.9.4<br>
     البيانات محفوظة في <span class="mono">hosts.json</span> وسجل الانقطاعات في <span class="mono">incidents.json</span> وخطوط الإنترنت في <span class="mono">wan.json</span> — الصفحة بتحدّث نفسها كل 5 ثواني.
   </footer>
     </main>
@@ -2670,7 +2670,7 @@ setTimeout(function(){
 <div class="overlay hidden" id="wanModal">
   <div class="modal wide">
     <h2 id="wanModalTitle">إضافة خط إنترنت</h2>
-    <p class="hint">اختار البورت، والبرنامج بياخد الاسم وهدف البينج والكلمات من السوفوس لوحده. مفيش خانة تتكتب.</p>
+    <p class="hint">هدف البينج بيتقرا من السوفوس لوحده. اسم الخط اختياري لو تحب تميّزه.</p>
     <div class="formerr hidden" id="wanErr"></div>
 
     <div id="wanWalkArea">
@@ -2698,18 +2698,7 @@ setTimeout(function(){
         <div class="help">اسم شخصي منك للتمييز بين خطوطك بس. مالوش أي علاقة بالقراءات ولا بالسوفوس ولا بيتغيّر لوحده. لو سيبته فاضي، البرنامج بيعرض اسم البورت زي Port3.</div>
         <div class="sph-name-src hidden" id="wNameSrc"></div>
       </div>
-      <div class="field">
-        <label for="wPing">هدف ping للراوتر<span class="req" aria-hidden="true">*</span></label>
-        <input id="wPing" dir="ltr" maxlength="120" placeholder="Gateway IP">
-        <div class="help">لازم تكتب Gateway IP البورت زي ما هو مكتوب في السوفوس في إعدادات البورت (أي بي الراوتر اللوكال). البينج بيتعمل عليه عشان تعرف الراوتر شغال لوكال ولا لأ.<br><br>تلاقيه في السوفوس: Network &gt; Interfaces، تختار البورت وتدوس Edit، وتحت IPv4 هتلاقي Gateway IP.<br><br>ملحوظة مهمة: لو غيّرت الـGateway IP في السوفوس، تحدّثه هنا في البرنامج.</div>
-        <div class="sph-name-src hidden" id="wPingSrc"></div>
-        <div class="sph-name-src hidden" id="wPingWarn"></div>
-      </div>
-      <div class="field">
-        <label for="wKeywords">كلمات من رسائل Sophos<span class="req" aria-hidden="true">*</span></label>
-        <input id="wKeywords" dir="ltr" maxlength="200" placeholder="Gateway name">
-        <div class="help">اكتب هنا Gateway name ما هو مكتوب في السوفوس، والبرنامج بيدوّر بيه في لوج السوفوس عشان يعرف الرسالة دي بتاعة أنهي خط.<br>تلاقيه في السوفوس: Network &gt; Interfaces، تختار البورت وتدوس Edit، وتحت IPv4 هتلاقي Gateway name.<br><br>ملحوظة مهمة: لو غيّرت الـGateway name في السوفوس، تحدّثه هنا في البرنامج.</div>
-      </div>
+
       </div>
       <div class="modal-foot">
         <button class="btn primary" type="submit" id="wanSaveBtn" data-perm="write:lines:add">حفظ الخط</button>
@@ -3927,10 +3916,9 @@ setTimeout(function(){
       netText = T("net.none");
       netCls = "wk-note";
     }
-    // v1.9.3: سطر الراوتر بيعرض IP الراوتر بس — مفيش وقت ومفيش كلمة حالة هنا.
-    // المصدر: المسار الافتراضي للبورت من SNMP، ولو لسه مش معروف بنكتب «لسه».
-    // v1.9.3: سطر الراوتر بيعرض هدف الـping اللي المستخدم كتبه
-    var routerIp = String(line.ping_target || "").trim();
+    // v1.9.4: سطر الراوتر بيعرض الجيت وي اللي اتقرا من جدول الـARP في السوفوس.
+    // مفيش خانة بيكتبها المستخدم، ولو لسه مقروش بنكتب «لسه».
+    var routerIp = String(line.gw_ip || line.ping_target || "").trim();
 
     // v1.8.6: مفيش شرح تحت الاسم. سطر «استخدم الاسم الجديد» بيفضل لأنه زرار.
     var nameNote = "";
@@ -3955,6 +3943,12 @@ setTimeout(function(){
       esc(routerIp || T("net.none")) +
       (routerIp && line.gw_stale ? ' <span class="muted">' + esc(T("wan.gwStale")) + '</span>' : ""),
       routerIp ? "mono" : "wk-note"));
+    if(routerIp && line.gw_rule === "lowest" && (line.gw_candidates || []).length > 1){
+      rows.push('<div class="stale-note">' +
+        esc(T("wan.gwPicked", {n: (line.gw_candidates || []).length})) + '</div>');
+    } else if(!routerIp && !paused){
+      rows.push('<div class="stale-note">' + esc(T("wan.gwFromArp")) + '</div>');
+    }
     if(line.last_down_at){
       rows.push(rowHtml(T("sph.lastDown"), '<span class="mono">' + clock(line.last_down_at) + '</span>'));
     }
@@ -7437,9 +7431,6 @@ setTimeout(function(){
     box.classList.remove("hidden");
   }
 
-  var wanPingAuto = "";
-  var wanPingKind = "user";   // gateway / firewall / user — عشان الهدف يتحدّث لوحده لو مكانه مش كتابة المستخدم
-
   // v1.8.3: أسماء الجيت وي اللي اتلقطت من رسايل السوفوس
   function renderSophosGateways(){
     var card = $("sophosGwCard"), body = $("sophosGwBody");
@@ -7480,32 +7471,12 @@ setTimeout(function(){
     return null;
   }
 
-  // v1.8.4: مصدر جيت وي البورت بالكلام: مستنتج من جدول التوجيه، ولا مفيش بيانات
-  function renderPingSource(row){
-    var box = $("wPingSrc");
-    if(!box) return;
-    var gateway = (row && row.fields && row.fields.gateway) || null;
-    if(gateway && gateway.value){
-      box.textContent = T("sph.pingFromRoute");
-    } else {
-      box.textContent = T("sph.pingMissing");
-    }
-    if(box){ box.classList.remove("hidden"); }
-    box.classList.remove("hidden");
-  }
-
   function openWanModal(line){
     wanEditId = line ? line.id : null;
-    wanPingAuto = "";
-    wanPingKind = "user";
     $("wanErr").classList.add("hidden");
     $("wanModalTitle").textContent = line ? "تعديل الخط" : "إضافة خط إنترنت";
     // v1.9.3: الخانة فاضية لو المستخدم مكتبش اسم — مش بنحط اسم البورت فيها
     $("wName").value = line ? (line.name || "") : "";
-    $("wKeywords").value = line ? (line.keywords || "") : "";
-    $("wPing").value = line ? (line.ping_target || "") : "";
-    // v1.9.3: هدف الـping بيتكتب بإيد المستخدم — Gateway IP من السوفوس
-    $("wPing").readOnly = false;
     $("wanWalkArea").classList.toggle("hidden", !!line);
     // v1.8.6: الإضافة بدوسة واحدة — مفيش خانات كتابة
     if($("wanFormFields")) $("wanFormFields").classList.toggle("hidden", !line);
@@ -7517,16 +7488,6 @@ setTimeout(function(){
     $("wanWalkMsg").textContent = "";
     $("wanWalkMsg").className = "wan-walk-msg";
     wanNameAuto = "";
-    if($("wPingSrc")) $("wPingSrc").classList.add("hidden");
-    if($("wPingWarn")){
-      // v1.9.3: هدف قديم اتحفظ بعنوان الفايروول من الـfallback القديم
-      if(line && line.ping_is_firewall){
-        $("wPingWarn").textContent = T("sph.pingIsFirewall");
-        $("wPingWarn").classList.remove("hidden");
-      } else {
-        $("wPingWarn").classList.add("hidden");
-      }
-    }
     if($("wNameSrc")) $("wNameSrc").classList.add("hidden");
     $("wanModal").classList.remove("hidden");
     if(!line){
@@ -7545,24 +7506,8 @@ setTimeout(function(){
     var label = tr.getAttribute("data-label");
     var keywords = tr.getAttribute("data-keywords");
     if(!$("wName").value.trim()) $("wName").value = label;
-    // v1.7.7: خانة الكلمات مربوطة بالبورت: بتتملى باسم البورت وبتتقفل،
-    // وبتتغير بس لما البورت نفسه يتغير.
-    $("wKeywords").value = keywords || label;   // اسم البورت مؤقتًا، واسم الجيت وي بيدخل لوحده بعدين
-    // v1.7.8: الجيت واي من المسار الافتراضي اللي الفايروول بيرجّعه بس.
-    // لو الفايروول مردّش أو مفيش مسار افتراضي للبورت، الخانة تفضل فاضية
-    // والمستخدم بيكتبها — مفيش أي تخمين.
-    // v1.8.4: جيت وي البورت من SNMP، ولو مفيش يبقى عنوان الفايروول
-    var gateway = tr.getAttribute("data-gateway") || "";
-    var pingFallback = (wanPorts && wanPorts.host) || "";
-    var ping = $("wPing");
-    wanPingKind = gateway ? "gateway" : (pingFallback ? "firewall" : "user");
-    // بنكتب بس لو الخانة فاضية أو فيها القيمة اللي حطيناها إحنا، عشان كلام
-    // المستخدم لو كتبه بإيده يفضل زي ما هو.
-    var pingWanted = gateway || pingFallback;
-    if(!ping.value.trim() || ping.value.trim() === wanPingAuto){
-      ping.value = pingWanted;
-      wanPingAuto = pingWanted;
-    }
+    // v1.9.3: هدف الـping بيتكتب بإيد المستخدم، وكلمات السوفوس بتتعلم لوحدها
+    // من سطور الترافيك — فمفيش أي ملء تلقائي هنا.
     tr.setAttribute("data-picked", "1");
     var row = wanPortRow(ifindex);
     if(row){
@@ -7579,10 +7524,8 @@ setTimeout(function(){
         srcBox.textContent = T(row.name_source === "sophos" ? "sph.nameFromSophos" : "sph.namePending");
         srcBox.classList.remove("hidden");
       }
-      renderPingSource(row);
     } else {
       if($("wNameSrc")) $("wNameSrc").classList.add("hidden");
-      if($("wPingSrc")) $("wPingSrc").classList.add("hidden");
     }
   }
 
@@ -7653,23 +7596,8 @@ setTimeout(function(){
     $("wanErr").classList.add("hidden");
     // v1.9.3: اسم الخط اختياري — فاضي معناها إن الكارت يعرض اسم البورت
     var name = $("wName").value.trim();
-    // الخانة مقفولة ومربوطة بالبورت، فالحفظ بيتأكد منها وقت الإضافة بس.
-    // في التعديل الخانة بتعرض الكلمات المحفوظة زي ما هي، وما ينفعش تتغير.
-    // v1.9.3: كلمات السوفوس إجبارية — لازم المستخدم يكتبها
-    if(!$("wKeywords").value.trim()){
-      wanErr(T("wan.keywordsRequired"));
-      $("wKeywords").focus();
-      return;
-    }
-    if(!$("wPing").value.trim()){
-      wanErr(T("wan.pingRequired"));
-      $("wPing").focus();
-      return;
-    }
-    var pingValue = $("wPing").value.trim();
-    var payload = {name: name, keywords: $("wKeywords").value.trim(),
-                   ping_auto: (wanPingAuto && pingValue === wanPingAuto) ? wanPingKind : "user",
-                   ping_target: pingValue,
+    // v1.9.4: مفيش خانة هدف ping — الهدف بيتقرا من جدول الـARP في السوفوس
+    var payload = {name: name,
                    // v1.8.4: الاسم المؤقت (اللي البرنامج كتبه) بيتغيّر لوحده بعدين
                    name_source: (wanNameAuto && name === wanNameAuto) ? "auto" : "user"};
     var url = "/api/wan/lines";
@@ -7701,9 +7629,6 @@ setTimeout(function(){
       });
   }
 
-  if($("wPing")) $("wPing").addEventListener("input", function(){
-    if(this.value.trim() !== wanPingAuto) wanPingKind = "user";
-  });
   // v1.8.6: إضافة خط بدوسة واحدة — البيانات كلها من السوفوس
   function addPortRow(ifindex, btn){
     if(btn) btn.disabled = true;
