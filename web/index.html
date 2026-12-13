@@ -1872,7 +1872,6 @@ setTimeout(function(){
     <p class="hint" id="setHint">الإعدادات دي بتتطبق على كل الأجهزة.</p>
     <div class="setlist" id="setList">
       <div class="svcline" id="svcLine">
-        <span class="sicon">🛡</span>
         <span class="svctext" id="svcText"></span>
         <button class="btn ghost small hidden" id="svcBtn" type="button" data-nt="1"></button>
       </div>
@@ -3504,7 +3503,7 @@ setTimeout(function(){
         '<td class="mono">' + stamp(i.started_at) + '</td>' +
         '<td>' + endTxt + '</td>' +
         '<td class="dur">' + fmtDur(i.duration_s) +
-          (i.open ? ' <span class="muted">(لحد دلوقتي)</span>' : '') +
+          (i.open ? ' <span class="muted">' + esc(L("(لحد دلوقتي)", "(so far)")) + '</span>' : '') +
           (i.closed_reason ? ' <span class="muted">· ' + esc(i.closed_reason) + '</span>' : '') +
         '</td>' +
       '</tr>';
