@@ -1391,12 +1391,12 @@ setTimeout(function(){
         <button class="tab active" data-tab="home" type="button"><span class="ticon"><svg class="nic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7.5 8 3l5 4.5V13a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/></svg></span><span class="tlabel">الرئيسية</span></button>
         <button class="tab" data-tab="devices" data-sub="devices" type="button"><span class="ticon"><svg class="nic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 3.5h11v7h-11zM6 13h4M8 10.5V13"/></svg></span><span class="tlabel">الشبكة</span><b class="tcnt hidden" id="hostBadge"></b></button>
         <div class="subnav hidden" data-sub="devices">
-          <button class="setrow" type="button" id="addDeviceBtn"><span class="sicon">＋</span><span class="sname">إضافة جهاز</span></button>
-          <button class="setrow" type="button" id="discNavBtn" title="اكتشاف الأجهزة على الشبكة"><span class="sicon"><svg class="nic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 2.6a4.4 4.4 0 1 0 0 8.8 4.4 4.4 0 0 0 0-8.8zM10.3 10.3 14 14"/></svg></span><span class="sname">اكتشاف الأجهزة</span></button>
+          <button class="setrow" type="button" id="addDeviceBtn" data-perm="write:devices:add"><span class="sicon">＋</span><span class="sname">إضافة جهاز</span></button>
+          <button class="setrow" type="button" id="discNavBtn" data-perm="write:devices:discover" title="اكتشاف الأجهزة على الشبكة"><span class="sicon"><svg class="nic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 2.6a4.4 4.4 0 1 0 0 8.8 4.4 4.4 0 0 0 0-8.8zM10.3 10.3 14 14"/></svg></span><span class="sname">اكتشاف الأجهزة</span></button>
         </div>
         <button class="tab" data-tab="lines" data-sub="lines" type="button"><span class="ticon"><svg class="nic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11zM2.5 8h11M8 2.5c2 1.7 2 9.3 0 11M8 2.5c-2 1.7-2 9.3 0 11"/></svg></span><span class="tlabel" id="linesTabLabel" data-nt="1">خطوط الإنترنت</span><b class="tcnt hidden" id="wanBadge"></b></button>
         <div class="subnav hidden" data-sub="lines">
-          <button class="setrow" type="button" id="wanAddBtn"><span class="sicon">＋</span><span class="sname">إضافة خط</span></button>
+          <button class="setrow" type="button" id="wanAddBtn" data-perm="write:lines:add"><span class="sicon">＋</span><span class="sname">إضافة خط</span></button>
         </div>
         <button class="tab" data-tab="log" data-sub="log" type="button"><span class="ticon"><svg class="nic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 2.5h5l3 3v8H4zM9 2.5v3h3"/></svg></span><span class="tlabel">السجل</span><b class="tcnt hidden" id="logBadge"></b></button>
         <div class="subnav hidden" data-sub="log">
@@ -2791,7 +2791,7 @@ setTimeout(function(){
 
   // كل قسم بيرسم لوحده: لو وقع بيكتب الخطأ في مكانه بدل ما الصفحة كلها تفضل فاضية
   function guard(name, box, fn){
-    try{ fn(); return true; }
+    try{ fn(); applyPermGates(); return true; }
     catch(err){
       var el = (typeof box === "string") ? $(box) : box;
       var msg = name + " — " + ((err && err.message) ? err.message : String(err));
@@ -3870,8 +3870,8 @@ setTimeout(function(){
       '<div class="wan-rows">' + rows.join("") + '</div>' +
       staleNote + pollErr +
       '<div class="card-foot">' +
-        '<button class="btn ghost small" data-act="wedit" type="button">' + esc(T("k59")) + '</button>' +
-        '<button class="icon danger" data-act="wdel" title="' + esc(T("k60")) + '" type="button"><svg class="gic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg></button>' +
+        '<button class="btn ghost small" data-act="wedit" data-perm="write:lines:add" type="button">' + esc(T("k59")) + '</button>' +
+        '<button class="icon danger" data-act="wdel" data-perm="write:lines:add" title="' + esc(T("k60")) + '" type="button"><svg class="gic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg></button>' +
       '</div>' +
     '</article>';
   }
@@ -4183,6 +4183,24 @@ setTimeout(function(){
   }
   function canItem(section, item){ return permLevel(section, item) !== "none"; }
   function canWrite(section, item){ return permLevel(section, item) === "write"; }
+  // v1.9.2: بند «عملية» — التكت معناه كتابة، ومفيش مستوى قراءة ليه أصلاً.
+  var PERM_ACTIONS = {"devices.add":1,"devices.discover":1,"lines.add":1,"lines.diag":1,
+    "settings.backup.manual":1,"settings.backup.auto":1,"settings.backup.restore":1,
+    "settings.backup.factory":1,"settings.users.manage":1};
+  // v1.9.2: بوابة واحدة لكل عناصر الكتابة. العنصر اللي المستخدم مش مسموح له بيتشال
+  // من الـDOM خالص (مش مخفي ومش معطّل) — والقاعدة: data-perm="write:lines:add".
+  function applyPermGates(root){
+    var scope = root || document;
+    var nodes = scope.querySelectorAll("[data-perm]");
+    for(var i = nodes.length - 1; i >= 0; i--){
+      var el = nodes[i];
+      var parts = String(el.getAttribute("data-perm") || "").split(":");
+      var want = parts[0] === "read" ? "read" : "write";
+      var ok = want === "read" ? canItem(parts[1], parts[2] || null)
+                               : canWrite(parts[1], parts[2] || null);
+      if(!ok && el.parentNode) el.parentNode.removeChild(el);
+    }
+  }
   function canEdit(){ return canWrite("devices", "add"); }
   function canSensitive(){ return canWrite("settings", "users.manage"); }
   function canManageUsers(){ return canWrite("settings", "users.manage"); }
@@ -5918,6 +5936,11 @@ setTimeout(function(){
     lvlLine.className = "u-lvl-line";
     lvlLine.appendChild(sel);
     head.appendChild(lvlLine);
+    if(PERM_ACTIONS[key]){
+      // v1.9.2: بند عملية — مفيش «قراءة فقط»؛ التكت = كتابة
+      tick.checked = perms[key] === "write";
+      lvlLine.classList.add("hidden");
+    }
     tick.addEventListener("change", function(){ sel.disabled = !tick.checked; });
     return line;
   }
@@ -6010,6 +6033,7 @@ setTimeout(function(){
     });
     Array.prototype.forEach.call(box.querySelectorAll(".uItemTick"), function(tick){
       var key = tick.getAttribute("data-key");
+      if(PERM_ACTIONS[key]){ perms[key] = tick.checked ? "write" : "none"; return; }
       var sel = box.querySelector('.uItemLevel[data-key="' + key + '"]');
       perms[key] = tick.checked ? (sel && sel.value === "write" ? "write" : "read") : "none";
     });
@@ -8749,7 +8773,8 @@ setTimeout(function(){
     });
   })();
   load();
-  setInterval(load, REFRESH_MS);
+  setTimeout(applyPermGates, 1500);
+  setInterval(function(){ load(); applyPermGates(); }, REFRESH_MS);
 })();
 </script>
 </body>
