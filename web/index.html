@@ -2302,15 +2302,15 @@ setTimeout(function(){
 <!-- v1.7.2: استرجاع إعدادات المصنع — ليستة اللي هيتمسح، والتأكيد المكتوب لما تكون كلها -->
 <div class="overlay hidden" id="facModal">
   <div class="modal">
-    <h2>⚠️ استرجاع إعدادات المصنع</h2>
-    <p class="hint">علّم على اللي عايز يمسحه. الباسورد مش بيتلمس، ولوحة التحكم تفضل محمية زي ما هي.</p>
+    <h2>⚠️ تفريغ البيانات</h2>
+    <p class="hint">علّم على اللي عايز تفرّغه. الباسورد مش بيتلمس، ولوحة التحكم تفضل محمية زي ما هي.</p>
     <div class="fac-tools">
       <button class="btn small" type="button" id="facPickAll">حدد الكل</button>
       <button class="btn small" type="button" id="facPickNone">ألغِ الكل</button>
     </div>
     <div class="wipe-list" id="facTree"></div>
     <div class="field">
-      <label class="switch"><input type="checkbox" id="facBackup" checked><span>خد نسخة احتياطية قبل المسح</span></label>
+      <label class="switch"><input type="checkbox" id="facBackup" checked><span>خد نسخة احتياطية قبل التفريغ</span></label>
       <div class="help" id="facBackupHelp"></div>
     </div>
     <div class="field hidden" id="facTypeBox">
@@ -2319,7 +2319,7 @@ setTimeout(function(){
     </div>
     <div class="formerr hidden" id="facErr"></div>
     <div class="modal-foot">
-      <button class="btn wipe" type="button" id="facGo" disabled>امسح اللي مختار</button>
+      <button class="btn wipe" type="button" id="facGo" disabled>نفّذ</button>
       <button class="btn" type="button" id="facCancel">إلغاء</button>
     </div>
   </div>
@@ -5148,7 +5148,8 @@ setTimeout(function(){
     ["lines", "fac.i.lines"],
     ["incidents", "fac.i.incidents"],
     ["line_events", "fac.i.lineEvents"],
-    ["readings", "fac.i.readings"]
+    ["readings", "fac.i.readings"],
+    ["settings", "fac.i.settings"]
   ];
   var FAC_ITEMS = FAC_TREE.map(function(it){ return "fac_" + it[0]; });
   function facRenderTree(){
@@ -5198,6 +5199,13 @@ setTimeout(function(){
       go.textContent = everything
         ? T("k245")
         : T("k246");
+    }
+    if($("fac_settings") && $("fac_settings").checked && help){
+      help.textContent = T("fac.settingsWarn");
+      help.classList.add("warn");
+      help.classList.remove("hidden");
+      if(go) go.textContent = everything ? T("k245") : T("k246");
+      return;
     }
     if(help){
       if($("facBackup").checked){

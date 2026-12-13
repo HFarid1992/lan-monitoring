@@ -34,6 +34,7 @@ import traceback
 import uuid
 import webbrowser
 import zipfile
+import zlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.error import HTTPError, URLError
 from urllib.parse import parse_qs, urlparse
@@ -6695,6 +6696,32 @@ class Store:
                 self._rollup_dirty = True
                 self.save_history()
                 self.save_rollup()
+            if "settings" in wanted:
+                # SNMP وتليجرام واللغة والقيم. الباسورد والحسابات بره التفريغ.
+                auth = self.settings.get("auth")
+                self.settings = dict(DEFAULT_SETTINGS)
+                if auth:
+                    self.settings["auth"] = auth
+                self.digest = {"last_sent": None, "attempts": 0, "attempt_date": None,
+                               "last_attempt_at": None, "last_error": None}
+                self.autobackup = {"last_run": None, "attempts": 0, "attempt_date": None,
+                                   "last_attempt_at": None, "last_error": None,
+                                   "dir": "", "created": [], "last_name": None}
+                self.tg_last = None
+                self.save_settings()
+                self.save_digest()
+                self.save_autobackup()
+        if "settings" in wanted:
+            # الشهادة بتترجع لوحدها أول تشغيل بعد التفريغ
+            try:
+                folder = os.path.join(DATA_DIR, "tls")
+                for name in os.listdir(folder):
+                    try:
+                        os.remove(os.path.join(folder, name))
+                    except OSError:
+                        pass
+            except OSError:
+                pass
         return [name for name in FACTORY_ITEMS if name in wanted]
 
     def set_user_name(self, name):
@@ -10582,7 +10609,12 @@ def backup_build(include_telegram, include_snmp):
         data = {
             "hosts": json.loads(json.dumps(STORE.hosts)),
             "settings": settings,
-            "wan": {"lines": wan.get("lines") or [], "events": wan.get("events") or []},
+            # v1.8.7: أسماء الجيت وي وسجل القراءات كمان، عشان التفريغ ما يضيّعش
+            # حاجة مالهاش نسخة (التقارير بتتبني من القراءات).
+            "wan": {"lines": wan.get("lines") or [], "events": wan.get("events") or [],
+                    "sophos": wan.get("sophos") or {}},
+            "history": json.loads(json.dumps(STORE.history or {})),
+            "rollup": json.loads(json.dumps(STORE.rollup or {})),
             "incidents": json.loads(json.dumps(STORE.incidents)),
             # v1.8.0: الحسابات بقت في users.json، فمن غيرها النسخة بترجع البرنامج
             # من غير أي حساب. الباسورد نفسه لسه مشفّر جوه الحساب.
@@ -10950,6 +10982,15 @@ def factory_backup_write():
     while os.path.exists(path):
         path = os.path.join(folder, "LanMonitoring-before-factory-reset-%s-%d.json" % (stamp, spare))
         spare += 1
+    # v1.8.7: سجل القراءات بيكبّر النسخة، فبنضغطها لو عدّت حد معيّن
+    if len(blob) > 2 * 1024 * 1024:
+        try:
+            packed = zlib.compress(blob, 6)
+            if len(packed) < len(blob):
+                path = path[:-5] + ".json.gz"
+                blob = packed
+        except Exception:
+            pass
     with open(path, "wb") as handle:
         handle.write(blob)
     # v1.8.6: «السجلات» بتمسح سجل النشاط وسجل البرنامج، فلازم يكونوا في النسخة
@@ -10975,11 +11016,9 @@ def factory_backup_write():
     return path
 
 
-FACTORY_SCOPES = ("devices", "lines", "logs", "settings")
-
 # v1.8.7: خمسة بنود بس، بالأسماء اللي المستخدم حددها. الإعدادات والحسابات
 # بره المسح خالص.
-FACTORY_SCOPES = ("devices", "lines", "incidents", "line_events", "readings")
+FACTORY_SCOPES = ("devices", "lines", "incidents", "line_events", "readings", "settings")
 FACTORY_ITEMS = FACTORY_SCOPES
 
 

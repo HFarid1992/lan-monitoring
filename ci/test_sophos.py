@@ -353,8 +353,16 @@ store.hosts = [{"id": "h1", "name": "Host"}]
 store.incidents = [{"id": "i1"}]
 store.history = {"h1": [{"at": 1}]}
 store.rollup = {"h1": [{"at": 1}]}
-check(app.FACTORY_ITEMS == ("devices", "lines", "incidents", "line_events", "readings"),
-      "the wipe tree is the five items the user named (%s)" % (app.FACTORY_ITEMS,))
+check(app.FACTORY_ITEMS == ("devices", "lines", "incidents", "line_events", "readings", "settings"),
+      "the wipe tree is the five items plus the optional settings (%s)" % (app.FACTORY_ITEMS,))
+store.settings = dict(app.DEFAULT_SETTINGS)
+store.settings.update({"snmp_host": "192.0.2.1", "tg_token": "t", "lang": "en"})
+store.users = [{"username": "admin", "hash": "h", "sensitive": True, "edit": True}]
+store.wipe(["settings"])
+check(store.settings.get("snmp_host") == "" and store.settings.get("tg_token") == "",
+      "wiping the settings clears SNMP and Telegram")
+check(store.settings.get("lang") == app.DEFAULT_SETTINGS["lang"], "and the language goes back to the default")
+check(len(store.users) == 1, "the accounts survive the settings wipe")
 store.wipe(["lines"])
 check(store.wan["lines"] == [] and store.wan["sophos"] == {},
       "wiping the lines also drops the captured gateway names")
@@ -372,7 +380,7 @@ check(store.incidents, "and leaves the incidents")
 store.hosts = [{"id": "h1"}]
 store.wipe(["devices"])
 check(store.hosts == [], "wiping the devices empties the device list")
-check(not app.factory_items_wanted(["settings"]), "settings are not a wipe item any more")
+check(app.factory_items_wanted(["settings"]) == ["settings"], "the settings item is optional and real")
 check(not app.factory_items_wanted(["activity", "program_log"]),
       "the activity and program logs are not wipe items any more")
 
