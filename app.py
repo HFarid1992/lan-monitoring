@@ -171,7 +171,7 @@ def _peek_setting(key, default=None):
         pass
     return default
 
-APP_VERSION = "1.9.8"
+APP_VERSION = "1.9.9"
 
 # --------------------------------------------------------------------------
 # الترجمة — عربي (افتراضي) وإنجليزي
@@ -11054,15 +11054,20 @@ def stopped_on_purpose():
 
 
 def service_watchdog():
-    """v1.9.7: مهمة ويندوز كل 5 دقايق — تقوم الخدمة لو وقعت من غير وقفة نظام.
+    """v1.9.9: مهمة ويندوز كل 5 دقايق — تقوم الخدمة لو وقعت من غير وقفة نظام.
 
-    شغالة: مفيش أي كتابة. متوقفة بشكل مقصود: مفيش أي كتابة. وقعت: بتقومها
-    وبتكتب سطر واحد في سجل النشاط.
+    v1.9.8 كانت بتسأل على مفتاح "running" مش موجود في service_status، فالشرط
+    ما كانش بيوقفها أبدًا: كل 5 دقايق بتحاول sc start والخدمة شغالة، تاخد
+    1056، وتكتبها «فشل». دلوقتي الحالة بتتقرا من state_code: شغالة أو في نص
+    قيام/وقفة = مفيش محاولة ومفيش سطر. و1056 نفسها نجاح مش فشل، لأنها معناها
+    إن حد قام الخدمة بين القراءة والمحاولة.
     """
     if os.name != "nt":
         return 0
     info = service_status()
-    if not info.get("installed") or info.get("running"):
+    if not info.get("installed"):
+        return 0
+    if int(info.get("state_code") or 0) != SERVICE_STOPPED:
         return 0
     if stopped_on_purpose():
         return 0
@@ -11073,6 +11078,10 @@ def service_watchdog():
         detail = ((proc.stdout or b"") + (proc.stderr or b"")).decode("utf-8", "replace")[:200]
     except Exception as exc:
         detail = str(exc)
+    if rc == ERROR_SERVICE_ALREADY_RUNNING:
+        # الخدمة قامت بين ما قرينا حالتها وما حاولنا: مفيش سطر، ومفيش فشل.
+        app_log("service", "watchdog: the service was already running (1056), nothing logged")
+        return 0
     ok = rc == 0
     ar = (t("الخدمة كانت واقفة من غير وقفة نظام — المراقب شغّلها")
           if ok else t("المراقب حاول يشغّل الخدمة وفشل (كود %s): %s") % (rc, detail))

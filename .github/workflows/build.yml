@@ -69,6 +69,8 @@ jobs:
         run: python ci/test_users.py
       - name: Activity log details in both languages
         run: python ci/test_activity.py
+      - name: The service watchdog (quiet on a healthy service, 1056 is success)
+        run: python ci/test_watchdog.py
       - name: The log pages, the whole program log, and the one-time clear
         run: python ci/test_logs.py
       - name: Sophos gateway state per line, captured names, and the lines clear
