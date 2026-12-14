@@ -316,7 +316,7 @@ check(bool(_ev) and _ev[0].get("cause_kind") == "upstream",
 check(bool(_ev) and _ev[0].get("public_ip") == "203.0.113.9",
       "the public address read from the interface rides along (%s)" % (_ev and _ev[0].get("public_ip")))
 _text = app.build_wan_text(_ev)
-check("من مزود الإنترنت" in _text or "provider" in _text,
+check("مزود الإنترنت" in _text or "provider" in _text,
       "the message names the provider side (%r)" % _text)
 check("203.0.113.9" in _text, "the public address is in the message (%r)" % _text)
 
@@ -517,8 +517,8 @@ app.check_ping = _real_ping
 router_text = app.build_wan_text([{"type": "wan_router_down", "line": "Port2",
                                    "target": "192.0.2.1", "at": 1000.0}])
 check(("الراوتر" in router_text or "router" in router_text.lower())
-      and ("واقع" in router_text or "down" in router_text.lower()),
-      "the router alert is titled as a router alert (%r)" % router_text)
+      and ("مشكلة بالشبكة الداخلية" in router_text or "local network" in router_text.lower()),
+      "the router alert is titled as a router alert and gives the local reason (%r)" % router_text)
 
 # الحالة اللي وصلت قبل تشغيل البرنامج بتتعرض «آخر حالة معروفة» مش حالة حالية
 probe["net_status"] = "down"

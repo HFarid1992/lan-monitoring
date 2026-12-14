@@ -642,25 +642,16 @@ _I18N_EN = {
     'اسم الخط: %s': 'Line name: %s',
     'هدف الـping اتغيّر من %s لجيت وي البورت: %s': 'The ping target moved from %s to the port gateway: %s',
     '🔴 الراوتر مش بيرد على الخط': '🔴 The router is not answering on the line',
-    '🔴 الراوتر واقع — داخليا': '🔴 The router is down - local',
-    '🔴 الإنترنت واقعة — %s': '🔴 Internet is down - %s',
-    'محلي': 'local',
-    'من مزود الإنترنت': 'from the internet provider',
-    'مش قادر أحدد': 'cannot tell',
-    'الراوتر مش بيرد على البينج': 'the router is not answering the ping',
-    'لينك الواجهة واقع': 'the interface link is down',
-    'الراوتر بيرد والإنترنت مش واصلة من الفايروول': 'the router answers and the internet is not reaching the firewall',
-    'الإشارات مش متفقة (اللينك واقع والبينج بيرد في نفس الوقت)': 'the signals disagree (the link is down and the ping answers at the same time)',
-    'مفيش بينج متظبط للراوتر': 'no router ping is set for the line',
-    'آخر بينج للراوتر أقدم من دقيقة': 'the last router ping is older than a minute',
-    'مفيش قراءة بينج للراوتر': 'there is no router ping reading',
-    'مفيش قراءة حديثة': 'there is no recent reading',
-    '\nالآي بي العام: %s': '\nPublic IP: %s',
+    '🔴 تنبيه: الراوتر لا يستجيب للبينج': '🔴 Alert: the router is not answering the ping',
+    '🔴 تنبيه: انقطاع الإنترنت': '🔴 Alert: internet outage',
     '\n\nالخط: %s\nالواجهة: %s': '\n\nLine: %s\nInterface: %s',
-    '\nوقت الوقوع: %s\nالسبب: %s': '\nDown at: %s\nReason: %s',
-    '\n\nالخط: %s\nالواجهة: %s\nعنوان الراوتر: %s': '\n\nLine: %s\nInterface: %s\nRouter address: %s',
-    '\nوقت الوقوع: %s\nالسبب: الراوتر مش بيرد على البينج': '\nDown at: %s\nReason: the router is not answering the ping',
-    '\n\nالخط: %s\nالواجهة: %s\nعنوان الراوتر: %s\nوقت الوقوع: %s\nالسبب: الراوتر مش بيرد على البينج': '\n\nLine: %s\nInterface: %s\nRouter address: %s\nDown at: %s\nReason: the router is not answering the ping',
+    '\nالآي بي العام: %s': '\nPublic IP: %s',
+    '\nوقت الانقطاع: %s\nالسبب: %s': '\nDown at: %s\nReason: %s',
+    '\n\nالخط: %s\nالواجهة: %s\nعنوان الراوتر: %s\nوقت الانقطاع: %s\nالسبب: احتمال حدوث مشكلة بالشبكة الداخلية':
+        '\n\nLine: %s\nInterface: %s\nRouter address: %s\nDown at: %s\nReason: likely a problem on the local network',
+    'احتمال حدوث مشكلة بالشبكة الداخلية': 'likely a problem on the local network',
+    'احتمال حدوث مشكلة من مزود الإنترنت': 'likely a problem from the internet provider',
+    'مش قادر أحدد مصدر المشكلة': 'cannot tell where the problem is',
     '🟢 الراوتر رد تاني على الخط': '🟢 The router is answering again',
     '\n\nالخط: %s\nعنوان الراوتر: %s\nالوقت: %s\n\nدي معلومة عن الراوتر نفسه — مش دليل على إن الإنترنت شغال أو واقع.':
         '\n\nThe line: %s\nRouter address: %s\nTime: %s\n\nThis is about the router itself - it is not proof that the internet is up or down.',
@@ -9368,12 +9359,20 @@ def build_wan_text(events):
             )
             continue
         # v1.9.16: رسالة وقوع الراوتر بالشكل اللي المستخدم وافق عليه
-        body = t("\n\nالخط: %s\nالواجهة: %s\nعنوان الراوتر: %s") % (
-            ev.get("line"), ev.get("iface") or "—", ev.get("target") or "—")
-        if ev.get("public_ip"):
-            body += t("\nالآي بي العام: %s") % ev.get("public_ip")
-        body += t("\nوقت الوقوع: %s\nالسبب: الراوتر مش بيرد على البينج") % local_str(ev.get("at"))
-        parts.append(t("🔴 الراوتر واقع — داخليا") + body)
+        parts.append(
+            t("🔴 تنبيه: الراوتر لا يستجيب للبينج") + t("\n\n"
+            "الخط: %s\n"
+            "الواجهة: %s\n"
+            "عنوان الراوتر: %s\n"
+            "وقت الانقطاع: %s\n"
+            "السبب: احتمال حدوث مشكلة بالشبكة الداخلية")
+            % (
+                ev.get("line"),
+                ev.get("iface") or "—",
+                ev.get("target") or "—",
+                local_str(ev.get("at")),
+            )
+        )
     for ev in downs:
         if ev.get("cause") != "internet":
             title = t("🔴 لينك الواجهة واقع")
@@ -9396,39 +9395,19 @@ def build_wan_text(events):
                 message += t("\nرسالة الفايروول: %s") % ev.get("text")
             parts.append(message)
             continue
-        # v1.9.16: وقوع الإنترنت — التصنيف في العنوان والسبب في سطر تحته
+        # v1.9.16: وقوع الإنترنت — السبب بيحمل المعنى، مفيش تصنيف في العنوان
         kind = str(ev.get("cause_kind") or "unknown")
         if kind in ("local_router", "local_link"):
-            kind_label = t("محلي")
+            reason = t("احتمال حدوث مشكلة بالشبكة الداخلية")
         elif kind == "upstream":
-            kind_label = t("من مزود الإنترنت")
+            reason = t("احتمال حدوث مشكلة من مزود الإنترنت")
         else:
-            kind_label = t("مش قادر أحدد")
-        note = str(ev.get("cause_note") or "")
-        if kind == "local_router":
-            reason = t("الراوتر مش بيرد على البينج")
-        elif kind == "local_link":
-            reason = t("لينك الواجهة واقع")
-        elif kind == "upstream":
-            reason = t("الراوتر بيرد والإنترنت مش واصلة من الفايروول")
-        elif note == "signals":
-            reason = t("الإشارات مش متفقة (اللينك واقع والبينج بيرد في نفس الوقت)")
-        elif note == "no_ping_target":
-            reason = t("مفيش بينج متظبط للراوتر")
-        elif note == "stale_ping":
-            reason = t("آخر بينج للراوتر أقدم من دقيقة")
-        elif note == "no_ping":
-            reason = t("مفيش قراءة بينج للراوتر")
-        else:
-            reason = t("مفيش قراءة حديثة")
-        message = (
-            t("🔴 الإنترنت واقعة — %s") % kind_label
-        )
+            reason = t("مش قادر أحدد مصدر المشكلة")
         body = t("\n\nالخط: %s\nالواجهة: %s") % (ev.get("line"), ev.get("iface") or "—")
         if ev.get("public_ip"):
             body += t("\nالآي بي العام: %s") % ev.get("public_ip")
-        body += t("\nوقت الوقوع: %s\nالسبب: %s") % (local_str(ev.get("at")), reason)
-        parts.append(message + body)
+        body += t("\nوقت الانقطاع: %s\nالسبب: %s") % (local_str(ev.get("at")), reason)
+        parts.append(t("🔴 تنبيه: انقطاع الإنترنت") + body)
     for ev in ups:
         title = t("🟢 رجع الإنترنت على الخط") if ev.get("cause") == "internet" else t("🟢 رجع لينك الواجهة")
         parts.append(
