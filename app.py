@@ -9449,12 +9449,12 @@ def build_wan_text(events):
         )
         parts.append(t("🟢 تنبيه: رجوع الإنترنت") + body)
     for ev in shifts:
-        # v1.9.19: البورت الأول، وبعده شرطة عادية، وبعدها اسم الجيت وي.
+        # v1.9.19: اسم الجيت وي الأول، وبعده شرطة عادية، وبعدها البورت.
         # الاسم مش متاح غير لما رسالة جيت وي تكون وصلت للخط، وإلا البورت لوحده.
-        def _port_gw(port, gw, fallback=""):
+        def _gw_port(gw, port, fallback=""):
             label = str(port or "").strip() or str(fallback or "").strip() or "—"
             name = str(gw or "").strip()
-            return "%s - %s" % (label, name) if name else label
+            return "%s - %s" % (name, label) if name else label
         parts.append(
             t("🔁 الترافيك اتحول بين الخطوط\n\n"
             "بقى شايل الترافيك: %s\n"
@@ -9463,8 +9463,8 @@ def build_wan_text(events):
             "الوقت: %s\n"
             "المصدر: عدادات الواجهات (SNMP) - مش رسالة من السوفوس")
             % (
-                _port_gw(ev.get("line_port"), ev.get("line_gw"), ev.get("line")),
-                _port_gw(ev.get("from_port"), ev.get("from_gw"), ev.get("from_line")),
+                _gw_port(ev.get("line_gw"), ev.get("line_port"), ev.get("line")),
+                _gw_port(ev.get("from_gw"), ev.get("from_port"), ev.get("from_line")),
                 ev.get("to_share") if ev.get("to_share") is not None else "—",
                 local_str(ev.get("at")),
             )

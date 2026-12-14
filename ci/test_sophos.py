@@ -381,9 +381,9 @@ _shift = {"type": "wan_failover", "line": "WAN2", "line_port": "Port4.4",
           "line_gw": "VDSL We VAS HQ", "from_line": "WAN1", "from_port": "Port3",
           "from_gw": "Router Etisalat 5G", "to_share": 70.0, "at": 1000.0}
 _shift_text = app.build_wan_text([_shift])
-check("Port4.4 - VDSL We VAS HQ" in _shift_text,
-      "the shift alert shows the port then the gateway name (%r)" % _shift_text)
-check("Port3 - Router Etisalat 5G" in _shift_text,
+check("VDSL We VAS HQ - Port4.4" in _shift_text,
+      "the shift alert shows the gateway name then the port (%r)" % _shift_text)
+check("Router Etisalat 5G - Port3" in _shift_text,
       "and the same for the line it came from (%r)" % _shift_text)
 check("(SNMP) - " in _shift_text and "\u2014" not in _shift_text,
       "the source line uses a plain hyphen, not a long dash (%r)" % _shift_text)
