@@ -337,7 +337,7 @@ var LM_AR_EN = {
   "الأرقام مش محدّثة:": "The numbers are not fresh:",
   "جيت وي مش مربوط بخط": "Gateway is not linked to a line",
   "السوفوس بعت رسالة باسم «%s»، ومفيش خط في البرنامج فيه الاسم ده. لو ده خط عندك، اكتب الاسم زي ما هو في خانة «كلمات من رسائل Sophos» في الخط.": "The firewall sent a message for «%s», and no line in the program carries that name. If this is one of your lines, type the name exactly as it is in the line's Sophos message words field.",
-  "الإصدار 1.9.9": "Version 1.9.9",
+  "الإصدار 1.9.10": "Version 1.9.10",
   "إيقاف مراقبة خط: %s": "monitoring paused for line: %s",
   "جيت وي البورت — لو مش معروف يفضل لسه": "port gateway - stays not yet if unknown",
   "بيتقري من السوفوس — لو مش معروف يفضل لسه": "read from the firewall - stays not yet if unknown",
