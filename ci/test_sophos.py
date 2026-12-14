@@ -507,8 +507,9 @@ check(("مدة الانقطاع: 39" in _up_text) or ("Downtime: 39" in _up_text
       "the router recovery text states the downtime (%r)" % _up_text)
 _no_dur = app.build_wan_text([{"type": "wan_router_up", "line": "Port2",
                                "target": "192.0.2.1", "at": 1000.0}])
-check("مدة الانقطاع" not in _no_dur and "Downtime" not in _no_dur,
-      "an unknown downtime adds no duration line instead of 0 seconds (%r)" % _no_dur)
+check(("مش معروف" in _no_dur or "Unknown" in _no_dur)
+      and "0 ثانية" not in _no_dur and "0 sec" not in _no_dur,
+      "an unknown downtime says unknown instead of 0 seconds (%r)" % _no_dur)
 check(probe.get("router_down_at") is None,
       "the stored down moment is cleared once the router answers again (%s)"
       % probe.get("router_down_at"))

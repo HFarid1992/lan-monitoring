@@ -171,7 +171,7 @@ def _peek_setting(key, default=None):
         pass
     return default
 
-APP_VERSION = "1.9.17"
+APP_VERSION = "1.9.18"
 
 # --------------------------------------------------------------------------
 # الترجمة — عربي (افتراضي) وإنجليزي
@@ -644,6 +644,10 @@ _I18N_EN = {
     '🔴 الراوتر مش بيرد على الخط': '🔴 The router is not answering on the line',
     '🔴 تنبيه: الراوتر لا يستجيب للبينج الداخلى': '🔴 Alert: the local router is not answering the ping',
     '🔴 تنبيه: انقطاع الإنترنت': '🔴 Alert: internet outage',
+    '🟢 تنبيه: رجوع الإنترنت': '🟢 Alert: internet is back',
+    '🟢 تنبيه: الراوتر استجاب للبينج الداخلى': '🟢 Alert: the local router is answering the ping again',
+    '\nوقت الرجوع: %s\nمدة الانقطاع: %s': '\nBack at: %s\nDowntime: %s',
+    '\n\nالخط: %s\nالواجهة: %s\nالآي بي الداخلى: %s\nوقت الرجوع: %s\nمدة الانقطاع: %s': '\n\nLine: %s\nInterface: %s\nLocal IP: %s\nBack at: %s\nDowntime: %s',
     '\n\nالخط: %s\nالواجهة: %s': '\n\nLine: %s\nInterface: %s',
     '\nالآي بي العام: %s': '\nPublic IP: %s',
     '\nوقت الانقطاع: %s': '\nDown at: %s',
@@ -7228,6 +7232,7 @@ class Store:
                         "at": now,
                         "cause": "internet",
                         "duration_s": outage,
+                        "public_ip": self._wan_public_ip(target),
                         "source": "syslog",
                         "text": text_short,
                     })
@@ -9331,33 +9336,25 @@ def build_wan_text(events):
     errors = [ev for ev in events if ev.get("type") == "wan_error"]
     shifts = [ev for ev in events if ev.get("type") == "wan_failover"]
     routers = [ev for ev in events if ev.get("type") in ("wan_router_down", "wan_router_up")]
-    # v1.9.13: تنبيه رجوع الراوتر بيقول الخط كان واقف قد إيه، والرقم جاي من
-    # وقت وقوعه المسجّل — لو الوقت مش معروف مفيش سطر مدة خالص، مش «0 ثانية».
-    router_body = t("\n\n"
-        "الخط: %s\n"
-        "عنوان الراوتر: %s\n"
-        "الوقت: %s\n\n"
-        "دي معلومة عن الراوتر نفسه — مش دليل على إن الإنترنت شغال أو واقع.")
-    router_body_dur = t("\n\n"
-        "الخط: %s\n"
-        "عنوان الراوتر: %s\n"
-        "الوقت: %s\n"
-        "مدة الانقطاع: %s\n\n"
-        "دي معلومة عن الراوتر نفسه — مش دليل على إن الإنترنت شغال أو واقع.")
     for ev in routers:
         is_up = ev.get("type") == "wan_router_up"
         down_for = ev.get("duration_s")
-        if is_up and down_for is not None:
-            parts.append(
-                t("🟢 الراوتر رد تاني على الخط")
-                + router_body_dur % (ev.get("line"), ev.get("target") or "—",
-                                     local_str(ev.get("at")), human_duration(down_for))
-            )
-            continue
         if is_up:
+            # v1.9.18: رجوع الراوتر بنفس تنسيق الوقوع
             parts.append(
-                t("🟢 الراوتر رد تاني على الخط") + router_body
-                % (ev.get("line"), ev.get("target") or "—", local_str(ev.get("at")))
+                t("🟢 تنبيه: الراوتر استجاب للبينج الداخلى") + t("\n\n"
+                "الخط: %s\n"
+                "الواجهة: %s\n"
+                "الآي بي الداخلى: %s\n"
+                "وقت الرجوع: %s\n"
+                "مدة الانقطاع: %s")
+                % (
+                    ev.get("line"),
+                    ev.get("iface") or "—",
+                    ev.get("target") or "—",
+                    local_str(ev.get("at")),
+                    human_duration(down_for) if down_for is not None else t("مش معروف"),
+                )
             )
             continue
         # v1.9.17: رسالة وقوع الراوتر بالشكل النهائي — من غير سطر سبب
@@ -9406,22 +9403,32 @@ def build_wan_text(events):
             body += t("\nرسالة الفايروول: %s") % ev.get("text")
         parts.append(t("🔴 تنبيه: انقطاع الإنترنت") + body)
     for ev in ups:
-        title = t("🟢 رجع الإنترنت على الخط") if ev.get("cause") == "internet" else t("🟢 رجع لينك الواجهة")
-        parts.append(
-            title + t("\n\n"
-            "الخط: %s\n"
-            "الواجهة: %s\n"
-            "وقت الرجوع: %s\n"
-            "مدة الانقطاع: %s")
-            % (
-                ev.get("line"),
-                ev.get("iface") or "—",
-                local_str(ev.get("at")),
-                # v1.9.13: مدة مش معروفة تتكتب «مش معروف»، مش «0 ثانية»
-                human_duration(ev.get("duration_s")) if ev.get("duration_s") is not None
-                else t("مش معروف"),
+        if ev.get("cause") != "internet":
+            parts.append(
+                t("🟢 رجع لينك الواجهة") + t("\n\n"
+                "الخط: %s\n"
+                "الواجهة: %s\n"
+                "وقت الرجوع: %s\n"
+                "مدة الانقطاع: %s")
+                % (
+                    ev.get("line"),
+                    ev.get("iface") or "—",
+                    local_str(ev.get("at")),
+                    human_duration(ev.get("duration_s")) if ev.get("duration_s") is not None
+                    else t("مش معروف"),
+                )
             )
+            continue
+        # v1.9.18: رجوع الإنترنت بنفس تنسيق الوقوع
+        body = t("\n\nالخط: %s\nالواجهة: %s") % (ev.get("line"), ev.get("iface") or "—")
+        if ev.get("public_ip"):
+            body += t("\nالآي بي العام: %s") % ev.get("public_ip")
+        body += t("\nوقت الرجوع: %s\nمدة الانقطاع: %s") % (
+            local_str(ev.get("at")),
+            human_duration(ev.get("duration_s")) if ev.get("duration_s") is not None
+            else t("مش معروف"),
         )
+        parts.append(t("🟢 تنبيه: رجوع الإنترنت") + body)
     for ev in shifts:
         parts.append(
             t("🔁 الترافيك اتحول بين الخطوط\n\n"
