@@ -636,7 +636,7 @@ _I18N_EN = {
     '✅ %d أجهزة رجعت تشتغل': '✅ %d devices are back up',
     '✅ تجربة من Lan Monitoring\nالتنبيهات على تليجرام شغالة تمام.\nالوقت: %s': '✅ Test from Lan Monitoring\nTelegram alerts are working.\nTime: %s',
     '✅ رجع اشتغل\n\nالجهاز: %s\nالعنوان: %s (%s)\nوقت الرجوع: %s\nمدة الانقطاع: %s': '✅ Back up\n\nDevice: %s\nAddress: %s (%s)\nBack at: %s\nDowntime: %s',
-    '🔁 الترافيك اتحول بين الخطوط\n\nبقى شايل الترافيك: %s\nكان قبلها: %s\nنصيب الخط الجديد من الترافيك: %s%%\nالوقت: %s\nالمصدر: عدادات الواجهات (SNMP) - مش رسالة من السوفوس': '🔁 Traffic moved between the lines\n\nNow carrying the traffic: %s\nWas before: %s\nNew line share: %s%%\nTime: %s\nSource: interface counters (SNMP) - not a message from Sophos',
+    '🔁 الترافيك اتحول بين الخطوط\n\nبقى شايل الترافيك:\n%s\nكان قبلها:\n%s\nنصيب الخط الجديد من الترافيك: %s%%\nالوقت: %s\nالمصدر: عدادات الواجهات (SNMP) - مش رسالة من السوفوس': '🔁 Traffic moved between the lines\n\nNow carrying the traffic:\n%s\nWas before:\n%s\nNew line share: %s%%\nTime: %s\nSource: interface counters (SNMP) - not a message from Sophos',
     '🔐 Lan Monitoring — كود استرجاع الباسورد\nالكود: %s\nصالح لمدة 10 دقايق.\nلو مش انت اللي طلبته، تجاهل الرسالة.': '🔐 Lan Monitoring - password recovery code\nThe code: %s\nValid for 10 minutes.\nIf you did not request it, ignore this message.',
     '🔴 الإنترنت واقع على الخط': '🔴 Internet is down on the line',
     'اسم الخط: %s': 'Line name: %s',
@@ -9463,8 +9463,10 @@ def build_wan_text(events):
             return "%s - %s" % (name, label) if name else label
         parts.append(
             t("🔁 الترافيك اتحول بين الخطوط\n\n"
-            "بقى شايل الترافيك: %s\n"
-            "كان قبلها: %s\n"
+            "بقى شايل الترافيك:\n"
+            "%s\n"
+            "كان قبلها:\n"
+            "%s\n"
             "نصيب الخط الجديد من الترافيك: %s%%\n"
             "الوقت: %s\n"
             "المصدر: عدادات الواجهات (SNMP) - مش رسالة من السوفوس")
