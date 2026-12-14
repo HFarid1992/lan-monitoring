@@ -106,7 +106,7 @@ check("def acquire_single_instance" in app, "app.py has the single-instance guar
 check('"--install-task"' in app and '"--remove-task"' in app and '"--task-status"' in app,
       "the exe has commands to install, remove and inspect the task")
 check("if not acquire_single_instance():" in app, "the server refuses to become a second instance")
-check('APP_VERSION = "1.9.7"' in app, "app.py carries version 1.9.7")
+check('APP_VERSION = "1.9.8"' in app, "app.py carries version 1.9.8")
 # v1.7.1: the file swap helper is gone. Nothing copies the app over itself, and no
 # copy of the app is started with --apply-update.
 check("def apply_update_plan" not in app and "def start_update_applier" not in app,
@@ -146,7 +146,7 @@ check("ci/test_service.ps1" in workflow, "build.yml proves the Windows service o
 # v1.7.4: the repo readme must describe both ways in, at the current version,
 # and must not send anyone back to the old Startup-folder switch.
 md = read("README.md")
-check("1.9.7" in md, "README.md carries the current version")
+check("1.9.8" in md, "README.md carries the current version")
 check("--install-service" in md and "Normal install: the setup and the Windows service" in md,
       "README.md describes the setup and the Windows service as the normal way in")
 check("Portable copy: run it from a folder" in md,
@@ -166,7 +166,7 @@ check(not stale, "the docs never pin an old setup file name (%s)" % stale[:3])
 # v1.9.7: الدليلين بيشحنوا مع البرنامج، فلازم يحملوا نفس الإصدار اللي في
 # app.py، ويوصفوا اللي بيتسجل فعلاً (الخدمة ومهمة المراقب) من غير ما يورّطوا
 # القارئ في حاجة اتشالت (مفتاح «تشغيل مع ويندوز» أو أجهزة الأمثلة القديمة).
-check("Version 1.9.7" in guide_en and "الإصدار 1.9.7" in guide_ar,
+check("Version 1.9.8" in guide_en and "الإصدار 1.9.8" in guide_ar,
       "both guides carry the current version")
 check("--install-service" in guide_en and "--install-service" in guide_ar
       and "--remove-service" in guide_en and "--service-status" in guide_en,
@@ -179,6 +179,29 @@ check("start-with-Windows switch" not in guide_en,
       "the English guide never sends anyone to the removed switch")
 check("--install-service" in md and "--service-status" in md and "--remove-service" in md,
       "README.md lists the service commands")
+
+# v1.9.8: مفتاح مكرر في قاموس الترجمة معناه إن النص الأقدم بيكسب في صمت —
+# ده اللي خلّى «سجل القراءات» يفضل «القراءات» في صفحة إعادة الضبط.
+import collections as _collections
+def _dup_keys(path, start_pat, end_pat, key_pat):
+    lines = read(path).split("\n")
+    a = next(i for i, line in enumerate(lines) if line.startswith(start_pat))
+    b = next(i for i, line in enumerate(lines) if line.startswith(end_pat))
+    seen = _collections.Counter()
+    for line in lines[a:b]:
+        m = _re.match(key_pat, line)
+        if m:
+            seen[m.group(1)] += 1
+    return [key for key, count in seen.items() if count > 1]
+
+check(not _dup_keys("web/i18n.js", "var LM_AR_EN", "var LM_T", r'\s*"([^"]+)":\s*"'),
+      "no duplicated Arabic string in the translation map")
+check(not _dup_keys("web/i18n.js", "var LM_T", "function T(", r'\s*"([^"]+)":\s*\['),
+      "no duplicated key in the keyed translation map")
+check('"fac.i.readings": ["سجل القراءات"' in read("web/i18n.js"),
+      "the readings item carries its full name")
+check('"fac.i.readings": ["القراءات"' not in read("web/i18n.js"),
+      "the old short readings label is gone")
 
 if FAILS:
     print("\n%d check(s) failed:" % len(FAILS))

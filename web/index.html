@@ -1498,7 +1498,7 @@ setTimeout(function(){
         <nav class="snav">
           <button class="tab" id="updBtn" type="button" title="التحديث">
             <span class="ticon"><svg class="nic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v11M7.5 10.5 12 15l4.5-4.5M4 20h16"/></svg></span>
-            <span class="tlabel" id="updLabel" data-nt="1">الإصدار 1.9.7</span>
+            <span class="tlabel" id="updLabel" data-nt="1">الإصدار 1.9.8</span>
             <b class="tcnt upd-new hidden" id="updBadge" data-nt="1">1.5.6</b>
           </button>
         </nav>
@@ -1949,7 +1949,7 @@ setTimeout(function(){
 
   <footer class="foot">
     الأداة بتفحص من الجهاز اللي شغالة عليه. لو الأجهزة في شبكة الشركة، شغّلها من جهاز جوّه نفس الشبكة.<br>
-    الإصدار 1.9.7<br>
+    الإصدار 1.9.8<br>
     البيانات محفوظة في <span class="mono">hosts.json</span> وسجل الانقطاعات في <span class="mono">incidents.json</span> وخطوط الإنترنت في <span class="mono">wan.json</span> — الصفحة بتحدّث نفسها كل 5 ثواني.
   </footer>
     </main>
@@ -2050,6 +2050,10 @@ setTimeout(function(){
           <button class="setrow" type="button" data-set="monitoring">
             <span class="sicon"><svg class="nic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 3.5h11v7h-11zM6 13h4M8 10.5V13"/></svg></span><span class="sname">تنبيهات الأجهزة</span>
             <b class="sstate" data-for="monitoring" data-nt="1"></b>
+          </button>
+          <button class="setrow" type="button" data-set="net">
+            <span class="sicon"><svg class="nic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11zM2.5 8h11M8 2.5c2 1.7 2 9.3 0 11M8 2.5c-2 1.7-2 9.3 0 11"/></svg></span><span class="sname">فحص الإنترنت</span>
+            <b class="sstate" data-for="net" data-nt="1"></b>
           </button>
           <button class="setrow" type="button" data-set="telegram">
             <span class="sicon"><svg class="tgl" viewBox="0 0 24 24" fill="currentColor" fill-rule="evenodd" aria-hidden="true"><path d="M12 0C5.373 0 0 5.373 0 12s5.373 12 12 12 12-5.373 12-12S18.627 0 12 0zm5.894 8.221l-1.97 9.28c-.145.658-.537.818-1.084.508l-3-2.21-1.446 1.394c-.16.16-.295.295-.605.295l.213-3.053 5.56-5.023c.242-.213-.054-.333-.373-.121l-6.871 4.326-2.962-.924c-.643-.204-.657-.643.136-.953l11.57-4.461c.537-.194 1.006.131.832.943z"/></svg></span><span class="sname">تنبيهات تليجرام</span>
@@ -5568,15 +5572,17 @@ setTimeout(function(){
   }
   // v1.9.7: كل حاجة البرنامج بيحفظها بقت بند لوحده، في ثمان مجموعات.
   // الترتيب هنا هو ترتيب الشاشة، ومفيش بند بيتعلم لوحده.
+  // v1.9.8: نفس ترتيب القايمة الجانبية بالحرف — الشبكة، خطوط الإنترنت، السجل،
+  // النشاط، وبعدهم الإعدادات بترتيب صفوفها. «إعدادات فحص الإنترنت» آخر بند في
+  // الإعدادات لأنه الوحيد اللي مالهوش مقابل في القايمة (البوكس بتاعه لسه بيتفتح
+  // من صف «فحص الإنترنت» اللي تحت «تنبيهات الأجهزة»).
   var FAC_GROUPS = [
-    ["fac.g.net", ["devices", "lines", "lan"]],
-    ["fac.g.logs", ["incidents", "line_events", "readings", "activity", "applog"]],
-    ["fac.g.monitor", ["monitoring", "netcheck"]],
-    ["fac.g.alerts", ["alerts", "telegram", "syslog"]],
-    ["fac.g.firewall", ["snmp"]],
-    ["fac.g.look", ["appearance", "branding"]],
-    ["fac.g.backup", ["autobackup"]],
-    ["fac.g.security", ["users", "tls"]]
+    ["fac.g.devices", ["devices"]],
+    ["fac.g.lines", ["lines"]],
+    ["fac.g.logs", ["incidents", "line_events", "readings", "applog"]],
+    ["fac.g.activity", ["activity"]],
+    ["fac.g.settings", ["branding", "appearance", "lan", "tls", "monitoring",
+                        "telegram", "alerts", "snmp", "syslog", "autobackup", "users", "netcheck"]]
   ];
   var FAC_TREE = [];
   FAC_GROUPS.forEach(function(group){
@@ -8703,14 +8709,15 @@ setTimeout(function(){
                                  body: JSON.stringify({})})
       .then(function(r){ return r.json(); })
       .then(function(d){
-        if(!d || !d.ok) return;
+        // v1.9.8: الرد كان بيوصل 404 والزرار يسكت؛ بقى يقول إن المسح فشل
+        if(!d || !d.ok){ toast(T("log.clearFailed"), false); return; }
         histRows = [];
         histTotal = 0;
-        histLoaded = true;
-        renderHistory();
+        histLoaded = false;
+        histLoad(true);          // نعيد القراءة من السيرفر بعد المسح
         toast(T("log.cleared"), true);
       })
-      .catch(function(){ toast(T("k417"), false); });
+      .catch(function(){ toast(T("log.clearFailed"), false); });
   }
 
   expMenu("logExport", "logExportMenu", exportIncidentsCsv);

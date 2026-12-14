@@ -171,7 +171,7 @@ def _peek_setting(key, default=None):
         pass
     return default
 
-APP_VERSION = "1.9.7"
+APP_VERSION = "1.9.8"
 
 # --------------------------------------------------------------------------
 # الترجمة — عربي (افتراضي) وإنجليزي
@@ -204,6 +204,7 @@ _I18N_EN = {
     'تفريغ السجلات': 'The logs were cleared',
     'سجل الانقطاعات': 'the incident log',
     'سجل الأجهزة': 'the device history',
+    'سجل القراءات': 'the readings log',
     'سجل الخطوط': 'the line events log',
     'سجل النشاط': 'the activity log',
     '\nالسجل: %s\nالوقت: %s': '\nLog: %s\nTime: %s',
@@ -322,6 +323,7 @@ _I18N_EN = {
     'اتمسح سجل الانقطاعات': 'The incident log was cleared',
     'اتمسح سجل أحداث الخطوط': 'The line events log was cleared',
     'اتمسح سجل القراءات': 'The readings log was cleared',
+    'اتمسح سجل القراءات (%d قراءة)': 'The readings log was cleared (%d readings)',
     'اسم الخط اتغيّر من %s لاسم الجيت وي: %s': 'The line was renamed from %s to the gateway name: %s',
     'اتعلم %d حدث خط كمقروء': '%d line events marked read',
     'اتمسح %d حدث خط': '%d line events deleted',
@@ -2423,7 +2425,7 @@ def alert_line_change(action, name, actor=None, ok=True, reason=""):
 
 def alert_logs(kind, actor=None, ok=True, reason=""):
     """تفريغ سجل من السجلات."""
-    labels = {"incidents": t("سجل الانقطاعات"), "history": t("سجل الأجهزة"),
+    labels = {"incidents": t("سجل الانقطاعات"), "history": t("سجل القراءات"),
               "lines": t("سجل الخطوط"), "activity": t("سجل النشاط")}
     tg_send("tg_logs", act_text(t("تفريغ السجلات"),
                                 [t("السجل: %s") % labels.get(kind, kind)], actor, ok, reason))
@@ -9451,14 +9453,6 @@ class Handler(BaseHTTPRequestHandler):
                 offset = 0
             host_id = (query.get("host_id") or [None])[0] or None
             self._json(200, STORE.history_page(host_id=host_id, offset=offset, limit=limit))
-        elif path == "/api/history/clear":
-            # v1.8.2: «مسح» في صفحة سجل القراءات
-            if not self._require_auth():
-                return
-            res = STORE.clear_history()
-            alert_logs("history", actor=self._actor())
-            self._log_activity("act.hist_clear", "ok", "اتمسح سجل القراءات", args=())
-            self._json(200, dict(res, ok=True))
         elif path == "/api/reports":
             # v1.7.5: صفحة التقارير — كل الأجهزة أو جهاز واحد، وفترة جاهزة أو من تاريخ لتاريخ
             if not self._require_auth():
@@ -10001,6 +9995,18 @@ class Handler(BaseHTTPRequestHandler):
             self._log_activity("act.incident_delete", "ok", "اتمسح %d حادثة",
                                args=(len(ids),))
             self._json(200, res)
+            return
+        if path == "/api/history/clear":
+            # v1.9.8: الفرع ده كان في do_GET والواجهة بتبعت POST، فالطلب كان
+            # بيرجع 404 و«مسح» ما بيمسحش حاجة. بقى POST زي باقي المسحات،
+            # وبيرجّع العدد اللي اتمسح ويسجله في سجل النشاط.
+            if not self._require_auth():
+                return
+            res = STORE.clear_history()
+            removed = int(res.get("removed") or 0)
+            alert_logs("history", actor=self._actor())
+            self._log_activity("act.hist_clear", "ok", "اتمسح سجل القراءات (%d قراءة)", args=(removed,))
+            self._json(200, dict(res, ok=True))
             return
         if path == "/api/incidents/clear":
             alert_logs("incidents", actor=self._actor())
