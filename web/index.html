@@ -1017,26 +1017,22 @@
   .setgroup-head .sicon{font-size:13px;line-height:1;flex:0 0 auto}
   .setgroup-head .sname{flex:1 1 auto;min-width:0;font-weight:700;font-size:12.5px;
     overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  /* v1.9.2: سهم واحد لكل رؤوس المجموعات: مفتوح = لتحت، مقفول = لليسار في العربي ولليمين في الإنجليزي */
-  /* v1.9.2 — قاعدة السهم (كلام المستخدم نفسه): سهم أي صف مقفول بيبص على آخر حرف
-     في السطر، يعني شمال في العربي ويمين في الإنجليزي، وأول ما الصف يتفتح بيبص لتحت.
-     القاعدة معلّقة على حالة الصف (.collapsed / aria-expanded) مش على مجموعة
-     بعينها، عشان تفضل صح على أي مستوى تعشيش وفي الاتجاهين. الصفوف اللي مالهاش
-     أبناء معاها .sarrow-i أصلًا، فمفيش سهم يتعرض لها. */
-  /* v1.9.2 — chevron rule, in the user's own words: a collapsed row's chevron
-     points toward the last character of the line (left in Arabic, right in
-     English), and points down once the row opens. Keyed on the row's own state,
-     never on a particular group, so it holds at every nesting level and in both
-     directions. Rows with no children simply do not carry a .sarrow-i. */
+  /* v1.9.10: سهم واحد لكل الصفوف، وكلهم بيبصوا نفس الاتجاه زي زرار طي القايمة:
+     مقفول = شمال في الإنجليزي ويمين في العربي، ومفتوح = لتحت.
+     (قبل كده كانت القاعدة معكوسة: المقفول كان بيبص ناحية آخر السطر.) */
+  /* v1.9.10 — one chevron direction for every row, the same way the sidebar
+     collapse button points: collapsed points left in English and right in
+     Arabic, open points down. This replaces the older "toward the last
+     character of the line" rule. Keyed on the row's own state (.collapsed /
+     aria-expanded), never on a particular group, so it holds at every nesting
+     level and in both directions. Rows with no children carry no .sarrow-i. */
   .sarrow-i{width:11px;height:11px;flex:0 0 auto;color:var(--muted2);transition:transform .15s}
-  /* v1.9.5: المقفول بيبص ناحية آخر السطر (شمال في العربي، يمين في الإنجليزي)،
-     والمفتوح سهمه لتحت في اللغتين. */
-  .collapsed .sarrow-i,[aria-expanded="false"] .sarrow-i{transform:rotate(-90deg)}
-  html[dir="rtl"] .collapsed .sarrow-i,html[dir="rtl"] [aria-expanded="false"] .sarrow-i{transform:rotate(90deg)}
+  .collapsed .sarrow-i,[aria-expanded="false"] .sarrow-i{transform:rotate(90deg)}
+  html[dir="rtl"] .collapsed .sarrow-i,html[dir="rtl"] [aria-expanded="false"] .sarrow-i{transform:rotate(-90deg)}
   /* نفس القاعدة على صفوف التابات اللي ليها بنود فرعية. */
   #tabs .tab .tab-arrow{width:9px;height:9px;margin-inline-start:3px;flex:0 0 auto}
-  #tabs .tab[data-sub]:not(.sub-open) .tab-arrow{transform:rotate(-90deg)}
-  html[dir="rtl"] #tabs .tab[data-sub]:not(.sub-open) .tab-arrow{transform:rotate(90deg)}
+  #tabs .tab[data-sub]:not(.sub-open) .tab-arrow{transform:rotate(90deg)}
+  html[dir="rtl"] #tabs .tab[data-sub]:not(.sub-open) .tab-arrow{transform:rotate(-90deg)}
   .setgroup-body{display:flex;flex-direction:column;gap:6px;padding:6px 8px 8px}
   .setgroup.collapsed .setgroup-body{display:none}
   .setgroup-body .setrow{background:var(--panel)}
