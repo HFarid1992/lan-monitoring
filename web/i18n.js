@@ -337,7 +337,7 @@ var LM_AR_EN = {
   "الأرقام مش محدّثة:": "The numbers are not fresh:",
   "جيت وي مش مربوط بخط": "Gateway is not linked to a line",
   "السوفوس بعت رسالة باسم «%s»، ومفيش خط في البرنامج بيطابق الاسم ده ولا عنوانه. لو ده خط عندك، خلي اسم البورت أو الواجهة في السوفوس هو اللي في الرسالة.": "The firewall sent a message for «%s», and no line in the program matches that name or address. If this is one of your lines, make the firewall's interface name or description the one the message carries.",
-  "الإصدار 1.9.16": "Version 1.9.16",
+  "الإصدار 1.9.17": "Version 1.9.17",
   "إيقاف مراقبة خط: %s": "monitoring paused for line: %s",
   "جيت وي البورت — لو مش معروف يفضل لسه": "port gateway - stays not yet if unknown",
   "بيتقري من السوفوس — لو مش معروف يفضل لسه": "read from the firewall - stays not yet if unknown",

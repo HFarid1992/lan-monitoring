@@ -171,7 +171,7 @@ def _peek_setting(key, default=None):
         pass
     return default
 
-APP_VERSION = "1.9.16"
+APP_VERSION = "1.9.17"
 
 # --------------------------------------------------------------------------
 # الترجمة — عربي (افتراضي) وإنجليزي
@@ -642,15 +642,15 @@ _I18N_EN = {
     'اسم الخط: %s': 'Line name: %s',
     'هدف الـping اتغيّر من %s لجيت وي البورت: %s': 'The ping target moved from %s to the port gateway: %s',
     '🔴 الراوتر مش بيرد على الخط': '🔴 The router is not answering on the line',
-    '🔴 تنبيه: الراوتر لا يستجيب للبينج': '🔴 Alert: the router is not answering the ping',
+    '🔴 تنبيه: الراوتر لا يستجيب للبينج الداخلى': '🔴 Alert: the local router is not answering the ping',
     '🔴 تنبيه: انقطاع الإنترنت': '🔴 Alert: internet outage',
     '\n\nالخط: %s\nالواجهة: %s': '\n\nLine: %s\nInterface: %s',
     '\nالآي بي العام: %s': '\nPublic IP: %s',
     '\nوقت الانقطاع: %s': '\nDown at: %s',
     '\nرسالة الفايروول: %s': '\nFirewall message: %s',
     '\nالسبب: %s': '\nReason: %s',
-    '\n\nالخط: %s\nالواجهة: %s\nعنوان الراوتر: %s\nوقت الانقطاع: %s\nالسبب: احتمال حدوث مشكلة بالشبكة الداخلية':
-        '\n\nLine: %s\nInterface: %s\nRouter address: %s\nDown at: %s\nReason: likely a problem on the local network',
+    '\n\nالخط: %s\nالواجهة: %s\nعنوان الراوتر: %s\nوقت الانقطاع: %s':
+        '\n\nLine: %s\nInterface: %s\nRouter address: %s\nDown at: %s',
     'احتمال حدوث مشكلة بالشبكة الداخلية': 'likely a problem on the local network',
     'احتمال حدوث مشكلة من مزود الإنترنت': 'likely a problem from the internet provider',
     'مش قادر أحدد مصدر المشكلة': 'cannot tell where the problem is',
@@ -9360,14 +9360,13 @@ def build_wan_text(events):
                 % (ev.get("line"), ev.get("target") or "—", local_str(ev.get("at")))
             )
             continue
-        # v1.9.16: رسالة وقوع الراوتر بالشكل اللي المستخدم وافق عليه
+        # v1.9.17: رسالة وقوع الراوتر بالشكل النهائي — من غير سطر سبب
         parts.append(
-            t("🔴 تنبيه: الراوتر لا يستجيب للبينج") + t("\n\n"
+            t("🔴 تنبيه: الراوتر لا يستجيب للبينج الداخلى") + t("\n\n"
             "الخط: %s\n"
             "الواجهة: %s\n"
             "عنوان الراوتر: %s\n"
-            "وقت الانقطاع: %s\n"
-            "السبب: احتمال حدوث مشكلة بالشبكة الداخلية")
+            "وقت الانقطاع: %s")
             % (
                 ev.get("line"),
                 ev.get("iface") or "—",
@@ -9397,22 +9396,14 @@ def build_wan_text(events):
                 message += t("\nرسالة الفايروول: %s") % ev.get("text")
             parts.append(message)
             continue
-        # v1.9.16: وقوع الإنترنت — السبب بيحمل المعنى، مفيش تصنيف في العنوان
-        kind = str(ev.get("cause_kind") or "unknown")
-        if kind in ("local_router", "local_link"):
-            reason = t("احتمال حدوث مشكلة بالشبكة الداخلية")
-        elif kind == "upstream":
-            reason = t("احتمال حدوث مشكلة من مزود الإنترنت")
-        else:
-            reason = t("مش قادر أحدد مصدر المشكلة")
+        # v1.9.17: وقوع الإنترنت — الشكل النهائي، من غير سطر سبب
         body = t("\n\nالخط: %s\nالواجهة: %s") % (ev.get("line"), ev.get("iface") or "—")
         if ev.get("public_ip"):
             body += t("\nالآي بي العام: %s") % ev.get("public_ip")
         body += t("\nوقت الانقطاع: %s") % local_str(ev.get("at"))
-        # v1.9.16: رسالة الفايروول بترجع زي ما كانت، وبس لما التنبيه جاي من السوفوس
+        # رسالة الفايروول بترجع زي ما كانت، وبس لما التنبيه جاي من السوفوس
         if ev.get("source") == "syslog" and ev.get("text"):
             body += t("\nرسالة الفايروول: %s") % ev.get("text")
-        body += t("\nالسبب: %s") % reason
         parts.append(t("🔴 تنبيه: انقطاع الإنترنت") + body)
     for ev in ups:
         title = t("🟢 رجع الإنترنت على الخط") if ev.get("cause") == "internet" else t("🟢 رجع لينك الواجهة")
