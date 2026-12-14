@@ -171,7 +171,7 @@ def _peek_setting(key, default=None):
         pass
     return default
 
-APP_VERSION = "1.9.18"
+APP_VERSION = "1.9.19"
 
 # --------------------------------------------------------------------------
 # الترجمة — عربي (افتراضي) وإنجليزي
@@ -636,7 +636,7 @@ _I18N_EN = {
     '✅ %d أجهزة رجعت تشتغل': '✅ %d devices are back up',
     '✅ تجربة من Lan Monitoring\nالتنبيهات على تليجرام شغالة تمام.\nالوقت: %s': '✅ Test from Lan Monitoring\nTelegram alerts are working.\nTime: %s',
     '✅ رجع اشتغل\n\nالجهاز: %s\nالعنوان: %s (%s)\nوقت الرجوع: %s\nمدة الانقطاع: %s': '✅ Back up\n\nDevice: %s\nAddress: %s (%s)\nBack at: %s\nDowntime: %s',
-    '🔁 الترافيك اتحول بين الخطوط\n\nبقى شايل الترافيك: %s\nكان قبلها: %s\nنصيب الخط الجديد من الترافيك: %s%%\nالوقت: %s\nالمصدر: عدادات الواجهات (SNMP) — مش رسالة من السوفوس': '🔁 Traffic moved between the lines\n\nNow carrying the traffic: %s\nWas before: %s\nNew line share: %s%%\nTime: %s\nSource: interface counters (SNMP) - not a message from Sophos',
+    '🔁 الترافيك اتحول بين الخطوط\n\nبقى شايل الترافيك: %s\nكان قبلها: %s\nنصيب الخط الجديد من الترافيك: %s%%\nالوقت: %s\nالمصدر: عدادات الواجهات (SNMP) - مش رسالة من السوفوس': '🔁 Traffic moved between the lines\n\nNow carrying the traffic: %s\nWas before: %s\nNew line share: %s%%\nTime: %s\nSource: interface counters (SNMP) - not a message from Sophos',
     '🔐 Lan Monitoring — كود استرجاع الباسورد\nالكود: %s\nصالح لمدة 10 دقايق.\nلو مش انت اللي طلبته، تجاهل الرسالة.': '🔐 Lan Monitoring - password recovery code\nThe code: %s\nValid for 10 minutes.\nIf you did not request it, ignore this message.',
     '🔴 الإنترنت واقع على الخط': '🔴 Internet is down on the line',
     'اسم الخط: %s': 'Line name: %s',
@@ -6244,9 +6244,24 @@ class Store:
                 reason = t("مفيش وقت قراءة")
             elif age > max_age:
                 reason = t("العدادات واقفة من %s ثانية") % int(age)
+            # v1.9.19: البورت واسم الجيت وي مع كل صف، عشان تنبيه التحويل
+            # يقول «Port4 - VDSL We VAS HQ» بدل اسم الخط لوحده.
+            port = str(line.get("port_label") or "").strip()
+            if not port:
+                try:
+                    _idx = int(line.get("ifindex") or 0)
+                except Exception:
+                    _idx = 0
+                port = ("Port%d" % _idx) if _idx > 0 else ""
+            gw_name = str(line.get("sophos_name") or "").strip()
+            if not gw_name:
+                entry = self.sophos_gateway_for(line) or {}
+                gw_name = str(entry.get("name") or "").strip()
             rows.append({
                 "id": line.get("id"),
                 "name": line.get("name"),
+                "port": port,
+                "gw": gw_name,
                 "ifindex": line.get("ifindex"),
                 "used": round(used, 3),
                 "fresh": fresh,
@@ -6323,6 +6338,10 @@ class Store:
                 "type": "wan_failover", "line_id": top_id, "line": top_name,
                 "at": now, "cause": "traffic", "source": "snmp", "text": text,
                 "from_line": from_name, "from_share": old_share, "to_share": top_share,
+                "line_port": (top or {}).get("port") or "",
+                "line_gw": (top or {}).get("gw") or "",
+                "from_port": (old_row or {}).get("port") or "",
+                "from_gw": (old_row or {}).get("gw") or "",
             }
             state = {"line_id": top_id, "line": top_name, "since": now}
             pending = {}
@@ -9430,16 +9449,22 @@ def build_wan_text(events):
         )
         parts.append(t("🟢 تنبيه: رجوع الإنترنت") + body)
     for ev in shifts:
+        # v1.9.19: البورت الأول، وبعده شرطة عادية، وبعدها اسم الجيت وي.
+        # الاسم مش متاح غير لما رسالة جيت وي تكون وصلت للخط، وإلا البورت لوحده.
+        def _port_gw(port, gw, fallback=""):
+            label = str(port or "").strip() or str(fallback or "").strip() or "—"
+            name = str(gw or "").strip()
+            return "%s - %s" % (label, name) if name else label
         parts.append(
             t("🔁 الترافيك اتحول بين الخطوط\n\n"
             "بقى شايل الترافيك: %s\n"
             "كان قبلها: %s\n"
             "نصيب الخط الجديد من الترافيك: %s%%\n"
             "الوقت: %s\n"
-            "المصدر: عدادات الواجهات (SNMP) — مش رسالة من السوفوس")
+            "المصدر: عدادات الواجهات (SNMP) - مش رسالة من السوفوس")
             % (
-                ev.get("line") or "—",
-                ev.get("from_line") or "—",
+                _port_gw(ev.get("line_port"), ev.get("line_gw"), ev.get("line")),
+                _port_gw(ev.get("from_port"), ev.get("from_gw"), ev.get("from_line")),
                 ev.get("to_share") if ev.get("to_share") is not None else "—",
                 local_str(ev.get("at")),
             )
