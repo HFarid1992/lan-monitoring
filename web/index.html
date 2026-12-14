@@ -509,6 +509,14 @@
   .wan-status b{color:var(--txt)}
   .wan-actions{display:flex;gap:7px;flex-wrap:wrap}
   .wan-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(285px,1fr));gap:9px;margin-bottom:16px}
+  /* v1.9.14: رسالة سوفوس ماعرفناش نربطها بخط — بتتعرض زي ما هي */
+  .sph-unmatched{border:1px solid var(--line);background:var(--panel3);border-radius:var(--radius-sm);padding:10px 12px;margin-bottom:12px}
+  .sph-unmatched-head{font-weight:700;font-size:12.5px;margin-bottom:4px}
+  .sph-unmatched-hint{font-size:11.5px;color:var(--muted);margin-bottom:6px}
+  .sph-unmatched-row{padding:6px 0;border-top:1px solid var(--line)}
+  .sph-unmatched-row:first-of-type{border-top:0;padding-top:2px}
+  .sph-unmatched-t{font-size:11.5px;word-break:break-word;direction:ltr;text-align:left;color:var(--txt)}
+  .sph-unmatched-m{font-size:11.5px;color:var(--muted);margin-top:3px}
   .wan-card{min-width:0;height:auto;overflow:visible;padding-bottom:12px}
   .wan-metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:0;border:1px solid var(--line);border-radius:var(--radius-sm);padding:0;background:var(--panel3);overflow:hidden}
   .wan-metric{display:flex;flex-direction:column;align-items:center;gap:0;min-width:0;padding:7px 4px;border-inline-start:1px solid var(--line)}
@@ -1494,7 +1502,7 @@ setTimeout(function(){
         <nav class="snav">
           <button class="tab" id="updBtn" type="button" title="التحديث">
             <span class="ticon"><svg class="nic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v11M7.5 10.5 12 15l4.5-4.5M4 20h16"/></svg></span>
-            <span class="tlabel" id="updLabel" data-nt="1">الإصدار 1.9.13</span>
+            <span class="tlabel" id="updLabel" data-nt="1">الإصدار 1.9.14</span>
             <b class="tcnt upd-new hidden" id="updBadge" data-nt="1">1.5.6</b>
           </button>
         </nav>
@@ -1907,6 +1915,9 @@ setTimeout(function(){
     <!-- v1.9.3: صف أرقام الخطوط بنفس تنسيق صف الأجهزة -->
     <section class="strip lines" id="wanStrip"></section>
 
+    <!-- v1.9.14: رسالة سوفوس ماعرفناش نربطها بخط بتظهر هنا زي ما هي -->
+    <section class="sph-unmatched hidden" id="wanUnmatched"></section>
+
     <section class="wan-grid" id="wanGrid"></section>
 
     <!-- v1.8.3: أسماء الجيت وي اللي السوفوس بيبعتها، حتى لو مش مربوطة بخط -->
@@ -1945,7 +1956,7 @@ setTimeout(function(){
 
   <footer class="foot">
     الأداة بتفحص من الجهاز اللي شغالة عليه. لو الأجهزة في شبكة الشركة، شغّلها من جهاز جوّه نفس الشبكة.<br>
-    الإصدار 1.9.13<br>
+    الإصدار 1.9.14<br>
     البيانات محفوظة في <span class="mono">hosts.json</span> وسجل الانقطاعات في <span class="mono">incidents.json</span> وخطوط الإنترنت في <span class="mono">wan.json</span> — الصفحة بتحدّث نفسها كل 5 ثواني.
   </footer>
     </main>
@@ -2702,11 +2713,6 @@ setTimeout(function(){
         <datalist id="wNameList"></datalist>
         <div class="help">اسم شخصي منك للتمييز بين خطوطك بس. مالوش أي علاقة بالقراءات ولا بالسوفوس ولا بيتغيّر لوحده. لو سيبته فاضي، البرنامج بيعرض اسم البورت زي Port3.</div>
         <div class="sph-name-src hidden" id="wNameSrc"></div>
-      </div>
-      <div class="field">
-        <label for="wKeys">كلمات من رسائل Sophos</label>
-        <input id="wKeys" maxlength="200" dir="ltr" style="text-align:left" placeholder="Port2" spellcheck="false">
-        <div class="help">كلمات بتيجي في رسالة السوفوس، مفصولة بفاصلة. أول كلمة بتظهر في الرسالة هي اللي تحدد الخط. لو سبتها فاضية، رسايل السوفوس مش هتتربط بالخط ده. مثال: Port2,WAN2</div>
       </div>
 
       </div>
@@ -4094,9 +4100,32 @@ setTimeout(function(){
     $("wanGrid").innerHTML = lines.map(wanCardHtml).join("");
     $("wanEmpty").classList.toggle("hidden", lines.length > 0);
     renderWanEvents();
+    renderWanUnmatched();
     renderSophosGateways();
 
     setSideBadge($("wanBadge"), countStatus(lines, "down"), countStatus(lines, "slow"));
+  }
+
+  // v1.9.14: الرسايل اللي ماعرفناش نربطها بخط — بتتعرض بنصها زي ما وصلت
+  function renderWanUnmatched(){
+    var box = $("wanUnmatched");
+    if(!box) return;
+    var items = (wan && wan.sophos_unmatched) || [];
+    if(!items.length){ box.innerHTML = ""; box.classList.add("hidden"); return; }
+    var rows = items.slice(0, 5).map(function(it){
+      var meta = [];
+      if(it.name) meta.push(it.name);
+      if(it.ips && it.ips.length) meta.push(it.ips.join(", "));
+      if(it.ports && it.ports.length) meta.push("Port" + it.ports.join("/"));
+      if(it.at) meta.push(clock(it.at));
+      if(it.reason === "ambiguous") meta.push(T("wan.cannotMatchAmbig"));
+      return '<div class="sph-unmatched-row">' +
+             '<div class="sph-unmatched-t">' + esc(it.text || it.raw || "") + '</div>' +
+             '<div class="sph-unmatched-m">' + esc(meta.filter(Boolean).join(" · ")) + '</div></div>';
+    }).join("");
+    box.innerHTML = '<div class="sph-unmatched-head">' + esc(T("wan.cannotMatch")) + '</div>' +
+                    '<div class="sph-unmatched-hint">' + esc(T("wan.cannotMatchHint")) + '</div>' + rows;
+    box.classList.remove("hidden");
   }
 
   // v1.7.10: جدول أحداث الخطوط بقى في تاب السجل، فبينرسم لوحده مش جوه صفحة WAN.
@@ -7504,8 +7533,6 @@ setTimeout(function(){
     $("wanModalTitle").textContent = line ? "تعديل الخط" : "إضافة خط إنترنت";
     // v1.9.3: الخانة فاضية لو المستخدم مكتبش اسم — مش بنحط اسم البورت فيها
     $("wName").value = line ? (line.name || "") : "";
-    // v1.9.11: كلمات المطابقة — الخانة دي كانت موجودة في السيرفر ومش في الواجهة
-    if($("wKeys")) $("wKeys").value = line ? (line.keywords || "") : "";
     $("wanWalkArea").classList.toggle("hidden", !!line);
     // v1.8.6: الإضافة بدوسة واحدة — مفيش خانات كتابة
     if($("wanFormFields")) $("wanFormFields").classList.toggle("hidden", !line);
@@ -7533,7 +7560,6 @@ setTimeout(function(){
     tr.classList.add("sel");
     var ifindex = tr.getAttribute("data-ifindex");
     var label = tr.getAttribute("data-label");
-    var keywords = tr.getAttribute("data-keywords");
     if(!$("wName").value.trim()) $("wName").value = label;
     // v1.9.3: هدف الـping بيتكتب بإيد المستخدم، وكلمات السوفوس بتتعلم لوحدها
     // من سطور الترافيك — فمفيش أي ملء تلقائي هنا.
@@ -7585,10 +7611,7 @@ setTimeout(function(){
           : T("k327");
         var html = list.map(function(it){
           var label = it.alias || it.descr || (T("k328") + it.ifindex);
-          var keywords = [it.descr, it.name].filter(function(v, i, arr){
-            return v && arr.indexOf(v) === i;
-          }).join(",");
-          return '<tr data-ifindex="' + it.ifindex + '" data-label="' + esc(label) + '" data-keywords="' + esc(keywords) + '"' +
+          return '<tr data-ifindex="' + it.ifindex + '" data-label="' + esc(label) + '"' +
                  ' data-gateway="' + esc(it.gateway || "") + '"' +
                  (it.added ? ' class="muted"' : '') + '>' +
             '<td class="chk">' + (it.added ? '<span class="muted">' + esc(T("k329")) + '</span>' :
@@ -7627,7 +7650,6 @@ setTimeout(function(){
     var name = $("wName").value.trim();
     // v1.9.4: مفيش خانة هدف ping — الهدف بيتقرا من جدول الـARP في السوفوس
     var payload = {name: name,
-                   keywords: ($("wKeys") && $("wKeys").value.trim()) || "",
                    // v1.8.4: الاسم المؤقت (اللي البرنامج كتبه) بيتغيّر لوحده بعدين
                    name_source: (wanNameAuto && name === wanNameAuto) ? "auto" : "user"};
     var url = "/api/wan/lines";

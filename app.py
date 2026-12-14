@@ -171,7 +171,7 @@ def _peek_setting(key, default=None):
         pass
     return default
 
-APP_VERSION = "1.9.13"
+APP_VERSION = "1.9.14"
 
 # --------------------------------------------------------------------------
 # الترجمة — عربي (افتراضي) وإنجليزي
@@ -525,8 +525,11 @@ _I18N_EN = {
     'رد SNMP مش مفهوم: %s': 'Unreadable SNMP reply: %s',
     'ردّت صفحة تانية (بوابة المشغّل؟)': 'A different page answered (carrier portal?)',
     'رسالة الفايروول: %s': 'Firewall message: %s',
-    'رسالة جيت واي، بس مفيش خط مطابق (راجع كلمات الخط)': 'A gateway message, but no matching line (check the line keywords)',
-    'رسالة لينك/واجهة، بس مفيش خط مطابق (راجع كلمات الخط)': 'A link/interface message, but no matching line (check the line keywords)',
+    'مش قادر أحدد الخط من الرسالة': 'Cannot tell which line this message is about',
+    ' (اتربطت باسم الواجهة)': ' (matched by the interface name)',
+    ' (اتربطت بالعنوان)': ' (matched by the address)',
+    ' (اتربطت برقم البورت)': ' (matched by the port number)',
+    ' (الرسالة تنطبق على أكتر من خط)': ' (the message fits more than one line)',
     'رقم الواجهة لازم يكون رقم': 'The interface index must be a number',
     'رقم الواجهة مش صحيح': 'Invalid interface index',
     'شكل الـ bot token مش صح، المفروض يبقى زي 123456789:AAH...': 'The bot token format is wrong; it should look like 123456789:AAH...',
@@ -645,7 +648,7 @@ _I18N_EN = {
     '\n\nالخط: %s\nعنوان الراوتر: %s\nالوقت: %s\nمدة الانقطاع: %s\n\nدي معلومة عن الراوتر نفسه — مش دليل على إن الإنترنت شغال أو واقع.':
         '\n\nThe line: %s\nRouter address: %s\nTime: %s\nDowntime: %s\n\nThis is about the router itself - it is not proof that the internet is up or down.',
     '🔴 الإنترنت واقع على الشبكة (اللينك نفسه شغال)\n\nالخط اللي شايل الترافيك: %s\nإزاي عرفناه: %s\nالفحص فشل %s ورا بعض في %s': '🔴 Internet is down on the network (the link itself is up)\n\nLine carrying the traffic: %s\nHow we know: %s\nCheck failed %s times in a row in %s',
-    '🔴 السوفوس أعلن وقوع جيت واي (تحويل)\n\nالجيت واي: %s\nالوقت: %s\nالخط مش معروف: الرسالة مفيش فيها كلمة من كلمات أي خط عندك\nالحل: خلي اسم الخط في الأداة زي اسم الجيت واي ده بالظبط، أو ضيفه في «كلمات الرسالة»\nرسالة الفايروول: %s': '🔴 Sophos reported a gateway down (failover)\n\nGateway: %s\nTime: %s\nUnknown line: the message has no keyword from any of your lines\nFix: make the line name in the tool exactly this gateway name, or add it to "message keywords"\nFirewall message: %s',
+    '🔴 السوفوس أعلن وقوع جيت واي (تحويل)\n\nالجيت واي: %s\nالوقت: %s\nمش قادر أحدد الخط من الرسالة: مفيش خط في البرنامج بيطابق اسم الجيت وي ده ولا عنوانه\nرسالة الفايروول: %s': '🔴 Sophos reported a gateway down (failover)\n\nGateway: %s\nTime: %s\nCannot tell which line this message is about: no line in the program matches that gateway name or address\nFirewall message: %s',
     '🔴 لينك الواجهة واقع': '🔴 Interface link is down',
     '🟢 الإنترنت رجع على الشبكة\n\nالخط اللي شايل الترافيك: %s\nمدة الانقطاع: %s': '🟢 Internet is back on the network\n\nLine carrying the traffic: %s\nDowntime: %s',
     '🟢 السوفوس قال إن الجيت واي رجع\n\nالجيت واي: %s\nوقت الرجوع: %s\nرسالة الفايروول: %s': '🟢 Sophos reported the gateway is back\n\nGateway: %s\nBack at: %s\nFirewall message: %s',
@@ -889,7 +892,7 @@ HISTORY_PERIODS = {"day": (86400, 24), "week": (7 * 86400, 28), "month": (30 * 8
 WAN_EVENT_CAP = 200
 WAN_SHIFT_SETTLE = float(os.environ.get("LANMONITORING_SHIFT_SETTLE") or os.environ.get("NETWATCH_SHIFT_SETTLE") or 45)   # استقرار قبل إعلان التحويل
 WAN_SHIFT_GAP = float(os.environ.get("LANMONITORING_SHIFT_GAP") or os.environ.get("NETWATCH_SHIFT_GAP") or 300)        # ما بينبّهش على تحويل تاني بسرعة
-SYSLOG_CLASSIFIER_VERSION = 2    # بيتغير لما منطق التصنيف يتغير، عشان الإحصاء القديم يتصفّر
+SYSLOG_CLASSIFIER_VERSION = 3    # v1.9.14: المطابقة التلقائية — الإحصاء القديم يتصفّر
 SYSLOG_RAW_KEEP = 600            # آخر كام رسالة خام بنحتفظ بيها في الذاكرة (للعرض)
 WAN_COUNTER_MAX_AGE = 90         # عدادات أقدم من كده بتعتبر واقفة ومش بتدخل في حساب النصيب
 WAN_ERR_ALERT_GAP = 600          # ما بينشّر تنبيه أخطاء لنفس الخط أكتر من مرة كل 10 دقايق
@@ -3663,7 +3666,7 @@ def snmp_interfaces(cfg, with_addresses=True):
 # ---- تحليل رسائل syslog بتاعة Sophos ----
 SYSLOG_KV_RE = re.compile(r'([A-Za-z_][A-Za-z0-9_]*)=("([^"]*)"|([^\s]+))')
 SYSLOG_QUOTED_RE = re.compile(r"'([^']+)'|\"([^\"]+)\"")
-WAN_DOWN_RE = re.compile(r"\b(down|failover|failed|disconnected|offline|is down)\b", re.I)
+WAN_DOWN_RE = re.compile(r"\b(down|failover|failed|disconnected|offline|unavailable|is down)\b", re.I)
 WAN_UP_RE = re.compile(r"\b(up|restored|reconnected|online|is up|back|active|failback)\b", re.I)
 GATEWAY_RE = re.compile(r"\bgateway\b|failover|failback", re.I)
 
@@ -3707,6 +3710,87 @@ def sophos_port_from_name(name):
     except (TypeError, ValueError):
         return None
     return port if 1 <= port <= 64 else None
+
+
+# ---- v1.9.14: مطابقة تلقائية بين رسالة السوفوس والخط ----
+# مفيش خانة كلمات مفتاحية خلاص. الرسالة بتتربط بالخط من اللي البرنامج عارفه
+# أصلاً: اسم الجيت وي اللي في الرسالة، والعنوان اللي في الرسالة، ورقم البورت.
+FAILOVER_MARKERS = ("failover to", "failed over to", "switched to",
+                    "switch to", "failback to", "fail back to")
+IPV4_TEXT_RE = re.compile(r"(?<![\d.])(?:\d{1,3}\.){3}\d{1,3}(?![\d.])")
+PORT_TEXT_RE = re.compile(r"(?:^|[^A-Za-z])(?:port|ifindex|if_index)[\s_\-=:#]*(\d{1,3})(?![0-9])",
+                          re.I)
+
+SOPHOS_MATCH_NAME = "name"
+SOPHOS_MATCH_IP = "ip"
+SOPHOS_MATCH_PORT = "port"
+SOPHOS_MATCH_NONE = "none"
+SOPHOS_MATCH_AMBIGUOUS = "ambiguous"
+
+
+def after_failover(lowered, pos):
+    """الكلمة اللي بعد «failover to» هي الخط اللي اتحوّل عليه، مش اللي وقع."""
+    head = (lowered or "")[max(0, pos - 20):pos]
+    return any(tag in head for tag in FAILOVER_MARKERS)
+
+
+def sophos_message_names(parsed, text):
+    """أسماء الجيت واي اللي في الرسالة بترتيب ظهورها، واللي بعد failover to بيتشال."""
+    parsed = parsed or {}
+    lowered = (text or "").lower()
+    raw = []
+    primary = str((parsed.get("fields") or {}).get("gatewayname") or "").strip()
+    if primary:
+        raw.append(primary)
+    for item in (parsed.get("names") or []):
+        value = str(item or "").strip()
+        if value:
+            raw.append(value)
+    picked = []
+    seen = set()
+    for name in raw:
+        key = name.lower()
+        if not key or key in seen:
+            continue
+        seen.add(key)
+        pos = lowered.find(key)
+        if pos >= 0 and after_failover(lowered, pos):
+            continue
+        picked.append(name)
+    return picked
+
+
+def sophos_message_ips(text):
+    """عناوين IPv4 اللي في الرسالة، واللي بعد failover to بيتشال."""
+    lowered = (text or "").lower()
+    out = []
+    for match in IPV4_TEXT_RE.finditer(text or ""):
+        if after_failover(lowered, match.start()):
+            continue
+        value = match.group(0)
+        if value not in out:
+            out.append(value)
+    return out
+
+
+def sophos_message_ports(parsed, text):
+    """أرقام البورت/الواجهة اللي في الرسالة: من الاسم (DHCP_Port2_GW) أو من نصها."""
+    out = []
+    for name in sophos_message_names(parsed, text):
+        port = sophos_port_from_name(name)
+        if port and port not in out:
+            out.append(port)
+    lowered = (text or "").lower()
+    for match in PORT_TEXT_RE.finditer(text or ""):
+        if after_failover(lowered, match.start()):
+            continue
+        try:
+            port = int(match.group(1))
+        except (TypeError, ValueError):
+            continue
+        if 1 <= port <= 64 and port not in out:
+            out.append(port)
+    return out
 
 
 def sophos_default_line_name(alias, gateway_name, ifindex, descr="", ifname=""):
@@ -5154,9 +5238,13 @@ class Store:
                              "state": entry.get("state") or "", "at": entry.get("at"),
                              "text": entry.get("text") or "", "line": linked})
         gateways.sort(key=lambda item: -(float(item.get("at") or 0)))
+        # v1.9.14: الرسايل اللي ماعرفناش نربطها بخط بتظهر على صفحة الخطوط زي ما هي
+        unmatched = [dict(item) for item in (self.wan.get("sophos_unmatched") or [])
+                     if isinstance(item, dict)][-20:][::-1]
         return {
             "lines": lines,
             "sophos_gateways": gateways,
+            "sophos_unmatched": unmatched,
             "events": events,
             "events_total": events_total,
             "events_unread": events_unread,
@@ -5267,9 +5355,8 @@ class Store:
         name = str(payload.get("name") or "").strip()
         if len(name) > 60:
             return None, t("اسم الخط طويل أوي (60 حرف بحد أقصى)")
-        keywords = str(payload.get("keywords") or "").strip()
-        if len(keywords) > 200:
-            return None, t("كلمات المطابقة طويلة أوي")
+        # v1.9.14: خانة الكلمات اتشالت والمطابقة بقت تلقائية
+        payload.pop("keywords", None)
         ping_target = str(payload.get("ping_target") or "").strip()
         if ping_target and not re.match(r"^[A-Za-z0-9][A-Za-z0-9\.\-:]{0,118}$", ping_target):
             return None, t("هدف الـping مش صحيح (IP أو اسم جهاز)")
@@ -5303,7 +5390,6 @@ class Store:
                 # v1.9.3: اسم البورت (Port4.4) بيتخزن عشان يبقى اسم العرض لما مفيش اسم شخصي
                 "port_label": port_label,
                 "name": name,
-                "keywords": keywords,
                 "sophos_name": sophos_name,
                 "name_source": name_source,
                 "renamed_at": None,
@@ -5385,7 +5471,6 @@ class Store:
             "name": sophos_name or port_name,
             "name_source": "sophos" if sophos_name else "auto",
             "sophos_name": sophos_name,
-            "keywords": port_name,
             # v1.9.4: هدف البينج هو جيت وي البورت اللي اتقرا من جدول الـARP.
             # عنوان الفايروول نفسه مش هدف صالح: الفايروول بيرد دايمًا، فالبينج
             # عليه مش دليل على إن الراوتر شغال. لو الجيت وي مش معروف، الهدف
@@ -5419,10 +5504,6 @@ class Store:
             target["renamed_at"] = now_ts()
             target.pop("sophos_name_new", None)
             target.pop("sophos_name_new_at", None)
-            words = [w.strip() for w in str(target.get("keywords") or "").split(",") if w.strip()]
-            if new_name not in words:
-                words.append(new_name)
-                target["keywords"] = ", ".join(words)[:200]
             self.save_wan()
             try:
                 activity_append("act.line_rename", "", "ok",
@@ -5449,11 +5530,8 @@ class Store:
                     return None, t("اسم الخط طويل أوي (60 حرف بحد أقصى)")
                 line["name"] = name
                 line["name_source"] = "user" if name else "auto"
-            if "keywords" in payload:
-                keywords = str(payload.get("keywords") or "").strip()
-                if len(keywords) > 200:
-                    return None, t("كلمات المطابقة طويلة أوي")
-                line["keywords"] = keywords
+            # v1.9.14: مفيش خانة كلمات — أي keywords جاية من عميل قديم بتتجاهل
+            payload.pop("keywords", None)
             # v1.9.3: هدف الـping بيتكتب بإيد المستخدم (Gateway IP من صفحة
             # البورت في السوفوس). فاضي = مفيش بينج والسطر «لسه».
             if "ping_target" in payload:
@@ -5587,16 +5665,16 @@ class Store:
             if index in seen:
                 continue
             haystack = (" ".join([row["descr"] + " " + row["name"] + " " + row["alias"] for row in rows])).lower()
-            words = [word.strip().lower() for word in str(line.get("keywords") or "").split(",") if word.strip()]
+            names = [value.lower() for value in self._wan_line_names(line) if value]
             guesses = [row["ifindex"] for row in rows
                        if not row["mapped_line"] and any(word and word in
                                                           (row["descr"] + " " + row["name"] + " " + row["alias"]).lower()
-                                                          for word in words)]
+                                                          for word in names)]
             missing.append({
                 "id": line.get("id"),
                 "name": line.get("name"),
                 "ifindex": index,
-                "keywords": line.get("keywords") or "",
+                "guesses": guesses,
                 "guesses": guesses,
             })
         return {"interfaces": rows, "missing": missing, "host": host,
@@ -5748,6 +5826,13 @@ class Store:
         # بس مش بيغيّر الهدف اللي المستخدم كتبه.
         gateway = str(item.get("gateway") or "").strip()
         if with_addresses:
+            # v1.9.14: عناوين الواجهة نفسها بتتحفظ على الخط، عشان مطابقة
+            # رسايل السوفوس بالعنوان تبقى ممكنة من غير أي كتابة من المستخدم.
+            own_ips = [str(entry.get("ip") or "").strip() for entry in (item.get("ips") or [])
+                       if str(entry.get("ip") or "").strip()]
+            if own_ips:
+                line["ips"] = own_ips
+                line["ips_at"] = now
             if gateway:
                 line["gw_ip"] = gateway
                 line["gw_ip_at"] = now
@@ -6599,11 +6684,13 @@ class Store:
                 break
         if target is None:
             return None
-        old_name = str(target.get("keywords") or "").strip()
-        if old_name == name and str(target.get("sophos_name") or "") == name:
+        old_name = str(target.get("sophos_name") or "").strip()
+        if old_name == name:
             target["gw_name_at"] = now
             return target
-        target["keywords"] = name
+        # v1.9.14: مفيش كلمات مفتاحية — اسم الجيت وي بيتسجل كربط على الخط بس
+        target["gw_words"] = name
+        target["gw_name_at"] = now
         target["gw_words"] = name
         target["gw_name_at"] = now
         target["sophos_name"] = name
@@ -6690,13 +6777,19 @@ class Store:
         store = self.wan.get("sophos") or {}
         if name and isinstance(store.get(name), dict):
             return dict(store[name])
-        # لو الاسم مش متسجل بالظبط، أول اسم جيت وي موجود جوه كلمات الخط
-        words = [w.strip().lower() for w in str((line or {}).get("keywords") or "").split(",") if w.strip()]
+        # v1.9.14: مفيش كلمات مفتاحية — الربط بيتحسب من أسماء الخط اللي البرنامج عارفها
+        names = [value.lower() for value in self._wan_line_names(line)]
         for key, entry in store.items():
             if not isinstance(entry, dict):
                 continue
-            if key.lower() in words or (str(line.get("name") or "").strip().lower() == key.lower()):
+            if str(key).strip().lower() in names:
                 return dict(entry)
+            port = entry.get("port")
+            try:
+                if port and int(line.get("ifindex") or 0) == int(port):
+                    return dict(entry)
+            except (TypeError, ValueError):
+                pass
         return None
 
     def _wan_pairing(self, line_id):
@@ -6732,32 +6825,109 @@ class Store:
                 "last_outage_s": last_outage, "open_since": open_since,
                 "open": open_since is not None}
 
-    def _wan_match_line(self, text):
-        """بيدوّر على الخط اللي الرسالة بتتكلم عنه: أول كلمة مفتاحية بتظهر في النص.
+    def _wan_line_names(self, line):
+        """كل الأسماء اللي ممكن رسالة السوفوس تنادي بيها الخط ده."""
+        out = []
+        for key in ("name", "port_label", "ifname", "descr", "sophos_name"):
+            value = str((line or {}).get(key) or "").strip()
+            if value and value.lower() not in [item.lower() for item in out]:
+                out.append(value)
+        return out
 
-        رسالة زي "Gateway WAN2 is down, failover to WAN1 completed" فيها اسمين،
-        فبناخد الخط اللي اسمه جاي في أول الرسالة، وبنتجاهل اللي جاي بعد failover to
-        لأنه هو الخط اللي اتحوّل عليه (يعني شغال).
+    def _wan_line_addresses(self, line):
+        """كل العناوين اللي البرنامج يعرفها عن الخط: عناوين الواجهة وجيت وي البورت."""
+        line = line or {}
+        out = []
+        values = []
+        for key in ("ips", "gw_ip", "ping_target"):
+            value = line.get(key)
+            values.extend(value if isinstance(value, list) else [value])
+        values.extend(line.get("gw_candidates") or [])
+        for item in values:
+            text = str(item or "").strip().split("/")[0]
+            if text and text not in out:
+                out.append(text)
+        return out
+
+    def _wan_line_port_match(self, line, port):
+        """هل الخط ده على البورت/رقم الواجهة ده؟"""
+        line = line or {}
+        try:
+            if int(line.get("ifindex") or 0) == int(port):
+                return True
+        except (TypeError, ValueError):
+            pass
+        wanted = "port%d" % int(port)
+        for key in ("port_label", "descr", "ifname"):
+            text = str(line.get(key) or "").strip().lower().replace(" ", "")
+            if text and text == wanted:
+                return True
+        return False
+
+    def _wan_resolve_line(self, parsed, text):
+        """v1.9.14: بتربط رسالة السوفوس بخطها من غير أي كتابة من المستخدم.
+
+        الترتيب: اسم الجيت وي = اسم/وصف الواجهة أو اسم الخط، وبعده العنوان
+        اللي في الرسالة = عنوان الواجهة أو جيت وي البورت، وبعده رقم البورت لو
+        خلّى خط واحد بس. لو أكتر من خط طابق نفس الدليل بنكمّل للدليل اللي
+        بعده، ولو مفيش دليل حاسم الرسالة بتفضل غير مربوطة — مفيش تخمين.
         """
-        lowered = text.lower()
-        best = None
-        best_pos = None
-        for line in self.wan["lines"]:
-            # v1.9.3: المطابقة بالكلمات اللي المستخدم كتبها في خانة
-            # «كلمات من رسائل Sophos» بس. اسم الخط بقى nickname شخصي،
-            # وهدف الـping مش بيظهر في رسايل السوفوس أصلاً.
-            words = [w.strip().lower() for w in str(line.get("keywords") or "").split(",") if w.strip()]
-            for word in words:
-                pos = lowered.find(word)
-                if pos < 0:
-                    continue
-                head = lowered[max(0, pos - 20):pos]
-                if any(tag in head for tag in ("failover to", "failed over to", "switched to",
-                                               "switch to", "failback to", "fail back to")):
-                    continue
-                if best_pos is None or pos < best_pos:
-                    best, best_pos = line, pos
-        return best
+        lines = [item for item in (self.wan.get("lines") or []) if isinstance(item, dict)]
+        if not lines:
+            return None, SOPHOS_MATCH_NONE
+        ambiguous = False
+        for name in sophos_message_names(parsed, text):
+            key = name.strip().lower()
+            if not key:
+                continue
+            hits = [item for item in lines
+                    if key in [value.lower() for value in self._wan_line_names(item)]]
+            if len(hits) == 1:
+                return hits[0], SOPHOS_MATCH_NAME
+            if len(hits) > 1:
+                ambiguous = True
+        for ip in sophos_message_ips(text):
+            hits = [item for item in lines if ip in self._wan_line_addresses(item)]
+            if len(hits) == 1:
+                return hits[0], SOPHOS_MATCH_IP
+            if len(hits) > 1:
+                ambiguous = True
+        for port in sophos_message_ports(parsed, text):
+            hits = [item for item in lines if self._wan_line_port_match(item, port)]
+            if len(hits) == 1:
+                return hits[0], SOPHOS_MATCH_PORT
+            if len(hits) > 1:
+                ambiguous = True
+        return None, (SOPHOS_MATCH_AMBIGUOUS if ambiguous else SOPHOS_MATCH_NONE)
+
+    def _sophos_record_unmatched(self, parsed, text, now, reason):
+        """v1.9.14: رسالة ماعرفناش نربطها بتتسجل زي ما هي وبتظهر على صفحة الخطوط."""
+        names = sophos_message_names(parsed, text)
+        entry = {
+            "at": now,
+            "name": names[0] if names else "",
+            "names": names,
+            "ips": sophos_message_ips(text),
+            "ports": sophos_message_ports(parsed, text),
+            "scope": parsed.get("scope") or "",
+            "direction": parsed.get("direction") or "",
+            "reason": reason or SOPHOS_MATCH_NONE,
+            "text": (parsed.get("status") or text or "").strip()[:400],
+            "raw": (text or "").strip()[:1200],
+        }
+        items = list(self.wan.get("sophos_unmatched") or [])
+        items.append(entry)
+        self.wan["sophos_unmatched"] = items[-20:]
+        try:
+            self.save_wan()
+        except Exception:
+            pass
+        # السطر الخام بيتكتب في سجل البرنامج عشان نقدر نوسّع القواعد من مثال حقيقي
+        try:
+            app_log("syslog", "%s | %s" % (entry["raw"], t("مش قادر أحدد الخط من الرسالة")))
+        except Exception:
+            pass
+        return entry
 
     def _wan_snmp_fresh(self, line, now):
         """هل SNMP شغال وقرا الخط ده قريب؟ (يعني الحالة بتاعته هي المصدر)"""
@@ -6769,7 +6939,7 @@ class Store:
         interval = float(self.settings.get("snmp_interval") or 30)
         return (now - float(last)) <= max(30.0, interval * 3.0)
 
-    def _record_syslog(self, text, parsed, target, now):
+    def _record_syslog(self, text, parsed, target, now, how=None):
         """بيسجل كل رسالة syslog (خام + الحكم عليها) عشان التشخيص يبان من الواجهة."""
         stats = dict(self.wan.get("syslog_stats") or {})
         stats["v"] = SYSLOG_CLASSIFIER_VERSION
@@ -6781,12 +6951,23 @@ class Store:
             stats["wanish"] = int(stats.get("wanish") or 0) + 1
             if target is not None:
                 stats["matched"] = int(stats.get("matched") or 0) + 1
+                by = dict(stats.get("matched_by") or {})
+                if how:
+                    by[how] = int(by.get(how) or 0) + 1
+                    stats["matched_by"] = by
         if wanish and target is not None:
             verdict = t("حدث %s على خط: %s") % (parsed.get("direction") or "", target.get("name") or "")
-        elif wanish and parsed.get("scope") == "gateway":
-            verdict = t("رسالة جيت واي، بس مفيش خط مطابق (راجع كلمات الخط)")
+            if how == SOPHOS_MATCH_NAME:
+                verdict += t(" (اتربطت باسم الواجهة)")
+            elif how == SOPHOS_MATCH_IP:
+                verdict += t(" (اتربطت بالعنوان)")
+            elif how == SOPHOS_MATCH_PORT:
+                verdict += t(" (اتربطت برقم البورت)")
         elif wanish:
-            verdict = t("رسالة لينك/واجهة، بس مفيش خط مطابق (راجع كلمات الخط)")
+            # v1.9.14: مفيش مطابقة تلقائية ولا خانة كلمات — بنقول الحقيقة بس
+            verdict = t("مش قادر أحدد الخط من الرسالة")
+            if how == SOPHOS_MATCH_AMBIGUOUS:
+                verdict += t(" (الرسالة تنطبق على أكتر من خط)")
         else:
             verdict = t("مش رسالة تحويل ولا لينك (لوج عادي، مش بيتحسب)")
         # v1.8.6: صفحة التشخيص اتشالت، فالحكم على كل رسالة بيتكتب في سجل البرنامج
@@ -6848,12 +7029,20 @@ class Store:
         with self.lock:
             self._sophos_capture(parsed, text, now)
             self._wan_learn_gateway(parsed, now)
-            target = self._wan_match_line(text) if parsed.get("is_event") else None
-            self._record_syslog(text, parsed, target, now)
+            target, how = (self._wan_resolve_line(parsed, text)
+                           if parsed.get("is_event") else (None, None))
+            self._record_syslog(text, parsed, target, now, how)
             if not parsed.get("is_event"):
                 return []
             if target is None:
+                self._sophos_record_unmatched(parsed, text, now, how)
                 return self._wan_unmatched_event(parsed, text, now)
+            # v1.9.14: الربط التلقائي بيسجل اسم الجيت وي على الخط، فسطر
+            # «السوفوس شايفه» بيعرف مصدره من غير أي خانة يكتبها المستخدم.
+            if (parsed.get("scope") or "") == "gateway" and not str(target.get("sophos_name") or "").strip():
+                names = sophos_message_names(parsed, text)
+                if names:
+                    target["sophos_name"] = names[0]
             direction = parsed.get("direction")
             scope = parsed.get("scope") or "interface"
             previous = target.get("status") or "unknown"

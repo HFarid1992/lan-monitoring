@@ -120,7 +120,7 @@ check(app.sophos_state_is_stale({"state": "down"}, _now) is False,
 store = app.Store(app.BASE_DIR, data)
 app.STORE = store
 store.settings["syslog_enabled"] = True
-line = store.wan_add({"ifindex": 3, "name": "Fiber HQ", "keywords": "fiber hq",
+line = store.wan_add({"ifindex": 3, "name": "Fiber HQ",
                       "ping_target": "192.0.2.1"})[0]
 check(line is not None, "a line is added")
 
@@ -142,9 +142,79 @@ check(bool(captured.get("at")), "the capture carries its time")
 store.wan_add({"ifindex": 4, "name": "DHCP_Port2_GW"})
 linked = [item for item in store.wan["lines"] if int(item.get("ifindex") or 0) == 4][0]
 check(linked.get("sophos_name") == "DHCP_Port2_GW", "a line named after the gateway links itself")
-# v1.9.3: الكلمات بتتكتب بإيد المستخدم — مفيش إضافة تلقائية
 check(not str(linked.get("keywords") or "").strip(),
-      "the gateway name is not added to the keywords (%r)" % linked.get("keywords"))
+      "no keywords are written on the line any more (%r)" % linked.get("keywords"))
+
+# ---- v1.9.14: المطابقة التلقائية — مفيش خانة كلمات خلاص ----
+def gw_msg(name, text=None):
+    body = text or ("Gateway %s is Down" % name)
+    return ('device="SFW" date=2026-12-13 time=02:00:00 log_id=063611517814 log_type="Event" '
+            'log_component="Gateway" log_subtype="System" priority=Notice '
+            'gatewayname="%s" message="%s"' % (name, body))
+
+
+def line_at(ifindex):
+    return [item for item in store.wan["lines"] if int(item.get("ifindex") or 0) == ifindex][0]
+
+
+store.wan_add({"ifindex": 20, "name": "Router Etisalat 5G", "descr": "Port20", "ifname": "eth20"})
+name_line = line_at(20)
+_ev = store.wan_syslog(gw_msg("Router Etisalat 5G"))
+check(bool(_ev) and str(_ev[0].get("line_id")) == str(name_line["id"]),
+      "the gateway name matches the line name with no keywords (%s)" % [_ev and _ev[0].get("line")])
+
+store.wan_add({"ifindex": 21, "name": "My Second Line", "descr": "VDSL We VAS HQ", "ifname": "eth21"})
+desc_line = line_at(21)
+_ev = store.wan_syslog(gw_msg("vdsl we vas hq"))
+check(bool(_ev) and str(_ev[0].get("line_id")) == str(desc_line["id"]),
+      "the interface description matches whatever the case (%s)" % [_ev and _ev[0].get("line")])
+
+store.wan_add({"ifindex": 22, "name": "Third", "descr": "Port22", "ifname": "eth22"})
+ip_line = line_at(22)
+ip_line["ips"] = ["198.51.100.44"]
+_ev = store.wan_syslog(gw_msg("SOMETHING_UNKNOWN",
+                              'Gateway "SOMETHING_UNKNOWN" (198.51.100.44) unavailable'))
+check(bool(_ev) and str(_ev[0].get("line_id")) == str(ip_line["id"]),
+      "an address in the message links the line (%s)" % [_ev and _ev[0].get("line")])
+check((store.wan.get("sophos") or {}).get("SOMETHING_UNKNOWN", {}).get("state") == "down",
+      "an 'unavailable' gateway message counts as down")
+
+store.wan_add({"ifindex": 23, "name": "Fourth", "descr": "Port23", "ifname": "eth23"})
+port_line = line_at(23)
+_ev = store.wan_syslog(gw_msg("DHCP_Port23_GW"))
+check(bool(_ev) and str(_ev[0].get("line_id")) == str(port_line["id"]),
+      "the port in the gateway name claims the only line on it (%s)" % [_ev and _ev[0].get("line")])
+
+_before = len(store.wan.get("sophos_unmatched") or [])
+_ev = store.wan_syslog(gw_msg("TOTALLY_UNKNOWN_GW"))
+_kept = list(store.wan.get("sophos_unmatched") or [])
+check(_ev == [], "a message that matches nothing raises no event on a line")
+check(len(_kept) == _before + 1, "the unmatched message is kept for the page (%s)" % len(_kept))
+check(_kept[-1].get("name") == "TOTALLY_UNKNOWN_GW",
+      "the kept message carries its gateway name (%s)" % _kept[-1].get("name"))
+check("TOTALLY_UNKNOWN_GW" in (_kept[-1].get("raw") or ""),
+      "the raw syslog line is kept so the rules can be widened")
+check(any(item.get("name") == "TOTALLY_UNKNOWN_GW"
+          for item in store.wan_public().get("sophos_unmatched") or []),
+      "the page is given the unmatched message")
+
+store.wan_add({"ifindex": 24, "name": "Twin A", "descr": "Port24", "ifname": "eth24"})
+store.wan_add({"ifindex": 25, "name": "Twin B", "descr": "Port25", "ifname": "eth25"})
+line_at(24)["descr"] = "SHARED_NAME"
+line_at(25)["descr"] = "SHARED_NAME"
+_ev = store.wan_syslog(gw_msg("SHARED_NAME"))
+check(_ev == [], "a name carried by two lines is not guessed (%s)" % [_ev and _ev[0].get("line")])
+check((store.wan.get("sophos_unmatched") or [{}])[-1].get("reason") == "ambiguous",
+      "the ambiguity is recorded as the reason (%s)"
+      % (store.wan.get("sophos_unmatched") or [{}])[-1].get("reason"))
+
+store.wan_add({"ifindex": 26, "name": "Backup Line", "descr": "Port26", "ifname": "eth26"})
+name_line["net_status"] = "up"
+_ev = store.wan_syslog(gw_msg("Router Etisalat 5G",
+                              'Gateway "Router Etisalat 5G" is Down, failover to Backup Line completed'))
+check(bool(_ev) and str(_ev[0].get("line_id")) == str(name_line["id"]),
+      "the gateway before 'failover to' is the one that went down (%s)"
+      % [_ev and _ev[0].get("line")])
 
 # رسالة الرجوع بتحول الحالة
 store.wan_syslog(UP_MSG)
