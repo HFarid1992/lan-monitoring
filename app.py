@@ -171,7 +171,7 @@ def _peek_setting(key, default=None):
         pass
     return default
 
-APP_VERSION = "1.9.12"
+APP_VERSION = "1.9.13"
 
 # --------------------------------------------------------------------------
 # الترجمة — عربي (افتراضي) وإنجليزي
@@ -642,6 +642,8 @@ _I18N_EN = {
     '🟢 الراوتر رد تاني على الخط': '🟢 The router is answering again',
     '\n\nالخط: %s\nعنوان الراوتر: %s\nالوقت: %s\n\nدي معلومة عن الراوتر نفسه — مش دليل على إن الإنترنت شغال أو واقع.':
         '\n\nThe line: %s\nRouter address: %s\nTime: %s\n\nThis is about the router itself - it is not proof that the internet is up or down.',
+    '\n\nالخط: %s\nعنوان الراوتر: %s\nالوقت: %s\nمدة الانقطاع: %s\n\nدي معلومة عن الراوتر نفسه — مش دليل على إن الإنترنت شغال أو واقع.':
+        '\n\nThe line: %s\nRouter address: %s\nTime: %s\nDowntime: %s\n\nThis is about the router itself - it is not proof that the internet is up or down.',
     '🔴 الإنترنت واقع على الشبكة (اللينك نفسه شغال)\n\nالخط اللي شايل الترافيك: %s\nإزاي عرفناه: %s\nالفحص فشل %s ورا بعض في %s': '🔴 Internet is down on the network (the link itself is up)\n\nLine carrying the traffic: %s\nHow we know: %s\nCheck failed %s times in a row in %s',
     '🔴 السوفوس أعلن وقوع جيت واي (تحويل)\n\nالجيت واي: %s\nالوقت: %s\nالخط مش معروف: الرسالة مفيش فيها كلمة من كلمات أي خط عندك\nالحل: خلي اسم الخط في الأداة زي اسم الجيت واي ده بالظبط، أو ضيفه في «كلمات الرسالة»\nرسالة الفايروول: %s': '🔴 Sophos reported a gateway down (failover)\n\nGateway: %s\nTime: %s\nUnknown line: the message has no keyword from any of your lines\nFix: make the line name in the tool exactly this gateway name, or add it to "message keywords"\nFirewall message: %s',
     '🔴 لينك الواجهة واقع': '🔴 Interface link is down',
@@ -6000,6 +6002,16 @@ class Store:
                 if previous is None or bool(previous) == bool(res["ok"]):
                     continue
                 line["router_since"] = res["at"]
+                # v1.9.13: وقت وقوع الراوتر بيتحفظ عشان تنبيه الرجوع يقول
+                # الخط كان واقف قد إيه، بدل ما الرقم يضيع مع آخر قراءة.
+                down_at = line.get("router_down_at")
+                down_for = None
+                if res["ok"]:
+                    if down_at:
+                        down_for = round(max(0.0, float(res["at"]) - float(down_at)), 1)
+                    line["router_down_at"] = None
+                else:
+                    line["router_down_at"] = res["at"]
                 events.append({
                     "type": "wan_router_up" if res["ok"] else "wan_router_down",
                     "line_id": line.get("id"),
@@ -6007,6 +6019,7 @@ class Store:
                     "iface": line.get("ifname") or "",
                     "ifindex": line.get("ifindex"),
                     "at": res["at"],
+                    "duration_s": down_for,
                     "cause": "router",
                     "target": res["target"],
                     "source": "ping",
@@ -8989,17 +9002,32 @@ def build_wan_text(events):
     errors = [ev for ev in events if ev.get("type") == "wan_error"]
     shifts = [ev for ev in events if ev.get("type") == "wan_failover"]
     routers = [ev for ev in events if ev.get("type") in ("wan_router_down", "wan_router_up")]
+    # v1.9.13: تنبيه رجوع الراوتر بيقول الخط كان واقف قد إيه، والرقم جاي من
+    # وقت وقوعه المسجّل — لو الوقت مش معروف مفيش سطر مدة خالص، مش «0 ثانية».
+    router_body = t("\n\n"
+        "الخط: %s\n"
+        "عنوان الراوتر: %s\n"
+        "الوقت: %s\n\n"
+        "دي معلومة عن الراوتر نفسه — مش دليل على إن الإنترنت شغال أو واقع.")
+    router_body_dur = t("\n\n"
+        "الخط: %s\n"
+        "عنوان الراوتر: %s\n"
+        "الوقت: %s\n"
+        "مدة الانقطاع: %s\n\n"
+        "دي معلومة عن الراوتر نفسه — مش دليل على إن الإنترنت شغال أو واقع.")
     for ev in routers:
-        if ev.get("type") == "wan_router_down":
-            title = t("🔴 الراوتر مش بيرد على الخط")
-        else:
-            title = t("🟢 الراوتر رد تاني على الخط")
+        is_up = ev.get("type") == "wan_router_up"
+        down_for = ev.get("duration_s")
+        if is_up and down_for is not None:
+            parts.append(
+                t("🟢 الراوتر رد تاني على الخط")
+                + router_body_dur % (ev.get("line"), ev.get("target") or "—",
+                                     local_str(ev.get("at")), human_duration(down_for))
+            )
+            continue
+        title = t("🟢 الراوتر رد تاني على الخط") if is_up else t("🔴 الراوتر مش بيرد على الخط")
         parts.append(
-            title + t("\n\n"
-            "الخط: %s\n"
-            "عنوان الراوتر: %s\n"
-            "الوقت: %s\n\n"
-            "دي معلومة عن الراوتر نفسه — مش دليل على إن الإنترنت شغال أو واقع.")
+            title + router_body
             % (ev.get("line"), ev.get("target") or "—", local_str(ev.get("at")))
         )
     for ev in downs:
@@ -9034,7 +9062,9 @@ def build_wan_text(events):
                 ev.get("line"),
                 ev.get("iface") or "—",
                 local_str(ev.get("at")),
-                human_duration(ev.get("duration_s")),
+                # v1.9.13: مدة مش معروفة تتكتب «مش معروف»، مش «0 ثانية»
+                human_duration(ev.get("duration_s")) if ev.get("duration_s") is not None
+                else t("مش معروف"),
             )
         )
     for ev in shifts:

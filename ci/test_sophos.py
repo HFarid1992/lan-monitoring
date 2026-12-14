@@ -258,6 +258,31 @@ _none_view = [item for item in store.wan_public()["lines"] if item.get("id") == 
 check(_none_view.get("router_ok") is None,
       "with no target the card shows no router state (%s)" % _none_view.get("router_ok"))
 probe["ping_target"] = "198.51.100.1"
+
+# ---- v1.9.13: تنبيه رجوع الراوتر بيقول الخط كان واقف قد إيه ----
+_answer["v"] = (False, None, "timeout")
+store.wan_ping_all({"snmp_host": "192.0.2.1"})
+check(probe.get("router_down_at") == probe.get("router_since"),
+      "the moment the router went quiet is kept for the recovery alert (%s/%s)"
+      % (probe.get("router_down_at"), probe.get("router_since")))
+probe["router_down_at"] = app.now_ts() - 39
+_answer["v"] = (True, 3.0, "")
+_up_events = [ev for ev in (store.wan_ping_all({"snmp_host": "192.0.2.1"}) or [])
+              if ev.get("type") == "wan_router_up" and ev.get("line_id") == linked["id"]]
+check(bool(_up_events) and 38 <= float(_up_events[0].get("duration_s") or -1) <= 41,
+      "the router recovery alert carries how long it was quiet (%s)"
+      % (_up_events[0].get("duration_s") if _up_events else None))
+_up_text = app.build_wan_text(_up_events)
+check(("مدة الانقطاع: 39" in _up_text) or ("Downtime: 39" in _up_text),
+      "the router recovery text states the downtime (%r)" % _up_text)
+_no_dur = app.build_wan_text([{"type": "wan_router_up", "line": "Port2",
+                               "target": "192.0.2.1", "at": 1000.0}])
+check("مدة الانقطاع" not in _no_dur and "Downtime" not in _no_dur,
+      "an unknown downtime adds no duration line instead of 0 seconds (%r)" % _no_dur)
+check(probe.get("router_down_at") is None,
+      "the stored down moment is cleared once the router answers again (%s)"
+      % probe.get("router_down_at"))
+
 app.check_ping = _real_ping
 router_text = app.build_wan_text([{"type": "wan_router_down", "line": "Port2",
                                    "target": "192.0.2.1", "at": 1000.0}])

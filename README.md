@@ -2,7 +2,7 @@
 
 Network and server monitoring: ping/port checks, incident log, WAN lines over SNMP, syslog, Telegram alerts, device discovery, a reports page. Web dashboard on port 8080.
 
-Current version: 1.9.12.
+Current version: 1.9.13.
 
 Install it with the setup, which is the supported way in. If you would rather not install anything, the same release also carries a portable copy. Everything after that is the same.
 
