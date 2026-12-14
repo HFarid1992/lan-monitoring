@@ -294,6 +294,88 @@ check(_seq == ["wan_router_down", "wan_down", "wan_router_up", "wan_up"],
       "a router outage with an internet outage inside it says all four (%s)" % _seq)
 app.check_ping = _real_ping2
 
+# ---- v1.9.16: تصنيف سبب الوقوع (محلي / من مزود الإنترنت / مش قادر أحدد) ----
+def cause_line(ifindex, name, **fields):
+    store.wan_add({"ifindex": ifindex, "name": name, "descr": "Port%d" % ifindex,
+                   "ifname": "eth%d" % ifindex})
+    item = line_at(ifindex)
+    item.update(fields)
+    item["net_alert"] = False
+    item["net_down_at"] = None
+    return item
+
+
+_now = app.now_ts()
+# 1) الراوتر بيرد واللينك شغال → من مزود الإنترنت
+_c1 = cause_line(40, "Cause Upstream", status="up", last_poll=_now,
+                 ping_ok=True, ping_at=_now, ping_target="192.0.2.1",
+                 ips=["203.0.113.9"])
+_ev = [ev for ev in store.wan_syslog(gw_msg("Cause Upstream")) if ev.get("type") == "wan_down"]
+check(bool(_ev) and _ev[0].get("cause_kind") == "upstream",
+      "the router answering means the provider side (%s)" % (_ev and _ev[0].get("cause_kind")))
+check(bool(_ev) and _ev[0].get("public_ip") == "203.0.113.9",
+      "the public address read from the interface rides along (%s)" % (_ev and _ev[0].get("public_ip")))
+_text = app.build_wan_text(_ev)
+check("من مزود الإنترنت" in _text or "provider" in _text,
+      "the message names the provider side (%r)" % _text)
+check("203.0.113.9" in _text, "the public address is in the message (%r)" % _text)
+
+# 2) الراوتر مش بيرد واللينك شغال → محلي
+_c2 = cause_line(41, "Cause Local", status="up", last_poll=_now,
+                 ping_ok=False, ping_at=_now, ping_target="192.0.2.1")
+_ev = [ev for ev in store.wan_syslog(gw_msg("Cause Local")) if ev.get("type") == "wan_down"]
+check(bool(_ev) and _ev[0].get("cause_kind") == "local_router",
+      "a quiet router with the link up is local (%s)" % (_ev and _ev[0].get("cause_kind")))
+
+# 3) لينك الواجهة واقع → محلي (لينك)
+_c3 = cause_line(42, "Cause Link", status="down", last_poll=_now,
+                 ping_ok=False, ping_at=_now, ping_target="192.0.2.1")
+_ev = [ev for ev in store.wan_syslog(gw_msg("Cause Link")) if ev.get("type") == "wan_down"]
+check(bool(_ev) and _ev[0].get("cause_kind") == "local_link",
+      "a down link is local, and says which part (%s)" % (_ev and _ev[0].get("cause_kind")))
+
+# 4) مفيش بينج متظبط → مش قادر أحدد
+_c4 = cause_line(43, "Cause NoPing", status="up", last_poll=_now,
+                 ping_ok=None, ping_at=None, ping_target="")
+_ev = [ev for ev in store.wan_syslog(gw_msg("Cause NoPing")) if ev.get("type") == "wan_down"]
+check(bool(_ev) and _ev[0].get("cause_kind") == "unknown"
+      and _ev[0].get("cause_note") == "no_ping_target",
+      "no ping target is cannot tell, with the reason (%s/%s)"
+      % (_ev and _ev[0].get("cause_kind"), _ev and _ev[0].get("cause_note")))
+_ev4 = _ev
+
+# 5) آخر بينج قديم → مش قادر أحدد
+_c5 = cause_line(44, "Cause OldPing", status="up", last_poll=_now,
+                 ping_ok=False, ping_at=_now - 300, ping_target="192.0.2.1")
+_ev = [ev for ev in store.wan_syslog(gw_msg("Cause OldPing")) if ev.get("type") == "wan_down"]
+check(bool(_ev) and _ev[0].get("cause_kind") == "unknown"
+      and _ev[0].get("cause_note") == "stale_ping",
+      "an old ping reading is not used for a cause (%s/%s)"
+      % (_ev and _ev[0].get("cause_kind"), _ev and _ev[0].get("cause_note")))
+
+# 6) إشارات متناقضة (لينك واقع والبينج بيرد) → مش قادر أحدد
+_c6 = cause_line(45, "Cause Clash", status="down", last_poll=_now,
+                 ping_ok=True, ping_at=_now, ping_target="192.0.2.1")
+_ev = [ev for ev in store.wan_syslog(gw_msg("Cause Clash")) if ev.get("type") == "wan_down"]
+check(bool(_ev) and _ev[0].get("cause_kind") == "unknown"
+      and _ev[0].get("cause_note") == "signals",
+      "disagreeing signals are not turned into a cause (%s/%s)"
+      % (_ev and _ev[0].get("cause_kind"), _ev and _ev[0].get("cause_note")))
+_text = app.build_wan_text(_ev)
+check("مش قادر أحدد" in _text or "cannot tell" in _text,
+      "the message says plainly that it cannot tell (%r)" % _text)
+
+# 7) الرجوع مش بيتغير ومفيهوش تصنيف
+_c7 = cause_line(46, "Cause Back", status="up", last_poll=_now,
+                 ping_ok=False, ping_at=_now, ping_target="192.0.2.1")
+store.wan_syslog(gw_msg("Cause Back"))
+_c7["net_down_at"] = app.now_ts() - 30
+_up_ev = [ev for ev in store.wan_syslog(gw_msg("Cause Back", "Gateway Cause Back is Up"))
+          if ev.get("type") == "wan_up"]
+_up_text = app.build_wan_text(_up_ev)
+check(bool(_up_ev) and "السبب" not in _up_text and "Reason" not in _up_text,
+      "the recovery message carries no cause line (%r)" % _up_text)
+
 # رسالة الرجوع بتحول الحالة
 store.wan_syslog(UP_MSG)
 check((store.wan.get("sophos") or {}).get("DHCP_Port2_GW", {}).get("state") == "up",
@@ -435,8 +517,8 @@ app.check_ping = _real_ping
 router_text = app.build_wan_text([{"type": "wan_router_down", "line": "Port2",
                                    "target": "192.0.2.1", "at": 1000.0}])
 check(("الراوتر" in router_text or "router" in router_text.lower())
-      and ("مش دليل" in router_text or "not proof" in router_text),
-      "the router alert says in words that it is about the router, not the internet")
+      and ("واقع" in router_text or "down" in router_text.lower()),
+      "the router alert is titled as a router alert (%r)" % router_text)
 
 # الحالة اللي وصلت قبل تشغيل البرنامج بتتعرض «آخر حالة معروفة» مش حالة حالية
 probe["net_status"] = "down"

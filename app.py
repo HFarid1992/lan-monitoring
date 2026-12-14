@@ -171,7 +171,7 @@ def _peek_setting(key, default=None):
         pass
     return default
 
-APP_VERSION = "1.9.15"
+APP_VERSION = "1.9.16"
 
 # --------------------------------------------------------------------------
 # الترجمة — عربي (افتراضي) وإنجليزي
@@ -642,6 +642,25 @@ _I18N_EN = {
     'اسم الخط: %s': 'Line name: %s',
     'هدف الـping اتغيّر من %s لجيت وي البورت: %s': 'The ping target moved from %s to the port gateway: %s',
     '🔴 الراوتر مش بيرد على الخط': '🔴 The router is not answering on the line',
+    '🔴 الراوتر واقع — داخليا': '🔴 The router is down - local',
+    '🔴 الإنترنت واقعة — %s': '🔴 Internet is down - %s',
+    'محلي': 'local',
+    'من مزود الإنترنت': 'from the internet provider',
+    'مش قادر أحدد': 'cannot tell',
+    'الراوتر مش بيرد على البينج': 'the router is not answering the ping',
+    'لينك الواجهة واقع': 'the interface link is down',
+    'الراوتر بيرد والإنترنت مش واصلة من الفايروول': 'the router answers and the internet is not reaching the firewall',
+    'الإشارات مش متفقة (اللينك واقع والبينج بيرد في نفس الوقت)': 'the signals disagree (the link is down and the ping answers at the same time)',
+    'مفيش بينج متظبط للراوتر': 'no router ping is set for the line',
+    'آخر بينج للراوتر أقدم من دقيقة': 'the last router ping is older than a minute',
+    'مفيش قراءة بينج للراوتر': 'there is no router ping reading',
+    'مفيش قراءة حديثة': 'there is no recent reading',
+    '\nالآي بي العام: %s': '\nPublic IP: %s',
+    '\n\nالخط: %s\nالواجهة: %s': '\n\nLine: %s\nInterface: %s',
+    '\nوقت الوقوع: %s\nالسبب: %s': '\nDown at: %s\nReason: %s',
+    '\n\nالخط: %s\nالواجهة: %s\nعنوان الراوتر: %s': '\n\nLine: %s\nInterface: %s\nRouter address: %s',
+    '\nوقت الوقوع: %s\nالسبب: الراوتر مش بيرد على البينج': '\nDown at: %s\nReason: the router is not answering the ping',
+    '\n\nالخط: %s\nالواجهة: %s\nعنوان الراوتر: %s\nوقت الوقوع: %s\nالسبب: الراوتر مش بيرد على البينج': '\n\nLine: %s\nInterface: %s\nRouter address: %s\nDown at: %s\nReason: the router is not answering the ping',
     '🟢 الراوتر رد تاني على الخط': '🟢 The router is answering again',
     '\n\nالخط: %s\nعنوان الراوتر: %s\nالوقت: %s\n\nدي معلومة عن الراوتر نفسه — مش دليل على إن الإنترنت شغال أو واقع.':
         '\n\nThe line: %s\nRouter address: %s\nTime: %s\n\nThis is about the router itself - it is not proof that the internet is up or down.',
@@ -3348,6 +3367,32 @@ def ip_to_int(value):
     return (numbers[0] << 24) | (numbers[1] << 16) | (numbers[2] << 8) | numbers[3]
 
 
+# v1.9.16: الآي بي العام للخط — من العناوين اللي SNMP قراها للواجهة أصلاً.
+PRIVATE_IPV4_NETS = (
+    ("10.0.0.0", 8),
+    ("172.16.0.0", 12),
+    ("192.168.0.0", 16),
+    ("100.64.0.0", 10),      # CGNAT — مش عنوان عام
+    ("169.254.0.0", 16),     # link-local
+    ("127.0.0.0", 8),        # loopback
+    ("0.0.0.0", 8),
+    ("224.0.0.0", 3),        # multicast + محجوز
+)
+
+
+def is_public_ipv4(value):
+    """عنوان IPv4 عام (مش داخلي ولا link-local ولا CGNAT)؟"""
+    number = ip_to_int(value)
+    if number is None:
+        return False
+    for base, bits in PRIVATE_IPV4_NETS:
+        start = ip_to_int(base)
+        mask = ((0xFFFFFFFF << (32 - bits)) & 0xFFFFFFFF) if bits else 0
+        if (number & mask) == (start & mask):
+            return False
+    return True
+
+
 def local_ipv4_all():
     """كل عناوين الجهاز اللي البرنامج شغال عليه — بنستثنيها من جيران الـARP.
 
@@ -5936,6 +5981,12 @@ class Store:
                     "source": "snmp",
                     "cause": "link",
                 }
+                if status == "down":
+                    # v1.9.16: نفس التصنيف زي رسالة السوفوس
+                    cause_kind, cause_note = self._wan_down_cause(line, now, "link")
+                    event["cause_kind"] = cause_kind
+                    event["cause_note"] = cause_note
+                    event["public_ip"] = self._wan_public_ip(line)
                 if announced:
                     events.append(event)
                 line["last_event"] = {
@@ -6117,6 +6168,7 @@ class Store:
                     "duration_s": down_for,
                     "cause": "router",
                     "target": res["target"],
+                    "public_ip": self._wan_public_ip(line),
                     "source": "ping",
                 })
             self.save_wan()
@@ -6960,6 +7012,51 @@ class Store:
         line["link_down_at"] = None
         return True
 
+    def _wan_public_ip(self, line):
+        """v1.9.16: الآي بي العام للخط من عناوين الواجهة اللي SNMP قراها أصلاً.
+
+        مفيش قراءة جديدة: نفس عناوين ipAddrTable اللي بتتحفظ على الخط. لو
+        الواجهة عنوانها داخلي (NAT) مفيش عنوان عام نعرفه، والسطر بيغيب.
+        """
+        for value in (line or {}).get("ips") or []:
+            text = str(value or "").strip().split("/")[0]
+            if is_public_ipv4(text):
+                return text
+        return ""
+
+    def _wan_down_cause(self, line, now, cause):
+        """v1.9.16: تصنيف الوقوع: محلي ولا من مزود الإنترنت ولا مش معروف.
+
+        بيرجع (kind, note): kind واحد من local_router / local_link /
+        upstream / unknown، وnote كود سبب «مش قادر أحدد». الإشارات كلها
+        موجودة أصلاً: بينج الراوتر و لينك الواجهة من SNMP. مفيش تخمين: لو
+        الإشارة قديمة أو مش موجودة أو متناقضة، النتيجة unknown.
+        """
+        line = line or {}
+        if cause == "link":
+            return "local_link", ""
+        status = str(line.get("status") or "unknown")
+        poll_at = line.get("last_poll")
+        fresh_link = False
+        if poll_at:
+            interval = float(self.settings.get("snmp_interval") or 30)
+            fresh_link = (now - float(poll_at)) <= max(60.0, interval * 2.0)
+        ping_ok = line.get("ping_ok")
+        ping_at = line.get("ping_at")
+        fresh_ping = bool(ping_at) and (now - float(ping_at)) <= 60.0
+        if fresh_link and status == "down":
+            # لينك واقع وبينج بيرد في نفس الوقت: مش بنختار واحدة
+            if fresh_ping and ping_ok:
+                return "unknown", "signals"
+            return "local_link", ""
+        if not str(line.get("ping_target") or "").strip():
+            return "unknown", "no_ping_target"
+        if not fresh_ping:
+            return "unknown", ("stale_ping" if ping_at else "no_ping")
+        if ping_ok:
+            return "upstream", ""
+        return "local_router", ""
+
     def _wan_snmp_fresh(self, line, now):
         """هل SNMP شغال وقرا الخط ده قريب؟ (يعني الحالة بتاعته هي المصدر)"""
         if not self.settings.get("snmp_enabled"):
@@ -7105,6 +7202,9 @@ class Store:
                         target["net_down_at"] = now
                         target["sys_alert_at"] = now
                         kind = "down"
+                        # v1.9.16: التصنيف بيتحسب لحظة الإعلان من نفس
+                        # الإشارات اللي في الخط، ومفيش تخمين.
+                        cause_kind, cause_note = self._wan_down_cause(target, now, "internet")
                         events.append({
                             "type": "wan_down",
                             "line_id": target["id"],
@@ -7113,6 +7213,9 @@ class Store:
                             "ifindex": target.get("ifindex"),
                             "at": now,
                             "cause": "internet",
+                            "cause_kind": cause_kind,
+                            "cause_note": cause_note,
+                            "public_ip": self._wan_public_ip(target),
                             "duration_s": None,
                             "source": "syslog",
                             "text": text_short,
@@ -7184,6 +7287,7 @@ class Store:
                     target["source"] = "syslog"
                 if announced:
                     kind = "down"
+                    cause_kind, cause_note = self._wan_down_cause(target, now, "link")
                     events.append({
                         "type": "wan_down",
                         "line_id": target["id"],
@@ -7193,6 +7297,9 @@ class Store:
                         "at": now,
                         "uptime_s": round(uptime, 1),
                         "cause": "link",
+                        "cause_kind": cause_kind,
+                        "cause_note": cause_note,
+                        "public_ip": self._wan_public_ip(target),
                         "source": "syslog",
                         "text": text_short,
                     })
@@ -9254,31 +9361,74 @@ def build_wan_text(events):
                                      local_str(ev.get("at")), human_duration(down_for))
             )
             continue
-        title = t("🟢 الراوتر رد تاني على الخط") if is_up else t("🔴 الراوتر مش بيرد على الخط")
-        parts.append(
-            title + router_body
-            % (ev.get("line"), ev.get("target") or "—", local_str(ev.get("at")))
-        )
-    for ev in downs:
-        title = t("🔴 الإنترنت واقع على الخط") if ev.get("cause") == "internet" else t("🔴 لينك الواجهة واقع")
-        message = (
-            title + t("\n\n"
-            "الخط: %s\n"
-            "الواجهة: %s\n"
-            "وقت الوقوع: %s\n"
-            "المصدر: %s")
-            % (
-                ev.get("line"),
-                ev.get("iface") or "—",
-                local_str(ev.get("at")),
-                t("syslog من Sophos") if ev.get("source") == "syslog" else "SNMP",
+        if is_up:
+            parts.append(
+                t("🟢 الراوتر رد تاني على الخط") + router_body
+                % (ev.get("line"), ev.get("target") or "—", local_str(ev.get("at")))
             )
+            continue
+        # v1.9.16: رسالة وقوع الراوتر بالشكل اللي المستخدم وافق عليه
+        body = t("\n\nالخط: %s\nالواجهة: %s\nعنوان الراوتر: %s") % (
+            ev.get("line"), ev.get("iface") or "—", ev.get("target") or "—")
+        if ev.get("public_ip"):
+            body += t("\nالآي بي العام: %s") % ev.get("public_ip")
+        body += t("\nوقت الوقوع: %s\nالسبب: الراوتر مش بيرد على البينج") % local_str(ev.get("at"))
+        parts.append(t("🔴 الراوتر واقع — داخليا") + body)
+    for ev in downs:
+        if ev.get("cause") != "internet":
+            title = t("🔴 لينك الواجهة واقع")
+            message = (
+                title + t("\n\n"
+                "الخط: %s\n"
+                "الواجهة: %s\n"
+                "وقت الوقوع: %s\n"
+                "المصدر: %s")
+                % (
+                    ev.get("line"),
+                    ev.get("iface") or "—",
+                    local_str(ev.get("at")),
+                    t("syslog من Sophos") if ev.get("source") == "syslog" else "SNMP",
+                )
+            )
+            if ev.get("uptime_s"):
+                message += t("\nكان شغال قبلها: %s") % human_duration(ev.get("uptime_s"))
+            if ev.get("text"):
+                message += t("\nرسالة الفايروول: %s") % ev.get("text")
+            parts.append(message)
+            continue
+        # v1.9.16: وقوع الإنترنت — التصنيف في العنوان والسبب في سطر تحته
+        kind = str(ev.get("cause_kind") or "unknown")
+        if kind in ("local_router", "local_link"):
+            kind_label = t("محلي")
+        elif kind == "upstream":
+            kind_label = t("من مزود الإنترنت")
+        else:
+            kind_label = t("مش قادر أحدد")
+        note = str(ev.get("cause_note") or "")
+        if kind == "local_router":
+            reason = t("الراوتر مش بيرد على البينج")
+        elif kind == "local_link":
+            reason = t("لينك الواجهة واقع")
+        elif kind == "upstream":
+            reason = t("الراوتر بيرد والإنترنت مش واصلة من الفايروول")
+        elif note == "signals":
+            reason = t("الإشارات مش متفقة (اللينك واقع والبينج بيرد في نفس الوقت)")
+        elif note == "no_ping_target":
+            reason = t("مفيش بينج متظبط للراوتر")
+        elif note == "stale_ping":
+            reason = t("آخر بينج للراوتر أقدم من دقيقة")
+        elif note == "no_ping":
+            reason = t("مفيش قراءة بينج للراوتر")
+        else:
+            reason = t("مفيش قراءة حديثة")
+        message = (
+            t("🔴 الإنترنت واقعة — %s") % kind_label
         )
-        if ev.get("uptime_s"):
-            message += t("\nكان شغال قبلها: %s") % human_duration(ev.get("uptime_s"))
-        if ev.get("text"):
-            message += t("\nرسالة الفايروول: %s") % ev.get("text")
-        parts.append(message)
+        body = t("\n\nالخط: %s\nالواجهة: %s") % (ev.get("line"), ev.get("iface") or "—")
+        if ev.get("public_ip"):
+            body += t("\nالآي بي العام: %s") % ev.get("public_ip")
+        body += t("\nوقت الوقوع: %s\nالسبب: %s") % (local_str(ev.get("at")), reason)
+        parts.append(message + body)
     for ev in ups:
         title = t("🟢 رجع الإنترنت على الخط") if ev.get("cause") == "internet" else t("🟢 رجع لينك الواجهة")
         parts.append(
