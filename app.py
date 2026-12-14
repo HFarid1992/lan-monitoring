@@ -171,7 +171,7 @@ def _peek_setting(key, default=None):
         pass
     return default
 
-APP_VERSION = "1.9.14"
+APP_VERSION = "1.9.15"
 
 # --------------------------------------------------------------------------
 # الترجمة — عربي (افتراضي) وإنجليزي
@@ -5921,8 +5921,9 @@ class Store:
                 line["last_change"] = now
                 line["source"] = "snmp"
                 iface = line.get("ifname") or line.get("descr") or ("ifIndex %s" % line.get("ifindex"))
-                # لو Sophos بعت syslog بنفس الوقعة قبل كده بشوية، منبعتش تنبيه مكرر
-                quiet = status == "down" and (now - float(line.get("sys_alert_at") or 0)) < 180
+                # v1.9.15: الزوج متماثل. العلم بيتحكم في التنبيه بدل نافذة
+                # الـ180 ثانية اللي كانت بتكتم الوقوع وبتسيب الرجوع يتكلم.
+                announced = self._wan_link_alert(line, status, now)
                 event = {
                     "type": "wan_up" if status == "up" else "wan_down",
                     "line_id": line["id"],
@@ -5935,7 +5936,7 @@ class Store:
                     "source": "snmp",
                     "cause": "link",
                 }
-                if not quiet:
+                if announced:
                     events.append(event)
                 line["last_event"] = {
                     "at": now,
@@ -6089,13 +6090,22 @@ class Store:
                 line["router_since"] = res["at"]
                 # v1.9.13: وقت وقوع الراوتر بيتحفظ عشان تنبيه الرجوع يقول
                 # الخط كان واقف قد إيه، بدل ما الرقم يضيع مع آخر قراءة.
+                # v1.9.15: الزوج متماثل — الرجوع بيتقال بس لو كان فيه وقوع
+                # معلن، ولو البرنامج قام والراوتر واقع من الأول مفيش تنبيه
+                # رجوع لوحده (الحالة بتبان على الكارت).
                 down_at = line.get("router_down_at")
                 down_for = None
                 if res["ok"]:
+                    if not line.get("router_alert"):
+                        continue
                     if down_at:
                         down_for = round(max(0.0, float(res["at"]) - float(down_at)), 1)
+                    line["router_alert"] = False
                     line["router_down_at"] = None
                 else:
+                    if line.get("router_alert"):
+                        continue
+                    line["router_alert"] = True
                     line["router_down_at"] = res["at"]
                 events.append({
                     "type": "wan_router_up" if res["ok"] else "wan_router_down",
@@ -6929,6 +6939,27 @@ class Store:
             pass
         return entry
 
+    def _wan_link_alert(self, line, status, now):
+        """v1.9.15: هل الحالة دي تتقال للمستخدم؟
+
+        الوقوع بيتقال مرة واحدة لو مفيش وقوع معلن، والرجوع بيتقال بس لو كان
+        فيه وقوع معلن. كده مفيش رجوع من غير وقوع ولا وقوع من غير رجوع، وأي
+        مصدر (SNMP أو رسالة السوفوس) بيقفل الوقوع اللي فتحه التاني.
+        """
+        line = line or {}
+        if status == "down":
+            if line.get("link_alert"):
+                return False
+            line["link_alert"] = True
+            line["link_down_at"] = now
+            line["sys_alert_at"] = now
+            return True
+        if not line.get("link_alert"):
+            return False
+        line["link_alert"] = False
+        line["link_down_at"] = None
+        return True
+
     def _wan_snmp_fresh(self, line, now):
         """هل SNMP شغال وقرا الخط ده قريب؟ (يعني الحالة بتاعته هي المصدر)"""
         if not self.settings.get("snmp_enabled"):
@@ -7057,24 +7088,43 @@ class Store:
             # رسالة جيت واي = حالة الإنترنت الحقيقية على الخط
             if scope == "gateway" and direction in ("up", "down", "failover"):
                 net = "down" if direction in ("down", "failover") else "up"
-                previous_net = target.get("net_status") or "unknown"
+                announced = bool(target.get("net_alert"))
                 prev_net_since = target.get("net_since")
                 target["net_status"] = net
                 target["net_since"] = now
                 target["net_reason"] = "gateway"
                 target["net_text"] = text_short
-                # «رجع» مش بنقولها غير لو كان واقع فعلاً — أول رسالة «شغال»
-                # مش معناها إن النت كان واقف.
-                changed = previous_net != net and not (net == "up" and previous_net != "down")
-                if changed:
-                    kind = net
-                    if net == "down":
+                # v1.9.15: الزوج متماثل. الوقوع بيتقال لو مفيش وقوع معلن —
+                # حتى لو الحالة المتخزنة كانت «واقعة» من غير ما حد يعرف —
+                # والرجوع بيتقال بس لو كان فيه وقوع معلن. ساعة الانقطاع
+                # بتتحرك وقت الإعلان بس، فمدة رسالة الرجوع هي مدة الانقطاع
+                # اللي المستخدم اتبلّغ بيه، مش مدة آخر رسالة وصلت.
+                if net == "down":
+                    if not announced:
+                        target["net_alert"] = True
+                        target["net_down_at"] = now
                         target["sys_alert_at"] = now
-                    outage = None
-                    if net == "up" and previous_net == "down" and prev_net_since:
-                        outage = round(max(0.0, now - float(prev_net_since)), 1)
+                        kind = "down"
+                        events.append({
+                            "type": "wan_down",
+                            "line_id": target["id"],
+                            "line": target["name"],
+                            "iface": iface,
+                            "ifindex": target.get("ifindex"),
+                            "at": now,
+                            "cause": "internet",
+                            "duration_s": None,
+                            "source": "syslog",
+                            "text": text_short,
+                        })
+                elif announced:
+                    start = target.get("net_down_at") or prev_net_since
+                    outage = round(max(0.0, now - float(start)), 1) if start else None
+                    target["net_alert"] = False
+                    target["net_down_at"] = None
+                    kind = "up"
                     events.append({
-                        "type": "wan_up" if net == "up" else "wan_down",
+                        "type": "wan_up",
                         "line_id": target["id"],
                         "line": target["name"],
                         "iface": iface,
@@ -7100,14 +7150,18 @@ class Store:
                 return events
 
             if direction == "up":
+                # v1.9.15: الرجوع بيتقال بس لو كان فيه وقوع معلن، أيا كان
+                # المصدر اللي أعلن الوقوع.
+                announced = self._wan_link_alert(target, "up", now)
                 if previous == "down" and not snmp_owns:
                     outage = max(0.0, now - float(target.get("since") or now))
-                    kind = "up"
                     logged_duration = round(outage, 1)
                     target["status"] = "up"
                     target["since"] = now
                     target["last_change"] = now
                     target["source"] = "syslog"
+                if announced:
+                    kind = "up"
                     events.append({
                         "type": "wan_up",
                         "line_id": target["id"],
@@ -7120,42 +7174,28 @@ class Store:
                         "text": text_short,
                     })
             elif direction in ("down", "failover"):
-                if previous != "down":
-                    if snmp_owns:
-                        # SNMP لسه شايف الواجهة شغالة (تحويل جيت واي مثلاً):
-                        # بنسجّل الحدث وننبّه، والحالة تفضل من SNMP لحد ما هو يقول غير كده
-                        kind = "down"
-                        if now - float(target.get("sys_alert_at") or 0) >= WAN_ERR_ALERT_GAP:
-                            target["sys_alert_at"] = now
-                            events.append({
-                                "type": "wan_down",
-                                "line_id": target["id"],
-                                "line": target["name"],
-                                "iface": iface,
-                                "ifindex": target.get("ifindex"),
-                                "at": now,
-                                "source": "syslog",
-                                "text": text_short,
-                            })
-                    else:
-                        uptime = max(0.0, now - float(target.get("since") or now))
-                        kind = "down"
-                        target["status"] = "down"
-                        target["since"] = now
-                        target["last_change"] = now
-                        target["source"] = "syslog"
-                        events.append({
-                            "type": "wan_down",
-                            "line_id": target["id"],
-                            "line": target["name"],
-                            "iface": iface,
-                            "ifindex": target.get("ifindex"),
-                            "at": now,
-                            "uptime_s": round(uptime, 1),
-                            "cause": "link",
-                            "source": "syslog",
-                            "text": text_short,
-                        })
+                # v1.9.15: الوقوع بيتقال مرة واحدة، وأي مصدر بيقفله التاني.
+                announced = self._wan_link_alert(target, "down", now)
+                uptime = max(0.0, now - float(target.get("since") or now))
+                if previous != "down" and not snmp_owns:
+                    target["status"] = "down"
+                    target["since"] = now
+                    target["last_change"] = now
+                    target["source"] = "syslog"
+                if announced:
+                    kind = "down"
+                    events.append({
+                        "type": "wan_down",
+                        "line_id": target["id"],
+                        "line": target["name"],
+                        "iface": iface,
+                        "ifindex": target.get("ifindex"),
+                        "at": now,
+                        "uptime_s": round(uptime, 1),
+                        "cause": "link",
+                        "source": "syslog",
+                        "text": text_short,
+                    })
             target["last_event"] = {"at": now, "kind": kind, "text": text_short,
                                     "source": "syslog", "cause": cause}
             self._wan_log_event({

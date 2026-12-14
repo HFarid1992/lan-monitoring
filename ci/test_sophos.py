@@ -209,12 +209,90 @@ check((store.wan.get("sophos_unmatched") or [{}])[-1].get("reason") == "ambiguou
       % (store.wan.get("sophos_unmatched") or [{}])[-1].get("reason"))
 
 store.wan_add({"ifindex": 26, "name": "Backup Line", "descr": "Port26", "ifname": "eth26"})
-name_line["net_status"] = "up"
+name_line["net_alert"] = False
+name_line["net_down_at"] = None
 _ev = store.wan_syslog(gw_msg("Router Etisalat 5G",
                               'Gateway "Router Etisalat 5G" is Down, failover to Backup Line completed'))
 check(bool(_ev) and str(_ev[0].get("line_id")) == str(name_line["id"]),
       "the gateway before 'failover to' is the one that went down (%s)"
       % [_ev and _ev[0].get("line")])
+
+# ---- v1.9.15: الزوج متماثل — وقوع مع رجوع، مش رجوع لوحده ----
+# الحالة اللي المستخدم شافها: الحالة المتخزنة «واقعة» من غير ما حد يتبلّغ،
+# فروق وقوع جديد كان بيتكتم، والرجوع بعده كان بيقول مدة قصيرة غلط.
+store.wan_add({"ifindex": 30, "name": "Pair Line", "descr": "Port30", "ifname": "eth30"})
+pair_line = line_at(30)
+pair_line["net_status"] = "down"
+pair_line["net_since"] = app.now_ts() - 600
+pair_line.pop("net_alert", None)
+_ev = store.wan_syslog(gw_msg("Pair Line"))
+check([ev.get("type") for ev in _ev] == ["wan_down"],
+      "a down after an unannounced stale down is still announced (%s)"
+      % [ev.get("type") for ev in _ev])
+check(pair_line.get("net_alert") is True and bool(pair_line.get("net_down_at")),
+      "the announced outage keeps its own start (%s)" % pair_line.get("net_down_at"))
+_ev = store.wan_syslog(gw_msg("Pair Line"))
+check(_ev == [], "a repeated down message does not alert again (%s)" % [ev.get("type") for ev in _ev])
+pair_line["net_down_at"] = app.now_ts() - 39
+_ev = store.wan_syslog(gw_msg("Pair Line", "Gateway Pair Line is Up"))
+_ups = [ev for ev in _ev if ev.get("type") == "wan_up"]
+check(len(_ups) == 1 and 38 <= float(_ups[0].get("duration_s") or -1) <= 41,
+      "the recovery reports the announced outage length (%s)"
+      % (_ups[0].get("duration_s") if _ups else None))
+check(pair_line.get("net_alert") is False, "the pair is closed (%s)" % pair_line.get("net_alert"))
+_ev = store.wan_syslog(gw_msg("Pair Line", "Gateway Pair Line is Up"))
+check(_ev == [], "a recovery with no announced outage stays silent (%s)"
+      % [ev.get("type") for ev in _ev])
+
+# نفس القاعدة على لينك الواجهة: الوقوع من رسالة السوفوس، والرجوع من SNMP
+store.wan_add({"ifindex": 31, "name": "Link Line", "descr": "Port31", "ifname": "eth31"})
+link_line = line_at(31)
+link_line["status"] = "up"
+link_line["since"] = app.now_ts() - 100
+link_line["last_poll"] = app.now_ts()
+store.settings["snmp_enabled"] = True
+_ev = store.wan_syslog('device="SFW" date=2026-12-13 time=02:30:00 log_id=063611517814 '
+                         'log_type="Event" log_component="Interface" log_subtype="System" '
+                         'priority=Notice message="Port31 link down"')
+check([ev.get("type") for ev in _ev] == ["wan_down"],
+      "a link down from syslog is announced even while SNMP is the owner (%s)"
+      % [ev.get("type") for ev in _ev])
+_sample_down = {"descr": "Port31", "name": "eth31", "oper": "down", "in_octets": 1,
+                "out_octets": 1, "in_errors": 0, "out_errors": 0, "counters": "64",
+                "speed_mbps": 1000}
+_sample_up = dict(_sample_down, oper="up")
+_ev = store._wan_apply_sample(link_line, _sample_down, app.now_ts(), 0)
+check(_ev == [], "the SNMP down does not announce a second outage (%s)"
+      % [ev.get("type") for ev in _ev])
+_ev = store._wan_apply_sample(link_line, _sample_up, app.now_ts(), 0)
+check([ev.get("type") for ev in _ev] == ["wan_up"],
+      "the SNMP recovery closes the outage the message announced (%s)"
+      % [ev.get("type") for ev in _ev])
+_ev = store._wan_apply_sample(link_line, _sample_up, app.now_ts(), 0)
+check(_ev == [], "no second recovery when nothing was announced")
+store.settings["snmp_enabled"] = False
+
+# ---- v1.9.15: نفس اللي المستخدم شافه — راوتر وقع، إنترنت وقعت جوّه الوقعة،
+# والاتنين رجعوا. الأربعة لازم يتقالوا: وقوع و رجوع لكل واحد. ----
+store.wan_add({"ifindex": 32, "name": "Report Line", "descr": "Port32",
+               "ifname": "eth32", "ping_target": "192.0.2.77"})
+report_line = line_at(32)
+_real_ping2 = app.check_ping
+_ping = {"v": (True, 4.0, "")}
+app.check_ping = lambda target, timeout=None: _ping["v"]
+store.wan_ping_all({"snmp_host": "192.0.2.1"})          # أول قراءة: مش تغيير
+_ping["v"] = (False, None, "timeout")
+_seq = [ev.get("type") for ev in (store.wan_ping_all({"snmp_host": "192.0.2.1"}) or [])
+        if ev.get("line_id") == report_line["id"]]
+_seq += [ev.get("type") for ev in (store.wan_syslog(gw_msg("Report Line")) or [])]
+_ping["v"] = (True, 3.0, "")
+_seq += [ev.get("type") for ev in (store.wan_ping_all({"snmp_host": "192.0.2.1"}) or [])
+         if ev.get("line_id") == report_line["id"]]
+_seq += [ev.get("type") for ev in (store.wan_syslog(gw_msg("Report Line",
+                                                            "Gateway Report Line is Up")) or [])]
+check(_seq == ["wan_router_down", "wan_down", "wan_router_up", "wan_up"],
+      "a router outage with an internet outage inside it says all four (%s)" % _seq)
+app.check_ping = _real_ping2
 
 # رسالة الرجوع بتحول الحالة
 store.wan_syslog(UP_MSG)
