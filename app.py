@@ -646,7 +646,9 @@ _I18N_EN = {
     '🔴 تنبيه: انقطاع الإنترنت': '🔴 Alert: internet outage',
     '\n\nالخط: %s\nالواجهة: %s': '\n\nLine: %s\nInterface: %s',
     '\nالآي بي العام: %s': '\nPublic IP: %s',
-    '\nوقت الانقطاع: %s\nالسبب: %s': '\nDown at: %s\nReason: %s',
+    '\nوقت الانقطاع: %s': '\nDown at: %s',
+    '\nرسالة الفايروول: %s': '\nFirewall message: %s',
+    '\nالسبب: %s': '\nReason: %s',
     '\n\nالخط: %s\nالواجهة: %s\nعنوان الراوتر: %s\nوقت الانقطاع: %s\nالسبب: احتمال حدوث مشكلة بالشبكة الداخلية':
         '\n\nLine: %s\nInterface: %s\nRouter address: %s\nDown at: %s\nReason: likely a problem on the local network',
     'احتمال حدوث مشكلة بالشبكة الداخلية': 'likely a problem on the local network',
@@ -9406,7 +9408,11 @@ def build_wan_text(events):
         body = t("\n\nالخط: %s\nالواجهة: %s") % (ev.get("line"), ev.get("iface") or "—")
         if ev.get("public_ip"):
             body += t("\nالآي بي العام: %s") % ev.get("public_ip")
-        body += t("\nوقت الانقطاع: %s\nالسبب: %s") % (local_str(ev.get("at")), reason)
+        body += t("\nوقت الانقطاع: %s") % local_str(ev.get("at"))
+        # v1.9.16: رسالة الفايروول بترجع زي ما كانت، وبس لما التنبيه جاي من السوفوس
+        if ev.get("source") == "syslog" and ev.get("text"):
+            body += t("\nرسالة الفايروول: %s") % ev.get("text")
+        body += t("\nالسبب: %s") % reason
         parts.append(t("🔴 تنبيه: انقطاع الإنترنت") + body)
     for ev in ups:
         title = t("🟢 رجع الإنترنت على الخط") if ev.get("cause") == "internet" else t("🟢 رجع لينك الواجهة")
