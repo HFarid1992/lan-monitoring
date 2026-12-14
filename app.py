@@ -171,7 +171,7 @@ def _peek_setting(key, default=None):
         pass
     return default
 
-APP_VERSION = "1.9.11"
+APP_VERSION = "1.9.12"
 
 # --------------------------------------------------------------------------
 # الترجمة — عربي (افتراضي) وإنجليزي
@@ -3791,6 +3791,23 @@ def wan_display_name(line):
         return "—"
 
 
+# v1.9.12: رسالة جيت وي أقدم من كده مابقتش دليل على حالة دلوقتي — بنقول
+# «مش قادر أتأكد» بدل ما نأكد انقطاع ممكن يكون خلص ورسالة الرجوع ضاعت.
+SOPHOS_STATE_STALE_S = 900
+
+
+def sophos_state_is_stale(gateway, now=None):
+    """آخر رسالة جيت وي للخط دي أقدم من 15 دقيقة؟"""
+    at = (gateway or {}).get("at")
+    try:
+        at = float(at or 0)
+    except (TypeError, ValueError):
+        return False
+    if at <= 0:
+        return False
+    return ((now if now is not None else now_ts()) - at) > SOPHOS_STATE_STALE_S
+
+
 def sophos_line_state(line, gateway=None, now=None):
     """حالة الخط: فاصل محلي / فاصل إنترنت / شغال / مفيش رسايل / مش قادر أتأكد.
 
@@ -3814,6 +3831,9 @@ def sophos_line_state(line, gateway=None, now=None):
         return SOPHOS_LOCAL_NO_ROUTER
     if sophos not in ("up", "down"):
         return SOPHOS_NO_MESSAGES
+    # v1.9.12: الحالة القديمة مش حكم على دلوقتي
+    if sophos_state_is_stale(gateway, now):
+        return SOPHOS_CANNOT_TELL
     return SOPHOS_INTERNET_FAULT if sophos == "down" else SOPHOS_UP
 
 
@@ -5057,8 +5077,13 @@ class Store:
         data["name_source"] = str(data.get("name_source") or "auto")
         data["name_pending"] = (data["name_source"] == "auto" and not data.get("renamed_at"))
         data["name_new"] = str(data.get("sophos_name_new") or "")
+        gateway_state = str((gateway or {}).get("state") or "")
+        stale = bool(gateway_state in ("up", "down") and sophos_state_is_stale(gateway))
         data["sophos"] = {
             "state": state,
+            "stale": stale,
+            "last_state": gateway_state if stale else "",
+            "last_at": (gateway or {}).get("at") if stale else None,
             "name": (gateway or {}).get("name") or str(data.get("sophos_name") or ""),
             "port": (gateway or {}).get("port"),
             "at": (gateway or {}).get("at"),

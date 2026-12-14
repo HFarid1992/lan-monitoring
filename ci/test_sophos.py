@@ -103,6 +103,19 @@ check(app.sophos_line_state(up_line, None) == app.SOPHOS_NO_MESSAGES,
 check(app.sophos_line_state({"status": "unknown", "ping_ok": None}, {"state": "up"}) == app.SOPHOS_CANNOT_TELL,
       "with no local reading the answer is cannot tell, not a fault")
 
+# ---- v1.9.12: رسالة جيت وي قديمة مابقتش حكم على الحالة دلوقتي ----
+_now = 1000000.0
+check(app.sophos_line_state(up_line, {"state": "down", "at": _now - 60}, _now) == app.SOPHOS_INTERNET_FAULT,
+      "a gateway message a minute old still reads as an internet fault")
+check(app.sophos_line_state(up_line, {"state": "down", "at": _now - 16 * 60}, _now) == app.SOPHOS_CANNOT_TELL,
+      "a gateway 'down' older than 15 minutes is cannot tell, not an outage")
+check(app.sophos_line_state(up_line, {"state": "up", "at": _now - 3600}, _now) == app.SOPHOS_CANNOT_TELL,
+      "an old 'up' is cannot tell too")
+check(app.sophos_state_is_stale({"state": "down", "at": _now - app.SOPHOS_STATE_STALE_S - 1}, _now) is True,
+      "the stale window is 15 minutes")
+check(app.sophos_state_is_stale({"state": "down"}, _now) is False,
+      "a gateway record with no timestamp is never called stale")
+
 # ---- رسالة سوفوس حقيقية: الالتقاط والربط ----
 store = app.Store(app.BASE_DIR, data)
 app.STORE = store
