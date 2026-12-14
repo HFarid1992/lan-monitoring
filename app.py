@@ -649,8 +649,8 @@ _I18N_EN = {
     '\nوقت الانقطاع: %s': '\nDown at: %s',
     '\nرسالة الفايروول: %s': '\nFirewall message: %s',
     '\nالسبب: %s': '\nReason: %s',
-    '\n\nالخط: %s\nالواجهة: %s\nأي بي الراوتر: %s\nوقت الانقطاع: %s':
-        '\n\nLine: %s\nInterface: %s\nRouter IP: %s\nDown at: %s',
+    '\n\nالخط: %s\nالواجهة: %s\nالآي بي الداخلى: %s\nوقت الانقطاع: %s':
+        '\n\nLine: %s\nInterface: %s\nLocal IP: %s\nDown at: %s',
     'احتمال حدوث مشكلة بالشبكة الداخلية': 'likely a problem on the local network',
     'احتمال حدوث مشكلة من مزود الإنترنت': 'likely a problem from the internet provider',
     'مش قادر أحدد مصدر المشكلة': 'cannot tell where the problem is',
@@ -9365,7 +9365,7 @@ def build_wan_text(events):
             t("🔴 تنبيه: الراوتر لا يستجيب للبينج الداخلى") + t("\n\n"
             "الخط: %s\n"
             "الواجهة: %s\n"
-            "أي بي الراوتر: %s\n"
+            "الآي بي الداخلى: %s\n"
             "وقت الانقطاع: %s")
             % (
                 ev.get("line"),
