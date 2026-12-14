@@ -9451,8 +9451,14 @@ def build_wan_text(events):
     for ev in shifts:
         # v1.9.19: اسم الجيت وي الأول، وبعده شرطة عادية، وبعدها البورت.
         # الاسم مش متاح غير لما رسالة جيت وي تكون وصلت للخط، وإلا البورت لوحده.
-        def _gw_port(gw, port, fallback=""):
+        def _port_label(port, fallback=""):
             label = str(port or "").strip() or str(fallback or "").strip() or "—"
+            if label[:4].lower() == "port" and len(label) > 4 and not label[4].isspace():
+                label = "Port " + label[4:].strip()
+            return label
+
+        def _gw_port(gw, port, fallback=""):
+            label = _port_label(port, fallback)
             name = str(gw or "").strip()
             return "%s - %s" % (name, label) if name else label
         parts.append(

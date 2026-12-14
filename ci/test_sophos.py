@@ -381,15 +381,15 @@ _shift = {"type": "wan_failover", "line": "WAN2", "line_port": "Port4.4",
           "line_gw": "VDSL We VAS HQ", "from_line": "WAN1", "from_port": "Port3",
           "from_gw": "Router Etisalat 5G", "to_share": 70.0, "at": 1000.0}
 _shift_text = app.build_wan_text([_shift])
-check("VDSL We VAS HQ - Port4.4" in _shift_text,
+check("VDSL We VAS HQ - Port 4.4" in _shift_text,
       "the shift alert shows the gateway name then the port (%r)" % _shift_text)
-check("Router Etisalat 5G - Port3" in _shift_text,
+check("Router Etisalat 5G - Port 3" in _shift_text,
       "and the same for the line it came from (%r)" % _shift_text)
 check("(SNMP) - " in _shift_text and "\u2014" not in _shift_text,
       "the source line uses a plain hyphen, not a long dash (%r)" % _shift_text)
 _no_gw = app.build_wan_text([dict(_shift, line_gw="", from_gw="")])
 _after = _no_gw.split("Now carrying the traffic: ")[1].split("\n")[0]
-check(_after.strip() == "Port4.4", "an unknown gateway name leaves the port alone (%r)" % _after)
+check(_after.strip() == "Port 4.4", "an unknown gateway name leaves the port alone (%r)" % _after)
 
 # الصفوف بتحمل البورت واسم الجيت وي من الربط اللي على الخط
 _store_line = line_at(30)
