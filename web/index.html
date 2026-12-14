@@ -1494,7 +1494,7 @@ setTimeout(function(){
         <nav class="snav">
           <button class="tab" id="updBtn" type="button" title="التحديث">
             <span class="ticon"><svg class="nic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v11M7.5 10.5 12 15l4.5-4.5M4 20h16"/></svg></span>
-            <span class="tlabel" id="updLabel" data-nt="1">الإصدار 1.9.10</span>
+            <span class="tlabel" id="updLabel" data-nt="1">الإصدار 1.9.11</span>
             <b class="tcnt upd-new hidden" id="updBadge" data-nt="1">1.5.6</b>
           </button>
         </nav>
@@ -1945,7 +1945,7 @@ setTimeout(function(){
 
   <footer class="foot">
     الأداة بتفحص من الجهاز اللي شغالة عليه. لو الأجهزة في شبكة الشركة، شغّلها من جهاز جوّه نفس الشبكة.<br>
-    الإصدار 1.9.10<br>
+    الإصدار 1.9.11<br>
     البيانات محفوظة في <span class="mono">hosts.json</span> وسجل الانقطاعات في <span class="mono">incidents.json</span> وخطوط الإنترنت في <span class="mono">wan.json</span> — الصفحة بتحدّث نفسها كل 5 ثواني.
   </footer>
     </main>
@@ -2702,6 +2702,11 @@ setTimeout(function(){
         <datalist id="wNameList"></datalist>
         <div class="help">اسم شخصي منك للتمييز بين خطوطك بس. مالوش أي علاقة بالقراءات ولا بالسوفوس ولا بيتغيّر لوحده. لو سيبته فاضي، البرنامج بيعرض اسم البورت زي Port3.</div>
         <div class="sph-name-src hidden" id="wNameSrc"></div>
+      </div>
+      <div class="field">
+        <label for="wKeys">كلمات من رسائل Sophos</label>
+        <input id="wKeys" maxlength="200" dir="ltr" style="text-align:left" placeholder="Port2" spellcheck="false">
+        <div class="help">كلمات بتيجي في رسالة السوفوس، مفصولة بفاصلة. أول كلمة بتظهر في الرسالة هي اللي تحدد الخط. لو سبتها فاضية، رسايل السوفوس مش هتتربط بالخط ده. مثال: Port2,WAN2</div>
       </div>
 
       </div>
@@ -7491,6 +7496,8 @@ setTimeout(function(){
     $("wanModalTitle").textContent = line ? "تعديل الخط" : "إضافة خط إنترنت";
     // v1.9.3: الخانة فاضية لو المستخدم مكتبش اسم — مش بنحط اسم البورت فيها
     $("wName").value = line ? (line.name || "") : "";
+    // v1.9.11: كلمات المطابقة — الخانة دي كانت موجودة في السيرفر ومش في الواجهة
+    if($("wKeys")) $("wKeys").value = line ? (line.keywords || "") : "";
     $("wanWalkArea").classList.toggle("hidden", !!line);
     // v1.8.6: الإضافة بدوسة واحدة — مفيش خانات كتابة
     if($("wanFormFields")) $("wanFormFields").classList.toggle("hidden", !line);
@@ -7612,6 +7619,7 @@ setTimeout(function(){
     var name = $("wName").value.trim();
     // v1.9.4: مفيش خانة هدف ping — الهدف بيتقرا من جدول الـARP في السوفوس
     var payload = {name: name,
+                   keywords: ($("wKeys") && $("wKeys").value.trim()) || "",
                    // v1.8.4: الاسم المؤقت (اللي البرنامج كتبه) بيتغيّر لوحده بعدين
                    name_source: (wanNameAuto && name === wanNameAuto) ? "auto" : "user"};
     var url = "/api/wan/lines";
