@@ -171,7 +171,7 @@ def _peek_setting(key, default=None):
         pass
     return default
 
-APP_VERSION = "1.9.19"
+APP_VERSION = "1.9.20"
 
 # --------------------------------------------------------------------------
 # الترجمة — عربي (افتراضي) وإنجليزي
@@ -5159,6 +5159,19 @@ class Store:
             self.wan["active_share"] = share
         if saved.get("shift_alert_at"):
             self.wan["shift_alert_at"] = saved.get("shift_alert_at")
+        # v1.9.20: طابور الرسايل المتأخرة وسجل المحاولات لازم يعيشوا بعد إعادة
+        # التشغيل — الرسالة اللي فشلت وقت انقطاع الإنترنت ميعقّدهاش ريستارت.
+        health = saved.get("alert_health")
+        if isinstance(health, dict):
+            self.wan["alert_health"] = health
+        log = saved.get("alert_log")
+        if isinstance(log, list):
+            self.wan["alert_log"] = [row for row in log if isinstance(row, dict)][-20:]
+        box = saved.get("alert_outbox")
+        if isinstance(box, list):
+            self.wan["alert_outbox"] = [item for item in box
+                                        if isinstance(item, dict) and str(item.get("text") or "").strip()
+                                        ][-self.OUTBOX_MAX_ITEMS:]
 
     def save_wan(self):
         with self.lock:
@@ -5314,6 +5327,8 @@ class Store:
                 "debug": dict(self.wan.get("shift_debug") or {}),
                 "live": self._shift_rows(),
                 "alert_health": dict(self.wan.get("alert_health") or {}),
+                "alert_outbox": len(self.wan.get("alert_outbox") or []),
+                "alert_log": [dict(row) for row in (self.wan.get("alert_log") or [])],
                 "settle": WAN_SHIFT_SETTLE,
                 "gap": WAN_SHIFT_GAP,
             },
@@ -7363,6 +7378,70 @@ class Store:
             self.wan["alert_health"] = health
             self.save_wan()
 
+    # v1.9.20: التنبيه اللي إرساله يفشل مبيضيعش. وقت انقطاع الإنترنت مستحيل
+    # نوصل لتليجرام، وكانت المحاولة الوحيدة بتضيع معاها رسالة الوقوع. دلوقتي
+    # الرسالة بتتحفظ وبتتعاد بالترتيب أول ما الاتصال يرجع.
+    OUTBOX_MAX_AGE = 12 * 3600
+    OUTBOX_MAX_TRIES = 40
+    OUTBOX_MAX_ITEMS = 50
+
+    def alert_log_add(self, ok, detail="", kind=""):
+        """آخر 20 محاولة إرسال — عشان يبان في الواجهة إيه اللي اتبعت وإيه اللي فشل."""
+        with self.lock:
+            rows = list(self.wan.get("alert_log") or [])
+            rows.append({"at": now_ts(), "ok": bool(ok),
+                         "detail": (detail or "")[:200], "kind": str(kind or "")[:20]})
+            self.wan["alert_log"] = rows[-20:]
+            self.save_wan()
+
+    def outbox_pending(self):
+        with self.lock:
+            return [dict(item) for item in (self.wan.get("alert_outbox") or [])]
+
+    def outbox_add(self, text, error=""):
+        """بيحفظ رسالة فشل إرسالها. بيرجع True لو اتضافت فعلًا."""
+        text = str(text or "")
+        if not text.strip():
+            return False
+        with self.lock:
+            box = [dict(item) for item in (self.wan.get("alert_outbox") or [])]
+            for item in box:
+                if item.get("text") == text:
+                    return False
+            box.append({"text": text, "at": now_ts(), "tries": 0,
+                        "last_error": (error or "")[:200]})
+            self.wan["alert_outbox"] = box[-self.OUTBOX_MAX_ITEMS:]
+            self.save_wan()
+        app_log("telegram", "alert queued after a failed send: %s" % (error or "")[:120])
+        return True
+
+    def outbox_result(self, text, ok, error=""):
+        """نتيجة محاولة إعادة. النجاح بيشيلها، والفشل بيزوّد عدّادها."""
+        text = str(text or "")
+        dropped = ""
+        with self.lock:
+            box = [dict(item) for item in (self.wan.get("alert_outbox") or [])]
+            keep = []
+            now = now_ts()
+            for item in box:
+                if item.get("text") != text:
+                    keep.append(item)
+                    continue
+                if ok:
+                    continue
+                item["tries"] = int(item.get("tries") or 0) + 1
+                item["last_error"] = (error or "")[:200]
+                item["last_try_at"] = now
+                age = now - float(item.get("at") or now)
+                if item["tries"] >= self.OUTBOX_MAX_TRIES or age > self.OUTBOX_MAX_AGE:
+                    dropped = item.get("last_error") or ""
+                    continue
+                keep.append(item)
+            self.wan["alert_outbox"] = keep
+            self.save_wan()
+        if dropped:
+            app_log("telegram", "a queued alert was dropped after too many tries: %s" % dropped[:120])
+
     def set_tg_last(self, ok, detail=None):
         with self.lock:
             self.tg_last = {"ok": bool(ok), "detail": (detail or "")[:300], "at": now_ts()}
@@ -9020,13 +9099,55 @@ class Notifier(threading.Thread):
             return
         self.queue.put(list(events))
 
+    # v1.9.20: كل دقيقة بنجرّب اللي فشل إرساله، بدل ما نستنى حدث جديد.
+    RETRY_SECONDS = 60
+
     def run(self):
         while True:
-            events = self.queue.get()
+            try:
+                events = self.queue.get(timeout=self.RETRY_SECONDS)
+            except queue.Empty:
+                try:
+                    self._retry_outbox()
+                except Exception as exc:  # أي مشكلة في الإرسال متكسرش الأداة
+                    safe_print(t("[تنبيه] مشكلة في تنبيه تليجرام: %s") % exc)
+                continue
             try:
                 self._flush(events)
             except Exception as exc:  # أي مشكلة في الإرسال متكسرش الأداة
                 safe_print(t("[تنبيه] مشكلة في تنبيه تليجرام: %s") % exc)
+
+    def _deliver(self, token, chat, text, kind=""):
+        """محاولة إرسال واحدة، وكل محاولة بتتسجل بنتيجتها في لوج البرنامج."""
+        started = time.time()
+        ok, detail = send_telegram(token, chat, text)
+        took = round(time.time() - started, 1)
+        self.store.set_tg_last(ok, detail)
+        self.store.record_alert_result(ok, detail)
+        self.store.alert_log_add(ok, detail, kind)
+        if ok:
+            app_log("telegram", "%s sent in %ss (%d chars)" % (kind or "alert", took, len(text)))
+        else:
+            app_log("telegram", "%s failed after %ss: %s" % (kind or "alert", took, detail))
+        return ok, detail
+
+    def _retry_outbox(self):
+        """بيبعت اللي اتأخر بالترتيب. لو أول واحدة فشلت، الباقي بيستنى."""
+        with self.store.lock:
+            settings = dict(self.store.settings)
+        token = (settings.get("tg_token") or "").strip()
+        chat = (settings.get("tg_chat") or "").strip()
+        if not settings.get("tg_enabled") or not token or not chat:
+            return
+        for item in self.store.outbox_pending():
+            text = str(item.get("text") or "")
+            if not text.strip():
+                self.store.outbox_result(text, True)
+                continue
+            ok, detail = self._deliver(token, chat, text, "retry")
+            self.store.outbox_result(text, ok, detail)
+            if not ok:
+                return
 
     def _flush(self, events):
         with self.store.lock:
@@ -9065,11 +9186,12 @@ class Notifier(threading.Thread):
             texts.append(build_repeat_text(repeats))
 
         for text in texts:
-            ok, detail = send_telegram(token, chat, text)
-            self.store.set_tg_last(ok, detail)
-            self.store.record_alert_result(ok, detail)
+            ok, detail = self._deliver(token, chat, text, "alert")
             if not ok:
+                self.store.outbox_add(text, detail)
                 safe_print(t("[تنبيه] تليجرام: %s") % detail)
+        # اللي كان مستني من محاولة فاشلة بيتبعت بالترتيب أول ما الاتصال يبقى موجود.
+        self._retry_outbox()
 
 
 class WanMonitor(threading.Thread):

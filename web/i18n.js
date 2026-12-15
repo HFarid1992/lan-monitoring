@@ -337,7 +337,7 @@ var LM_AR_EN = {
   "الأرقام مش محدّثة:": "The numbers are not fresh:",
   "جيت وي مش مربوط بخط": "Gateway is not linked to a line",
   "السوفوس بعت رسالة باسم «%s»، ومفيش خط في البرنامج بيطابق الاسم ده ولا عنوانه. لو ده خط عندك، خلي اسم البورت أو الواجهة في السوفوس هو اللي في الرسالة.": "The firewall sent a message for «%s», and no line in the program matches that name or address. If this is one of your lines, make the firewall's interface name or description the one the message carries.",
-  "الإصدار 1.9.19": "Version 1.9.19",
+  "الإصدار 1.9.20": "Version 1.9.20",
   "إيقاف مراقبة خط: %s": "monitoring paused for line: %s",
   "جيت وي البورت — لو مش معروف يفضل لسه": "port gateway - stays not yet if unknown",
   "بيتقري من السوفوس — لو مش معروف يفضل لسه": "read from the firewall - stays not yet if unknown",
@@ -1529,6 +1529,8 @@ var LM_T = {
   "k434": ["مش قادر أجيب المحادثات", "Could not fetch the chats"],
   "k435": ["مفيش محادثات ظاهرة — ابعت رسالة في الجروب (أو /start في الخاص) وبعدين جرّب تاني.", "No chats yet - send a message in the group (or /start in the DM), then try again."],
   "k436": ["بيبعت…", "Sending…"],
+  "k437": ["رسايل مستنية الإرسال: ", "queued alerts: "],
+  "k438": ["آخر محاولات الإرسال: ", "last send attempts: "],
   // ---- v1.7.6: قوالب الجمل المتولدة. {الاسم} بيتحقق بـT(key, {..})،
   //      فالأرقام والوحدات بتدخل جوه الجملة في مكانها في كل لغة.
   "alert.down": ["⚠️ {name} وقع — مفيش رد", "⚠️ {name} went down — no answer"],
