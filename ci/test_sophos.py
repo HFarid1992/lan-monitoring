@@ -313,12 +313,20 @@ _c1 = cause_line(40, "Cause Upstream", status="up", last_poll=_now,
 _ev = [ev for ev in store.wan_syslog(gw_msg("Cause Upstream")) if ev.get("type") == "wan_down"]
 check(bool(_ev) and _ev[0].get("cause_kind") == "upstream",
       "the router answering means the provider side (%s)" % (_ev and _ev[0].get("cause_kind")))
-check(bool(_ev) and _ev[0].get("public_ip") == "203.0.113.9",
-      "the public address read from the interface rides along (%s)" % (_ev and _ev[0].get("public_ip")))
-_text = app.build_wan_text(_ev)
+# v1.9.20: عنوان واجهة الخط مش «آي بي عام». اللي بيظهر هو المؤكد من برة بس.
+_first = dict(_ev[0]) if _ev else {}
+check(_first.get("public_ip") == "",
+      "an interface address does not ride along as the public IP (%s)" % _first.get("public_ip"))
+app.confirm_public_ip = lambda url=None, timeout=5.0: ("198.51.100.7", "")
+store.refresh_public_ip(force=True)
+_confirmed = store._wan_public_ip(_c1)
+check(_confirmed == "198.51.100.7",
+      "a confirmed public address is what the line reports (%s)" % _confirmed)
+_text = app.build_wan_text([dict(_first, public_ip=_confirmed)])
 check("السبب" not in _text and "Reason" not in _text,
       "the outage message carries no reason line any more (%r)" % _text)
-check("203.0.113.9" in _text, "the public address is in the message (%r)" % _text)
+check("198.51.100.7" in _text, "the confirmed public address is in the message (%r)" % _text)
+check("203.0.113.9" not in _text, "the interface address is not in the message (%r)" % _text)
 
 # 2) الراوتر مش بيرد واللينك شغال → محلي
 _c2 = cause_line(41, "Cause Local", status="up", last_poll=_now,

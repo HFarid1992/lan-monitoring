@@ -3377,6 +3377,33 @@ PRIVATE_IPV4_NETS = (
 )
 
 
+# v1.9.20: الآي بي العام بيتأكد من خدمة خارجية. عنوان واجهة الخط مش دليل:
+# عنوان المزود الداخلي (زي 192.172.x) بيعدّي من is_public_ipv4، وكان بيتعرض
+# على إنه «الآي بي العام» وهو مش عنوان الإنترنت.
+PUBLIC_IP_URL = "https://api.ipify.org"
+PUBLIC_IP_REFRESH = 300          # كل 5 دقايق نحاول نتأكد
+PUBLIC_IP_TTL = 24 * 3600        # العنوان المتأكد منه بيتعرض لحد 24 ساعة
+
+
+def confirm_public_ip(url=None, timeout=5.0):
+    """بيرجع (ip, error). الآي بي العام اللي الإنترنت نفسه بيشوفه.
+
+    مصدر واحد بس: رد الخدمة الخارجية. أي رد مش IPv4 عام بيترفض، وأي فشل
+    بيرجع عنوان فاضي — البرنامج مبيخمّنش ومبياخدش عنوان من جدول الواجهات.
+    """
+    target = str(url or PUBLIC_IP_URL)
+    try:
+        request = urllib.request.Request(
+            target, headers={"User-Agent": "LanMonitoring/%s" % APP_VERSION})
+        with urllib.request.urlopen(request, timeout=timeout, context=ssl_context()) as response:
+            text = response.read(200).decode("utf-8", "replace").strip()
+    except Exception as exc:
+        return "", "%s" % exc
+    if not is_public_ipv4(text):
+        return "", "not a public IPv4: %s" % text[:40]
+    return text, ""
+
+
 def is_public_ipv4(value):
     """عنوان IPv4 عام (مش داخلي ولا link-local ولا CGNAT)؟"""
     number = ip_to_int(value)
@@ -5167,6 +5194,9 @@ class Store:
         log = saved.get("alert_log")
         if isinstance(log, list):
             self.wan["alert_log"] = [row for row in log if isinstance(row, dict)][-20:]
+        confirmed_ip = saved.get("public_ip")
+        if isinstance(confirmed_ip, dict):
+            self.wan["public_ip"] = confirmed_ip
         box = saved.get("alert_outbox")
         if isinstance(box, list):
             self.wan["alert_outbox"] = [item for item in box
@@ -7043,17 +7073,50 @@ class Store:
         line["link_down_at"] = None
         return True
 
-    def _wan_public_ip(self, line):
-        """v1.9.16: الآي بي العام للخط من عناوين الواجهة اللي SNMP قراها أصلاً.
+    def public_ip_state(self):
+        with self.lock:
+            return dict(self.wan.get("public_ip") or {})
 
-        مفيش قراءة جديدة: نفس عناوين ipAddrTable اللي بتتحفظ على الخط. لو
-        الواجهة عنوانها داخلي (NAT) مفيش عنوان عام نعرفه، والسطر بيغيب.
+    def refresh_public_ip(self, force=False):
+        """بيتأكد من الآي بي العام كل PUBLIC_IP_REFRESH ثانية، وبيرجع اللي معاه."""
+        now = now_ts()
+        with self.lock:
+            state = dict(self.wan.get("public_ip") or {})
+        if not force and now - float(state.get("tried_at") or 0) < PUBLIC_IP_REFRESH:
+            return str(state.get("ip") or "")
+        ip, error = confirm_public_ip()
+        with self.lock:
+            state = dict(self.wan.get("public_ip") or {})
+            state["tried_at"] = now
+            state["error"] = (error or "")[:200]
+            if ip:
+                state["ip"] = ip
+                state["at"] = now
+            self.wan["public_ip"] = state
+            self.save_wan()
+        if error:
+            app_log("public_ip", "could not confirm the public IP: %s" % error[:160])
+        return ip
+
+    def public_ip_confirmed(self):
+        """العنوان اللي اتأكد من برة وقرب كفاية، أو فاضي — من غير أي تخمين."""
+        state = self.public_ip_state()
+        ip = str(state.get("ip") or "").strip()
+        at = float(state.get("at") or 0)
+        if not ip or not is_public_ipv4(ip):
+            return ""
+        if (now_ts() - at) > PUBLIC_IP_TTL:
+            return ""
+        return ip
+
+    def _wan_public_ip(self, line):
+        """v1.9.20: الآي بي العام المؤكد من خدمة خارجية بس.
+
+        v1.9.16 كان بياخد أول عنوان عام من عناوين الواجهة اللي SNMP قراها،
+        وده طلع عنوان المزود الداخلي (192.172.2.250) فيتنشر على إنه «الآي بي
+        العام». العنوان دلوقتي مصدره التأكيد الخارجي، ولو مفيش تأكيد السطر بيغيب.
         """
-        for value in (line or {}).get("ips") or []:
-            text = str(value or "").strip().split("/")[0]
-            if is_public_ipv4(text):
-                return text
-        return ""
+        return self.public_ip_confirmed()
 
     def _wan_down_cause(self, line, now, cause):
         """v1.9.16: تصنيف الوقوع: محلي ولا من مزود الإنترنت ولا مش معروف.
@@ -9345,6 +9408,12 @@ class LanMonitoringDog(threading.Thread):
                     ping_on = bool(self.store.settings.get("net_ping_enabled"))
                     http_interval = float(self.store.settings.get("net_check_interval") or 20)
                     ping_interval = float(self.store.settings.get("net_ping_interval") or 15)
+                # v1.9.20: الآي بي العام بيتأكد من برة كل 5 دقايق (الدالة بتحمي
+                # نفسها بالوقت، فالنداء هنا مش قراءة جديدة كل لفة).
+                try:
+                    self.store.refresh_public_ip()
+                except Exception as exc:
+                    app_log("public_ip", "public IP check failed: %s" % exc)
                 now = time.time()
                 events = []
                 if http_on and (now - self.last_http) >= http_interval:

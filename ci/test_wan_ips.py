@@ -300,6 +300,37 @@ check(by_index.get(6, {}).get("gateway") == "",
       "a port whose only neighbour is the monitoring PC gets no gateway (%r)"
       % by_index.get(6, {}).get("gateway"))
 
+# ---- v1.9.20: الآي بي العام بيتأكد من برة، مش من عنوان واجهة الخط ----
+check(app.is_public_ipv4("192.172.2.250") is True,
+      "the ISP's own address passes the plain public test (why the old rule showed it)")
+line_with_isp_ip = {"id": "w-test", "name": "Port3", "ips": ["192.172.2.250/24"]}
+check(app.Store._wan_public_ip(store, line_with_isp_ip) == "",
+      "an interface address is never presented as the public IP (%r)"
+      % app.Store._wan_public_ip(store, line_with_isp_ip))
+real_confirm = app.confirm_public_ip
+app.confirm_public_ip = lambda url=None, timeout=5.0: ("203.0.113.7", "")
+check(store.refresh_public_ip(force=True) == "203.0.113.7",
+      "a confirmed address is stored")
+check(app.Store._wan_public_ip(store, line_with_isp_ip) == "203.0.113.7",
+      "the confirmed address is the one that shows (%r)"
+      % app.Store._wan_public_ip(store, line_with_isp_ip))
+check(store.public_ip_state().get("error") == "", "no error is kept on a clean confirmation")
+app.confirm_public_ip = lambda url=None, timeout=5.0: ("", "timed out")
+store.refresh_public_ip(force=True)
+check(app.Store._wan_public_ip(store, line_with_isp_ip) == "203.0.113.7",
+      "a failed recheck keeps the last confirmed address")
+with store.lock:
+    state = dict(store.wan.get("public_ip") or {})
+    state["at"] = app.now_ts() - (app.PUBLIC_IP_TTL + 60)
+    store.wan["public_ip"] = state
+    store.save_wan()
+check(app.Store._wan_public_ip(store, line_with_isp_ip) == "",
+      "an address older than the cap is not shown as the current one")
+app.confirm_public_ip = real_confirm
+bad_ip, bad_error = app.confirm_public_ip("http://127.0.0.1:1/", timeout=1.0)
+check(bad_ip == "" and bool(bad_error),
+      "when the service cannot be reached the answer is empty, with a reason (%r)" % bad_error)
+
 print()
 if FAILS:
     print("FAILED: %d" % len(FAILS))
