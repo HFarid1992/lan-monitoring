@@ -1,6 +1,6 @@
 ﻿==========================================================
  Lan Monitoring - network and server monitoring
- Version 1.9.22
+ Version 1.9.23
 ==========================================================
 
 This file explains the tool from the first install (or the first

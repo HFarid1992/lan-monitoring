@@ -1386,6 +1386,39 @@
     .rp-foot{padding-top:6px;border-top:1px solid var(--line)}
     /* v1.8.2: تصدير PDF لصفحات السجل — من غير أزرار ولا «عرض المزيد» */
     .log-tools,.log-more,.exp-menu,.log-kept,.diag-top{display:none !important}
+    /* v1.9.23: طباعة تقرير الاستهلاك — الورقة تطلع بالجدول بس */
+    .usage-print{display:none}
+    body.print-usage .wan-top,body.print-usage .actrow,body.print-usage #wanStrip,
+    body.print-usage #wanGrid,body.print-usage #trafficLiveCard,body.print-usage #wanEventsCard,
+    body.print-usage #sophosGwCard,body.print-usage #wanUnmatched,body.print-usage .filterbar,
+    body.print-usage .dlog-hd,body.print-usage footer.foot{display:none !important}
+    body.print-usage .usage-print{display:flex !important;align-items:center;gap:10px;margin:0 0 10px;
+      padding-bottom:8px;border-bottom:1px solid var(--line)}
+    body.print-usage .usage-print img{height:26px;width:auto}
+    body.print-usage #trafficRepCard{display:block !important}
+    body.print-usage #trafficRepCard .logsec{padding:0}
+    /* v1.9.23: الجدول بيدخل الورقة كلها — أعمدة ثابتة وأرقام على سطر واحد */
+    body.print-usage #trafficRepCard .table-wrap{overflow:visible !important}
+    body.print-usage #trafficRepCard table.log{table-layout:fixed;width:100%;font-size:10px}
+    body.print-usage #trafficRepCard table.log th,
+    body.print-usage #trafficRepCard table.log td{white-space:nowrap;padding:4px 5px;
+      overflow:hidden;text-overflow:ellipsis}
+    body.print-usage #trafficRepCard table.log th:nth-child(1),
+    body.print-usage #trafficRepCard table.log td:nth-child(1){width:5%}
+    body.print-usage #trafficRepCard table.log th:nth-child(2),
+    body.print-usage #trafficRepCard table.log td:nth-child(2){width:21%}
+    body.print-usage #trafficRepCard table.log th:nth-child(3),
+    body.print-usage #trafficRepCard table.log td:nth-child(3){width:13%}
+    body.print-usage #trafficRepCard table.log th:nth-child(4),
+    body.print-usage #trafficRepCard table.log td:nth-child(4){width:18%}
+    body.print-usage #trafficRepCard table.log th:nth-child(5),
+    body.print-usage #trafficRepCard table.log td:nth-child(5){width:13%}
+    body.print-usage #trafficRepCard table.log th:nth-child(6),
+    body.print-usage #trafficRepCard table.log td:nth-child(6),
+    body.print-usage #trafficRepCard table.log th:nth-child(7),
+    body.print-usage #trafficRepCard table.log td:nth-child(7),
+    body.print-usage #trafficRepCard table.log th:nth-child(8),
+    body.print-usage #trafficRepCard table.log td:nth-child(8){width:10%}
   }
   /* v1.9.7: تفاعل واحد لكل زرار في البرنامج — hover وactive وfocus من مكان واحد.
      brightness() بيشتغل فوق أي لون موجود، فكل زرار بيدّي نفس الإحساس من غير ما
@@ -1502,7 +1535,7 @@ setTimeout(function(){
         <nav class="snav">
           <button class="tab" id="updBtn" type="button" title="التحديث">
             <span class="ticon"><svg class="nic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v11M7.5 10.5 12 15l4.5-4.5M4 20h16"/></svg></span>
-            <span class="tlabel" id="updLabel" data-nt="1">الإصدار 1.9.22</span>
+            <span class="tlabel" id="updLabel" data-nt="1">الإصدار 1.9.23</span>
             <b class="tcnt upd-new hidden" id="updBadge" data-nt="1">1.5.6</b>
           </button>
         </nav>
@@ -1920,6 +1953,74 @@ setTimeout(function(){
 
     <section class="wan-grid" id="wanGrid"></section>
 
+    <!-- v1.9.23: مين ساحب السرعة دلوقتي — من سطور Firewall traffic -->
+    <section class="dlog" id="trafficLiveCard">
+      <div class="dlog-hd">
+        <div class="dlog-ttl"><h3>مين ساحب السرعة دلوقتي</h3><span class="dlog-meta" id="trafficLiveMeta"></span></div>
+      </div>
+      <div class="logsec">
+        <div class="table-wrap hidden" id="trafficLiveWrap">
+          <table class="log">
+            <thead>
+              <tr><th>الجهاز</th><th>المعدل</th><th>الخط</th><th>IP</th><th>الماك</th></tr>
+            </thead>
+            <tbody id="trafficLiveBody"></tbody>
+          </table>
+        </div>
+        <div class="empty hidden" id="trafficLiveEmpty">
+          <h3>مفيش بيانات استخدام واصلة</h3>
+          <p>فعّل «Log firewall traffic» على السوفوس وخلي رسايل الـsyslog رايحة للأداة.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- v1.9.23: تقرير استهلاك الأجهزة -->
+    <section class="dlog" id="trafficRepCard">
+      <!-- نسخة الطباعة: الاسم والفترة ووقت التصدير فوق الجدول -->
+      <div class="rp-print usage-print hidden" id="trafficPrintHead">
+        <img src="/logo" alt="">
+        <div class="rp-print-t">
+          <b id="trafficPrintBrand">Lan Monitoring</b>
+          <span id="trafficPrintTitle">تقرير استهلاك الأجهزة</span>
+          <span id="trafficPrintMeta"></span>
+          <span id="trafficPrintTotals"></span>
+        </div>
+      </div>
+      <div class="dlog-hd">
+        <div class="dlog-ttl"><h3>استهلاك الأجهزة</h3><span class="dlog-meta" id="trafficRepMeta"></span></div>
+        <span class="hspacer"></span>
+        <span class="exp-wrap">
+          <button class="btn primary small" id="trafficRepExport" type="button" aria-haspopup="true" aria-expanded="false">تصدير</button>
+          <span class="exp-menu hidden" id="trafficRepMenu">
+            <button class="btn ghost small" type="button" data-exp="pdf">PDF</button>
+            <button class="btn ghost small" type="button" data-exp="csv">CSV</button>
+          </span>
+        </span>
+      </div>
+      <div class="filterbar rp-bar">
+        <label for="trafficFrom" id="trafficFromLbl">من</label>
+        <input type="date" id="trafficFrom" class="filter rp-date">
+        <label for="trafficTo" id="trafficToLbl">لـ</label>
+        <input type="date" id="trafficTo" class="filter rp-date">
+        <button class="btn small" type="button" id="trafficShow">اعرض</button>
+        <span class="rp-range" id="trafficRange"></span>
+      </div>
+      <div class="logsec">
+        <div class="table-wrap hidden" id="trafficRepWrap">
+          <table class="log">
+            <thead>
+              <tr><th>#</th><th>الجهاز</th><th>IP</th><th>الماك</th><th>الخط</th><th>تنزيل</th><th>رفع</th><th>الإجمالي</th></tr>
+            </thead>
+            <tbody id="trafficRepBody"></tbody>
+          </table>
+        </div>
+        <div class="empty hidden" id="trafficRepEmpty">
+          <h3>مفيش بيانات في الفترة دي</h3>
+          <p>فعّل «Log firewall traffic» على السوفوس. التجميع بيبدأ من أول سطر traffic يوصل.</p>
+        </div>
+      </div>
+    </section>
+
     <!-- v1.8.3: أسماء الجيت وي اللي السوفوس بيبعتها، حتى لو مش مربوطة بخط -->
     <section class="dlog hidden" id="sophosGwCard">
       <div class="dlog-hd">
@@ -1956,7 +2057,7 @@ setTimeout(function(){
 
   <footer class="foot">
     الأداة بتفحص من الجهاز اللي شغالة عليه. لو الأجهزة في شبكة الشركة، شغّلها من جهاز جوّه نفس الشبكة.<br>
-    الإصدار 1.9.22<br>
+    الإصدار 1.9.23<br>
     البيانات محفوظة في <span class="mono">hosts.json</span> وسجل الانقطاعات في <span class="mono">incidents.json</span> وخطوط الإنترنت في <span class="mono">wan.json</span> — الصفحة بتحدّث نفسها كل 5 ثواني.
   </footer>
     </main>
@@ -2337,6 +2438,21 @@ setTimeout(function(){
         <div class="tg-title">📨 رسائل syslog من Sophos</div>
         <div class="field">
           <label class="switch"><input type="checkbox" id="sSyslogEnabled"><span>استقبل رسائل الفايروول (واقع · رجع · تحويل)</span></label>
+        </div>
+        <div class="field">
+          <label class="switch"><input type="checkbox" id="sTrafficEnabled"><span>اجمع استهلاك الأجهزة من سطور Firewall traffic</span></label>
+        </div>
+        <div class="row2">
+          <div class="field">
+            <label for="sTrafficRetention">الاحتفاظ بتقرير الاستهلاك (يوم)</label>
+            <input id="sTrafficRetention" dir="ltr" inputmode="numeric" placeholder="90">
+            <div class="help">من 1 لـ 3650 يوم.</div>
+          </div>
+          <div class="field">
+            <label for="sTrafficRows">أقصى عدد صفوف للتقرير</label>
+            <input id="sTrafficRows" dir="ltr" inputmode="numeric" placeholder="200000">
+            <div class="help">صف = ساعة × جهاز، والأقدم بيتشال الأول.</div>
+          </div>
         </div>
         <div class="row2">
           <div class="field">
@@ -4103,8 +4219,171 @@ setTimeout(function(){
     renderWanEvents();
     renderWanUnmatched();
     renderSophosGateways();
+    renderTrafficLive();
+    if(!trafficState.loaded) trafficDefaults();
 
     setSideBadge($("wanBadge"), countStatus(lines, "down"), countStatus(lines, "slow"));
+  }
+
+  // ---------- v1.9.23: استهلاك الأجهزة ----------
+  var trafficState = { loaded: false, rows: [], from: "", to: "", devices: 0, empty: false };
+
+  function bytesRate(bps){
+    // bps = بايت في الثانية
+    if(bps == null) return "—";
+    if(bps >= 1048576) return (bps / 1048576).toFixed(2) + " MB/s";
+    if(bps >= 1024) return (bps / 1024).toFixed(1) + " KB/s";
+    return Math.round(bps) + " B/s";
+  }
+
+  function bytesSize(value){
+    var n = Number(value || 0);
+    if(n >= 1073741824) return (n / 1073741824).toFixed(2) + " GB";
+    if(n >= 1048576) return (n / 1048576).toFixed(1) + " MB";
+    if(n >= 1024) return (n / 1024).toFixed(1) + " KB";
+    return n + " B";
+  }
+
+  function trafficDeviceLabel(row){
+    return row.name || row.ip || "—";
+  }
+
+  function renderTrafficLive(){
+    var rows = (wan && wan.traffic_live) || [];
+    var stats = (wan && wan.traffic) || {};
+    if($("trafficLiveMeta")){
+      $("trafficLiveMeta").textContent = rows.length
+        ? T("traffic.liveMeta", {n: rows.length})
+        : T("traffic.liveMetaEmpty");
+    }
+    var hasData = rows.length > 0;
+    if($("trafficLiveWrap")) $("trafficLiveWrap").classList.toggle("hidden", !hasData);
+    if($("trafficLiveEmpty")) $("trafficLiveEmpty").classList.toggle("hidden", hasData);
+    if(!hasData) return;
+    if($("trafficLiveBody")){
+      $("trafficLiveBody").innerHTML = rows.map(function(row){
+        return '<tr><td>' + esc(trafficDeviceLabel(row)) + '</td>' +
+          '<td class="mono">' + esc(bytesRate(row.rate_bps)) + '</td>' +
+          '<td>' + esc(row.line || "—") + '</td>' +
+          '<td class="mono">' + esc(row.ip || "—") + '</td>' +
+          '<td class="mono">' + esc(row.mac || "—") + '</td></tr>';
+      }).join("");
+    }
+  }
+
+  function trafficDefaults(){
+    var today = new Date();
+    var weekAgo = new Date(today.getTime() - 6 * 86400000);
+    var fmt = function(d){ return d.getFullYear() + "-" + two(d.getMonth() + 1) + "-" + two(d.getDate()); };
+    if($("trafficFrom")) $("trafficFrom").value = fmt(weekAgo);
+    if($("trafficTo")) $("trafficTo").value = fmt(today);
+    loadTrafficReport();
+  }
+
+  function loadTrafficReport(){
+    var from = $("trafficFrom") ? $("trafficFrom").value : "";
+    var to = $("trafficTo") ? $("trafficTo").value : "";
+    trafficState.from = from;
+    trafficState.to = to;
+    fetch("/api/traffic/report?from=" + encodeURIComponent(from) + "&to=" + encodeURIComponent(to))
+      .then(function(r){ return r.json(); })
+      .then(function(data){
+        trafficState.loaded = true;
+        trafficState.rows = (data && data.rows) || [];
+        trafficState.devices = (data && data.devices) || 0;
+        trafficState.empty = !trafficState.rows.length;
+        renderTrafficReport(data);
+      })
+      .catch(function(){ trafficState.loaded = true; });
+  }
+
+  function renderTrafficReport(data){
+    var rows = trafficState.rows;
+    var hasData = rows.length > 0;
+    if($("trafficRepWrap")) $("trafficRepWrap").classList.toggle("hidden", !hasData);
+    if($("trafficRepEmpty")) $("trafficRepEmpty").classList.toggle("hidden", hasData);
+    if($("trafficRange")){
+      $("trafficRange").textContent = data
+        ? T("traffic.rangeMeta", {n: rows.length, d: bytesSize(data.total_down || 0), u: bytesSize(data.total_up || 0)})
+        : "";
+    }
+    if($("trafficRepMeta")){
+      $("trafficRepMeta").textContent = T("traffic.repMeta", {days: (wan.traffic && wan.traffic.retention_days) || 90});
+    }
+    if(!hasData) return;
+    if($("trafficRepBody")){
+      $("trafficRepBody").innerHTML = rows.map(function(row, index){
+        return '<tr><td class="mono">' + (index + 1) + '</td>' +
+          '<td>' + esc(trafficDeviceLabel(row)) + '</td>' +
+          '<td class="mono">' + esc(row.ip || "—") + '</td>' +
+          '<td class="mono">' + esc(row.mac || "—") + '</td>' +
+          '<td>' + esc(row.line || "—") + '</td>' +
+          '<td class="mono">' + esc(bytesSize(row.down)) + '</td>' +
+          '<td class="mono">' + esc(bytesSize(row.up)) + '</td>' +
+          '<td class="mono">' + esc(bytesSize(row.total)) + '</td></tr>';
+      }).join("");
+    }
+  }
+
+  function exportTrafficCsv(){
+    if(!trafficState.rows.length){ toast(T("act.nothingToExport"), false); return; }
+    var lines = [[T("traffic.colDevice"), T("traffic.colIp"), T("traffic.colMac"),
+                  T("traffic.colLine"), T("traffic.colDown"), T("traffic.colUp"), T("traffic.colTotal")]];
+    trafficState.rows.forEach(function(row){
+      lines.push([trafficDeviceLabel(row), row.ip || "", row.mac || "", row.line || "",
+                  bytesSize(row.down), bytesSize(row.up), bytesSize(row.total)]);
+    });
+    csvDownload("usage-" + (trafficState.from || "") + "_" + (trafficState.to || ""), lines);
+  }
+
+  // تاريخ الخانة (سنة-شهر-يوم) بيتطبع يوم/شهر/سنة عشان يقرا صح في سطر عربي
+  function trafficPrintDate(value){
+    var parts = String(value || "").split("-");
+    return parts.length === 3 ? parts[2] + "/" + parts[1] + "/" + parts[0] : (value || "—");
+  }
+
+  function printTrafficReport(){
+    if(!trafficState.rows.length){ toast(T("act.nothingToExport"), false); return; }
+    var brand = (state && state.settings && state.settings.brand_name) || "Lan Monitoring";
+    if($("trafficPrintBrand")) $("trafficPrintBrand").textContent = brand;
+    if($("trafficPrintMeta")){
+      $("trafficPrintMeta").textContent = T("traffic.printMeta",
+                                            {from: trafficPrintDate(trafficState.from),
+                                             to: trafficPrintDate(trafficState.to),
+                                             at: stamp(Date.now() / 1000)});
+    }
+    if($("trafficPrintTotals") && $("trafficRange")){
+      $("trafficPrintTotals").textContent = $("trafficRange").textContent;
+    }
+    document.body.classList.add("print-usage");
+    var done = function(){ document.body.classList.remove("print-usage");
+                           window.removeEventListener("afterprint", done); };
+    window.addEventListener("afterprint", done);
+    window.print();
+    setTimeout(done, 1500);
+  }
+
+  if($("trafficShow")) $("trafficShow").addEventListener("click", loadTrafficReport);
+  if($("trafficFrom")) $("trafficFrom").addEventListener("change", loadTrafficReport);
+  if($("trafficTo")) $("trafficTo").addEventListener("change", loadTrafficReport);
+  EXP_CSV["trafficRepMenu"] = exportTrafficCsv;
+  if($("trafficRepExport") && $("trafficRepMenu")){
+    $("trafficRepExport").addEventListener("click", function(e){
+      e.stopPropagation();
+      var menu = $("trafficRepMenu");
+      var opening = menu.classList.contains("hidden");
+      closeExpMenus();
+      menu.classList.toggle("hidden", !opening);
+      $("trafficRepExport").setAttribute("aria-expanded", opening ? "true" : "false");
+    });
+    Array.prototype.forEach.call($("trafficRepMenu").querySelectorAll("[data-exp]"), function(item){
+      item.addEventListener("click", function(e){
+        e.stopPropagation();
+        closeExpMenus();
+        if(item.getAttribute("data-exp") === "pdf") printTrafficReport();
+        else exportTrafficCsv();
+      });
+    });
   }
 
   // v1.9.14: الرسايل اللي ماعرفناش نربطها بخط — بتتعرض بنصها زي ما وصلت
@@ -6728,6 +7007,9 @@ setTimeout(function(){
       : "محفوظة، ومش بترجع في أي رد من السيرفر.";
     $("sSyslogEnabled").checked = !!state.settings.syslog_enabled;
     $("sSyslogPort").value = state.settings.syslog_port || 514;
+    if($("sTrafficEnabled")) $("sTrafficEnabled").checked = state.settings.traffic_enabled !== false;
+    if($("sTrafficRetention")) $("sTrafficRetention").value = state.settings.traffic_retention_days || 90;
+    if($("sTrafficRows")) $("sTrafficRows").value = state.settings.traffic_max_rows || 200000;
     $("sWanErr").value = state.settings.wan_err_pct || 0;
     $("sIncidentFails").value = state.settings.incident_fails || 2;
     $("sNetCheckEnabled").checked = state.settings.net_check_enabled !== false;
@@ -6841,6 +7123,9 @@ setTimeout(function(){
       snmp_interval: $("sSnmpInterval").value,
       syslog_enabled: $("sSyslogEnabled").checked,
       syslog_port: $("sSyslogPort").value,
+      traffic_enabled: $("sTrafficEnabled") ? $("sTrafficEnabled").checked : true,
+      traffic_retention_days: ($("sTrafficRetention") || {}).value || "90",
+      traffic_max_rows: ($("sTrafficRows") || {}).value || "200000",
       wan_err_pct: $("sWanErr").value,
       incident_fails: $("sIncidentFails").value,
       net_check_enabled: $("sNetCheckEnabled").checked,

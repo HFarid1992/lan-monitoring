@@ -171,7 +171,7 @@ def _peek_setting(key, default=None):
         pass
     return default
 
-APP_VERSION = "1.9.22"
+APP_VERSION = "1.9.23"
 
 # --------------------------------------------------------------------------
 # الترجمة — عربي (افتراضي) وإنجليزي
@@ -846,6 +846,10 @@ DEFAULT_SETTINGS = {
     "tg_wan": True,
     "tg_wan_shift": True,
     "tg_wan_down": True,
+    # v1.9.23: تقرير استهلاك الأجهزة من سطور Firewall traffic
+    "traffic_enabled": True,
+    "traffic_retention_days": 90,
+    "traffic_max_rows": 200000,
     "tg_login": True,
     "tg_user_changes": True,
     "tg_service": True,
@@ -962,6 +966,7 @@ API_PERMISSIONS = (
     ("/api/history", "log", "hist", "hist"),
     ("/api/applog", "log", "app", "app"),
     ("/api/reports", "reports", None, None),
+    ("/api/traffic/report", "lines", None, None),
     ("/api/activity", "activity", None, None),
     # v1.9.2: صفحة المستخدمين محمية بصلاحية إدارة المستخدمين للقراءة والكتابة
     ("/api/users", "settings", "users.manage", "users.manage"),
@@ -990,6 +995,7 @@ PUBLIC_API = ("/api/login", "/api/logout", "/api/setup", "/api/auth-state")
 # مفتاح الإعداد → بند الإعدادات اللي بيحكمه. أي مفتاح مش هنا بيتحكم بالقسم.
 SETTING_ITEM = {
     "brand_name": "branding", "brand_logo": "branding", "logo": "branding",
+    "traffic_enabled": "syslog", "traffic_retention_days": "syslog", "traffic_max_rows": "syslog",
     "theme": "appearance", "lang": "appearance", "card_size": "appearance",
     "nav_collapsed": "appearance", "user_name": "appearance",
     "interval": "monitoring", "slow_ms": "monitoring", "alerts": "monitoring",
@@ -3933,6 +3939,52 @@ def sophos_port_fields(ip, prefix, gateway, speed, alias, oper, name_hint,
     }
 
 
+# ---- v1.9.23: استهلاك الأجهزة من سطور Firewall traffic ----
+TRAFFIC_FLUSH_SECONDS = 30          # أقرب وقت بين كتابتين على الديسك
+TRAFFIC_MAX_DEVICES_PER_HOUR = 500  # حد أجهزة في الساعة الواحدة
+TRAFFIC_DEFAULT_RETENTION = 90      # يوم
+TRAFFIC_DEFAULT_MAX_ROWS = 200000   # صف (ساعة × جهاز)
+TRAFFIC_LIVE_WINDOW = 120           # ثانية: بعدها الجهاز بيتشال من «دلوقتي»
+
+
+def _traffic_number(fields, names):
+    """أول قيمة رقمية من الأسماء دي، أو None."""
+    for name in names:
+        if name not in fields:
+            continue
+        raw = str(fields.get(name) or "").strip()
+        if not raw:
+            continue
+        try:
+            return max(0, int(float(raw)))
+        except (TypeError, ValueError):
+            continue
+    return None
+
+
+def parse_sophos_traffic(parsed):
+    """(src_ip, src_mac, up_bytes, down_bytes, out_interface) من سطر Firewall traffic.
+
+    السوفوس بيبعت سطر لكل اتصال فيه src_ip و src_mac والبايتات والواجهة الخارجة.
+    الاتجاه: sent_bytes = اللي الجهاز بعته (رفع)، recv_bytes = اللي استقبله (تنزيل).
+    """
+    fields = (parsed or {}).get("fields") or {}
+    component = str(fields.get("log_component") or "").strip().lower()
+    subtype = str(fields.get("log_subtype") or "").strip().lower()
+    if "firewall" not in component and "firewall" not in subtype:
+        return None
+    src_ip = str(fields.get("src_ip") or fields.get("srcip") or "").strip()
+    if not src_ip or ip_to_int(src_ip) is None:
+        return None
+    up = _traffic_number(fields, ("sent_bytes", "bytes_sent", "sentbyte"))
+    down = _traffic_number(fields, ("recv_bytes", "bytes_recv", "recvbyte"))
+    if up is None and down is None:
+        return None
+    mac = str(fields.get("src_mac") or fields.get("srcmac") or "").strip().lower()
+    iface = str(fields.get("out_interface") or fields.get("out_interface_name") or "").strip()
+    return src_ip, mac, int(up or 0), int(down or 0), iface
+
+
 def sophos_traffic_gateway(parsed):
     """(out_interface, gateway name) من سطر لوج ترافيك، أو None.
 
@@ -4263,6 +4315,9 @@ class Store:
         self.sessions_path = os.path.join(data_dir, "sessions.json")
         self.users_path = os.path.join(data_dir, "users.json")
         self.wan_path = os.path.join(data_dir, "wan.json")
+        # v1.9.23: تجميع استهلاك الأجهزة في بكتات ساعة، ملف لوحده
+        self.traffic_path = os.path.join(data_dir, "traffic.json")
+        self.traffic = {"hours": {}, "live": {}, "rows": 0, "seen": 0, "last_flush": 0.0}
         # v1.6.4: حالة الملخص اليومي والنسخة الأسبوعية على الديسك، عشان تفضل بعد إعادة التشغيل
         self.digest_path = os.path.join(data_dir, "digest.json")
         self.autobackup_path = os.path.join(data_dir, "autobackup.json")
@@ -4303,6 +4358,7 @@ class Store:
         self.thread_health = {}
         # آخر وقت اتقري فيه settings.json (عشان تغيير الشكل/اللغة من الأيقونة يظهر)
         self._settings_mtime = None
+        self._load_traffic()
         self._load()
 
     # ---- تحميل وحفظ ----
@@ -5252,6 +5308,218 @@ class Store:
             payload.pop("syslog_raw", None)
             atomic_write_json(self.wan_path, payload)
 
+    # ---- v1.9.23: استهلاك الأجهزة ----
+    def _load_traffic(self):
+        if not os.path.exists(self.traffic_path):
+            return
+        try:
+            with open(self.traffic_path, encoding="utf-8") as handle:
+                saved = json.load(handle)
+        except Exception as exc:
+            safe_print(t("[تنبيه] traffic.json فيه مشكلة، هنبدأ من جديد: %s") % exc)
+            return
+        if not isinstance(saved, dict):
+            return
+        hours = saved.get("hours")
+        if isinstance(hours, dict):
+            self.traffic["hours"] = {str(key): dict(value) for key, value in hours.items()
+                                     if isinstance(value, dict)}
+        try:
+            self.traffic["rows"] = int(saved.get("rows") or 0)
+        except (TypeError, ValueError):
+            self.traffic["rows"] = 0
+        try:
+            self.traffic["seen"] = int(saved.get("seen") or 0)
+        except (TypeError, ValueError):
+            self.traffic["seen"] = 0
+
+    def save_traffic(self):
+        with self.lock:
+            payload = {"version": 1,
+                       "hours": self.traffic.get("hours") or {},
+                       "rows": int(self.traffic.get("rows") or 0),
+                       "seen": int(self.traffic.get("seen") or 0),
+                       "saved_at": now_ts()}
+            atomic_write_json(self.traffic_path, payload)
+
+    def _traffic_line_name(self, iface):
+        """اسم الخط اللي الواجهة دي بتاعته، لو معروف."""
+        key = str(iface or "").strip().lower()
+        if not key:
+            return ""
+        for line in self.wan.get("lines") or []:
+            names = {str(line.get(item) or "").strip().lower()
+                     for item in ("port_label", "ifname", "descr", "name")}
+            if key in names:
+                return wan_display_name(line) or str(iface or "")
+        return str(iface or "")
+
+    def _host_name_for(self, ip, mac=""):
+        """اسم الجهاز من قايمة الأجهزة: بالعنوان الأول، وبعدين بالماك."""
+        ip = str(ip or "").strip()
+        mac = str(mac or "").strip().lower()
+        for host in self.hosts or []:
+            target = str(host.get("target") or "").strip()
+            if target and target == ip:
+                return str(host.get("name") or "")
+        if mac:
+            for host in self.hosts or []:
+                if str(host.get("mac") or "").strip().lower() == mac:
+                    return str(host.get("name") or "")
+        return ""
+
+    def _traffic_line(self, parsed, now):
+        """بيحسب سطر traffic واحد. بيتنده وself.lock متقفول."""
+        if not self.settings.get("traffic_enabled", True):
+            return False
+        got = parse_sophos_traffic(parsed)
+        if not got:
+            return False
+        src_ip, mac, up, down, iface = got
+        hour = int(float(now) // 3600) * 3600
+        hours = self.traffic.setdefault("hours", {})
+        bucket = hours.setdefault(str(hour), {})
+        if src_ip not in bucket and len(bucket) >= TRAFFIC_MAX_DEVICES_PER_HOUR:
+            return False
+        fresh_row = src_ip not in bucket
+        row = list(bucket.get(src_ip) or [0, 0, "", ""])
+        row[0] = int(row[0] or 0) + int(down)
+        row[1] = int(row[1] or 0) + int(up)
+        if mac:
+            row[2] = mac
+        line_name = self._traffic_line_name(iface)
+        if line_name:
+            row[3] = line_name
+        bucket[src_ip] = row
+        if fresh_row:
+            self.traffic["rows"] = int(self.traffic.get("rows") or 0) + 1
+
+        live = self.traffic.setdefault("live", {})
+        minute = int(float(now) // 60) * 60
+        entry = dict(live.get(src_ip) or {})
+        if int(entry.get("minute") or 0) != minute:
+            entry["prev_down"] = int(entry.get("down") or 0)
+            entry["prev_up"] = int(entry.get("up") or 0)
+            entry["down"] = 0
+            entry["up"] = 0
+            entry["minute"] = minute
+        entry["down"] = int(entry.get("down") or 0) + int(down)
+        entry["up"] = int(entry.get("up") or 0) + int(up)
+        if mac:
+            entry["mac"] = mac
+        if line_name:
+            entry["iface"] = line_name
+        entry["at"] = now
+        live[src_ip] = entry
+        self.traffic["seen"] = int(self.traffic.get("seen") or 0) + 1
+
+        if float(now) - float(self.traffic.get("last_flush") or 0) >= TRAFFIC_FLUSH_SECONDS:
+            self._traffic_compact(now)
+            self.save_traffic()
+            self.traffic["last_flush"] = now
+        return True
+
+    def _traffic_compact(self, now):
+        """بيشيل القديم فوق سياسة الاحتفاظ، وبيحترم حد الصفوف."""
+        hours = self.traffic.get("hours") or {}
+        try:
+            days = int(self.settings.get("traffic_retention_days") or TRAFFIC_DEFAULT_RETENTION)
+        except (TypeError, ValueError):
+            days = TRAFFIC_DEFAULT_RETENTION
+        days = max(1, min(3650, days))
+        cutoff = int(float(now) // 86400) * 86400 - days * 86400
+        for key in list(hours.keys()):
+            try:
+                hour = int(key)
+            except (TypeError, ValueError):
+                hours.pop(key, None)
+                continue
+            if hour < cutoff:
+                hours.pop(key, None)
+        try:
+            max_rows = int(self.settings.get("traffic_max_rows") or TRAFFIC_DEFAULT_MAX_ROWS)
+        except (TypeError, ValueError):
+            max_rows = TRAFFIC_DEFAULT_MAX_ROWS
+        max_rows = max(1000, min(2000000, max_rows))
+        rows = sum(len(bucket) for bucket in hours.values())
+        while rows > max_rows and hours:
+            oldest = min(hours, key=lambda item: int(item))
+            rows -= len(hours.pop(oldest))
+        self.traffic["rows"] = rows
+        live = self.traffic.get("live") or {}
+        for ip in list(live.keys()):
+            try:
+                if float(now) - float(live[ip].get("at") or 0) > 300:
+                    live.pop(ip, None)
+            except (TypeError, ValueError):
+                live.pop(ip, None)
+
+    def traffic_live_top(self, limit=8):
+        """أعلى الأجهزة في المعدل دلوقتي، من آخر دقيقة/دقيقتين."""
+        now = now_ts()
+        out = []
+        for ip, entry in (self.traffic.get("live") or {}).items():
+            try:
+                if float(now) - float(entry.get("at") or 0) > TRAFFIC_LIVE_WINDOW:
+                    continue
+            except (TypeError, ValueError):
+                continue
+            down = int(entry.get("down") or 0) + int(entry.get("prev_down") or 0)
+            up = int(entry.get("up") or 0) + int(entry.get("prev_up") or 0)
+            mac = str(entry.get("mac") or "")
+            out.append({"ip": ip, "mac": mac, "line": entry.get("iface") or "",
+                        "down_bps": round(down / 60.0, 1), "up_bps": round(up / 60.0, 1),
+                        "rate_bps": round((down + up) / 60.0, 1),
+                        "name": self._host_name_for(ip, mac)})
+        out.sort(key=lambda item: -item["rate_bps"])
+        return out[:max(1, int(limit or 8))]
+
+    def traffic_report(self, start_ts, end_ts):
+        """إجمالي تنزيل/رفع لكل جهاز في الفترة، مرتب بالأكثر استهلاكًا."""
+        hours = self.traffic.get("hours") or {}
+        rows = {}
+        for key, bucket in hours.items():
+            try:
+                hour = int(key)
+            except (TypeError, ValueError):
+                continue
+            if hour + 3600 <= start_ts or hour >= end_ts:
+                continue
+            for ip, row in bucket.items():
+                item = rows.setdefault(ip, {"ip": ip, "down": 0, "up": 0, "mac": "", "line": ""})
+                try:
+                    item["down"] += int(row[0] or 0)
+                    item["up"] += int(row[1] or 0)
+                except (TypeError, ValueError, IndexError):
+                    continue
+                if len(row) > 2 and row[2]:
+                    item["mac"] = row[2]
+                if len(row) > 3 and row[3]:
+                    item["line"] = row[3]
+        out = []
+        for item in rows.values():
+            item["name"] = self._host_name_for(item["ip"], item["mac"])
+            item["total"] = item["down"] + item["up"]
+            out.append(item)
+        out.sort(key=lambda item: -item["total"])
+        return out
+
+    def traffic_stats(self):
+        hours = self.traffic.get("hours") or {}
+        devices = set()
+        for bucket in hours.values():
+            devices.update(bucket.keys())
+        try:
+            days = int(self.settings.get("traffic_retention_days") or TRAFFIC_DEFAULT_RETENTION)
+        except (TypeError, ValueError):
+            days = TRAFFIC_DEFAULT_RETENTION
+        return {"enabled": bool(self.settings.get("traffic_enabled", True)),
+                "seen": int(self.traffic.get("seen") or 0),
+                "rows": int(self.traffic.get("rows") or 0),
+                "hours": len(hours), "devices": len(devices),
+                "retention_days": days,
+                "live": len(self.traffic.get("live") or {})}
+
     def _wan_public_line(self, line):
         data = dict(line)
         data.pop("err_alert_at", None)
@@ -5375,6 +5643,8 @@ class Store:
         return {
             "lines": lines,
             "sophos_gateways": gateways,
+            "traffic_live": self.traffic_live_top(8),
+            "traffic": self.traffic_stats(),
             "sophos_unmatched": unmatched,
             "events": events,
             "events_total": events_total,
@@ -7347,6 +7617,11 @@ class Store:
         now = now_ts()
         with self.lock:
             self._sophos_capture(parsed, text, now)
+            # v1.9.23: سطور Firewall traffic بتحمل بايتات كل جهاز
+            try:
+                self._traffic_line(parsed, now)
+            except Exception as exc:
+                app_log("traffic", "could not read a traffic line: %s" % exc)
             self._wan_learn_gateway(parsed, now)
             target, how = (self._wan_resolve_line(parsed, text)
                            if parsed.get("is_event") else (None, None))
@@ -7897,6 +8172,14 @@ class Store:
                 self.save_wan()
             if "line_events" in wanted:
                 # أحداث الخطوط وإحصائيات رسائل السوفوس
+                # v1.9.23: وتقرير استهلاك الأجهزة اللي اتجمع من نفس الرسايل
+                self.traffic = {"hours": {}, "live": {}, "rows": 0, "seen": 0, "last_flush": 0.0}
+                for path in (self.traffic_path, self.traffic_path + ".1"):
+                    try:
+                        if os.path.exists(path):
+                            os.remove(path)
+                    except OSError as exc:
+                        app_log("reset", "could not clear the device usage report: %s" % exc)
                 self.wan["events"] = []
                 self.wan["poll"] = {"at": None, "ok": None, "error": None}
                 self.wan["active_share"] = {}
@@ -8990,6 +9273,24 @@ class Store:
                 self.settings["syslog_port"] = value
             if "syslog_enabled" in payload:
                 self.settings["syslog_enabled"] = bool(payload["syslog_enabled"])
+            if "traffic_enabled" in payload:
+                self.settings["traffic_enabled"] = bool(payload["traffic_enabled"])
+            if "traffic_retention_days" in payload:
+                try:
+                    value = int(payload.get("traffic_retention_days") or TRAFFIC_DEFAULT_RETENTION)
+                except (TypeError, ValueError):
+                    return None, t("مدة الاحتفاظ بتقرير الاستهلاك لازم تكون رقم بالأيام")
+                if not (1 <= value <= 3650):
+                    return None, t("مدة الاحتفاظ لازم تكون بين 1 و 3650 يوم")
+                self.settings["traffic_retention_days"] = value
+            if "traffic_max_rows" in payload:
+                try:
+                    value = int(payload.get("traffic_max_rows") or TRAFFIC_DEFAULT_MAX_ROWS)
+                except (TypeError, ValueError):
+                    return None, t("حد صفوف تقرير الاستهلاك لازم يكون رقم")
+                if not (1000 <= value <= 2000000):
+                    return None, t("حد الصفوف لازم يكون بين 1000 و 2000000")
+                self.settings["traffic_max_rows"] = value
             if "wan_err_pct" in payload:
                 try:
                     value = float(payload.get("wan_err_pct") or 0)
@@ -10201,6 +10502,21 @@ class Handler(BaseHTTPRequestHandler):
                 offset = 0
             host_id = (query.get("host_id") or [None])[0] or None
             self._json(200, STORE.history_page(host_id=host_id, offset=offset, limit=limit))
+        elif path == "/api/traffic/report":
+            # v1.9.23: استهلاك الأجهزة في فترة — من تجميعات الساعة
+            if not self._require_auth():
+                return
+            query = parse_qs(urlparse(self.path).query)
+            from_date = (query.get("from") or [""])[0]
+            to_date = (query.get("to") or [""])[0]
+            start_ts, end_ts, _period, _single = STORE.report_window("custom", from_date, to_date)
+            rows = STORE.traffic_report(start_ts, end_ts)
+            total_down = sum(item["down"] for item in rows)
+            total_up = sum(item["up"] for item in rows)
+            self._json(200, {"ok": True, "from": from_date, "to": to_date,
+                             "rows": rows, "devices": len(rows),
+                             "total_down": total_down, "total_up": total_up,
+                             "stats": STORE.traffic_stats()})
         elif path == "/api/reports":
             # v1.7.5: صفحة التقارير — كل الأجهزة أو جهاز واحد، وفترة جاهزة أو من تاريخ لتاريخ
             if not self._require_auth():
@@ -12754,7 +13070,8 @@ def _settings_group_keys():
         "brand_name": "branding", "brand_logo": "branding", "user_name": "branding",
         "allow_lan": "lan", "wan_err_pct": "snmp",
     }
-    prefixes = (("snmp_", "snmp"), ("syslog_", "syslog"), ("tg_", "telegram"),
+    prefixes = (("snmp_", "snmp"), ("syslog_", "syslog"), ("traffic_", "syslog"),
+                ("tg_", "telegram"),
                 ("net_check_", "netcheck"), ("net_ping_", "netcheck"),
                 ("auto_backup", "autobackup"))
     for key in DEFAULT_SETTINGS:
