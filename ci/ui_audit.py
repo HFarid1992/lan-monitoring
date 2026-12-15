@@ -112,6 +112,8 @@ NEUTRAL_WORDS = [
     "GitHub", "Excel", "RESTORE", "EVAS", "PDFs", "CSV,", "ms,",
     # أسماء منتجات ومصطلحات فنية بتفضل زي ما هي في اللغتين
     "Sophos", "syslog", "community", "SNMP", "ChaCha20", "Poly1305", "BotFather",
+    # v1.9.23: مصطلحات شاشة السوفوس اللي بنقول للمستخدم يفعّلها بنفس الاسم
+    "Log firewall traffic", "Firewall traffic", "Firewall", "firewall", "traffic",
     "PNG", "JPG", "WEBP", "GIF", "backups", "hosts.json", "incidents.json",
     "wan.json", "settings.json", "checksums.txt", "seed.json", "lanmonitoring.log",
     "logs/", "http://", "https://", "www.", "gstatic", "generate_204", "public",
