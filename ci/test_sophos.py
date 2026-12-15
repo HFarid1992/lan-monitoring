@@ -124,10 +124,10 @@ line = store.wan_add({"ifindex": 3, "name": "Fiber HQ",
                       "ping_target": "192.0.2.1"})[0]
 check(line is not None, "a line is added")
 
-DOWN_MSG = ('device="SFW" date=2026-12-13 time=01:00:00 log_id=063611517814 log_type="Event" '
+DOWN_MSG = ('device="SFW" date=2026-12-13 time=01:00:00 log_id=000000000001 log_type="Event" '
             'log_component="Gateway" log_subtype="System" priority=Notice '
             'gatewayname="DHCP_Port2_GW" message="Gateway DHCP_Port2_GW is Down"')
-UP_MSG = ('device="SFW" date=2026-12-13 time=01:10:00 log_id=063611517814 log_type="Event" '
+UP_MSG = ('device="SFW" date=2026-12-13 time=01:10:00 log_id=000000000001 log_type="Event" '
           'log_component="Gateway" log_subtype="System" priority=Notice '
           'gatewayname="DHCP_Port2_GW" message="Gateway DHCP_Port2_GW is Up"')
 
@@ -148,7 +148,7 @@ check(not str(linked.get("keywords") or "").strip(),
 # ---- v1.9.14: المطابقة التلقائية — مفيش خانة كلمات خلاص ----
 def gw_msg(name, text=None):
     body = text or ("Gateway %s is Down" % name)
-    return ('device="SFW" date=2026-12-13 time=02:00:00 log_id=063611517814 log_type="Event" '
+    return ('device="SFW" date=2026-12-13 time=02:00:00 log_id=000000000001 log_type="Event" '
             'log_component="Gateway" log_subtype="System" priority=Notice '
             'gatewayname="%s" message="%s"' % (name, body))
 
@@ -157,15 +157,15 @@ def line_at(ifindex):
     return [item for item in store.wan["lines"] if int(item.get("ifindex") or 0) == ifindex][0]
 
 
-store.wan_add({"ifindex": 20, "name": "Router Etisalat 5G", "descr": "Port20", "ifname": "eth20"})
+store.wan_add({"ifindex": 20, "name": "Router 5G", "descr": "Port20", "ifname": "eth20"})
 name_line = line_at(20)
-_ev = store.wan_syslog(gw_msg("Router Etisalat 5G"))
+_ev = store.wan_syslog(gw_msg("Router 5G"))
 check(bool(_ev) and str(_ev[0].get("line_id")) == str(name_line["id"]),
       "the gateway name matches the line name with no keywords (%s)" % [_ev and _ev[0].get("line")])
 
-store.wan_add({"ifindex": 21, "name": "My Second Line", "descr": "VDSL We VAS HQ", "ifname": "eth21"})
+store.wan_add({"ifindex": 21, "name": "My Second Line", "descr": "Fiber Line A", "ifname": "eth21"})
 desc_line = line_at(21)
-_ev = store.wan_syslog(gw_msg("vdsl we vas hq"))
+_ev = store.wan_syslog(gw_msg("fiber line a"))
 check(bool(_ev) and str(_ev[0].get("line_id")) == str(desc_line["id"]),
       "the interface description matches whatever the case (%s)" % [_ev and _ev[0].get("line")])
 
@@ -211,8 +211,8 @@ check((store.wan.get("sophos_unmatched") or [{}])[-1].get("reason") == "ambiguou
 store.wan_add({"ifindex": 26, "name": "Backup Line", "descr": "Port26", "ifname": "eth26"})
 name_line["net_alert"] = False
 name_line["net_down_at"] = None
-_ev = store.wan_syslog(gw_msg("Router Etisalat 5G",
-                              'Gateway "Router Etisalat 5G" is Down, failover to Backup Line completed'))
+_ev = store.wan_syslog(gw_msg("Router 5G",
+                              'Gateway "Router 5G" is Down, failover to Backup Line completed'))
 check(bool(_ev) and str(_ev[0].get("line_id")) == str(name_line["id"]),
       "the gateway before 'failover to' is the one that went down (%s)"
       % [_ev and _ev[0].get("line")])
@@ -251,7 +251,7 @@ link_line["status"] = "up"
 link_line["since"] = app.now_ts() - 100
 link_line["last_poll"] = app.now_ts()
 store.settings["snmp_enabled"] = True
-_ev = store.wan_syslog('device="SFW" date=2026-12-13 time=02:30:00 log_id=063611517814 '
+_ev = store.wan_syslog('device="SFW" date=2026-12-13 time=02:30:00 log_id=000000000001 '
                          'log_type="Event" log_component="Interface" log_subtype="System" '
                          'priority=Notice message="Port31 link down"')
 check([ev.get("type") for ev in _ev] == ["wan_down"],
@@ -386,12 +386,12 @@ check(bool(_up_ev) and "السبب" not in _up_text and "Reason" not in _up_text
 
 # ---- v1.9.19: تنبيه التحويل بيقول البورت واسم الجيت وي ----
 _shift = {"type": "wan_failover", "line": "WAN2", "line_port": "Port4.4",
-          "line_gw": "VDSL We VAS HQ", "from_line": "WAN1", "from_port": "Port3",
-          "from_gw": "Router Etisalat 5G", "to_share": 70.0, "at": 1000.0}
+          "line_gw": "Fiber Line A", "from_line": "WAN1", "from_port": "Port3",
+          "from_gw": "Router 5G", "to_share": 70.0, "at": 1000.0}
 _shift_text = app.build_wan_text([_shift])
-check("Now carrying the traffic:\nVDSL We VAS HQ - Port 4.4" in _shift_text,
+check("Now carrying the traffic:\nFiber Line A - Port 4.4" in _shift_text,
       "the shift label sits on its own line and the value below it (%r)" % _shift_text)
-check("Was before:\nRouter Etisalat 5G - Port 3" in _shift_text,
+check("Was before:\nRouter 5G - Port 3" in _shift_text,
       "and the same for the line it came from (%r)" % _shift_text)
 check("(SNMP) - " in _shift_text and "\u2014" not in _shift_text,
       "the source line uses a plain hyphen, not a long dash (%r)" % _shift_text)
@@ -419,7 +419,7 @@ auto_line = [item for item in store.wan["lines"] if int(item.get("ifindex") or 0
 check(auto_line.get("name_source") == "auto", "a line added with the port name is marked automatic")
 check(store.wan_public()["lines"][-1].get("name_pending") is True,
       "the page is told the name is still temporary")
-RENAME_MSG = ('device="SFW" date=2026-12-13 time=01:20:00 log_id=063611517814 log_type="Event" '
+RENAME_MSG = ('device="SFW" date=2026-12-13 time=01:20:00 log_id=000000000001 log_type="Event" '
               'log_component="Gateway" log_subtype="System" priority=Notice '
               'gatewayname="VDSL_Port9_GW" message="Gateway VDSL_Port9_GW is Up"')
 store.wan_syslog(RENAME_MSG)
@@ -432,7 +432,7 @@ check(auto_line.get("sophos_name") == "VDSL_Port9_GW",
 # خط اتسمى بإيد المستخدم مش بيتغيّر
 store.wan_add({"ifindex": 10, "name": "My Own Name", "name_source": "user"})
 manual_line = [item for item in store.wan["lines"] if int(item.get("ifindex") or 0) == 10][0]
-MANUAL_MSG = ('device="SFW" date=2026-12-13 time=01:22:00 log_id=063611517814 log_type="Event" '
+MANUAL_MSG = ('device="SFW" date=2026-12-13 time=01:22:00 log_id=000000000001 log_type="Event" '
               'log_component="Gateway" log_subtype="System" priority=Notice '
               'gatewayname="OTHER_Port10_GW" message="Gateway OTHER_Port10_GW is Up"')
 store.wan_syslog(MANUAL_MSG)
@@ -455,7 +455,7 @@ check(accepted.get("name_source") == "user" and not accepted.get("name_new"),
 store.wan_add({"ifindex": 11, "name": "Port11", "name_source": "auto"})
 auto2 = [item for item in store.wan["lines"] if int(item.get("ifindex") or 0) == 11][0]
 for gw in ("FIRST_Port11_GW", "SECOND_Port11_GW"):
-    store.wan_syslog('device="SFW" date=2026-12-13 time=01:30:00 log_id=063611517814 log_type="Event" '
+    store.wan_syslog('device="SFW" date=2026-12-13 time=01:30:00 log_id=000000000001 log_type="Event" '
                      'log_component="Gateway" log_subtype="System" priority=Notice '
                      'gatewayname="%s" message="Gateway %s is Up"' % (gw, gw))
 check(auto2.get("name") == "Port11" and auto2.get("sophos_name") == "SECOND_Port11_GW",
@@ -753,21 +753,21 @@ check(app.factory_items_wanted(["activity", "applog"]) == ["activity", "applog"]
       "the activity and program logs are their own wipe items now")
 
 # ---- v1.9.21: أسماء الجيت وي اللي بتغذي قايمة اقتراحات اسم الخط ----
-check(app.sophos_name_clean("VDSL We VAS HQ") == "VDSL We VAS HQ",
+check(app.sophos_name_clean("Fiber Line A") == "Fiber Line A",
       "a real gateway name is kept as it is")
-check(app.sophos_name_clean("VDSL Vodafone VAS HQ") == "VDSL Vodafone VAS HQ",
+check(app.sophos_name_clean("Backup Line B") == "Backup Line B",
       "a second real name is kept too")
-check(app.sophos_name_clean("  VDSL   We  VAS HQ ") == "VDSL We VAS HQ",
+check(app.sophos_name_clean("  Fiber   Line  A ") == "Fiber Line A",
       "spaces are tidied, the name stays")
 check(app.sophos_name_clean("timestamp=1797364122 con_name=") == "",
       "raw syslog leftovers with = are refused")
 check(app.sophos_name_clean("timestamp=1797364122") == "",
       "a bare timestamp is refused")
-check(app.sophos_name_clean('"VDSL We VAS HQ"') == "VDSL We VAS HQ",
-      "a quoted name is unquoted (%r)" % app.sophos_name_clean('"VDSL We VAS HQ"'))
+check(app.sophos_name_clean('"Fiber Line A"') == "Fiber Line A",
+      "a quoted name is unquoted (%r)" % app.sophos_name_clean('"Fiber Line A"'))
 check(app.sophos_name_clean("a" * 41) == "", "a name longer than 40 characters is refused")
 check(app.sophos_name_clean("12345") == "", "a value with no letters is refused")
-check(app.sophos_name_clean("log_id=063611517814") == "", "a log field is refused")
+check(app.sophos_name_clean("log_id=000000000001") == "", "a log field is refused")
 check(app.sophos_name_clean("") == "" and app.sophos_name_clean(None) == "",
       "empty and missing values give nothing")
 
@@ -776,12 +776,12 @@ os.makedirs(os.path.join(_junk_dir, "logs"), exist_ok=True)
 _junk_store = app.Store(app.BASE_DIR, _junk_dir)
 with _junk_store.lock:
     _junk_store.wan["sophos"] = {
-        "VDSL We VAS HQ": {"port": 3, "state": "up", "at": 2000.0, "text": ""},
+        "Fiber Line A": {"port": 3, "state": "up", "at": 2000.0, "text": ""},
         "timestamp=1797364122 con_name=": {"port": None, "state": "down", "at": 2000.0, "text": ""},
     }
     _junk_store.save_wan()
 _names = [row["name"] for row in (_junk_store.wan_public().get("sophos_gateways") or [])]
-check(_names == ["VDSL We VAS HQ"],
+check(_names == ["Fiber Line A"],
       "the suggestions list carries the clean names only (%r)" % _names)
 
 print("")

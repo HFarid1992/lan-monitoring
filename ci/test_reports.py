@@ -58,7 +58,7 @@ now = time.time()
 target = day_start(now - 3 * 86400)          # يوم كامل عدّى، بعيد عن الساعة الحالية
 target_date = time.strftime("%Y-%m-%d", time.localtime(target))
 day_a = store.add({"name": "Router WE", "target": "192.0.2.1", "kind": "ping", "port": ""})[0]
-day_b = store.add({"name": "Router Vodafone", "target": "192.0.2.2", "kind": "ping", "port": ""})[0]
+day_b = store.add({"name": "Router Two", "target": "192.0.2.2", "kind": "ping", "port": ""})[0]
 
 # جهاز أ: ساعة ١٠ فيها ٤ نجاح (أقصى ٤٠)، ساعة ١١ فيها ٣ نجاح + فشل واحد (٦٠٠ ثانية وقوع)
 for ms in (10.0, 20.0, 30.0, 40.0):

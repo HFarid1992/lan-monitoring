@@ -60,41 +60,41 @@ def run(rows, state, pending=None, alert_at=0.0, now=10000.0):
 
 # ---- 1) نفس الواجهة على خطين: مفيش تحويل ----
 rows = [row("w-old", "Port 3", 0.0, fresh=False, ifindex=3, port="Port3"),
-        row("w-new", "VDSL We VAS HQ", 98.2, fresh=True, ifindex=3, port="Port8"),
-        row("w-b", "Port 4", 1.8, fresh=True, ifindex=4, gw="VDSL Vodafone VAS HQ")]
+        row("w-new", "Fiber Line A", 98.2, fresh=True, ifindex=3, port="Port8"),
+        row("w-b", "Port 4", 1.8, fresh=True, ifindex=4, gw="Backup Line B")]
 event, diag, state, pending = run(rows, {"line_id": "w-old", "line": "Port 3", "since": 9000.0})
 check(event is None, "two entries for the same interface never produce a shift")
 check(len(diag["rows"]) == 2, "the duplicate interface is collapsed to one row (%d)" % len(diag["rows"]))
 
 # ---- 2) حالة بتشاور على خط اتشال ----
-rows2 = [row("w-new", "VDSL We VAS HQ", 98.2, ifindex=8, gw="VDSL We VAS HQ"),
-         row("w-b", "Port 4", 1.8, ifindex=4, gw="VDSL Vodafone VAS HQ")]
+rows2 = [row("w-new", "Fiber Line A", 98.2, ifindex=8, gw="Fiber Line A"),
+         row("w-b", "Port 4", 1.8, ifindex=4, gw="Backup Line B")]
 event, diag, state, pending = run(rows2, {"line_id": "w-gone", "line": "Port 3", "since": 9000.0})
 check(event is None, "a state that points at a deleted line does not fire a shift")
 check(state.get("line_id") == "w-new", "the state is adopted silently (%s)" % state.get("line_id"))
 
 # ---- 3) الخط القديم وقف قراءة العدادات ----
 rows3 = [row("w-a", "Port 3", 0.0, fresh=False, ifindex=3, port="Port3"),
-         row("w-b", "VDSL We VAS HQ", 98.2, fresh=True, ifindex=8, gw="VDSL We VAS HQ"),
-         row("w-c", "Port 4", 1.8, fresh=True, ifindex=4, gw="VDSL Vodafone VAS HQ")]
+         row("w-b", "Fiber Line A", 98.2, fresh=True, ifindex=8, gw="Fiber Line A"),
+         row("w-c", "Port 4", 1.8, fresh=True, ifindex=4, gw="Backup Line B")]
 event, diag, state, pending = run(rows3, {"line_id": "w-a", "line": "Port 3", "since": 9000.0})
 check(event is None, "an old line with stale counters is an outage, not a shift")
 check(any(c["actual"] is False and c["required"] == app.t("آه") for c in diag["checks"]),
       "and the reason is written in the checks")
 
 # ---- 4) نفس الجيت وي على خطين مختلفين ----
-rows4 = [row("w-a", "Port 3", 0.5, ifindex=3, gw="VDSL We VAS HQ"),
-         row("w-b", "VDSL We VAS HQ", 98.0, ifindex=8, gw="VDSL We VAS HQ"),
-         row("w-c", "Port 4", 1.5, ifindex=4, gw="VDSL Vodafone VAS HQ")]
+rows4 = [row("w-a", "Port 3", 0.5, ifindex=3, gw="Fiber Line A"),
+         row("w-b", "Fiber Line A", 98.0, ifindex=8, gw="Fiber Line A"),
+         row("w-c", "Port 4", 1.5, ifindex=4, gw="Backup Line B")]
 event, diag, state, pending = run(rows4, {"line_id": "w-a", "line": "Port 3", "since": 9000.0,
-                                          "ifindex": 3, "gw": "VDSL We VAS HQ"})
+                                          "ifindex": 3, "gw": "Fiber Line A"})
 check(event is None, "two entries carrying the same gateway name are the same line")
 
 # ---- 5) تحويل حقيقي لسه بيطلع ----
-rows5 = [row("w-a", "Port 3", 0.4, ifindex=3, gw="VDSL We VAS HQ"),
-         row("w-b", "Port 4", 96.0, ifindex=4, gw="VDSL Vodafone VAS HQ")]
+rows5 = [row("w-a", "Port 3", 0.4, ifindex=3, gw="Fiber Line A"),
+         row("w-b", "Port 4", 96.0, ifindex=4, gw="Backup Line B")]
 event, diag, state, pending = run(rows5, {"line_id": "w-a", "line": "Port 3", "since": 9000.0,
-                                          "ifindex": 3, "gw": "VDSL We VAS HQ"})
+                                          "ifindex": 3, "gw": "Fiber Line A"})
 check(event is None and pending, "a real move starts as pending, not as an alert")
 event, diag, state, pending = run(rows5, state, pending, alert_at=0.0, now=10000.0 + SETTLE + 1)
 check(bool(event), "a real move between two live lines still fires after the settle window")
@@ -104,8 +104,8 @@ if event:
           % (event.get("line_id"), event.get("from_line")))
 
 # ---- 6) تغيير الاسم لوحده مبيولّدش تحويل ----
-rows6 = [row("w-a", "VDSL We VAS HQ", 96.0, ifindex=3, gw="VDSL We VAS HQ"),
-         row("w-b", "Port 4", 4.0, ifindex=4, gw="VDSL Vodafone VAS HQ")]
+rows6 = [row("w-a", "Fiber Line A", 96.0, ifindex=3, gw="Fiber Line A"),
+         row("w-b", "Port 4", 4.0, ifindex=4, gw="Backup Line B")]
 event, diag, state, pending = run(rows6, {"line_id": "w-a", "line": "Port 3", "since": 9000.0,
                                           "ifindex": 3, "gw": ""})
 check(event is None and not pending, "renaming the same line does not look like a shift")

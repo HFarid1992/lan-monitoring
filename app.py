@@ -6606,7 +6606,7 @@ class Store:
             elif age > max_age:
                 reason = t("العدادات واقفة من %s ثانية") % int(age)
             # v1.9.19: البورت واسم الجيت وي مع كل صف، عشان تنبيه التحويل
-            # يقول «Port4 - VDSL We VAS HQ» بدل اسم الخط لوحده.
+            # يقول «Port4 - Fiber Line A» بدل اسم الخط لوحده.
             port = str(line.get("port_label") or "").strip()
             if not port:
                 try:
