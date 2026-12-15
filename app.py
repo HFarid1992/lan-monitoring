@@ -171,7 +171,7 @@ def _peek_setting(key, default=None):
         pass
     return default
 
-APP_VERSION = "1.9.21"
+APP_VERSION = "1.9.22"
 
 # --------------------------------------------------------------------------
 # الترجمة — عربي (افتراضي) وإنجليزي
@@ -6378,6 +6378,20 @@ class Store:
 
         state = dict(state or {})
         pending = dict(pending or {})
+        # v1.9.22: الهوية مش الاسم. نفس الواجهة ممكن تكون متسجلة على أكتر من
+        # خط (خط قديم اتضاف من جديد)، فبنحتفظ بصف واحد لكل ifIndex قبل أي مقارنة.
+        by_iface = {}
+        deduped = []
+        for row in rows:
+            key = row.get("ifindex") or ("id:" + str(row.get("id")))
+            prev = by_iface.get(key)
+            if prev is None:
+                by_iface[key] = row
+                deduped.append(row)
+            elif row.get("fresh") and not prev.get("fresh"):
+                deduped[deduped.index(prev)] = row
+                by_iface[key] = row
+        rows = deduped
         fresh = [row for row in rows if row["fresh"]]
         add(t("خطوط عندها عدادات حديثة"), len(fresh), "≥ 2", len(fresh) >= 2)
         total = round(sum(row["used"] for row in fresh), 3)
@@ -6392,6 +6406,16 @@ class Store:
         top_id = (top or {}).get("id")
         top_name = (top or {}).get("name") or "—"
         state_id = state.get("line_id")
+        known_ids = {row["id"] for row in rows}
+        if state_id and state_id not in known_ids:
+            # v1.9.22: الخط اللي في الحالة مش موجود في القراءات الحالية (اتشال
+            # أو اتضاف من جديد بـid تاني). ده مش تحويل ترافيك — بنتبنى الحالة
+            # الجديدة من غير تنبيه، عشان مايطلعش «تحول» بين خط قديم ونسخته.
+            state = ({"line_id": top_id, "line": top_name, "since": now,
+                      "ifindex": (top or {}).get("ifindex"),
+                      "gw": (top or {}).get("gw") or ""} if top_id else {})
+            state_id = state.get("line_id")
+            pending = {}
 
         if state_id and top_id and top_id != state_id:
             if pending.get("line_id") != top_id:
@@ -6400,7 +6424,9 @@ class Store:
         elif pending:
             pending = {}
         if not state_id and top_id:
-            state = {"line_id": top_id, "line": top_name, "since": now}
+            state = {"line_id": top_id, "line": top_name, "since": now,
+                     "ifindex": (top or {}).get("ifindex"),
+                     "gw": (top or {}).get("gw") or ""}
             state_id = top_id
             pending = {}
 
@@ -6422,6 +6448,22 @@ class Store:
             add(t("من آخر تنبيه تحويل (ثانية)"), t("لسه مفيش تنبيه"), "≥ %s" % int(gap), True)
 
         event = None
+        # v1.9.22: التحويل لازم يكون بين خطين مختلفين فعلًا: مش نفس الواجهة،
+        # ومش نفس الجيت وي، والخط القديم لسه بيقرا عدادات (خط وقف القراءة مش
+        # تحويل — ده وقوع وليه تنبيهه).
+        old_if = (old_row or {}).get("ifindex") or state.get("ifindex")
+        top_if = (top or {}).get("ifindex")
+        try:
+            same_interface = bool(top_if and old_if and int(top_if) == int(old_if))
+        except (TypeError, ValueError):
+            same_interface = False
+        old_gw = str((old_row or {}).get("gw") or state.get("gw") or "").strip().lower()
+        top_gw = str((top or {}).get("gw") or "").strip().lower()
+        same_gateway = bool(old_gw and top_gw and old_gw == top_gw)
+        old_fresh = bool(old_row and old_row.get("fresh"))
+        add(t("الخط القديم لسه بيقرا عدادات"), old_fresh, t("آه"), old_fresh)
+        add(t("خطين مختلفين"), not (same_interface or same_gateway),
+            t("مش نفس الواجهة ولا نفس الجيت وي"), not (same_interface or same_gateway))
         if pending and all(check["ok"] for check in checks):
             from_name = (old_row or {}).get("name") or pending.get("from_line") or t("خط مش معروف")
             text = t("الترافيك اتحول من %s لـ %s (من عدادات الواجهات)") % (from_name, top_name)
@@ -6434,7 +6476,9 @@ class Store:
                 "from_port": (old_row or {}).get("port") or "",
                 "from_gw": (old_row or {}).get("gw") or "",
             }
-            state = {"line_id": top_id, "line": top_name, "since": now}
+            state = {"line_id": top_id, "line": top_name, "since": now,
+                     "ifindex": (top or {}).get("ifindex"),
+                     "gw": (top or {}).get("gw") or ""}
             pending = {}
         diag = {"at": now, "rows": rows, "shares": shares, "checks": checks,
                 "event": bool(event), "top": top_name,

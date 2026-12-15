@@ -79,6 +79,8 @@ jobs:
         run: python ci/test_outbox.py
       - name: The traffic-shift and line-outage switches are separate
         run: python ci/test_tg_wan_split.py
+      - name: A traffic shift is decided by line identity, not by name
+        run: python ci/test_shift_identity.py
       - name: Tray menu self-test (real menu objects, no desktop needed)
         shell: pwsh
         run: |
