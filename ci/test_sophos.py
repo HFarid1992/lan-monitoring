@@ -752,6 +752,38 @@ check(app.factory_items_wanted(["snmp", "lan"]) == ["snmp", "lan"],
 check(app.factory_items_wanted(["activity", "applog"]) == ["activity", "applog"],
       "the activity and program logs are their own wipe items now")
 
+# ---- v1.9.21: أسماء الجيت وي اللي بتغذي قايمة اقتراحات اسم الخط ----
+check(app.sophos_name_clean("VDSL We VAS HQ") == "VDSL We VAS HQ",
+      "a real gateway name is kept as it is")
+check(app.sophos_name_clean("VDSL Vodafone VAS HQ") == "VDSL Vodafone VAS HQ",
+      "a second real name is kept too")
+check(app.sophos_name_clean("  VDSL   We  VAS HQ ") == "VDSL We VAS HQ",
+      "spaces are tidied, the name stays")
+check(app.sophos_name_clean("timestamp=1797364122 con_name=") == "",
+      "raw syslog leftovers with = are refused")
+check(app.sophos_name_clean("timestamp=1797364122") == "",
+      "a bare timestamp is refused")
+check(app.sophos_name_clean('"VDSL We VAS HQ"') == "VDSL We VAS HQ",
+      "a quoted name is unquoted (%r)" % app.sophos_name_clean('"VDSL We VAS HQ"'))
+check(app.sophos_name_clean("a" * 41) == "", "a name longer than 40 characters is refused")
+check(app.sophos_name_clean("12345") == "", "a value with no letters is refused")
+check(app.sophos_name_clean("log_id=063611517814") == "", "a log field is refused")
+check(app.sophos_name_clean("") == "" and app.sophos_name_clean(None) == "",
+      "empty and missing values give nothing")
+
+_junk_dir = os.path.join(work, "junk")
+os.makedirs(os.path.join(_junk_dir, "logs"), exist_ok=True)
+_junk_store = app.Store(app.BASE_DIR, _junk_dir)
+with _junk_store.lock:
+    _junk_store.wan["sophos"] = {
+        "VDSL We VAS HQ": {"port": 3, "state": "up", "at": 2000.0, "text": ""},
+        "timestamp=1797364122 con_name=": {"port": None, "state": "down", "at": 2000.0, "text": ""},
+    }
+    _junk_store.save_wan()
+_names = [row["name"] for row in (_junk_store.wan_public().get("sophos_gateways") or [])]
+check(_names == ["VDSL We VAS HQ"],
+      "the suggestions list carries the clean names only (%r)" % _names)
+
 print("")
 if FAILS:
     print("FAILED: %d" % len(FAILS))

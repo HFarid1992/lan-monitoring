@@ -171,7 +171,7 @@ def _peek_setting(key, default=None):
         pass
     return default
 
-APP_VERSION = "1.9.20"
+APP_VERSION = "1.9.21"
 
 # --------------------------------------------------------------------------
 # الترجمة — عربي (افتراضي) وإنجليزي
@@ -841,7 +841,11 @@ DEFAULT_SETTINGS = {
     # والمفتاح الرئيسي tg_enabled بيمسك الكل.
     "tg_devices": True,
     "tg_net": True,
+    # v1.9.21: تنبيه تحول الترافيك وتنبيه وقوع الخط بقوا مفتاحين. tg_wan بقى
+    # للتوافق بس (بيتقرا مرة واحدة وقت الترقية).
     "tg_wan": True,
+    "tg_wan_shift": True,
+    "tg_wan_down": True,
     "tg_login": True,
     "tg_user_changes": True,
     "tg_service": True,
@@ -993,7 +997,8 @@ SETTING_ITEM = {
     "digest_enabled": "monitoring", "digest_time": "monitoring",
     "incident_fails": "monitoring",
     "tg_enabled": "telegram", "tg_devices": "telegram", "tg_net": "telegram",
-    "tg_wan": "telegram", "tg_login": "telegram", "tg_user_changes": "telegram",
+    "tg_wan": "telegram", "tg_wan_shift": "telegram", "tg_wan_down": "telegram",
+    "tg_login": "telegram", "tg_user_changes": "telegram",
     "tg_service": "telegram", "tg_backup": "telegram", "tg_hosts": "telegram",
     "tg_logs": "telegram", "tg_cert": "telegram",
     "allow_lan": "network", "net_check_enabled": "net", "net_check_targets": "net",
@@ -2326,7 +2331,8 @@ def notify_user_change(action, username, actor=""):
 
 # v1.9.2: مجموعات تنبيهات تليجرام — كل مجموعة ليها مفتاح لوحدها، والمفتاح
 # الرئيسي (tg_enabled) بيمسك الكل. الافتراضي لكل مجموعة مفتوح.
-TG_GROUPS = ("tg_devices", "tg_net", "tg_wan", "tg_login", "tg_user_changes",
+TG_GROUPS = ("tg_devices", "tg_net", "tg_wan", "tg_wan_shift", "tg_wan_down",
+             "tg_login", "tg_user_changes",
              "tg_service", "tg_backup", "tg_hosts", "tg_logs", "tg_cert")
 
 
@@ -3803,6 +3809,31 @@ def after_failover(lowered, pos):
     return any(tag in head for tag in FAILOVER_MARKERS)
 
 
+SOPHOS_NAME_MAX = 40
+
+
+def sophos_name_clean(value):
+    """v1.9.21: اسم جيت وي نظيف، أو "" لو القيمة مش اسم.
+
+    قايمة اقتراحات اسم الخط كانت بتطلع بقايا نص خام زي
+    «timestamp=1797364122 con_name=» لأن التقاط الاسم بيقرا أي حاجة بين
+    علامتي تنصيص. أي قيمة فيها «=» أو قويس أو طويلة أو مفيهاش حرف بتترفض.
+    """
+    text = str(value or "").strip()
+    while len(text) >= 2 and text[0] in "\"' " and text[-1] in "\"' ":
+        text = text[1:-1].strip()
+    if not text or len(text) > SOPHOS_NAME_MAX:
+        return ""
+    if any(ch in text for ch in "=\"'\n\r\t<>"):
+        return ""
+    if not re.search(r"[A-Za-z\u0600-\u06FF]", text):
+        return ""
+    if re.search(r"\b(timestamp|con_name|log_id|log_type|log_component|log_subtype|"
+                 r"src_ip|dst_ip|src_port|dst_port|user_name)\b", text, re.I):
+        return ""
+    return " ".join(text.split())
+
+
 def sophos_message_names(parsed, text):
     """أسماء الجيت واي اللي في الرسالة بترتيب ظهورها، واللي بعد failover to بيتشال."""
     parsed = parsed or {}
@@ -3817,7 +3848,10 @@ def sophos_message_names(parsed, text):
             raw.append(value)
     picked = []
     seen = set()
-    for name in raw:
+    for raw_name in raw:
+        name = sophos_name_clean(raw_name)
+        if not name:
+            continue
         key = name.lower()
         if not key or key in seen:
             continue
@@ -4291,6 +4325,14 @@ class Store:
                         self.settings["auth"] = saved["auth"]
                     missing_lang = "lang" not in saved
                     missing_theme = "theme" not in saved
+                    # v1.9.21: مفتاح واحد (tg_wan) بقى مفتاحين. اللي جاي من
+                    # 1.9.20 أو أقدم مالهوش قيمة ليهم، فبياخدوا قيمة tg_wan
+                    # القديمة مرة واحدة: قافل يفضل قافل، ومفتوح يفضل مفتوح.
+                    if "tg_wan_shift" not in saved and "tg_wan_down" not in saved:
+                        base = saved.get("tg_wan", True)
+                        base = True if base is None else bool(base)
+                        self.settings["tg_wan_shift"] = base
+                        self.settings["tg_wan_down"] = base
             except Exception as exc:
                 safe_print(t("[تنبيه] settings.json فيه مشكلة، هنستخدم الإعدادات الافتراضية: %s") % exc)
         if missing_lang:
@@ -5314,12 +5356,16 @@ class Store:
         for key, entry in (self.wan.get("sophos") or {}).items():
             if not isinstance(entry, dict):
                 continue
+            # v1.9.21: اللي اتخزن قبل التنضيف مش هيظهر في القايمة ولا في الاقتراحات.
+            clean_name = sophos_name_clean(key)
+            if not clean_name:
+                continue
             linked = ""
             for line in self.wan["lines"]:
                 if str(line.get("sophos_name") or "") == key:
                     linked = line.get("name") or ""
                     break
-            gateways.append({"name": key, "port": entry.get("port"),
+            gateways.append({"name": clean_name, "port": entry.get("port"),
                              "state": entry.get("state") or "", "at": entry.get("at"),
                              "text": entry.get("text") or "", "line": linked})
         gateways.sort(key=lambda item: -(float(item.get("at") or 0)))
@@ -6766,11 +6812,15 @@ class Store:
         if (parsed.get("scope") or "") != "gateway":
             return None
         fields = parsed.get("fields") or {}
-        name = str(fields.get("gatewayname") or "").strip()
+        # v1.9.21: الاسم بيتنضّف قبل ما يتخزن، فقايمة الاقتراحات متشيلش بقايا
+        # نص السوفوس الخام (timestamp=، con_name=).
+        name = sophos_name_clean(fields.get("gatewayname"))
         if not name:
-            names = [str(item) for item in (parsed.get("names") or []) if str(item).strip()]
-            name = names[0].strip() if names else ""
-        if not name or len(name) > 80:
+            for item in (parsed.get("names") or []):
+                name = sophos_name_clean(item)
+                if name:
+                    break
+        if not name:
             return None
         direction = parsed.get("direction")
         state = ("down" if direction in ("down", "failover")
@@ -6799,6 +6849,9 @@ class Store:
         if not got:
             return None
         out_iface, name = got
+        name = sophos_name_clean(name)
+        if not name:
+            return None
         target = None
         for line in self.wan.get("lines") or []:
             keys = {str(line.get(k) or "").strip() for k in ("name", "port_label", "ifname", "descr")}
@@ -9227,7 +9280,17 @@ class Notifier(threading.Thread):
         def on(key):
             return bool(settings.get(key, True))
 
-        wan_events = [e for e in events if str(e.get("type", "")).startswith("wan_")] if on("tg_wan") else []
+        # v1.9.21: تحول الترافيك ووقوع الخط بقوا مفتاحين منفصلين.
+        wan_events = []
+        for item in events:
+            wan_kind = str(item.get("type", ""))
+            if not wan_kind.startswith("wan_"):
+                continue
+            if wan_kind == "wan_failover":
+                if on("tg_wan_shift"):
+                    wan_events.append(item)
+            elif on("tg_wan_down"):
+                wan_events.append(item)
         if wan_events:
             texts = [build_wan_text(wan_events)]
         else:

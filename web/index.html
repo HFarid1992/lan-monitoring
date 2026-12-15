@@ -1502,7 +1502,7 @@ setTimeout(function(){
         <nav class="snav">
           <button class="tab" id="updBtn" type="button" title="التحديث">
             <span class="ticon"><svg class="nic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v11M7.5 10.5 12 15l4.5-4.5M4 20h16"/></svg></span>
-            <span class="tlabel" id="updLabel" data-nt="1">الإصدار 1.9.20</span>
+            <span class="tlabel" id="updLabel" data-nt="1">الإصدار 1.9.21</span>
             <b class="tcnt upd-new hidden" id="updBadge" data-nt="1">1.5.6</b>
           </button>
         </nav>
@@ -1956,7 +1956,7 @@ setTimeout(function(){
 
   <footer class="foot">
     الأداة بتفحص من الجهاز اللي شغالة عليه. لو الأجهزة في شبكة الشركة، شغّلها من جهاز جوّه نفس الشبكة.<br>
-    الإصدار 1.9.20<br>
+    الإصدار 1.9.21<br>
     البيانات محفوظة في <span class="mono">hosts.json</span> وسجل الانقطاعات في <span class="mono">incidents.json</span> وخطوط الإنترنت في <span class="mono">wan.json</span> — الصفحة بتحدّث نفسها كل 5 ثواني.
   </footer>
     </main>
@@ -2269,7 +2269,8 @@ setTimeout(function(){
         </div>
         <div class="field"><label class="switch"><input type="checkbox" id="sTgDevices"><span>الأجهزة: وقع / رجع / تنبيه متكرر</span></label></div>
         <div class="field"><label class="switch"><input type="checkbox" id="sTgNet"><span>الإنترنت وقع / رجع</span></label></div>
-        <div class="field"><label class="switch"><input type="checkbox" id="sTgWan"><span>خطوط الإنترنت والسوفوس</span></label></div>
+        <div class="field"><label class="switch"><input type="checkbox" id="sTgWanShift"><span>تحول الترافيك بين الخطوط</span></label></div>
+        <div class="field"><label class="switch"><input type="checkbox" id="sTgWanDown"><span>وقوع الخط ورجوعه</span></label></div>
         <div class="field"><label class="switch"><input type="checkbox" id="sTgService"><span>السيرفيس بدأ ووقف</span></label></div>
         <div class="field"><label class="switch"><input type="checkbox" id="sTgBackup"><span>النسخ الاحتياطي: يدوي وتلقائي</span></label></div>
         <div class="field"><label class="switch"><input type="checkbox" id="sTgHosts"><span>الأجهزة: إضافة / تعديل / حذف</span></label></div>
@@ -6745,7 +6746,8 @@ setTimeout(function(){
     // v1.9.2: مفاتيح مجموعات تنبيهات تليجرام (افتراضي مفتوح)
     $("sTgDevices").checked = state.settings.tg_devices !== false;
     $("sTgNet").checked = state.settings.tg_net !== false;
-    $("sTgWan").checked = state.settings.tg_wan !== false;
+    $("sTgWanShift").checked = state.settings.tg_wan_shift !== false;
+    $("sTgWanDown").checked = state.settings.tg_wan_down !== false;
     $("sTgService").checked = state.settings.tg_service !== false;
     $("sTgBackup").checked = state.settings.tg_backup !== false;
     $("sTgHosts").checked = state.settings.tg_hosts !== false;
@@ -6823,7 +6825,8 @@ setTimeout(function(){
       tg_enabled: $("sTgEnabled").checked,
       tg_devices: $("sTgDevices").checked,
       tg_net: $("sTgNet").checked,
-      tg_wan: $("sTgWan").checked,
+      tg_wan_shift: $("sTgWanShift").checked,
+      tg_wan_down: $("sTgWanDown").checked,
       tg_service: $("sTgService").checked,
       tg_backup: $("sTgBackup").checked,
       tg_hosts: $("sTgHosts").checked,
@@ -8887,7 +8890,7 @@ setTimeout(function(){
 
   // v1.9.2: تحديد/إلغاء الكل لمجموعات التنبيهات — المفتاح الرئيسي مش بيتأثر
   function tgSetAll(on){
-    ["sTgDevices","sTgNet","sTgWan","sTgService","sTgBackup","sTgHosts","sTgLogs","sTgCert","sTgLogin","sTgUsers"].forEach(function(id){ var b = $(id); if(b) b.checked = on; });
+    ["sTgDevices","sTgNet","sTgWanShift","sTgWanDown","sTgService","sTgBackup","sTgHosts","sTgLogs","sTgCert","sTgLogin","sTgUsers"].forEach(function(id){ var b = $(id); if(b) b.checked = on; });
   }
   if($("tgAllOn")) $("tgAllOn").addEventListener("click", function(){ tgSetAll(true); });
   if($("tgAllOff")) $("tgAllOff").addEventListener("click", function(){ tgSetAll(false); });

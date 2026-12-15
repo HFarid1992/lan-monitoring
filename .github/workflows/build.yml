@@ -77,6 +77,8 @@ jobs:
         run: python ci/test_sophos.py
       - name: A failed alert is kept and retried when the internet is back
         run: python ci/test_outbox.py
+      - name: The traffic-shift and line-outage switches are separate
+        run: python ci/test_tg_wan_split.py
       - name: Tray menu self-test (real menu objects, no desktop needed)
         shell: pwsh
         run: |
