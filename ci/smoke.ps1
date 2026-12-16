@@ -76,8 +76,12 @@ try {
   Write-Host ("footer version served by the running exe: " + ($labels -join ','))
   if ($labels.Count -ne 1) { throw 'footer version missing or inconsistent in the served page' }
   if ($ExpectVersion -and @($labels)[0] -ne $ExpectVersion) { throw "served footer $(@($labels)[0]) != expected $ExpectVersion" }
-  $logo = Invoke-WebRequest -Uri "$base/logo" -UseBasicParsing -TimeoutSec 10
-  Write-Host ("logo bytes: " + $logo.RawContentLength)
+  $client = New-Object System.Net.WebClient
+  try { $icon = $client.DownloadData("$base/favicon.ico") } finally { $client.Dispose() }
+  if ($icon.Length -lt 22 -or $icon[0] -ne 0 -or $icon[1] -ne 0 -or $icon[2] -ne 1 -or $icon[3] -ne 0 -or $icon[4] -lt 1) {
+    throw 'the server did not serve a Windows icon'
+  }
+  Write-Host ("app icon bytes: " + $icon.Length)
   if ($isLauncher) {
     $tray = Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -like '*tray.ps1*' }
     if (-not $tray) { throw 'tray.ps1 process is not running' }
