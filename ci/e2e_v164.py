@@ -104,7 +104,7 @@ json.dump([{"id": "h-1", "name": "Paused Device", "target": "127.0.0.1", "kind":
           open(os.path.join(DATA, "hosts.json"), "w"))
 # v1.9.7: عتبة الانقطاع الافتراضية بقت فحصين، والاختبار ده عن الوقفة المؤقتة
 # مش عن العتبة — فبنسجّلها 1 عشان الانقطاع يفتح في أول فحص فاشل.
-json.dump({"interval": 5, "slow_ms": 300, "brand_name": "EVAS", "tg_enabled": False,
+json.dump({"interval": 5, "slow_ms": 300, "brand_name": "ExampleCo", "tg_enabled": False,
            "incident_fails": 1},
           open(os.path.join(DATA, "settings.json"), "w"))
 
@@ -178,7 +178,7 @@ check(back, "resume: the normal check runs again after resuming")
 st, r = C.j("/api/autobackup/run", {"dir": BACKUPS})
 name = r.get("name")
 check(st == 200 and bool(name), "weekly backup: the run reports a file name (%s)" % (name or r))
-expected_prefix = "LanMonitoring-EVAS-backup-"
+expected_prefix = "LanMonitoring-ExampleCo-backup-"
 check(bool(name) and name.startswith(expected_prefix) and name.endswith("-PLAIN.json"),
       "weekly backup: the manual export's name, with the company name (%s)" % name)
 check(bool(name) and ("-v%s-" % VERSION) in name, "weekly backup: the name carries the version")

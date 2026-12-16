@@ -1438,6 +1438,7 @@
     outline-offset: 2px;
   }
 </style>
+<link rel="icon" href="/favicon.ico">
 <script src="/i18n.js"></script>
 </head>
 <body>
@@ -1479,9 +1480,9 @@ setTimeout(function(){
 <div class="wrap">
   <header class="hdr">
     <div class="hbrand">
-      <span class="hmark"><img src="/logo" alt="" onload="this.parentNode.classList.add('has-img')" onerror="this.remove()"></span>
+      <span class="hmark"><img src="/logo" alt="" onload="this.parentNode.classList.add('has-img')" onerror="if(this.getAttribute('src')!=='/favicon.ico'){this.src='/favicon.ico'}else{this.remove()}"></span>
       <span class="hname">Lan Monitoring</span>
-      <span class="hev" id="brandBadge">EVAS</span>
+      <span class="hev hidden" id="brandBadge">Lan Monitoring</span>
     </div>
     <div class="hspacer"></div>
     <div class="hclock"><span class="hc-time" id="hClock">--:--:--</span><span class="hc-sub" id="hSub">فحص كل 30 ث</span></div>
@@ -1535,7 +1536,7 @@ setTimeout(function(){
         <nav class="snav">
           <button class="tab" id="updBtn" type="button" title="التحديث">
             <span class="ticon"><svg class="nic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v11M7.5 10.5 12 15l4.5-4.5M4 20h16"/></svg></span>
-            <span class="tlabel" id="updLabel" data-nt="1">الإصدار 1.9.23</span>
+            <span class="tlabel" id="updLabel" data-nt="1">الإصدار 1.9.24</span>
             <b class="tcnt upd-new hidden" id="updBadge" data-nt="1">1.5.6</b>
           </button>
         </nav>
@@ -1575,7 +1576,7 @@ setTimeout(function(){
 
   <div id="reportsView" class="hidden">
     <div class="rp-print" id="repPrint">
-      <img src="/logo" alt="">
+      <img src="/logo" alt="" onerror="this.hidden=true">
       <div class="rp-print-t"><b>Lan Monitoring</b><span id="repPrintMeta"></span></div>
     </div>
 
@@ -1978,7 +1979,7 @@ setTimeout(function(){
     <section class="dlog" id="trafficRepCard">
       <!-- نسخة الطباعة: الاسم والفترة ووقت التصدير فوق الجدول -->
       <div class="rp-print usage-print hidden" id="trafficPrintHead">
-        <img src="/logo" alt="">
+        <img src="/logo" alt="" onerror="this.hidden=true">
         <div class="rp-print-t">
           <b id="trafficPrintBrand">Lan Monitoring</b>
           <span id="trafficPrintTitle">تقرير استهلاك الأجهزة</span>
@@ -2057,7 +2058,7 @@ setTimeout(function(){
 
   <footer class="foot">
     الأداة بتفحص من الجهاز اللي شغالة عليه. لو الأجهزة في شبكة الشركة، شغّلها من جهاز جوّه نفس الشبكة.<br>
-    الإصدار 1.9.23<br>
+    الإصدار 1.9.24<br>
     البيانات محفوظة في <span class="mono">hosts.json</span> وسجل الانقطاعات في <span class="mono">incidents.json</span> وخطوط الإنترنت في <span class="mono">wan.json</span> — الصفحة بتحدّث نفسها كل 5 ثواني.
   </footer>
     </main>
@@ -2273,7 +2274,7 @@ setTimeout(function(){
         <div class="tg-title">🏷️ هوية الشركة</div>
         <div class="field">
           <label for="sBrandName">اسم الشركة</label>
-          <input id="sBrandName" maxlength="40" placeholder="EVAS">
+          <input id="sBrandName" maxlength="40" placeholder="Lan Monitoring">
           <div class="help">بيظهر جنب اسم البرنامج في الهيدر وفي صفحة الدخول.</div>
         </div>
         <div class="field">
@@ -2826,7 +2827,7 @@ setTimeout(function(){
       <div id="wanFormFields">
       <div class="field">
         <label for="wName">اسم الخط</label>
-        <input id="wName" maxlength="60" placeholder="مثال: WE أو فودافون أو 5G" list="wNameList">
+        <input id="wName" maxlength="60" placeholder="مثال: الخط الرئيسي أو خط الاحتياطي" list="wNameList">
         <datalist id="wNameList"></datalist>
         <div class="help">اسم شخصي منك للتمييز بين خطوطك بس. مالوش أي علاقة بالقراءات ولا بالسوفوس ولا بيتغيّر لوحده. لو سيبته فاضي، البرنامج بيعرض اسم البورت زي Port3.</div>
         <div class="sph-name-src hidden" id="wNameSrc"></div>
@@ -6293,8 +6294,9 @@ setTimeout(function(){
   function brandBadge(text){
     var el = $("brandBadge");
     if(!el) return;
-    var name = (text || "").trim() || "EVAS";
+    var name = (text || "").trim() || "Lan Monitoring";
     el.textContent = name;
+    el.classList.toggle("hidden", name === "Lan Monitoring");
     el.setAttribute("data-nt", "1");
   }
 
@@ -6427,8 +6429,8 @@ setTimeout(function(){
 
   function refreshSettingsStates(){
     var s = (state && state.settings) || {};
-    var name = s.brand_name || "EVAS";
-    setChip("branding", name, (s.brand_has_logo || name !== "EVAS") ? "on" : "");
+    var name = s.brand_name || "Lan Monitoring";
+    setChip("branding", name, (s.brand_has_logo || name !== "Lan Monitoring") ? "on" : "");
     setChip("appearance", s.theme === "light" ? T("k286") : T("k287"), "");
     setChip("monitoring", T("check.every", {n: s.interval || 30}), "");
     setChip("telegram", s.tg_enabled ? T("k288") : T("k289"), s.tg_enabled ? "on" : "off");

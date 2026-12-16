@@ -46,7 +46,7 @@ def load_app(data_dir, name):
 
 
 def traffic_msg(ip, mac, up, down, iface="Port3", component="Firewall", subtype="Allowed"):
-    return ('device="SFW" date=2026-12-15 time=23:10:00 log_id=012345678901 log_type="Firewall" '
+    return ('device="SFW" date=2026-12-15 time=23:10:00 log_id=000000000001 log_type="Firewall" '
             'log_component="%s" log_subtype="%s" src_ip="%s" src_mac="%s" dst_ip="203.0.113.9" '
             'sent_bytes="%s" recv_bytes="%s" out_interface="%s"'
             % (component, subtype, ip, mac, up, down, iface))

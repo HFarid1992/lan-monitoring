@@ -61,7 +61,7 @@ def main():
     os.makedirs(data, exist_ok=True)
     app = load_app(data)
     store = fresh_store(app, data)
-    store.settings["brand_name"] = "EVAS"
+    store.settings["brand_name"] = "ExampleCo"
 
     try:
         # ---------------- التنبيه المتكرر ----------------
@@ -207,6 +207,7 @@ def main():
         check("الخطوط" in digest_text or "مفيش خطوط" in digest_text, "the digest mentions the line states")
         check("متوسط" in digest_text, "the digest has the average latency line")
         store = store3
+        store.settings["brand_name"] = "ExampleCo"
 
         # ---------------- النسخة الأسبوعية ----------------
         folder = os.path.join(work, "backups")
@@ -214,7 +215,7 @@ def main():
         foreign = os.path.join(folder, "مهم-مش-بتاعنا.txt")
         with open(foreign, "w", encoding="utf-8") as handle:
             handle.write("do not delete me")
-        old_own = "LanMonitoring-EVAS-backup-2026-01-01-v1.6.0-PLAIN.json"
+        old_own = "LanMonitoring-ExampleCo-backup-2026-01-01-v1.6.0-PLAIN.json"
         with open(os.path.join(folder, old_own), "w", encoding="utf-8") as handle:
             handle.write("{}")
         store.autobackup = {"dir": folder, "created": [old_own], "last_run": None}
@@ -222,7 +223,7 @@ def main():
 
         ok, name, detail = app.run_auto_backup(store, folder=folder, keep=1, secrets=False)
         check(ok is True, "the weekly backup is written (%s)" % (detail if not ok else name))
-        check(name is not None and name.startswith("LanMonitoring-EVAS-backup-") and name.endswith("-PLAIN.json"),
+        check(name is not None and name.startswith("LanMonitoring-ExampleCo-backup-") and name.endswith("-PLAIN.json"),
               "the file name is the same as the manual export (%s)" % name)
         check(name and ("-v%s-" % app.APP_VERSION) in name, "the name carries the current version")
         path = os.path.join(folder, name)

@@ -59,7 +59,7 @@ UPDATES = [
                                           "last_name": "Carter", "username": "samcarter"}}},
     {"update_id": 4, "channel_post": {"message_id": 14, "date": 1400, "text": "تنبيه",
                                       "chat": {"id": CHANNEL_ID, "type": "channel",
-                                               "title": "تنبيهات الشركة", "username": "evas_alerts"}}},
+                                               "title": "تنبيهات الشركة", "username": "sample_alerts"}}},
     {"update_id": 5, "my_chat_member": {"date": 1500,
                                         "chat": {"id": GROUP2_ID, "type": "group", "title": "IT Support"}}},
     {"update_id": 6, "edited_message": {"message_id": 15, "date": 1600, "text": "معدلة",

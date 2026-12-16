@@ -205,13 +205,13 @@ try:
     app.STORE = store
     now = time.time()
     store.wan["lines"] = [
-        {"id": "ln1", "name": "WE", "ifname": "port1"},
-        {"id": "ln2", "name": "Vodafone", "ifname": "port2"},
+        {"id": "ln1", "name": "Line One", "ifname": "port1"},
+        {"id": "ln2", "name": "Line Two", "ifname": "port2"},
     ]
     store.wan["events"] = [
-        {"id": "e1", "line_id": "ln1", "line": "WE", "at": now - 7200, "kind": "down"},
-        {"id": "e2", "line_id": "ln1", "line": "WE", "at": now - 3600, "kind": "up", "duration_s": 3600.0},
-        {"id": "e3", "line_id": "ln2", "line": "Vodafone", "at": now - 600, "kind": "down"},
+        {"id": "e1", "line_id": "ln1", "line": "Line One", "at": now - 7200, "kind": "down"},
+        {"id": "e2", "line_id": "ln1", "line": "Line One", "at": now - 3600, "kind": "up", "duration_s": 3600.0},
+        {"id": "e3", "line_id": "ln2", "line": "Line Two", "at": now - 600, "kind": "down"},
     ]
     series = store.wan_history("day")
     rows = {row["id"]: row for row in series["lines"]}

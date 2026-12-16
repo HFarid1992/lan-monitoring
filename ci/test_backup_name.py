@@ -41,14 +41,14 @@ def main():
     app.STORE = app.Store(app.BASE_DIR, data)
     try:
         # ١) اسم الشركة من الإعدادات، والشكل المطلوب بالحرف
-        app.STORE.settings["brand_name"] = "EVAS"
+        app.STORE.settings["brand_name"] = "ExampleCo"
         plain = app.backup_export_name(False)
         enc = app.backup_export_name(True)
-        check(re.match(r"^LanMonitoring-EVAS-backup-\d{4}-\d{2}-\d{2}-v%s-PLAIN\.json$" % re.escape(app.APP_VERSION), plain) is not None,
-              "the plain export is LanMonitoring-EVAS-backup-<date>-v<version>-PLAIN.json (%s)" % plain)
+        check(re.match(r"^LanMonitoring-ExampleCo-backup-\d{4}-\d{2}-\d{2}-v%s-PLAIN\.json$" % re.escape(app.APP_VERSION), plain) is not None,
+              "the plain export is LanMonitoring-ExampleCo-backup-<date>-v<version>-PLAIN.json (%s)" % plain)
         check(plain.endswith("-PLAIN.json"), "the plain export ends with -PLAIN.json")
         check(enc.endswith("-ENC.json"), "the encrypted export ends with -ENC.json (%s)" % enc)
-        check(enc.startswith("LanMonitoring-EVAS-backup-"), "the encrypted export carries the company name too")
+        check(enc.startswith("LanMonitoring-ExampleCo-backup-"), "the encrypted export carries the company name too")
 
         # ٢) الإعداد فاضي: الشركة بتتشال بالكامل، مفيش شرطتين ورا بعض
         app.STORE.settings["brand_name"] = ""

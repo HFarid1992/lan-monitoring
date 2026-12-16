@@ -1,6 +1,6 @@
 ﻿==========================================================
  Lan Monitoring - network and server monitoring
- Version 1.9.23
+ Version 1.9.24
 ==========================================================
 
 This file explains the tool from the first install (or the first
@@ -832,7 +832,7 @@ Everything from 1.6.3 is still here:
 
   1. The backup file name now carries your company name from
      Settings, like
-     LanMonitoring-EVAS-backup-2026-12-10-v1.6.3-PLAIN.json .
+     LanMonitoring-ExampleCo-backup-2026-12-10-v1.6.3-PLAIN.json .
      The encrypted backup ends with -ENC now instead of having no
      ending at all. Characters Windows does not allow in a file
      name are removed, and when the company name is empty the name
@@ -1197,7 +1197,7 @@ Fields:
 
   1. Name
      Anything that identifies the device for you: "Sales server",
-     "Floor 2 printer", "Router Etisalat".
+     "Floor 2 printer", "Router 5G".
      The name is what appears on the card, in the incident log and
      in the Telegram message, so make it meaningful.
      Arabic names work fine and are never translated.
@@ -1709,7 +1709,7 @@ settings:
      Dashboard -> Settings -> "Company branding".
      1. "Company name": what appears next to the app name in the
         header and on the sign-in page. Up to 40 characters. The
-        default is EVAS.
+        default is Lan Monitoring.
      2. "Company logo": pick a PNG, JPG, WEBP or GIF from your own
         machine, up to 400 KB. The file is copied into
         %APPDATA%\LanMonitoring, not linked from where you picked
@@ -2423,7 +2423,7 @@ Anything that goes wrong with the icon is written to
   Q: Does it run on Linux or macOS?
   A: The code does, but this ZIP ships a Windows exe. On Linux or
      macOS, run app.py with a normal Python 3.12 and the same folder
-     layout (web/, seed.json, logo.png, tray.ps1).
+     layout (web/, seed.json, tray.ps1).
 
   Q: Can I monitor devices outside the company?
   A: Yes, if the address is reachable from the machine running the

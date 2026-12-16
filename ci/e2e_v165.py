@@ -97,7 +97,7 @@ os.makedirs(DATA)
 # منفذ مقفول: الفحص بيفشل، فالجهاز بيبقى واقع وفي السجل وقت وقوع
 json.dump([{"id": "h-1", "name": "Router WE", "target": "127.0.0.1", "kind": "tcp", "port": 9}],
           open(os.path.join(DATA, "hosts.json"), "w"))
-json.dump({"interval": 5, "slow_ms": 300, "brand_name": "EVAS", "tg_enabled": False},
+json.dump({"interval": 5, "slow_ms": 300, "brand_name": "ExampleCo", "tg_enabled": False},
           open(os.path.join(DATA, "settings.json"), "w"))
 
 start()

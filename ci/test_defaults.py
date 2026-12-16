@@ -94,7 +94,7 @@ def main():
     # ملف من قبل ما مفتاحي اللغة والثيم يتولدوا: لازم يفضل عربي وغامق.
     legacy = os.path.join(WORK, "legacy")
     os.makedirs(legacy)
-    json.dump({"interval": 60, "brand_name": "EVAS"}, open(os.path.join(legacy, "settings.json"), "w", encoding="utf-8"))
+    json.dump({"interval": 60, "brand_name": "ExampleCo"}, open(os.path.join(legacy, "settings.json"), "w", encoding="utf-8"))
     got = run(legacy, settings_of)
     check(got.get("lang") == "ar", "a profile without the language key stays Arabic (%s)" % got.get("lang"))
     check(got.get("theme") == "dark", "a profile without the theme key stays dark (%s)" % got.get("theme"))

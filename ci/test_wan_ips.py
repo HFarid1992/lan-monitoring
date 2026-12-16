@@ -197,8 +197,8 @@ gateways, source = app.snmp_default_gateways("10.0.0.1", "public")
 check(gateways == {} and source == "none", "no route answers none (%s)" % source)
 
 # ---- 7) v1.9.4: جيت وي البورت من جدول الـARP، والقاعدة اللي بتختاره ----
-ARP_SUFFIXES = ["8.192.172.2.1", "8.192.172.2.3", "8.192.172.3.1", "8.197.44.48.73",
-                "9.192.172.3.1", "9.192.172.3.3", "32.192.172.44.1", "6.192.168.60.3"]
+ARP_SUFFIXES = ["8.192.168.2.1", "8.192.168.2.3", "8.192.168.3.1", "8.203.0.113.9",
+                "9.192.168.3.1", "9.192.168.3.3", "32.192.168.44.1", "6.192.168.60.3"]
 
 
 def fake_arp_walk(host, community, base, port=161, timeout=None, max_rows=None):
@@ -211,27 +211,27 @@ def fake_arp_walk(host, community, base, port=161, timeout=None, max_rows=None):
 app.snmp_walk = fake_arp_walk
 neighbours, error = app.snmp_arp_neighbours("10.0.0.1", "public")
 check(error is None, "the ARP walk returns no error (%s)" % error)
-check(sorted(neighbours.get(8, [])) == ["192.172.2.1", "192.172.2.3", "192.172.3.1", "197.44.48.73"],
+check(sorted(neighbours.get(8, [])) == ["192.168.2.1", "192.168.2.3", "192.168.3.1", "203.0.113.9"],
       "the neighbours are grouped by interface (%s)" % neighbours.get(8))
-check(neighbours.get(32) == ["192.172.44.1"], "one neighbour on the 5G port (%s)" % neighbours.get(32))
+check(neighbours.get(32) == ["192.168.44.1"], "one neighbour on the 5G port (%s)" % neighbours.get(32))
 
 # الفايروول نفسه وجهاز المراقبة بيتشالوا، واللي جوه شبكة البورت بيكسب
 pick = app.pick_wan_gateway(neighbours.get(8, []), [],
-                            [(app.ip_to_int("192.172.2.3"), 0xFFFFFF00)],
-                            {"192.172.2.3", "192.168.60.3"})
-check(pick["ip"] == "192.172.2.1" and pick["rule"] == "subnet",
+                            [(app.ip_to_int("192.168.2.3"), 0xFFFFFF00)],
+                            {"192.168.2.3", "192.168.60.3"})
+check(pick["ip"] == "192.168.2.1" and pick["rule"] == "subnet",
       "the neighbour inside the port subnet wins (%s, %s)" % (pick["ip"], pick["rule"]))
-pick = app.pick_wan_gateway(["192.172.9.20", "192.172.9.4"], [], [], [])
-check(pick["ip"] == "192.172.9.4" and pick["rule"] == "lowest",
+pick = app.pick_wan_gateway(["192.168.9.20", "192.168.9.4"], [], [], [])
+check(pick["ip"] == "192.168.9.4" and pick["rule"] == "lowest",
       "a tie takes the lowest address and says so (%s, %s)" % (pick["ip"], pick["rule"]))
-pick = app.pick_wan_gateway(["192.172.3.1"], [], [], {"192.172.3.1"})
+pick = app.pick_wan_gateway(["192.168.3.1"], [], [], {"192.168.3.1"})
 check(pick["ip"] == "" and pick["rule"] == "none",
       "no neighbour left means no value, not a guess (%r)" % pick["ip"])
 
 # القراءة الكاملة: البورت بيطلع ومعاه الجيت وي بتاعه
 PORTS = {8: "Port3", 9: "Port4", 32: "Port4.4", 6: "Port1"}
-OWN = {8: ("192.172.2.3", "255.255.255.0"), 9: ("192.172.3.3", "255.255.255.0"),
-       32: ("192.172.44.2", "255.255.255.0"), 6: ("192.168.60.10", "255.255.255.0")}
+OWN = {8: ("192.168.2.3", "255.255.255.0"), 9: ("192.168.3.3", "255.255.255.0"),
+       32: ("192.168.44.2", "255.255.255.0"), 6: ("192.168.60.10", "255.255.255.0")}
 BASES = [app.IF_OPER, app.IF_ADMIN, app.IF_NAME, app.IF_ALIAS, app.IF_HIGH_SPEED, app.IF_SPEED,
          app.IF_HC_IN, app.IF_HC_OUT, app.IF_IN_ERRORS, app.IF_OUT_ERRORS,
          app.IP_ADENT_IFINDEX, app.IP_ADENT_NETMASK]
@@ -287,12 +287,12 @@ items, error = REAL_SNMP_INTERFACES({"host": "192.168.60.10", "community": "publ
 app.local_ipv4_all = real_local
 check(error is None, "the full interface read works (%s)" % error)
 by_index = {item["ifindex"]: item for item in items or []}
-check(by_index.get(8, {}).get("gateway") == "192.172.2.1",
+check(by_index.get(8, {}).get("gateway") == "192.168.2.1",
       "Port3 gateway from ARP (%s, %s)" % (by_index.get(8, {}).get("gateway"),
                                            by_index.get(8, {}).get("gateway_rule")))
-check(by_index.get(9, {}).get("gateway") == "192.172.3.1",
+check(by_index.get(9, {}).get("gateway") == "192.168.3.1",
       "Port4 gateway from ARP (%s)" % by_index.get(9, {}).get("gateway"))
-check(by_index.get(32, {}).get("gateway") == "192.172.44.1",
+check(by_index.get(32, {}).get("gateway") == "192.168.44.1",
       "Port4.4 gateway from ARP (%s)" % by_index.get(32, {}).get("gateway"))
 check(by_index.get(8, {}).get("gateway_source") == "ipNetToMediaTable",
       "the source is the ARP table (%s)" % by_index.get(8, {}).get("gateway_source"))
@@ -301,9 +301,9 @@ check(by_index.get(6, {}).get("gateway") == "",
       % by_index.get(6, {}).get("gateway"))
 
 # ---- v1.9.20: الآي بي العام بيتأكد من برة، مش من عنوان واجهة الخط ----
-check(app.is_public_ipv4("192.172.2.250") is True,
+check(app.is_public_ipv4("203.0.113.250") is True,
       "the ISP's own address passes the plain public test (why the old rule showed it)")
-line_with_isp_ip = {"id": "w-test", "name": "Port3", "ips": ["192.172.2.250/24"]}
+line_with_isp_ip = {"id": "w-test", "name": "Port3", "ips": ["192.168.2.250/24"]}
 check(app.Store._wan_public_ip(store, line_with_isp_ip) == "",
       "an interface address is never presented as the public IP (%r)"
       % app.Store._wan_public_ip(store, line_with_isp_ip))

@@ -171,7 +171,7 @@ def _peek_setting(key, default=None):
         pass
     return default
 
-APP_VERSION = "1.9.23"
+APP_VERSION = "1.9.24"
 
 # --------------------------------------------------------------------------
 # الترجمة — عربي (افتراضي) وإنجليزي
@@ -832,7 +832,7 @@ DEFAULT_SETTINGS = {
     "allow_lan": False,
     # v1.5.6: هوية الشركة — الاسم واللوجو (اللوجو data URL جوه فولدر البيانات،
     # فبيفضل بعد التحديث وبيدخل في النسخة الاحتياطية زي باقي الإعدادات)
-    "brand_name": "EVAS",
+    "brand_name": "Lan Monitoring",
     "brand_logo": "",
     "tg_enabled": False,
     "tg_token": "",
@@ -1116,8 +1116,10 @@ PBKDF2_ROUNDS = 200000
 LOGIN_WINDOW = 60                    # نافذة عدّ المحاولات الغلط (ثواني)
 LOGIN_MAX_FAILS = 5                  # أقصى محاولات غلط في النافذة
 LOGO_NAMES = ("logo.png", "logo.jpg", "logo.jpeg")
+# Do not display the old bundled logo left behind by an in-place upgrade.
+LEGACY_BUNDLED_LOGO_SHA256 = '79202bb2f0431e7b9a6e7c71a28511fbb75d0d451571e256e4a0d21a2817d6c0'
 TOOL_NAME = "Lan Monitoring"
-TOOL_TAGLINE = "EVAS"
+TOOL_TAGLINE = "Lan Monitoring"
 MIN_PASSWORD_LEN = 8
 IS_WINDOWS = os.name == "nt"
 CREATE_NO_WINDOW = 0x08000000 if IS_WINDOWS else 0
@@ -1482,8 +1484,17 @@ def logo_path():
     """لو فيه logo.png أو logo.jpg جنب app.py، هنعرضه في صفحة الدخول."""
     for name in LOGO_NAMES:
         path = os.path.join(BASE_DIR, name)
-        if os.path.isfile(path):
-            return path
+        if not os.path.isfile(path):
+            continue
+        if name == "logo.png":
+            try:
+                with open(path, "rb") as fh:
+                    digest = hashlib.sha256(fh.read()).hexdigest()
+                if digest == LEGACY_BUNDLED_LOGO_SHA256:
+                    continue
+            except OSError:
+                continue
+        return path
     return None
 
 
@@ -7480,7 +7491,7 @@ class Store:
         """v1.9.20: الآي بي العام المؤكد من خدمة خارجية بس.
 
         v1.9.16 كان بياخد أول عنوان عام من عناوين الواجهة اللي SNMP قراها،
-        وده طلع عنوان المزود الداخلي (192.172.2.250) فيتنشر على إنه «الآي بي
+        وده طلع عنوان المزود الداخلي (198.51.100.250) فيتنشر على إنه «الآي بي
         العام». العنوان دلوقتي مصدره التأكيد الخارجي، ولو مفيش تأكيد السطر بيغيب.
         """
         return self.public_ip_confirmed()
@@ -10608,7 +10619,13 @@ class Handler(BaseHTTPRequestHandler):
         elif path == "/api/ping":
             self._json(200, {"ok": True, "time": now_ts()})
         elif path == "/favicon.ico":
-            self._send(204, b"", "image/x-icon")
+            try:
+                with open(os.path.join(BASE_DIR, "lanmonitoring.ico"), "rb") as handle:
+                    icon = handle.read()
+            except OSError:
+                self._send(204, b"", "image/x-icon")
+            else:
+                self._send(200, icon, "image/x-icon", headers=[("Cache-Control", "no-cache")])
         else:
             self._json(404, {"error": t("مش موجود")})
 

@@ -135,7 +135,7 @@ with store2.lock:
     store2.settings["auto_backup_dir"] = os.path.join(work, "out")
     store2.settings["auto_backup_secrets"] = False
     store2.settings["auto_backup_snmp"] = False
-    store2.settings["brand_name"] = "EVAS"
+    store2.settings["brand_name"] = "Lan Monitoring"
     store2.save_settings()
 ok, name, detail = app.run_auto_backup(store2)
 check(ok is True, "the automatic backup runs (%s)" % (detail,))

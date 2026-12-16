@@ -304,7 +304,7 @@ def markup_arabic(html, keys):
 # (اسم ملف، مسار، إصدار، رقم، أو كلمة محايدة زي SNMP) بتبقى غلط.
 LATIN_OK = {
     "Lan Monitoring", "EN", "logs/", "lanmonitoring.log", "public",
-    "Lan", "Monitoring", "EVAS", "logo",
+    "Lan", "Monitoring", "logo",
 }
 # كلمة إنجليزي جوه جملة عربي (Gateway، Windows، Chat ID) مش تسمية سايبة —
 # الجملة نفسها مترجمة بالكامل. اللي بيهمنا: نص لاتيني لوحده من غير أي عربي.

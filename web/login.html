@@ -131,6 +131,7 @@
   html[data-theme="light"] .btn{background:linear-gradient(180deg,#d81f2b,#b8151f);border-color:#c31a25;box-shadow:0 8px 20px rgba(200,20,31,.22)}
   html[data-theme="light"] .err{background:rgba(210,28,40,.08);border-color:rgba(210,28,40,.3);color:#a8121d}
 </style>
+<link rel="icon" href="/favicon.ico">
 <script src="/i18n.js"></script>
 </head>
 <body>
@@ -138,10 +139,10 @@
     <div class="brand">
       <img id="logoImg" class="logo-img hidden" alt="logo">
       <div class="brand-text" id="brandText">
-        <div class="mark">◉</div>
+        <img src="/favicon.ico" width="68" height="68" alt="" onerror="this.hidden=true">
         <h1 id="toolName">Lan Monitoring</h1>
       </div>
-      <p class="tagline" id="tagline" dir="ltr">EVAS</p>
+      <p class="tagline hidden" id="tagline" dir="ltr">Lan Monitoring</p>
     </div>
 
     <div class="err hidden" id="err"></div>
@@ -329,7 +330,9 @@ setTimeout(function(){
     } else {
       $("toolName").textContent = info.tool_name || "Lan Monitoring";
     }
-    if(info.tagline) $("tagline").textContent = info.tagline;
+    var tag = $("tagline");
+    tag.textContent = info.tagline || "Lan Monitoring";
+    tag.classList.toggle("hidden", !info.has_logo && tag.textContent === $("toolName").textContent);
     forgotOk = !!info.forgot_available;
     // v1.8.0: مع أكتر من حساب، الخانة بتبقى «اسم المستخدم» وبتتطلب.
     // على حساب واحد بس، الاسم بيفضل زي ما كان للتوضيح ومش شرط.
