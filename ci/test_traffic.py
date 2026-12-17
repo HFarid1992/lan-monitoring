@@ -15,6 +15,7 @@ What it proves:
   * مفيش سطور traffic = تقرير فاضي (والواجهة بتقول رسالة واضحة).
 """
 import importlib.util
+import json
 import os
 import sys
 import tempfile
@@ -154,6 +155,73 @@ check(store.traffic_report(now - 7200, now + 7200) == [],
       "wiping the internet line log clears the device usage report")
 check(not os.path.exists(store.traffic_path), "and the file on the disk is gone too")
 store.settings["traffic_enabled"] = True
+
+# ---- WAN-only scope and compatibility with earlier local data ----
+scoped_path = os.path.join(work, "scoped")
+os.makedirs(scoped_path)
+legacy_path = os.path.join(scoped_path, "traffic.json")
+with open(legacy_path, "w", encoding="utf-8") as f:
+    json.dump({"version": 1, "hours": {str(int(now // 3600) * 3600): {
+        "192.0.2.61": [999999, 999999, "", "Port3"]}}}, f)
+legacy_before = open(legacy_path, "rb").read()
+scoped = app.Store(app.BASE_DIR, scoped_path)
+lo, hi = now - 7200, now + 7200
+check(scoped.traffic_report(lo, hi) == [] and scoped.traffic_stats().get("legacy_history"),
+      "legacy mixed totals are preserved but are not relabelled as WAN usage")
+a, _ = scoped.wan_add({"ifindex": 1, "name": "Primary uplink", "ifname": "Port3"})
+b, _ = scoped.wan_add({"ifindex": 2, "name": "Backup uplink", "ifname": "Port4"})
+check(a is not None and b is not None, "both upstream interfaces are configured")
+for iface, count in [("Port1", 900), ("Port2", 900), ("Port4.4", 900),
+                     ("", 900), ("Primary uplink", 900), ("Port 3", 20), ("port4", 60)]:
+    # These may be multiple views of the same flow: only known WAN egresses can contribute.
+    scoped.wan_syslog(traffic_msg("192.0.2.61", "", count, count * 2, iface))
+scoped_report = scoped.traffic_report(lo, hi)
+check(len(scoped_report) == 1 and scoped_report[0]["total"] == 240 and scoped.traffic_stats()["seen"] == 2,
+      "LAN, unknown, guessed labels and child VLANs do not add bytes; two known WANs give one device row")
+check(scoped_report[0].get("line") == "Primary uplink / Backup uplink", "the report lists both real egresses")
+check(scoped.traffic_live_top()[0]["rate_bps"] == 4, "live has only the two known WAN contributions")
+scoped.wan_update(a["id"], {"traffic_include": False})
+scoped.wan_syslog(traffic_msg("192.0.2.61", "", 1000, 2000, "Port3"))
+check(scoped.traffic_report(lo, hi)[0]["total"] == 180 and scoped.traffic_live_top()[0]["rate_bps"] == 3,
+      "turning off a line removes it from both views and ignores its newer logs")
+scoped.wan_update(a["id"], {"traffic_include": True, "traffic_egress": "Port4"})
+before = scoped.traffic_stats()["seen"]
+scoped.wan_syslog(traffic_msg("192.0.2.61", "", 1000, 2000, "Port4"))
+check(scoped.traffic_stats()["seen"] == before, "ambiguous egress cannot be assigned to either line")
+scoped.wan_update(a["id"], {"traffic_egress": "uplink-any"})
+scoped.wan_syslog(traffic_msg("192.0.2.61", "", 20, 40, "uplink-any"))
+scoped.save_traffic()
+new_scope = app.Store(app.BASE_DIR, scoped_path)
+check(new_scope.traffic_report(lo, hi)[0]["total"] == 300, "WAN-only totals and per-line configuration survive restart")
+check(open(legacy_path, "rb").read() == legacy_before, "writing WAN history leaves the old file byte-for-byte unchanged")
+new_scope.wipe(["line_events"])
+check(not os.path.exists(legacy_path) and not os.path.exists(new_scope.traffic_path),
+      "an intentional line-events wipe clears both stores")
+
+# Look back across a minute boundary. The oldest second must fall out, even if
+# the device received a newer record; the line summary includes the ninth device.
+rolling_dir = os.path.join(work, "rolling")
+os.makedirs(rolling_dir)
+rolling = app.Store(app.BASE_DIR, rolling_dir)
+rolling.wan_add({"ifindex": 3, "name": "First line", "ifname": "Port3"})
+rolling.wan_add({"ifindex": 4, "name": "Second line", "ifname": "Port4"})
+edge = int(now // 60) * 60 + 3
+with rolling.lock:
+    for idx in range(1, 10):
+        ip = "198.51.100.%d" % idx
+        old = app.parse_sophos_syslog(traffic_msg(ip, "", 120, 1200))
+        current = app.parse_sophos_syslog(traffic_msg(ip, "", 60, 600))
+        rolling._traffic_line(old, edge - 60)
+        rolling._traffic_line(current, edge - 59)
+view = rolling.traffic_live_view(8, now=edge)
+check(len(view["rows"]) == 8 and all(row["rate_bps"] == 11 for row in view["rows"]),
+      "live represents the latest 60 seconds, ignoring older bytes across minute boundaries")
+check(view["lines"][0]["devices"] == 9 and view["lines"][0]["rate_bps"] == 99,
+      "line totals include all 9 devices before the 8-device display cap")
+check(view["lines"][1]["devices"] == 0, "an inactive selected line has no logged devices")
+check(rolling.traffic_live_view(8, now=edge + 1)["rows"] == [], "a device exits as its final second expires")
+check(len(rolling.traffic_report(edge - 3600, edge + 3600)) == 9,
+      "rolling expiry does not change historical usage volume")
 
 print("")
 if FAILS:

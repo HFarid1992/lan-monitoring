@@ -1536,7 +1536,7 @@ setTimeout(function(){
         <nav class="snav">
           <button class="tab" id="updBtn" type="button" title="التحديث">
             <span class="ticon"><svg class="nic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v11M7.5 10.5 12 15l4.5-4.5M4 20h16"/></svg></span>
-            <span class="tlabel" id="updLabel" data-nt="1">الإصدار 1.9.24</span>
+            <span class="tlabel" id="updLabel" data-nt="1">الإصدار 1.9.25</span>
             <b class="tcnt upd-new hidden" id="updBadge" data-nt="1">1.5.6</b>
           </button>
         </nav>
@@ -1960,10 +1960,18 @@ setTimeout(function(){
         <div class="dlog-ttl"><h3>مين ساحب السرعة دلوقتي</h3><span class="dlog-meta" id="trafficLiveMeta"></span></div>
       </div>
       <div class="logsec">
+        <div class="help">تقدير من رسائل السوفوس اللي وصلت في آخر 60 ثانية، لمنافذ الإنترنت المختارة بس.</div>
+        <div id="trafficLiveSummary" class="hidden" style="margin:10px 0">
+          <h4>إجمالي الأجهزة المسجّلة على كل خط</h4>
+          <div class="table-wrap"><table class="log">
+            <thead><tr><th>الخط</th><th>عدد الأجهزة</th><th>تنزيل</th><th>رفع</th><th>الإجمالي</th></tr></thead>
+            <tbody id="trafficLiveTotals"></tbody>
+          </table></div>
+        </div>
         <div class="table-wrap hidden" id="trafficLiveWrap">
           <table class="log">
             <thead>
-              <tr><th>الجهاز</th><th>المعدل</th><th>الخط</th><th>IP</th><th>الماك</th></tr>
+              <tr><th>الجهاز</th><th>IP</th><th>الخط</th><th>تنزيل</th><th>رفع</th><th>الإجمالي</th><th>الماك</th></tr>
             </thead>
             <tbody id="trafficLiveBody"></tbody>
           </table>
@@ -1985,6 +1993,7 @@ setTimeout(function(){
           <span id="trafficPrintTitle">تقرير استهلاك الأجهزة</span>
           <span id="trafficPrintMeta"></span>
           <span id="trafficPrintTotals"></span>
+          <span>منافذ الإنترنت المختارة بس</span>
         </div>
       </div>
       <div class="dlog-hd">
@@ -2007,6 +2016,8 @@ setTimeout(function(){
         <span class="rp-range" id="trafficRange"></span>
       </div>
       <div class="logsec">
+        <div class="help">منافذ الإنترنت المختارة بس</div>
+        <div class="help hidden" id="trafficLegacyNote">القراءات القديمة محفوظة، بس مش داخلة في التقرير ده عشان ما تختلطش بترافيك الشبكة الداخلية.</div>
         <div class="table-wrap hidden" id="trafficRepWrap">
           <table class="log">
             <thead>
@@ -2058,7 +2069,7 @@ setTimeout(function(){
 
   <footer class="foot">
     الأداة بتفحص من الجهاز اللي شغالة عليه. لو الأجهزة في شبكة الشركة، شغّلها من جهاز جوّه نفس الشبكة.<br>
-    الإصدار 1.9.24<br>
+    الإصدار 1.9.25<br>
     البيانات محفوظة في <span class="mono">hosts.json</span> وسجل الانقطاعات في <span class="mono">incidents.json</span> وخطوط الإنترنت في <span class="mono">wan.json</span> — الصفحة بتحدّث نفسها كل 5 ثواني.
   </footer>
     </main>
@@ -2831,6 +2842,15 @@ setTimeout(function(){
         <datalist id="wNameList"></datalist>
         <div class="help">اسم شخصي منك للتمييز بين خطوطك بس. مالوش أي علاقة بالقراءات ولا بالسوفوس ولا بيتغيّر لوحده. لو سيبته فاضي، البرنامج بيعرض اسم البورت زي Port3.</div>
         <div class="sph-name-src hidden" id="wNameSrc"></div>
+      </div>
+      <div class="field">
+        <label class="switch"><input type="checkbox" id="wTrafficInclude"><span>احسب استهلاك الأجهزة على الخط ده</span></label>
+        <div class="help">اقفل الاختيار لو الخط ده للمراقبة بس.</div>
+      </div>
+      <div class="field">
+        <label for="wTrafficEgress">اسم واجهة الخروج في رسائل السوفوس (اختياري)</label>
+        <input id="wTrafficEgress" maxlength="64" dir="ltr">
+        <div class="help">سيبه فاضي لو اسم الواجهة بيتطابق تلقائيًا.</div>
       </div>
 
       </div>
@@ -4227,14 +4247,12 @@ setTimeout(function(){
   }
 
   // ---------- v1.9.23: استهلاك الأجهزة ----------
-  var trafficState = { loaded: false, rows: [], from: "", to: "", devices: 0, empty: false };
+  var trafficState = { loaded: false, rows: [], from: "", to: "", devices: 0, empty: false, fetchId: 0 };
 
-  function bytesRate(bps){
-    // bps = بايت في الثانية
-    if(bps == null) return "—";
-    if(bps >= 1048576) return (bps / 1048576).toFixed(2) + " MB/s";
-    if(bps >= 1024) return (bps / 1024).toFixed(1) + " KB/s";
-    return Math.round(bps) + " B/s";
+  function trafficRateMbps(bytesPerSecond){
+    if(bytesPerSecond == null || !Number.isFinite(Number(bytesPerSecond))) return "—";
+    var rate = Number(bytesPerSecond) * 8 / 1000000;
+    return rate.toFixed(rate > 0 && rate < 1 ? 3 : 2) + " Mbps";
   }
 
   function bytesSize(value){
@@ -4251,7 +4269,17 @@ setTimeout(function(){
 
   function renderTrafficLive(){
     var rows = (wan && wan.traffic_live) || [];
-    var stats = (wan && wan.traffic) || {};
+    var totals = (wan && wan.traffic_live_totals) || [];
+    if($("trafficLiveSummary")) $("trafficLiveSummary").classList.toggle("hidden", !totals.length);
+    if($("trafficLiveTotals")){
+      $("trafficLiveTotals").innerHTML = totals.map(function(row){
+        function rate(value){ return esc(row.devices ? trafficRateMbps(value) : "—"); }
+        return '<tr><td>' + esc(row.line) + '</td><td>' + esc(row.devices) + '</td>' +
+          '<td class="mono" dir="ltr">' + rate(row.down_bps) + '</td>' +
+          '<td class="mono" dir="ltr">' + rate(row.up_bps) + '</td>' +
+          '<td class="mono" dir="ltr">' + rate(row.rate_bps) + '</td></tr>';
+      }).join("");
+    }
     if($("trafficLiveMeta")){
       $("trafficLiveMeta").textContent = rows.length
         ? T("traffic.liveMeta", {n: rows.length})
@@ -4264,9 +4292,11 @@ setTimeout(function(){
     if($("trafficLiveBody")){
       $("trafficLiveBody").innerHTML = rows.map(function(row){
         return '<tr><td>' + esc(trafficDeviceLabel(row)) + '</td>' +
-          '<td class="mono">' + esc(bytesRate(row.rate_bps)) + '</td>' +
-          '<td>' + esc(row.line || "—") + '</td>' +
           '<td class="mono">' + esc(row.ip || "—") + '</td>' +
+          '<td>' + esc(row.line || "—") + '</td>' +
+          '<td class="mono" dir="ltr">' + esc(trafficRateMbps(row.down_bps)) + '</td>' +
+          '<td class="mono" dir="ltr">' + esc(trafficRateMbps(row.up_bps)) + '</td>' +
+          '<td class="mono" dir="ltr">' + esc(trafficRateMbps(row.rate_bps)) + '</td>' +
           '<td class="mono">' + esc(row.mac || "—") + '</td></tr>';
       }).join("");
     }
@@ -4286,9 +4316,11 @@ setTimeout(function(){
     var to = $("trafficTo") ? $("trafficTo").value : "";
     trafficState.from = from;
     trafficState.to = to;
+    var fetchId = ++trafficState.fetchId;
     fetch("/api/traffic/report?from=" + encodeURIComponent(from) + "&to=" + encodeURIComponent(to))
       .then(function(r){ return r.json(); })
       .then(function(data){
+        if(fetchId !== trafficState.fetchId) return;
         trafficState.loaded = true;
         trafficState.rows = (data && data.rows) || [];
         trafficState.devices = (data && data.devices) || 0;
@@ -4303,6 +4335,8 @@ setTimeout(function(){
     var hasData = rows.length > 0;
     if($("trafficRepWrap")) $("trafficRepWrap").classList.toggle("hidden", !hasData);
     if($("trafficRepEmpty")) $("trafficRepEmpty").classList.toggle("hidden", hasData);
+    var stats = (data && data.stats) || (wan && wan.traffic) || {};
+    if($("trafficLegacyNote")) $("trafficLegacyNote").classList.toggle("hidden", !stats.legacy_history);
     if($("trafficRange")){
       $("trafficRange").textContent = data
         ? T("traffic.rangeMeta", {n: rows.length, d: bytesSize(data.total_down || 0), u: bytesSize(data.total_up || 0)})
@@ -7823,6 +7857,8 @@ setTimeout(function(){
     $("wanModalTitle").textContent = line ? "تعديل الخط" : "إضافة خط إنترنت";
     // v1.9.3: الخانة فاضية لو المستخدم مكتبش اسم — مش بنحط اسم البورت فيها
     $("wName").value = line ? (line.name || "") : "";
+    $("wTrafficInclude").checked = !line || line.traffic_include !== false;
+    $("wTrafficEgress").value = line ? (line.traffic_egress || "") : "";
     $("wanWalkArea").classList.toggle("hidden", !!line);
     // v1.8.6: الإضافة بدوسة واحدة — مفيش خانات كتابة
     if($("wanFormFields")) $("wanFormFields").classList.toggle("hidden", !line);
@@ -7945,6 +7981,8 @@ setTimeout(function(){
     var url = "/api/wan/lines";
     var method = "POST";
     if(wanEditId){
+      payload.traffic_include = $("wTrafficInclude").checked;
+      payload.traffic_egress = $("wTrafficEgress").value.trim();
       url += "/" + encodeURIComponent(wanEditId);
       method = "PUT";
     } else {
@@ -7963,6 +8001,9 @@ setTimeout(function(){
         if(!res.ok){ wanErr(res.d.error || "مش قادر أحفظ"); return; }
         $("wanModal").classList.add("hidden");
         toast(wanEditId ? "تم تعديل الخط" : "تمت إضافة الخط", true);
+        trafficState.rows = [];
+        renderTrafficReport(null);
+        loadTrafficReport();
         load();
       })
       .catch(function(){

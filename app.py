@@ -171,7 +171,7 @@ def _peek_setting(key, default=None):
         pass
     return default
 
-APP_VERSION = "1.9.24"
+APP_VERSION = "1.9.25"
 
 # --------------------------------------------------------------------------
 # الترجمة — عربي (افتراضي) وإنجليزي
@@ -3955,7 +3955,7 @@ TRAFFIC_FLUSH_SECONDS = 30          # أقرب وقت بين كتابتين عل
 TRAFFIC_MAX_DEVICES_PER_HOUR = 500  # حد أجهزة في الساعة الواحدة
 TRAFFIC_DEFAULT_RETENTION = 90      # يوم
 TRAFFIC_DEFAULT_MAX_ROWS = 200000   # صف (ساعة × جهاز)
-TRAFFIC_LIVE_WINDOW = 120           # ثانية: بعدها الجهاز بيتشال من «دلوقتي»
+TRAFFIC_LIVE_WINDOW = 60            # recent syslog arrival buckets, one per second
 
 
 def _traffic_number(fields, names):
@@ -4327,7 +4327,8 @@ class Store:
         self.users_path = os.path.join(data_dir, "users.json")
         self.wan_path = os.path.join(data_dir, "wan.json")
         # v1.9.23: تجميع استهلاك الأجهزة في بكتات ساعة، ملف لوحده
-        self.traffic_path = os.path.join(data_dir, "traffic.json")
+        self.traffic_legacy_path = os.path.join(data_dir, "traffic.json")
+        self.traffic_path = os.path.join(data_dir, "traffic-wan.json")
         self.traffic = {"hours": {}, "live": {}, "rows": 0, "seen": 0, "last_flush": 0.0}
         # v1.6.4: حالة الملخص اليومي والنسخة الأسبوعية على الديسك، عشان تفضل بعد إعادة التشغيل
         self.digest_path = os.path.join(data_dir, "digest.json")
@@ -5327,9 +5328,9 @@ class Store:
             with open(self.traffic_path, encoding="utf-8") as handle:
                 saved = json.load(handle)
         except Exception as exc:
-            safe_print(t("[تنبيه] traffic.json فيه مشكلة، هنبدأ من جديد: %s") % exc)
+            app_log("traffic", "could not load WAN usage history: %s" % exc)
             return
-        if not isinstance(saved, dict):
+        if not isinstance(saved, dict) or saved.get("version") != 2:
             return
         hours = saved.get("hours")
         if isinstance(hours, dict):
@@ -5346,24 +5347,45 @@ class Store:
 
     def save_traffic(self):
         with self.lock:
-            payload = {"version": 1,
+            payload = {"version": 2,
                        "hours": self.traffic.get("hours") or {},
                        "rows": int(self.traffic.get("rows") or 0),
                        "seen": int(self.traffic.get("seen") or 0),
                        "saved_at": now_ts()}
             atomic_write_json(self.traffic_path, payload)
 
-    def _traffic_line_name(self, iface):
-        """اسم الخط اللي الواجهة دي بتاعته، لو معروف."""
-        key = str(iface or "").strip().lower()
+    @staticmethod
+    def _traffic_iface_key(value):
+        key = str(value or "").strip().casefold()
+        # Port 3 can be a spelling of Port3; Port3.4 is never Port3.
+        return re.sub(r"^port\s+(?=[0-9])", "port", key)
+
+    def _traffic_selected_lines(self):
+        return {str(line["id"]): line for line in self.wan.get("lines", [])
+                if line.get("id") and line.get("traffic_include") is not False}
+
+    def _traffic_wan_line(self, iface):
+        """Resolve only one configured WAN egress, not a nickname, guessed index or LAN mirror."""
+        key = self._traffic_iface_key(iface)
         if not key:
-            return ""
-        for line in self.wan.get("lines") or []:
-            names = {str(line.get(item) or "").strip().lower()
-                     for item in ("port_label", "ifname", "descr", "name")}
+            return None
+        matches = []
+        for line in self.wan.get("lines", []):
+            override = self._traffic_iface_key(line.get("traffic_egress"))
+            if override:
+                names = {override}
+            else:
+                names = {self._traffic_iface_key(line.get(field)) for field in ("ifname", "descr")}
+                label = self._traffic_iface_key(line.get("port_label"))
+                # A generated Port+ifIndex is not evidence of the physical port number.
+                if label and label != "port" + str(line.get("ifindex") or ""):
+                    names.add(label)
             if key in names:
-                return wan_display_name(line) or str(iface or "")
-        return str(iface or "")
+                matches.append(line)
+        if len(matches) != 1:
+            return None
+        line = matches[0]
+        return line if line.get("id") and line.get("traffic_include") is not False else None
 
     def _host_name_for(self, ip, mac=""):
         """اسم الجهاز من قايمة الأجهزة: بالعنوان الأول، وبعدين بالماك."""
@@ -5387,41 +5409,39 @@ class Store:
         if not got:
             return False
         src_ip, mac, up, down, iface = got
+        line = self._traffic_wan_line(iface)
+        if line is None:
+            return False
+        key = str(line["id"]) + "|" + src_ip
         hour = int(float(now) // 3600) * 3600
         hours = self.traffic.setdefault("hours", {})
         bucket = hours.setdefault(str(hour), {})
-        if src_ip not in bucket and len(bucket) >= TRAFFIC_MAX_DEVICES_PER_HOUR:
+        if key not in bucket and len(bucket) >= TRAFFIC_MAX_DEVICES_PER_HOUR:
             return False
-        fresh_row = src_ip not in bucket
-        row = list(bucket.get(src_ip) or [0, 0, "", ""])
+        fresh_row = key not in bucket
+        row = list(bucket.get(key) or [0, 0, ""])
         row[0] = int(row[0] or 0) + int(down)
         row[1] = int(row[1] or 0) + int(up)
         if mac:
             row[2] = mac
-        line_name = self._traffic_line_name(iface)
-        if line_name:
-            row[3] = line_name
-        bucket[src_ip] = row
+        bucket[key] = row
         if fresh_row:
             self.traffic["rows"] = int(self.traffic.get("rows") or 0) + 1
 
         live = self.traffic.setdefault("live", {})
-        minute = int(float(now) // 60) * 60
-        entry = dict(live.get(src_ip) or {})
-        if int(entry.get("minute") or 0) != minute:
-            entry["prev_down"] = int(entry.get("down") or 0)
-            entry["prev_up"] = int(entry.get("up") or 0)
-            entry["down"] = 0
-            entry["up"] = 0
-            entry["minute"] = minute
-        entry["down"] = int(entry.get("down") or 0) + int(down)
-        entry["up"] = int(entry.get("up") or 0) + int(up)
+        second = int(now)
+        entry = live.setdefault(key, {"seconds": {}})
+        samples = entry["seconds"]
+        cutoff = second - TRAFFIC_LIVE_WINDOW + 1
+        for stamp in list(samples):
+            if stamp < cutoff or stamp > second:
+                del samples[stamp]
+        sample = samples.setdefault(second, [0, 0])
+        sample[0] += int(down)
+        sample[1] += int(up)
         if mac:
             entry["mac"] = mac
-        if line_name:
-            entry["iface"] = line_name
         entry["at"] = now
-        live[src_ip] = entry
         self.traffic["seen"] = int(self.traffic.get("seen") or 0) + 1
 
         if float(now) - float(self.traffic.get("last_flush") or 0) >= TRAFFIC_FLUSH_SECONDS:
@@ -5460,76 +5480,115 @@ class Store:
         live = self.traffic.get("live") or {}
         for ip in list(live.keys()):
             try:
-                if float(now) - float(live[ip].get("at") or 0) > 300:
+                if float(now) - float(live[ip].get("at") or 0) >= TRAFFIC_LIVE_WINDOW:
                     live.pop(ip, None)
             except (TypeError, ValueError):
                 live.pop(ip, None)
 
-    def traffic_live_top(self, limit=8):
-        """أعلى الأجهزة في المعدل دلوقتي، من آخر دقيقة/دقيقتين."""
-        now = now_ts()
-        out = []
-        for ip, entry in (self.traffic.get("live") or {}).items():
-            try:
-                if float(now) - float(entry.get("at") or 0) > TRAFFIC_LIVE_WINDOW:
-                    continue
-            except (TypeError, ValueError):
-                continue
-            down = int(entry.get("down") or 0) + int(entry.get("prev_down") or 0)
-            up = int(entry.get("up") or 0) + int(entry.get("prev_up") or 0)
-            mac = str(entry.get("mac") or "")
-            out.append({"ip": ip, "mac": mac, "line": entry.get("iface") or "",
-                        "down_bps": round(down / 60.0, 1), "up_bps": round(up / 60.0, 1),
-                        "rate_bps": round((down + up) / 60.0, 1),
-                        "name": self._host_name_for(ip, mac)})
-        out.sort(key=lambda item: -item["rate_bps"])
-        return out[:max(1, int(limit or 8))]
+    @staticmethod
+    def _traffic_merge(rows, ip, line_id, down, up, mac, at=0):
+        item = rows.setdefault(ip, {"ip": ip, "down": 0, "up": 0, "mac": "", "mac_at": 0, "lines": set()})
+        item["down"] += down
+        item["up"] += up
+        if mac and at >= item["mac_at"]:
+            item["mac"] = str(mac)
+            item["mac_at"] = at
+        item["lines"].add(line_id)
 
-    def traffic_report(self, start_ts, end_ts):
-        """إجمالي تنزيل/رفع لكل جهاز في الفترة، مرتب بالأكثر استهلاكًا."""
-        hours = self.traffic.get("hours") or {}
-        rows = {}
-        for key, bucket in hours.items():
-            try:
-                hour = int(key)
-            except (TypeError, ValueError):
-                continue
-            if hour + 3600 <= start_ts or hour >= end_ts:
-                continue
-            for ip, row in bucket.items():
-                item = rows.setdefault(ip, {"ip": ip, "down": 0, "up": 0, "mac": "", "line": ""})
-                try:
-                    item["down"] += int(row[0] or 0)
-                    item["up"] += int(row[1] or 0)
-                except (TypeError, ValueError, IndexError):
-                    continue
-                if len(row) > 2 and row[2]:
-                    item["mac"] = row[2]
-                if len(row) > 3 and row[3]:
-                    item["line"] = row[3]
-        out = []
+    def _traffic_device_rows(self, rows, lines):
         for item in rows.values():
             item["name"] = self._host_name_for(item["ip"], item["mac"])
+            line_ids = item.pop("lines")
+            item["line"] = " / ".join(wan_display_name(line) for line_id, line in lines.items()
+                                      if line_id in line_ids)
+            item.pop("mac_at", None)
+            yield item
+
+    @staticmethod
+    def _traffic_rates(down, up):
+        return {"down_bps": round(down / TRAFFIC_LIVE_WINDOW, 1),
+                "up_bps": round(up / TRAFFIC_LIVE_WINDOW, 1),
+                "rate_bps": round((down + up) / TRAFFIC_LIVE_WINDOW, 1)}
+
+    def traffic_live_view(self, limit=8, now=None):
+        """One 60-second estimate from log arrival, with totals before the top-device cap."""
+        second = int(now_ts() if now is None else now)
+        cutoff = second - TRAFFIC_LIVE_WINDOW + 1
+        rows = {}
+        with self.lock:
+            lines = self._traffic_selected_lines()
+            totals = {line_id: [0, 0, 0] for line_id in lines}
+            for key, entry in (self.traffic.get("live") or {}).items():
+                line_id, _, ip = key.partition("|")
+                if line_id not in lines or not ip:
+                    continue
+                recent = [sample for stamp, sample in entry["seconds"].items() if cutoff <= stamp <= second]
+                if not recent:
+                    continue
+                down = sum(item[0] for item in recent)
+                up = sum(item[1] for item in recent)
+                self._traffic_merge(rows, ip, line_id, down, up, entry.get("mac"), entry.get("at", 0))
+                totals[line_id][0] += down
+                totals[line_id][1] += up
+                totals[line_id][2] += 1
+            out = list(self._traffic_device_rows(rows, lines))
+            summary = [{"line": wan_display_name(line), "line_id": line_id,
+                        "devices": totals[line_id][2],
+                        **self._traffic_rates(totals[line_id][0], totals[line_id][1])}
+                       for line_id, line in lines.items()]
+        out.sort(key=lambda item: item["down"] + item["up"], reverse=True)
+        for item in out:
+            item.update(self._traffic_rates(item.pop("down"), item.pop("up")))
+        return {"rows": out[:max(1, int(limit or 8))], "lines": summary}
+
+    def traffic_live_top(self, limit=8):
+        return self.traffic_live_view(limit)["rows"]
+
+    def traffic_report(self, start_ts, end_ts):
+        """Selected WAN traffic by device, excluding legacy totals with unknown split."""
+        rows = {}
+        with self.lock:
+            lines = self._traffic_selected_lines()
+            for hour_key, bucket in (self.traffic.get("hours") or {}).items():
+                try:
+                    hour = int(hour_key)
+                except (TypeError, ValueError):
+                    continue
+                if hour + 3600 <= start_ts or hour >= end_ts:
+                    continue
+                for key, row in bucket.items():
+                    line_id, _, ip = key.partition("|")
+                    if line_id not in lines or not ip:
+                        continue
+                    try:
+                        down, up = int(row[0] or 0), int(row[1] or 0)
+                    except (TypeError, ValueError, IndexError, KeyError):
+                        continue
+                    self._traffic_merge(rows, ip, line_id, down, up,
+                                        row[2] if len(row) > 2 else "", hour)
+            out = list(self._traffic_device_rows(rows, lines))
+        for item in out:
             item["total"] = item["down"] + item["up"]
-            out.append(item)
         out.sort(key=lambda item: -item["total"])
         return out
 
     def traffic_stats(self):
-        hours = self.traffic.get("hours") or {}
-        devices = set()
-        for bucket in hours.values():
-            devices.update(bucket.keys())
-        try:
-            days = int(self.settings.get("traffic_retention_days") or TRAFFIC_DEFAULT_RETENTION)
-        except (TypeError, ValueError):
-            days = TRAFFIC_DEFAULT_RETENTION
-        return {"enabled": bool(self.settings.get("traffic_enabled", True)),
-                "seen": int(self.traffic.get("seen") or 0),
-                "rows": int(self.traffic.get("rows") or 0),
-                "hours": len(hours), "devices": len(devices),
-                "retention_days": days,
-                "live": len(self.traffic.get("live") or {})}
+        with self.lock:
+            hours = self.traffic.get("hours") or {}
+            lines = self._traffic_selected_lines()
+            devices = {key.partition("|")[2] for bucket in hours.values() for key in bucket
+                       if key.partition("|")[0] in lines}
+            try:
+                days = int(self.settings.get("traffic_retention_days") or TRAFFIC_DEFAULT_RETENTION)
+            except (TypeError, ValueError):
+                days = TRAFFIC_DEFAULT_RETENTION
+            return {"enabled": bool(self.settings.get("traffic_enabled", True)),
+                    "seen": int(self.traffic.get("seen") or 0),
+                    "rows": int(self.traffic.get("rows") or 0),
+                    "hours": len(hours), "devices": len(devices),
+                    "wan_count": len(lines), "legacy_history": os.path.isfile(self.traffic_legacy_path),
+                    "retention_days": days,
+                    "live": len(self.traffic.get("live") or {})}
 
     def _wan_public_line(self, line):
         data = dict(line)
@@ -5651,10 +5710,12 @@ class Store:
         # v1.9.14: الرسايل اللي ماعرفناش نربطها بخط بتظهر على صفحة الخطوط زي ما هي
         unmatched = [dict(item) for item in (self.wan.get("sophos_unmatched") or [])
                      if isinstance(item, dict)][-20:][::-1]
+        usage = self.traffic_live_view(8)
         return {
             "lines": lines,
             "sophos_gateways": gateways,
-            "traffic_live": self.traffic_live_top(8),
+            "traffic_live": usage["rows"],
+            "traffic_live_totals": usage["lines"],
             "traffic": self.traffic_stats(),
             "sophos_unmatched": unmatched,
             "events": events,
@@ -5809,6 +5870,7 @@ class Store:
                 "renamed_at": None,
                 "descr": str(payload.get("descr") or ""),
                 "ifname": str(payload.get("ifname") or ""),
+                "traffic_include": True,
                 "status": "unknown",
                 "since": now_ts(),
                 "last_change": None,
@@ -5930,6 +5992,11 @@ class Store:
     def wan_update(self, line_id, payload):
         if not isinstance(payload, dict):
             return None, t("البيانات اللي وصلت مش صحيحة")
+        if "traffic_include" in payload and not isinstance(payload["traffic_include"], bool):
+            return None, t("اختيار جمع الاستهلاك مش صحيح")
+        egress = str(payload.get("traffic_egress") or "").strip()
+        if "traffic_egress" in payload and (len(egress) > 64 or any(ord(c) < 32 for c in egress)):
+            return None, t("اسم واجهة الخروج في رسائل السوفوس مش صحيح")
         with self.lock:
             line = None
             for item in self.wan["lines"]:
@@ -5963,6 +6030,10 @@ class Store:
                                              "text": t("هدف الـping اتغيّر لـ%s") % (ping_target or "—")})
                     except Exception:
                         pass
+            if "traffic_include" in payload:
+                line["traffic_include"] = payload["traffic_include"]
+            if "traffic_egress" in payload:
+                line["traffic_egress"] = egress
             self.save_wan()
             return self._wan_public_line(line), None
 
@@ -8185,7 +8256,8 @@ class Store:
                 # أحداث الخطوط وإحصائيات رسائل السوفوس
                 # v1.9.23: وتقرير استهلاك الأجهزة اللي اتجمع من نفس الرسايل
                 self.traffic = {"hours": {}, "live": {}, "rows": 0, "seen": 0, "last_flush": 0.0}
-                for path in (self.traffic_path, self.traffic_path + ".1"):
+                for path in (self.traffic_path, self.traffic_path + ".1",
+                             self.traffic_legacy_path, self.traffic_legacy_path + ".1"):
                     try:
                         if os.path.exists(path):
                             os.remove(path)
