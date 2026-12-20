@@ -1536,7 +1536,7 @@ setTimeout(function(){
         <nav class="snav">
           <button class="tab" id="updBtn" type="button" title="التحديث">
             <span class="ticon"><svg class="nic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v11M7.5 10.5 12 15l4.5-4.5M4 20h16"/></svg></span>
-            <span class="tlabel" id="updLabel" data-nt="1">الإصدار 1.9.25</span>
+            <span class="tlabel" id="updLabel" data-nt="1">الإصدار 1.9.26</span>
             <b class="tcnt upd-new hidden" id="updBadge" data-nt="1">1.5.6</b>
           </button>
         </nav>
@@ -2069,7 +2069,7 @@ setTimeout(function(){
 
   <footer class="foot">
     الأداة بتفحص من الجهاز اللي شغالة عليه. لو الأجهزة في شبكة الشركة، شغّلها من جهاز جوّه نفس الشبكة.<br>
-    الإصدار 1.9.25<br>
+    الإصدار 1.9.26<br>
     البيانات محفوظة في <span class="mono">hosts.json</span> وسجل الانقطاعات في <span class="mono">incidents.json</span> وخطوط الإنترنت في <span class="mono">wan.json</span> — الصفحة بتحدّث نفسها كل 5 ثواني.
   </footer>
     </main>
@@ -4034,7 +4034,18 @@ setTimeout(function(){
     };
     var sph = line.sophos || {};
     var sp = SPH[sph.state] || SPH.cannot_tell;
-    var spWhen = sph.at ? ' <span class="muted">' + clock(sph.at) + '</span>' : '';
+    // v1.9.26: الوقت اللي جنب الحالة هو وقت آخر تغيير في حالة السوفوس، مش وقت
+    // آخر رسالة — الرسالة بقى ليها سطر لوحدها تحته. ولو الحالة قديمة بنسيب
+    // الوقت لسطر «آخر حالة معروفة» اللي تحتها، عشان ما نقولش «مش قادر أتأكد
+    // من وقت كذا» وإحنا مش عارفين الحالة دلوقتي.
+    var spWhen = '';
+    if(!sph.stale){
+      if(sph.since){
+        spWhen = ' <span class="muted">' + esc(T("sph.since", {time: clock(sph.since)})) + '</span>';
+      } else if(sph.at){
+        spWhen = ' <span class="muted">' + clock(sph.at) + '</span>';
+      }
+    }
     var spWho = "";
     if(sph.name){
       spWho = ' <span class="muted">' + esc(sph.name) +
@@ -4101,6 +4112,16 @@ setTimeout(function(){
         time: sph.last_at ? clock(sph.last_at) : "—"})) + '</div>';
     }
     rows.push(rowHtml(T("sph.row"), esc(T(sp.key)) + spWhen + spWho + spNote, sp.cls));
+    // v1.9.26: آخر رسالة جيت وي وصلت من السوفوس — وقتها ونصّها زي ما وصلت.
+    if(sph.at || sph.text){
+      rows.push(rowHtml(T("sph.lastMsg"),
+        sph.at ? '<span class="mono">' + clock(sph.at) + '</span>' : '<span class="muted">—</span>'));
+      if(sph.text){
+        rows.push('<div class="mono" style="color:var(--muted2);font-size:10.5px;' +
+          'direction:ltr;text-align:left;white-space:normal;word-break:break-word">' +
+          esc(sph.text) + '</div>');
+      }
+    }
     // v1.9.3: سطر الراوتر بيفضل ظاهر دايمًا — IP لو معروف، «لسه» لو لأ
     rows.push(rowHtml(T("net.router"),
       esc(routerIp || T("net.none")) +

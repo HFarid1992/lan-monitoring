@@ -784,6 +784,57 @@ _names = [row["name"] for row in (_junk_store.wan_public().get("sophos_gateways"
 check(_names == ["Fiber Line A"],
       "the suggestions list carries the clean names only (%r)" % _names)
 
+# ---- v1.9.26: وقت آخر تغيير في حالة السوفوس وآخر رسالة على الكارت ----
+# الكارت بقى بيوري وقت آخر تغيير في حالة السوفوس (since)، وتحته آخر رسالة
+# وقتها ونصّها (at/text). الحقلين كانوا في الـpayload ومش معروضين خالص.
+_clock = {"now": 5000000.0}
+_real_now = app.now_ts
+app.now_ts = lambda: _clock["now"]
+try:
+    _card_dir = os.path.join(work, "card")
+    os.makedirs(_card_dir, exist_ok=True)
+    card_store = app.Store(app.BASE_DIR, _card_dir)
+    app.STORE = card_store
+    card_store.settings["syslog_enabled"] = True
+    card_store.wan_add({"ifindex": 30, "name": "Time Line",
+                        "ping_target": "192.0.2.30"})
+    card_store.wan_syslog(gw_msg("Time Line", "Gateway Time Line is Down"))
+    _first = dict((card_store.wan.get("sophos") or {}).get("Time Line") or {})
+    check(_first.get("state") == "down", "the down message is captured for the card line")
+    check(_first.get("since") == 5000000.0,
+          "the state change time is kept (%r)" % _first.get("since"))
+    _clock["now"] = 5000060.0
+    card_store.wan_syslog(gw_msg("Time Line", "Gateway Time Line is Down again"))
+    _second = dict((card_store.wan.get("sophos") or {}).get("Time Line") or {})
+    check(_second.get("since") == 5000000.0,
+          "a repeat message does not move the state change time (%r)" % _second.get("since"))
+    check(_second.get("at") == 5000060.0, "the last message time moves with every message")
+    check("Down again" in str(_second.get("text") or ""),
+          "the last message text is kept (%r)" % _second.get("text"))
+    _clock["now"] = 5000120.0
+    card_store.wan_syslog(gw_msg("Time Line", "Gateway Time Line is Up"))
+    _third = dict((card_store.wan.get("sophos") or {}).get("Time Line") or {})
+    check(_third.get("since") == 5000120.0, "the up message moves the state change time")
+    _card_payload = [row for row in (card_store.wan_public().get("lines") or [])
+                     if int(row.get("ifindex") or 0) == 30][0]
+    check((_card_payload.get("sophos") or {}).get("since") == 5000120.0,
+          "the page is given the state change time")
+    check("is Up" in str((_card_payload.get("sophos") or {}).get("text") or ""),
+          "the page is given the last message text")
+finally:
+    app.now_ts = _real_now
+
+_page = io.open(os.path.join(ROOT, "web", "index.html"), encoding="utf-8").read()
+check('T("sph.since"' in _page, "the card shows the Sophos state change time")
+check("sph.text" in _page, "the card shows the last Sophos message text")
+_i18n = io.open(os.path.join(ROOT, "web", "i18n.js"), encoding="utf-8").read()
+check('"sph.since": ["من {time}", "since {time}"]' in _i18n,
+      "the state change label carries both languages")
+check('"sph.lastMsg": ["آخر رسالة من السوفوس", "Last message from Sophos"]' in _i18n,
+      "the last message label carries both languages")
+check(_i18n.count('"sph.since"') == 1 and _i18n.count('"sph.lastMsg"') == 1,
+      "neither label is defined twice")
+
 print("")
 if FAILS:
     print("FAILED: %d" % len(FAILS))
