@@ -1536,7 +1536,7 @@ setTimeout(function(){
         <nav class="snav">
           <button class="tab" id="updBtn" type="button" title="التحديث">
             <span class="ticon"><svg class="nic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v11M7.5 10.5 12 15l4.5-4.5M4 20h16"/></svg></span>
-            <span class="tlabel" id="updLabel" data-nt="1">الإصدار 1.9.31</span>
+            <span class="tlabel" id="updLabel" data-nt="1">الإصدار 1.9.32</span>
             <b class="tcnt upd-new hidden" id="updBadge" data-nt="1">1.5.6</b>
           </button>
         </nav>
@@ -2061,7 +2061,7 @@ setTimeout(function(){
 
   <footer class="foot">
     الأداة بتفحص من الجهاز اللي شغالة عليه. لو الأجهزة في شبكة الشركة، شغّلها من جهاز جوّه نفس الشبكة.<br>
-    الإصدار 1.9.31<br>
+    الإصدار 1.9.32<br>
     البيانات محفوظة في <span class="mono">hosts.json</span> وسجل الانقطاعات في <span class="mono">incidents.json</span> وخطوط الإنترنت في <span class="mono">wan.json</span> — الصفحة بتحدّث نفسها كل 5 ثواني.
   </footer>
     </main>
@@ -5868,7 +5868,7 @@ setTimeout(function(){
     ["fac.g.logs", ["incidents", "line_events", "readings", "applog"]],
     ["fac.g.activity", ["activity"]],
     ["fac.g.settings", ["branding", "appearance", "lan", "tls", "monitoring",
-                        "telegram", "alerts", "snmp", "syslog", "autobackup", "users", "netcheck"]]
+                        "telegram", "alerts", "syslog", "autobackup", "users", "netcheck"]]
   ];
   var FAC_TREE = [];
   FAC_GROUPS.forEach(function(group){
@@ -5879,7 +5879,7 @@ setTimeout(function(){
   var FAC_ITEMS = FAC_TREE.map(function(it){ return "fac_" + it[0]; });
   // بنود الإعدادات والحسابات: عليها تحذير مختلف لأنها مش بيانات مراقبة
   var FAC_SETTINGS_ITEMS = ["fac_monitoring", "fac_netcheck", "fac_alerts", "fac_telegram",
-                            "fac_syslog", "fac_snmp", "fac_appearance", "fac_branding",
+                            "fac_syslog", "fac_appearance", "fac_branding",
                             "fac_autobackup", "fac_lan", "fac_users", "fac_tls"];
 
   function facRenderTree(){
@@ -6961,9 +6961,6 @@ setTimeout(function(){
     $("sSlow").value = state.settings.slow_ms;
     $("sAlerts").checked = !!state.settings.alerts;
 
-    $("snmpCommunityHelp").textContent = state.settings.snmp_has_community
-      ? "الـ community محفوظة. اكتب الجديدة لو عايز تغيّرها، أو اطفي القراءة واحفظ لو عايز تمسحها."
-      : "محفوظة، ومش بترجع في أي رد من السيرفر.";
     $("sSyslogEnabled").checked = !!state.settings.syslog_enabled;
     $("sSyslogPort").value = state.settings.syslog_port || 514;
     if($("sTrafficEnabled")) $("sTrafficEnabled").checked = state.settings.traffic_enabled !== false;
@@ -7837,51 +7834,6 @@ setTimeout(function(){
         wanErr("حصلت مشكلة في الحفظ، جرّب تاني");
       });
   }
-
-  // v1.8.6: إضافة خط بدوسة واحدة — البيانات كلها من السوفوس
-  function addPortRow(ifindex, btn){
-    if(btn) btn.disabled = true;
-    return fetch("/api/wan/port-add", {method:"POST", headers:{"Content-Type":"application/json"},
-                                       body: JSON.stringify({ifindex: ifindex})})
-      .then(function(r){ return r.json().then(function(d){ return {ok:r.ok, d:d}; }); })
-      .then(function(res){
-        if(!res.ok){ if(btn) btn.disabled = false; return res; }
-        if(btn){ btn.parentNode.innerHTML = '<span class="muted">' + esc(T("k329")) + '</span>'; }
-        return res;
-      })
-      .catch(function(e){ if(btn) btn.disabled = false; return {ok:false, d:{error:String(e)}}; });
-  }
-
-  if($("wanWalkBody")) $("wanWalkBody").addEventListener("click", function(e){
-    var b = e.target.closest ? e.target.closest("[data-add-port]") : null;
-    if(!b) return;
-    addPortRow(b.getAttribute("data-add-port"), b).then(function(res){
-      if(res && res.ok){ toast(T("wan.added", {name: (res.d.line || {}).name || ""}), true); load(); }
-      else { toast((res && res.d && res.d.error) || T("k324"), false); }
-    });
-  });
-
-  if($("wanAddAllBtn")) $("wanAddAllBtn").addEventListener("click", function(){
-    var btn = this;
-    var rows = Array.prototype.slice.call($("wanWalkBody").querySelectorAll("[data-add-port]"));
-    if(!rows.length){ toast(T("wan.nothingToAdd"), false); return; }
-    btn.disabled = true;
-    var i = 0, added = 0, failed = 0;
-    function step(){
-      if(i >= rows.length){
-        btn.disabled = false;
-        toast(T("wan.addedAll", {n: added}) + (failed ? " · " + T("wan.addedFailed", {n: failed}) : ""), added > 0);
-        load();
-        return;
-      }
-      var row = rows[i++];
-      addPortRow(row.getAttribute("data-add-port"), row).then(function(res){
-        if(res && res.ok) added++; else failed++;
-        step();
-      });
-    }
-    step();
-  });
 
   $("wanAddBtn").addEventListener("click", function(){ openWanModal(null); });
   if($("wanEmptyAdd")) $("wanEmptyAdd").addEventListener("click", function(){ openWanModal(null); });
