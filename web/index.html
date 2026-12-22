@@ -1536,7 +1536,7 @@ setTimeout(function(){
         <nav class="snav">
           <button class="tab" id="updBtn" type="button" title="التحديث">
             <span class="ticon"><svg class="nic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v11M7.5 10.5 12 15l4.5-4.5M4 20h16"/></svg></span>
-            <span class="tlabel" id="updLabel" data-nt="1">الإصدار 1.9.27</span>
+            <span class="tlabel" id="updLabel" data-nt="1">الإصدار 1.9.28</span>
             <b class="tcnt upd-new hidden" id="updBadge" data-nt="1">1.5.6</b>
           </button>
         </nav>
@@ -1707,14 +1707,11 @@ setTimeout(function(){
           <div class="dlog-ttl"><h3 id="repLinesTitle">الخطوط</h3><span class="dlog-meta" id="repLinesMeta"></span></div>
         </div>
         <table class="tbl">
-          <colgroup><col style="width:30%"><col style="width:22%"><col style="width:16%"><col style="width:16%"><col style="width:16%"></colgroup>
+          <colgroup><col style="width:60%"><col style="width:40%"></colgroup>
           <thead>
             <tr>
               <th id="repThLine"><span id="repThLineL">الخط</span></th>
               <th id="repThLineUp"><span id="repThLineUpL">التوفر</span></th>
-              <th id="repThLineRx"><span id="repThLineRxL">تنزيل</span><span class="unit">Mbps</span></th>
-              <th id="repThLineTx"><span id="repThLineTxL">رفع</span><span class="unit">Mbps</span></th>
-              <th id="repThLineErr"><span id="repThLineErrL">أخطاء</span></th>
             </tr>
           </thead>
           <tbody id="repLineBody"></tbody>
@@ -2052,11 +2049,10 @@ setTimeout(function(){
 
     <div class="empty hidden" id="wanEmpty">
       <h3>لسه مفيش خطوط مضافة</h3>
-      <p>متابعة خطوط الإنترنت محتاجة 3 خطوات مرة واحدة بس:</p>
+      <p>متابعة خطوط الإنترنت محتاجة خطوتين مرة واحدة بس:</p>
       <ol class="wan-steps">
-        <li><b>فعّل SNMP v2c</b> على السوفوس، وسمح للجهاز اللي شغال عليه الأداة.</li>
-        <li><b>حط عنوان الفايروول والـ community</b> في الإعدادات.</li>
-        <li><b>اضغط «+ إضافة خط»</b> واختار واجهة الـWAN من الفايروول.</li>
+        <li>فعّل رسايل syslog من السوفوس وخليها رايحة للأداة، من الإعدادات ← رسائل Sophos.</li>
+        <li>اضغط «+ إضافة خط» واختار اسم الجيت وي اللي وصل في الرسايل.</li>
       </ol>
     </div>
 
@@ -2065,7 +2061,7 @@ setTimeout(function(){
 
   <footer class="foot">
     الأداة بتفحص من الجهاز اللي شغالة عليه. لو الأجهزة في شبكة الشركة، شغّلها من جهاز جوّه نفس الشبكة.<br>
-    الإصدار 1.9.27<br>
+    الإصدار 1.9.28<br>
     البيانات محفوظة في <span class="mono">hosts.json</span> وسجل الانقطاعات في <span class="mono">incidents.json</span> وخطوط الإنترنت في <span class="mono">wan.json</span> — الصفحة بتحدّث نفسها كل 5 ثواني.
   </footer>
     </main>
@@ -2183,7 +2179,7 @@ setTimeout(function(){
         </button>
         <div class="setgroup-body">
           <button class="setrow" type="button" data-set="lines">
-            <span class="sicon"><svg class="nic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11zM2.5 8h11M8 2.5c2 1.7 2 9.3 0 11M8 2.5c-2 1.7-2 9.3 0 11"/></svg></span><span class="sname">خطوط الإنترنت (SNMP)</span>
+            <span class="sicon"><svg class="nic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11zM2.5 8h11M8 2.5c2 1.7 2 9.3 0 11M8 2.5c-2 1.7-2 9.3 0 11"/></svg></span><span class="sname">خطوط الإنترنت</span>
             <b class="sstate" data-for="lines" data-nt="1"></b>
           </button>
           <button class="setrow" type="button" data-set="syslog">
@@ -2412,36 +2408,6 @@ setTimeout(function(){
         </div>
       </div>
 
-      <div class="tg-box" data-sec="lines">
-        <div class="tg-title">🛰️ خطوط الإنترنت — SNMP من الفايروول</div>
-        <div class="field">
-          <label class="switch"><input type="checkbox" id="sSnmpEnabled"><span>اقرأ حالة الخطوط بالـSNMP (v2c)</span></label>
-          <div class="help">شغّل SNMP v2c على الفايروول، وسمح للجهاز اللي شغال عليه الأداة.</div>
-        </div>
-        <div class="row2">
-          <div class="field">
-            <label for="sSnmpHost">عنوان الفايروول</label>
-            <input id="sSnmpHost" dir="ltr" placeholder="192.168.1.1">
-          </div>
-          <div class="field">
-            <label for="sSnmpPort">بورت SNMP</label>
-            <input id="sSnmpPort" dir="ltr" inputmode="numeric" placeholder="161">
-          </div>
-        </div>
-        <div class="row2">
-          <div class="field">
-            <label for="sSnmpCommunity">اسم المجتمع (community) في SNMP</label>
-            <input id="sSnmpCommunity" type="password" dir="ltr" autocomplete="new-password" placeholder="public">
-            <div class="help" id="snmpCommunityHelp">محفوظة، ومش بترجع في أي رد من السيرفر.</div>
-          </div>
-          <div class="field">
-            <label for="sSnmpInterval">كل كام ثانية نقرأ</label>
-            <input id="sSnmpInterval" dir="ltr" inputmode="numeric" placeholder="30">
-            <div class="help">من 5 لـ 3600 ثانية.</div>
-          </div>
-        </div>
-      </div>
-
       <div class="tg-box" data-sec="syslog">
         <div class="tg-title">📨 رسائل syslog من Sophos</div>
         <div class="field">
@@ -2626,9 +2592,7 @@ setTimeout(function(){
           <label class="switch"><input type="checkbox" id="sAutoBackupSecrets"><span>ضمّن توكن بوت تليجرام والـChat ID</span></label>
           <div class="help">لو مقفول، النسخة بتطلع من غير التوكن والـChat ID، ومفيش واحد منهم بيرجع من الملف. مقفول افتراضيًا.</div>
         </div>
-        <div class="field">
-          <label class="switch"><input type="checkbox" id="sAutoBackupSnmp"><span>ضمّن إعدادات Sophos / SNMP</span></label>
-          <div class="help">العنوان والـcommunity والبورت وفاصل القراءة وإعدادات syslog. لو مقفول، الإعدادات دي ما بتطلعش في الملف، والجهاز اللي بيستورد بيسيب قيمه زي ما هي. مقفول افتراضيًا.</div>
+        
         </div>
 
         <!-- v1.7.3: باسورد اختياري للنسخة التلقائية -->
@@ -2713,7 +2677,6 @@ setTimeout(function(){
       <div class="help">لو مقفول، الملف مش هيبقى فيه التوكن ولا Chat ID ولا مفتاح تشغيل التنبيهات، والجهاز اللي بيستورد بيسيب قيمه زي ما هي.</div>
     </div>
     <div class="field">
-      <label class="switch"><input type="checkbox" id="bkExpSnmp"><span>ضمّن إعدادات Sophos / SNMP</span></label>
       <div class="help">الـcommunity والعنوان والبورت وفاصل القراءة. لو مقفول، الإعدادات دي بتفضل زي ما هي على الجهاز اللي بيستورد.</div>
     </div>
     <div class="field">
@@ -2811,22 +2774,15 @@ setTimeout(function(){
 <div class="overlay hidden" id="wanModal">
   <div class="modal wide">
     <h2 id="wanModalTitle">إضافة خط إنترنت</h2>
-    <p class="hint">عنوان جيت وي البورت بيتقرا من السوفوس لوحده. الأداة مابتعملش بينج عليه — ضيف العنوان في صفحة الأجهزة عشان حالته تتراقب من هناك. اسم الخط اختياري لو تحب تميّزه.</p>
+    <p class="hint">الخط بيتضاف باسم الجيت وي اللي جاي في رسايل السوفوس. اسم الخط اختياري لو تحب تميّزه.</p>
     <div class="formerr hidden" id="wanErr"></div>
 
     <div id="wanWalkArea">
-      <div class="wan-walk">
-        <button class="btn primary" type="button" id="wanWalkBtn" data-perm="write:lines:diag">اقرأ واجهات الفايروول (SNMP)</button>
-        <button class="btn hidden" type="button" id="wanAddAllBtn" data-perm="write:lines:add">أضف كل البورتات</button>
-        <span class="wan-walk-msg" id="wanWalkMsg"></span>
-      </div>
-      <div class="table-wrap hidden" id="wanWalkWrap">
-        <table class="disc">
-          <thead>
-            <tr><th class="chk"></th><th>ifIndex</th><th>البورت</th><th>الوصف</th><th>العنوان</th><th>الحالة</th><th>الاسم اللي هيتحط</th><th>جيت وي البورت</th></tr>
-          </thead>
-          <tbody id="wanWalkBody"></tbody>
-        </table>
+      <div class="field">
+        <label for="wGateway">اسم الجيت وي من رسايل السوفوس</label>
+        <input id="wGateway" maxlength="60" dir="ltr" list="wGatewayList" placeholder="DHCP_Port3_GW">
+        <datalist id="wGatewayList"></datalist>
+        <div class="help">ده الاسم اللي السوفوس بينادي بيه الخط في رسايله. اختاره من اللي وصل، أو اكتبه زي ما هو في السوفوس في صفحة الواجهات، خانة Gateway name.</div>
       </div>
     </div>
 
@@ -2838,6 +2794,11 @@ setTimeout(function(){
         <datalist id="wNameList"></datalist>
         <div class="help">اسم شخصي منك للتمييز بين خطوطك بس. مالوش أي علاقة بالقراءات ولا بالسوفوس ولا بيتغيّر لوحده. لو سيبته فاضي، البرنامج بيعرض اسم البورت زي Port3.</div>
         <div class="sph-name-src hidden" id="wNameSrc"></div>
+      </div>
+      <div class="field">
+        <label for="wRouterHost">جهاز الراوتر (من صفحة الأجهزة)</label>
+        <select id="wRouterHost"><option value="">مفيش</option></select>
+        <div class="help">اختار الجهاز اللي ضفته في صفحة الأجهزة بنفس عنوان راوتر الخط. حالته في الكارت هتجي من هناك — الأداة مابتعملش بينج لوحدها.</div>
       </div>
       <div class="field">
         <label class="switch"><input type="checkbox" id="wTrafficInclude"><span>احسب استهلاك الأجهزة على الخط ده</span></label>
@@ -3388,7 +3349,7 @@ setTimeout(function(){
   }
   // v1.9.3: صف أرقام الخطوط — نفس صف الأجهزة بالحرف، ومستخدم في الرئيسية وصفحة الخطوط
   function lineStatCards(lines){
-    // v1.9.27: أرقام الخطوط من حالة السوفوس بس — مفيش عدادات SNMP هنا
+    // v1.9.28: أرقام الخطوط من حالة السوفوس بس — مفيش عدادات SNMP هنا
     lines = lines || [];
     var lUp = 0, lDown = 0;
     lines.forEach(function(l){
@@ -3476,27 +3437,22 @@ setTimeout(function(){
     out.push('<div class="hgroup-wrap">');
     out.push(cardsHtml(lineCards, "lines"));
     out.push('<div class="hpanel">');
-    out.push(homeSec(T("k87"), lines.length, "homeLinePollBtn", "homeLineMeta"));
+    out.push(homeSec(T("k87"), lines.length, null, "homeLineMeta"));
     if(!lines.length){
       out.push('<div class="hnote">' + esc(T("k88")) + '</div>');
     } else {
       out.push('<div class="hgroup" data-kind="line">');
-      out.push(homeCols([T("k89"), T("k90"), T("k91"),
-        T("k92"), T("k93"), T("k74"), T("k82")]));
+      // v1.9.28: مفيش أعمدة SNMP — الاسم والبورت وحالة السوفوس
+      out.push(homeCols([T("k89"), T("home.linePort"), T("home.lineState")]));
       lines.forEach(function(l){
-        var st = (l.status === "down") ? STATUS.down : (l.status === "up" ? STATUS.up : STATUS.unknown);
-        var rx = (l.rx_mbps == null) ? "—" : (Number(l.rx_mbps).toFixed(2) + " Mbps");
-        var tx = (l.tx_mbps == null) ? "—" : (Number(l.tx_mbps).toFixed(2) + " Mbps");
-        var errTxt = (l.err_pct == null) ? "—" : (Number(l.err_pct).toFixed(2) + "%");
-        var ageTxt = l.last_poll ? ago(l.last_poll) : T("k83");
+        var sphState = String((l.sophos || {}).state || "");
+        var st = (sphState === "internet_fault" || sphState === "local_no_router") ? STATUS.down
+               : (sphState === "up" ? STATUS.up : STATUS.unknown);
+        var portTxt = (l.sophos && l.sophos.name) || l.port_label || "";
         out.push('<div class="hrow" data-id="' + esc(l.id) + '" draggable="true" title="' + esc(T("k86")) + '">' +
-          '<span class="hname">' + esc(l.name || ("#" + l.ifindex)) + '</span>' +
-          '<span class="hcell hmono" dir="ltr">' + esc(l.ifname || l.descr || "") + '</span>' +
-          '<span class="hcell"><b>' + esc(rx) + '</b></span>' +
-          '<span class="hcell"><b>' + esc(tx) + '</b></span>' +
-          '<span class="hcell"><b>' + esc(errTxt) + '</b></span>' +
-          '<span class="hcell"><b>' + esc(ageTxt) + '</b></span>' +
-          '<span class="hs ' + (l.status === "up" || l.status === "down" ? l.status : "") + '">' + esc(statusText(st)) + '</span>' +
+          '<span class="hname">' + esc(l.display_name || l.name || "") + '</span>' +
+          '<span class="hcell hmono" dir="ltr">' + esc(portTxt) + '</span>' +
+          '<span class="hs ' + (st === STATUS.up ? "up" : (st === STATUS.down ? "down" : "")) + '">' + esc(statusText(st)) + '</span>' +
         '</div>');
       });
       out.push('</div>');
@@ -3922,7 +3878,7 @@ setTimeout(function(){
   }
 
   function wanStatusHtml(){
-    // v1.9.27: الحالة كلها من رسايل السوفوس — مفيش SNMP ولا قراءة عدادات
+    // v1.9.28: الحالة كلها من رسايل السوفوس — مفيش SNMP ولا قراءة عدادات
     var sys = wan.syslog || {};
     var lines = wan.lines || [];
     var parts = [];
@@ -3943,13 +3899,13 @@ setTimeout(function(){
   function wanCardHtml(line){
     // v1.9.3: الخط الموقوف مالوش قراءة ولا بينج ولا تنبيهات، وحالته «موقوف»
     var paused = !!line.paused;
-    // v1.9.27: شارة الكارت من حالة السوفوس — مفيش ifOperStatus في القرار
+    // v1.9.28: شارة الكارت من حالة السوفوس — مفيش ifOperStatus في القرار
     var sphState = String((line.sophos || {}).state || "");
     var st = paused ? STATUS.paused
            : ((sphState === "internet_fault" || sphState === "local_no_router") ? STATUS.down
               : (sphState === "up" ? STATUS.up : STATUS.unknown));
     var iface = line.ifname || line.descr || "";
-    // v1.9.27: مفيش ifIndex ولا سرعة ولا أرقام من SNMP على الكارت
+    // v1.9.28: مفيش ifIndex ولا سرعة ولا أرقام من SNMP على الكارت
     var metaBits = [];
     if(iface && iface !== line.name) metaBits.push(iface);
     var meta = metaBits.join(" · ");
@@ -3963,7 +3919,7 @@ setTimeout(function(){
       var k = WAN_KIND[line.last_event.kind] || WAN_KIND.note;
       lastEv = '<span class="' + k.cls + '">' + esc(T(k.key)) + '</span> ' + clock(line.last_event.at);
     }
-    // v1.9.27: مفيش قراءة SNMP، فمفيش «آخر قراءة» ولا تحذير أرقام قديمة
+    // v1.9.28: مفيش قراءة SNMP، فمفيش «آخر قراءة» ولا تحذير أرقام قديمة
     var staleNote = "";
     var pollErr = "";
 
@@ -3983,7 +3939,7 @@ setTimeout(function(){
     };
     var sph = line.sophos || {};
     var sp = SPH[sph.state] || SPH.cannot_tell;
-    // v1.9.27: الوقت اللي جنب الحالة هو وقت آخر تغيير في حالة السوفوس، مش وقت
+    // v1.9.28: الوقت اللي جنب الحالة هو وقت آخر تغيير في حالة السوفوس، مش وقت
     // آخر رسالة — الرسالة بقى ليها سطر لوحدها تحته. ولو الحالة قديمة بنسيب
     // الوقت لسطر «آخر حالة معروفة» اللي تحتها، عشان ما نقولش «مش قادر أتأكد
     // من وقت كذا» وإحنا مش عارفين الحالة دلوقتي.
@@ -4033,7 +3989,7 @@ setTimeout(function(){
     }
     // v1.9.4: سطر الراوتر بيعرض الجيت وي اللي اتقرا من جدول الـARP في السوفوس.
     // مفيش خانة بيكتبها المستخدم، ولو لسه مقروش بنكتب «لسه».
-    // v1.9.27: الأداة مابقتش تعمل بينج على العنوان ده لوحدها. حالته بتيجي
+    // v1.9.28: الأداة مابقتش تعمل بينج على العنوان ده لوحدها. حالته بتيجي
     // من الجهاز اللي المستخدم ضافه في صفحة الأجهزة بنفس العنوان.
     var rtr = line.router || {};
     var routerIp = String(rtr.ip || line.gw_ip || line.ping_target || "").trim();
@@ -4071,7 +4027,7 @@ setTimeout(function(){
         time: sph.last_at ? clock(sph.last_at) : "—"})) + '</div>';
     }
     rows.push(rowHtml(T("sph.row"), esc(T(sp.key)) + spWhen + spWho + spNote, sp.cls));
-    // v1.9.27: آخر رسالة جيت وي وصلت من السوفوس — وقتها ونصّها زي ما وصلت.
+    // v1.9.28: آخر رسالة جيت وي وصلت من السوفوس — وقتها ونصّها زي ما وصلت.
     if(sph.at || sph.text){
       rows.push(rowHtml(T("sph.lastMsg"),
         sph.at ? '<span class="mono">' + clock(sph.at) + '</span>' : '<span class="muted">—</span>'));
@@ -4082,7 +4038,8 @@ setTimeout(function(){
       }
     }
     // v1.9.3: سطر الراوتر بيفضل ظاهر دايمًا — IP لو معروف، «لسه» لو لأ
-    var rtrHtml = esc(routerIp || T("net.none"));
+    // v1.9.28: مفيش IP مقروء من SNMP — لو مفيش جهاز مربوط، بنقول كده
+    var rtrHtml = esc(routerIp || (rtr.source === "device" ? "" : T("sph.routerNone")));
     if(routerIp && line.gw_stale){
       rtrHtml += ' <span class="muted">' + esc(T("wan.gwStale")) + '</span>';
     }
@@ -4092,7 +4049,7 @@ setTimeout(function(){
         (rtr.at ? ' <span class="muted">' + clock(rtr.at) + '</span>' : "");
     }
     rows.push(rowHtml(T("net.router"), rtrHtml, routerIp ? "mono" : "wk-note"));
-    if(routerIp && rtr.source !== "device"){
+    if(rtr.source !== "device"){
       rows.push('<div class="stale-note" style="white-space:normal">' +
         esc(T("sph.routerAddDevice")) + '</div>');
     }
@@ -5443,14 +5400,10 @@ setTimeout(function(){
           (line.ifname ? '<span class="h-addr mono">' + esc(line.ifname) + '</span>' : '') + '</td>' +
         '<td><span class="rp-ub"><b class="' + cls + '">' + (up == null ? "—" : up.toFixed(2) + "%") +
           '</b><span class="trk"><i style="width:' + width.toFixed(1) + '%;background:' + col + '"></i></span></span></td>' +
-        '<td class="t-num">' + (line.rx_mbps == null ? "—" : Number(line.rx_mbps).toFixed(0)) + '</td>' +
-        '<td class="t-num">' + (line.tx_mbps == null ? "—" : Number(line.tx_mbps).toFixed(0)) + '</td>' +
-        '<td class="t-num' + (line.err_pct != null && Number(line.err_pct) >= 1 ? ' bad' : '') + '">' +
-          (line.err_pct == null ? "—" : Number(line.err_pct).toFixed(2) + "%") + '</td>' +
       '</tr>';
     });
     if(!rows.length){
-      body = '<tr><td colspan="5" class="muted">' + esc(T("k215")) + '</td></tr>';
+      body = '<tr><td colspan="2" class="muted">' + esc(T("k215")) + '</td></tr>';
     }
     if($("repLineBody")) $("repLineBody").innerHTML = body;
     if($("repLinesMeta")){
@@ -5508,8 +5461,7 @@ setTimeout(function(){
     if(lines.length){
       var bits = lines.map(function(l){
         var up = (l.availability == null) ? "—" : Number(l.availability).toFixed(2) + "%";
-        var rx = (l.rx_mbps == null) ? "" : " · " + Number(l.rx_mbps).toFixed(0) + " Mbps";
-        return "<b>" + esc(l.name) + "</b> " + up + rx;
+        return "<b>" + esc(l.name) + "</b> " + up;
       });
       rows.push({html: T("rep.sum.lines", {list: bits.join(T("sep.list"))})});
     }
@@ -6102,7 +6054,7 @@ setTimeout(function(){
     var protect = $("bkExpProtect").checked;
     $("bkExpPwBox").classList.toggle("hidden", !protect);
     $("bkExpPlain").classList.toggle("hidden", protect);
-    var tg = $("bkExpTg").checked, snmp = $("bkExpSnmp").checked;
+    var tg = $("bkExpTg").checked;
     var line = T("k252");
     line += T(tg ? "fac.secrets.tg" : "fac.secrets.noTg");
     line += T(snmp ? "fac.secrets.snmp" : "fac.secrets.noSnmp");
@@ -6112,7 +6064,6 @@ setTimeout(function(){
 
   function openBkExport(){
     $("bkExpTg").checked = false;
-    $("bkExpSnmp").checked = false;
     $("bkExpProtect").checked = true;
     $("bkExpPw1").value = "";
     $("bkExpPw2").value = "";
@@ -6139,7 +6090,6 @@ setTimeout(function(){
     }
     var body = {
       include_telegram: $("bkExpTg").checked,
-      include_snmp: $("bkExpSnmp").checked,
       protect: protect,
       password: protect ? pw1 : "",
       password2: protect ? pw2 : ""
@@ -6451,7 +6401,7 @@ setTimeout(function(){
     setChip("appearance", s.theme === "light" ? T("k286") : T("k287"), "");
     setChip("monitoring", T("check.every", {n: s.interval || 30}), "");
     setChip("telegram", s.tg_enabled ? T("k288") : T("k289"), s.tg_enabled ? "on" : "off");
-    setChip("lines", s.snmp_enabled ? T("k288") : T("k289"), s.snmp_enabled ? "on" : "off");
+    setChip("lines", s.syslog_enabled ? T("k288") : T("k289"), s.syslog_enabled ? "on" : "off");
     setChip("syslog", s.syslog_enabled ? T("k288") : T("k289"), s.syslog_enabled ? "on" : "off");
     setChip("net", s.net_check_enabled !== false ? T("k288") : T("k289"), s.net_check_enabled !== false ? "on" : "off");
     // v1.8.1: البندين المنفصلين — الوصول من الشبكة وشهادة HTTPS
@@ -7013,14 +6963,6 @@ setTimeout(function(){
     $("sSlow").value = state.settings.slow_ms;
     $("sAlerts").checked = !!state.settings.alerts;
 
-    $("sSnmpEnabled").checked = !!state.settings.snmp_enabled;
-    $("sSnmpHost").value = state.settings.snmp_host || "";
-    $("sSnmpPort").value = state.settings.snmp_port || 161;
-    $("sSnmpInterval").value = state.settings.snmp_interval || 30;
-    $("sSnmpCommunity").value = "";
-    $("sSnmpCommunity").placeholder = state.settings.snmp_has_community
-      ? "محفوظة بالفعل — سيبها فاضية لو مش عايز تغيّرها"
-      : "public";
     $("snmpCommunityHelp").textContent = state.settings.snmp_has_community
       ? "الـ community محفوظة. اكتب الجديدة لو عايز تغيّرها، أو اطفي القراءة واحفظ لو عايز تمسحها."
       : "محفوظة، ومش بترجع في أي رد من السيرفر.";
@@ -7067,7 +7009,6 @@ setTimeout(function(){
     syncBackupFreq();
     $("sAutoBackupKeep").value = state.settings.auto_backup_keep || 8;
     $("sAutoBackupSecrets").checked = !!state.settings.auto_backup_secrets;
-    $("sAutoBackupSnmp").checked = !!state.settings.auto_backup_snmp;
     // v1.7.3: الباسورد نفسه مش بيرجع للمتصفح، بس بنعرف إنه متظبط ولا لأ
     if($("sAutoBackupPw")) $("sAutoBackupPw").checked = !!state.settings.auto_backup_has_password;
     if($("sAutoBackupPw1")) $("sAutoBackupPw1").value = "";
@@ -7136,10 +7077,6 @@ setTimeout(function(){
       tg_login: $("sTgLogin").checked,
       tg_user_changes: $("sTgUsers").checked,
       tg_chat: $("sTgChat").value,
-      snmp_enabled: $("sSnmpEnabled").checked,
-      snmp_host: $("sSnmpHost").value.trim(),
-      snmp_port: $("sSnmpPort").value,
-      snmp_interval: $("sSnmpInterval").value,
       syslog_enabled: $("sSyslogEnabled").checked,
       syslog_port: $("sSyslogPort").value,
       traffic_enabled: $("sTrafficEnabled") ? $("sTrafficEnabled").checked : true,
@@ -7167,7 +7104,6 @@ setTimeout(function(){
       auto_backup_daily_time: $("sAutoBackupDailyTime").value || "09:00",
       auto_backup_keep: $("sAutoBackupKeep").value,
       auto_backup_secrets: $("sAutoBackupSecrets").checked,
-      auto_backup_snmp: $("sAutoBackupSnmp").checked
     };
     // v1.7.3: الباسورد بيتبعت بس لما يكون فيه واحد جديد صح. «فاضي» معناه سيب
     // المحفوظ زي ما هو، و«مش زي بعض» بيوقف الحفظ برسالة.
@@ -7179,8 +7115,6 @@ setTimeout(function(){
     if(pwValue !== null) payload.auto_backup_password = pwValue;
     var tokenValue = $("sTgToken").value.trim();
     if(tokenValue) payload.tg_token = tokenValue;
-    var communityValue = $("sSnmpCommunity").value.trim();
-    if(communityValue) payload.snmp_community = communityValue;
     fetch("/api/settings", {
       method:"POST",
       headers:{"Content-Type":"application/json"},
@@ -7722,7 +7656,6 @@ setTimeout(function(){
   $("bkExpGo").addEventListener("click", bkDoExport);
   $("bkExpProtect").addEventListener("change", bkExpRefresh);
   $("bkExpTg").addEventListener("change", bkExpRefresh);
-  $("bkExpSnmp").addEventListener("change", bkExpRefresh);
   $("bkImpCancel").addEventListener("click", function(){ $("bkImpModal").classList.add("hidden"); });
   $("bkImpCheck").addEventListener("click", bkCheckFile);
   $("bkImpGo").addEventListener("click", function(){
@@ -7842,114 +7775,27 @@ setTimeout(function(){
     $("wName").value = line ? (line.name || "") : "";
     $("wTrafficInclude").checked = !line || line.traffic_include !== false;
     $("wTrafficEgress").value = line ? (line.traffic_egress || "") : "";
-    $("wanWalkArea").classList.toggle("hidden", !!line);
-    // v1.8.6: الإضافة بدوسة واحدة — مفيش خانات كتابة
-    if($("wanFormFields")) $("wanFormFields").classList.toggle("hidden", !line);
-    if($("wanSaveBtn")) $("wanSaveBtn").classList.toggle("hidden", !line);
-    if($("wanCancel")) $("wanCancel").textContent = line ? L("إلغاء", "Cancel") : L("إغلاق", "Close");
-    if($("wanAddAllBtn")) $("wanAddAllBtn").classList.toggle("hidden", !!line);
-    $("wanWalkWrap").classList.add("hidden");
-    $("wanWalkBody").innerHTML = "";
-    $("wanWalkMsg").textContent = "";
-    $("wanWalkMsg").className = "wan-walk-msg";
-    wanNameAuto = "";
-    if($("wNameSrc")) $("wNameSrc").classList.add("hidden");
-    $("wanModal").classList.remove("hidden");
-    if(!line){
-      // بنقرا البورتات على طول، والباقي بيتحسب من السوفوس
-      walkInterfaces();
+    $("wGateway").value = line ? (line.sophos_name || "") : "";
+    // v1.9.28: أسماء الجيت وي اللي وصلت في رسايل السوفوس
+    var gws = (wan.sophos_gateways || []);
+    if($("wGatewayList")){
+      $("wGatewayList").innerHTML = gws.map(function(item){
+        return '<option value="' + esc(item.name || "") + '"></option>';
+      }).join("");
     }
-  }
-
-  function pickWalkRow(tr){
-    Array.prototype.forEach.call($("wanWalkBody").querySelectorAll("tr"), function(row){
-      row.classList.remove("sel");
-      row.removeAttribute("data-picked");
-    });
-    tr.classList.add("sel");
-    var ifindex = tr.getAttribute("data-ifindex");
-    var label = tr.getAttribute("data-label");
-    if(!$("wName").value.trim()) $("wName").value = label;
-    // v1.9.3: هدف الـping بيتكتب بإيد المستخدم، وكلمات السوفوس بتتعلم لوحدها
-    // من سطور الترافيك — فمفيش أي ملء تلقائي هنا.
-    tr.setAttribute("data-picked", "1");
-    var row = wanPortRow(ifindex);
-    if(row){
-      // v1.8.4: الاسم الافتراضي: alias البورت من السوفوس، وبعده اسم الجيت وي،
-      // وبعده PortN — ومعاه مصدره. ويفضل قابل للتعديل.
-      var wanted = row.default_name || label;
-      var current = $("wName").value.trim();
-      if(!current || current === label || current === (wanNameAuto || "")){
-        $("wName").value = wanted;
-      }
-      wanNameAuto = wanted;
-      var srcBox = $("wNameSrc");
-      if(srcBox){
-        srcBox.textContent = T(row.name_source === "sophos" ? "sph.nameFromSophos" : "sph.namePending");
-        srcBox.classList.remove("hidden");
-      }
-    } else {
-      if($("wNameSrc")) $("wNameSrc").classList.add("hidden");
-    }
-  }
-
-  function walkInterfaces(){
-    var btn = $("wanWalkBtn");
-    var msg = $("wanWalkMsg");
-    btn.disabled = true;
-    msg.className = "wan-walk-msg";
-    msg.textContent = T("k325");
-    fetch("/api/wan/walk", {method:"POST", headers:{"Content-Type":"application/json"}, body:"{}"})
-      .then(function(r){ return r.json().then(function(d){ return {ok:r.ok, d:d}; }); })
-      .then(function(res){
-        btn.disabled = false;
-        if(!res.ok){
-          msg.className = "wan-walk-msg bad";
-          msg.textContent = res.d.error || T("k326");
-          return;
-        }
-        var list = res.d.interfaces || [];
-        var source = list.length ? (list[0].ip_source || "none") : "none";
-        // v1.7.7: لو الجدول رد وفيه بورتات من غير عناوين، بنقول العدد. البورت
-        // اللي مش في الجدول ممكن يكون مش راجع أصلاً، والمستخدم لازم يشوف ده.
-        var noIps = list.filter(function(it){ return !(it.ips && it.ips.length); }).length;
-        msg.textContent = list.length
-          ? T("wan.interfaces", {n: list.length}) +
-            (source === "none" ? " — " + T("wan.noIps") : " — " + T("wan.ipsFrom", {table: source})) +
-            (noIps ? " — " + T("wan.someNoIps", {n: noIps}) : "")
-          : T("k327");
-        var html = list.map(function(it){
-          var label = it.alias || it.descr || (T("k328") + it.ifindex);
-          return '<tr data-ifindex="' + it.ifindex + '" data-label="' + esc(label) + '"' +
-                 ' data-gateway="' + esc(it.gateway || "") + '"' +
-                 (it.added ? ' class="muted"' : '') + '>' +
-            '<td class="chk">' + (it.added ? '<span class="muted">' + esc(T("k329")) + '</span>' :
-              (wanEditId ? '<input type="radio" name="wIf">' :
-               '<button class="btn small" type="button" data-add-port="' + it.ifindex + '">' + esc(T("wan.addOne")) + '</button>')) + '</td>' +
-            '<td class="mono">' + it.ifindex + '</td>' +
-            '<td class="mono">' + esc(it.descr || "") + '</td>' +
-            '<td>' + esc(it.alias || "") + '</td>' +
-            '<td class="mono">' + esc((it.ips || []).map(function(ip){
-              return ip.prefix ? ip.ip + "/" + ip.prefix : ip.ip;
-            }).join(", ") || "—") + '</td>' +
-            '<td>' + (it.oper === "up" ? esc(T("k2")) : (it.oper === "down" ? esc(T("k11")) : esc(it.oper || "—"))) + '</td>' +
-            '<td>' + esc(it.default_name || "") +
-              (it.sophos_name ? "" : ' <span class="muted">(' + esc(T("net.none")) + ')</span>') + '</td>' +
-            '<td class="mono">' + esc(it.ping_plan || "—") + '</td>' +
-          '</tr>';
-        }).join("");
-        $("wanWalkBody").innerHTML = html;
-        $("wanWalkWrap").classList.remove("hidden");
-        fetch("/api/wan/ports", {cache: "no-store"})
-          .then(function(r){ return r.json(); })
-          .then(function(d){ wanPorts = d && d.ports ? d : null; })
-          .catch(function(){ wanPorts = null; });
-      })
-      .catch(function(){
-        btn.disabled = false;
-        msg.className = "wan-walk-msg bad";
-        msg.textContent = T("k330");
+    // v1.9.28: جهاز الراوتر من صفحة الأجهزة — اختيار واحد، ومفيش بينج
+    var picker = $("wRouterHost");
+    if(picker){
+      var current = line ? (line.router_host || "") : "";
+      var opts = ['<option value="">' + esc(L("مفيش", "none")) + '</option>'];
+      (state.hosts || []).forEach(function(host){
+        opts.push('<option value="' + esc(host.id) + '"' +
+          (String(host.id) === String(current) ? " selected" : "") + '>' +
+          esc((host.name || "") + " — " + (host.target || "")) + '</option>');
       });
+      picker.innerHTML = opts.join("");
+    }
+    $("wanModal").classList.remove("hidden");
   }
 
   function submitWanLine(ev){
@@ -7960,7 +7806,10 @@ setTimeout(function(){
     // v1.9.4: مفيش خانة هدف ping — الهدف بيتقرا من جدول الـARP في السوفوس
     var payload = {name: name,
                    // v1.8.4: الاسم المؤقت (اللي البرنامج كتبه) بيتغيّر لوحده بعدين
-                   name_source: (wanNameAuto && name === wanNameAuto) ? "auto" : "user"};
+                   name_source: (wanNameAuto && name === wanNameAuto) ? "auto" : "user",
+                   // v1.9.28: الخط بيتعرف باسم الجيت وي من رسايل السوفوس
+                   sophos_name: $("wGateway").value.trim(),
+                   router_host: $("wRouterHost") ? $("wRouterHost").value : ""};
     var url = "/api/wan/lines";
     var method = "POST";
     if(wanEditId){
@@ -7969,11 +7818,7 @@ setTimeout(function(){
       url += "/" + encodeURIComponent(wanEditId);
       method = "PUT";
     } else {
-      var picked = $("wanWalkBody").querySelector("tr[data-picked='1']");
-      if(!picked){ wanErr("اقرأ واجهات الفايروول واختار واجهة الأول"); return; }
-      payload.ifindex = Number(picked.getAttribute("data-ifindex"));
-      var pickedRow = wanPortRow(payload.ifindex);
-      if(pickedRow && pickedRow.sophos_name) payload.sophos_name = pickedRow.sophos_name;
+      if(!payload.sophos_name){ wanErr(L("اكتب اسم الجيت وي من رسايل السوفوس", "Type the gateway name from the Sophos messages")); return; }
     }
     var btn = $("wanSaveBtn");
     btn.disabled = true;
@@ -8043,16 +7888,6 @@ setTimeout(function(){
   $("wanAddBtn").addEventListener("click", function(){ openWanModal(null); });
   if($("wanEmptyAdd")) $("wanEmptyAdd").addEventListener("click", function(){ openWanModal(null); });
   $("wanCancel").addEventListener("click", function(){ $("wanModal").classList.add("hidden"); });
-  $("wanWalkBtn").addEventListener("click", walkInterfaces);
-  $("wanForm").addEventListener("submit", submitWanLine);
-  $("wanWalkBody").addEventListener("click", function(e){
-    var tr = e.target.closest("tr");
-    if(!tr || tr.classList.contains("muted")) return;
-    var radio = tr.querySelector("input[type=radio]");
-    if(radio) radio.checked = true;
-    pickWalkRow(tr);
-  });
-
   var diagData = null;
   var diagOpen = false;
 
@@ -8281,17 +8116,11 @@ setTimeout(function(){
   }
 
   function loadDiag(){
-    $("diagNote").textContent = T("k391");
-    return fetch("/api/wan/interfaces")
-      .then(function(r){ return r.json(); })
-      .then(function(d){
-        if(d && d.error){ $("diagNote").textContent = d.error; diagData = null; renderDiag(); return; }
-        diagData = d;
-        fillDiagLines();
-        renderDiag();
-        renderShiftHealth();
-      })
-      .catch(function(){ $("diagNote").textContent = T("k392"); });
+    // v1.9.28: مفيش قراءة SNMP خلاص، فصفحة التشخيص بتعرض رسايل السوفوس بس
+    $("diagNote").textContent = "";
+    diagData = null;
+    renderShiftHealth();
+    return Promise.resolve();
   }
 
   if($("diagBtn")) $("diagBtn").addEventListener("click", function(){

@@ -171,7 +171,7 @@ def _peek_setting(key, default=None):
         pass
     return default
 
-APP_VERSION = "1.9.27"
+APP_VERSION = "1.9.28"
 
 # --------------------------------------------------------------------------
 # الترجمة — عربي (افتراضي) وإنجليزي
@@ -860,11 +860,6 @@ DEFAULT_SETTINGS = {
     "tg_logs": True,
     "tg_cert": True,
     # ---- خطوط الإنترنت ----
-    "snmp_enabled": False,
-    "snmp_host": "",
-    "snmp_community": "",
-    "snmp_port": 161,
-    "snmp_interval": 30,
     "syslog_enabled": False,
     "syslog_port": 514,
     "wan_err_pct": 0,
@@ -953,12 +948,7 @@ API_PERMISSIONS = (
     ("/api/state", None, None, None),
     ("/api/hosts", "devices", None, "add"),
     ("/api/discover", "devices", "discover", "discover"),
-    ("/api/wan/ports", "lines", None, "add"),
-    ("/api/wan/port-add", "lines", None, "add"),
     ("/api/wan/lines", "lines", None, "add"),
-    ("/api/wan/selftest", "lines", "diag", "diag"),
-    ("/api/wan/interfaces", "lines", "diag", "diag"),
-    ("/api/wan/walk", "lines", "diag", "diag"),
     # v1.8.2: جدول أحداث الخطوط بقى صفحة في السجل، فبنده تحت السجل مش تحت الخطوط
     ("/api/wan/events", "log", "wan", "wan"),
     ("/api/wan", "lines", None, None),
@@ -4027,7 +4017,7 @@ def sophos_traffic_gateway(parsed):
 
 
 def wan_port_label(line):
-    """v1.9.27: اسم البورت زي ما هو في السوفوس (Port3) — مش رقم ifIndex.
+    """v1.9.28: اسم البورت زي ما هو في السوفوس (Port3) — مش رقم ifIndex.
 
     رقم ifIndex من SNMP مش رقم البورت: Port4 ممكن يكون ifIndex 9. أي اسم
     بيتعرض للمستخدم لازم ييجي من اسم البورت في الفايروول (descr/ifname) أو
@@ -4085,7 +4075,7 @@ def sophos_state_is_stale(gateway, now=None):
 def sophos_line_state(line, gateway=None, now=None):
     """حالة الخط من السوفوس بس: شغال / فاصل إنترنت / مفيش رسايل / مش قادر أتأكد.
 
-    v1.9.27: ifOperStatus مابقاش بيدخل في الحالة — القراءة دي من SNMP ومش
+    v1.9.28: ifOperStatus مابقاش بيدخل في الحالة — القراءة دي من SNMP ومش
     مصدر للحالة. اللي بيدخل: حالة الجيت وي من رسايل السوفوس، وحالة الراوتر
     من الجهاز اللي المستخدم ضافه في صفحة الأجهزة. المصدرين منفصلين ومفيش
     استنتاج من اسم مش مؤكد.
@@ -5101,18 +5091,7 @@ class Store:
         # v1.9.2: مفاتيح مجموعات التنبيهات — الافتراضي مفتوح
         for _k in TG_GROUPS:
             self.settings[_k] = bool(self.settings.get(_k, True))
-        # ---- خطوط الإنترنت ----
-        self.settings["snmp_enabled"] = bool(self.settings.get("snmp_enabled", False))
-        self.settings["snmp_host"] = str(self.settings.get("snmp_host") or "").strip()
-        self.settings["snmp_community"] = str(self.settings.get("snmp_community") or "").strip()
-        try:
-            self.settings["snmp_port"] = max(1, min(65535, int(self.settings.get("snmp_port") or 161)))
-        except (TypeError, ValueError):
-            self.settings["snmp_port"] = 161
-        try:
-            self.settings["snmp_interval"] = max(5, min(3600, int(self.settings.get("snmp_interval") or 30)))
-        except (TypeError, ValueError):
-            self.settings["snmp_interval"] = 30
+        # ---- خطوط الإنترنت (v1.9.28: مفيش إعدادات SNMP خلاص) ----
         self.settings["syslog_enabled"] = bool(self.settings.get("syslog_enabled", False))
         try:
             self.settings["syslog_port"] = max(1, min(65535, int(self.settings.get("syslog_port") or 514)))
@@ -5630,7 +5609,7 @@ class Store:
             data["net_stale"] = False
         # v1.8.3: حالة السوفوس لوحدها (مصدر مستقل عن ifOperStatus وعن الراوتر)
         gateway = self.sophos_gateway_for(line)
-        # v1.9.27: مفيش بينج من الأداة على جيت وي الخط. حالة الراوتر بتيجي من
+        # v1.9.28: مفيش بينج من الأداة على جيت وي الخط. حالة الراوتر بتيجي من
         # الجهاز اللي المستخدم ضافه في صفحة الأجهزة بنفس العنوان.
         router = self._router_state(line)
         ping_ok = router.get("ok") if router.get("fresh") else None
@@ -5739,11 +5718,7 @@ class Store:
             "poll": poll,
             "net": self.net_public(),
             "snmp": {
-                "enabled": bool(settings.get("snmp_enabled")),
-                "host": settings.get("snmp_host") or "",
-                "port": settings.get("snmp_port") or 161,
-                "interval": settings.get("snmp_interval") or 30,
-                "has_community": bool(settings.get("snmp_community")),
+                "enabled": False,
             },
             "syslog": {
                 "enabled": bool(settings.get("syslog_enabled")),
@@ -5835,11 +5810,13 @@ class Store:
     def wan_add(self, payload):
         if not isinstance(payload, dict):
             return None, t("البيانات اللي وصلت مش صحيحة")
+        # v1.9.28: الخط بيتضاف من اسم جيت وي من رسايل السوفوس. مفيش SNMP
+        # ومفيش ifIndex، فالشخص اللي بيضيف بيكتب/يختار اسم الجيت وي.
         try:
-            ifindex = int(payload.get("ifindex"))
+            ifindex = int(payload.get("ifindex")) if payload.get("ifindex") not in (None, "") else None
         except (TypeError, ValueError):
-            return None, t("اختار واجهة من القائمة الأول")
-        if ifindex <= 0:
+            return None, t("رقم الواجهة مش صحيح")
+        if ifindex is not None and ifindex <= 0:
             return None, t("رقم الواجهة مش صحيح")
         # v1.9.3: الاسم الشخصي اختياري — بيفضل فاضي لو المستخدم مكتبوش
         name = str(payload.get("name") or "").strip()
@@ -5847,7 +5824,7 @@ class Store:
             return None, t("اسم الخط طويل أوي (60 حرف بحد أقصى)")
         # v1.9.14: خانة الكلمات اتشالت والمطابقة بقت تلقائية
         payload.pop("keywords", None)
-        # v1.9.27: مفيش هدف بينج على الخط. عنوان جيت وي البورت بيتخزن عشان
+        # v1.9.28: مفيش هدف بينج على الخط. عنوان جيت وي البورت بيتخزن عشان
         # نلاقي بيه الجهاز اللي المستخدم ضافه في صفحة الأجهزة.
         gateway_ip = str(payload.get("gw_ip") or payload.get("ping_target") or "").strip()
         if gateway_ip and not re.match(r"^[A-Za-z0-9][A-Za-z0-9\.\-:]{0,118}$", gateway_ip):
@@ -5869,10 +5846,18 @@ class Store:
                     if key.strip().lower() == name.strip().lower():
                         sophos_name = key
                         break
-            # v1.9.3: مفيش إضافة تلقائية لكلمات المطابقة عند الإضافة كمان
+            # v1.9.28: مفيش تكرار لنفس اسم الجيت وي، ونفس الواجهة لو معروفة
             for line in self.wan["lines"]:
-                if int(line.get("ifindex") or 0) == ifindex:
+                if ifindex is not None and int(line.get("ifindex") or 0) == ifindex:
                     return None, t("الواجهة دي متضافة بالفعل")
+                if sophos_name and str(line.get("sophos_name") or "").strip().lower() == sophos_name.lower():
+                    return None, t("الخط ده متضاف بالفعل")
+            if ifindex is None and not sophos_name and not name:
+                return None, t("اكتب اسم جيت وي من رسايل السوفوس أو اسم للخط")
+            if ifindex is None:
+                port_label = (str(payload.get("port_label") or "").strip()
+                              or (("Port%d" % sophos_port_from_name(sophos_name))
+                                  if sophos_port_from_name(sophos_name) else port_label))
             line = {
                 "id": "w-" + uuid.uuid4().hex[:8],
                 "seq": len(self.wan["lines"]) + 1,
@@ -5901,8 +5886,7 @@ class Store:
                 "poll_error": None,
                 "last_event": None,
                 "source": None,
-                "gw_ip": gateway_ip,
-                "gw_ip_at": now_ts() if gateway_ip else None,
+                "router_host": str(payload.get("router_host") or "").strip(),
                 "net_status": "unknown",
                 "net_since": None,
                 "net_reason": None,
@@ -5956,7 +5940,7 @@ class Store:
             "name": sophos_name or port_name,
             "name_source": "sophos" if sophos_name else "auto",
             "sophos_name": sophos_name,
-            # v1.9.27: جيت وي البورت بيتخزن عشان نلاقي بيه الجهاز اللي
+            # v1.9.28: جيت وي البورت بيتخزن عشان نلاقي بيه الجهاز اللي
             # المستخدم ضافه في صفحة الأجهزة. مفيش بينج من الأداة.
             "gw_ip": gateway or "",
             "descr": descr,
@@ -6019,7 +6003,10 @@ class Store:
                 line["name_source"] = "user" if name else "auto"
             # v1.9.14: مفيش خانة كلمات — أي keywords جاية من عميل قديم بتتجاهل
             payload.pop("keywords", None)
-            # v1.9.27: مفيش خانة هدف بينج — حالة الراوتر بتيجي من صفحة الأجهزة.
+            # v1.9.28: مفيش خانة هدف بينج — حالة الراوتر بتيجي من صفحة الأجهزة.
+            # v1.9.28: والربط بقى باختيار الجهاز نفسه من أجهزة صفحة الأجهزة.
+            if "router_host" in payload:
+                line["router_host"] = str(payload.get("router_host") or "").strip()
             if "traffic_include" in payload:
                 line["traffic_include"] = payload["traffic_include"]
             if "traffic_egress" in payload:
@@ -6378,7 +6365,7 @@ class Store:
             line["poll_error"] = (t("الفايروول بيرجع الواجهة بس مش بيرجع عدادات (ifTable/ifXTable) — "
                                   "الأرقام مش هتتحسب"))
 
-        # v1.9.27: حالة الخط مابقتش من SNMP. العدادات بتتقرا وتتعرض، لكن
+        # v1.9.28: حالة الخط مابقتش من SNMP. العدادات بتتقرا وتتعرض، لكن
         # «شغال/واقع» وتنبيهات الوقوع والرجوع بتيجي من رسائل السوفوس بس.
         line["oper_snmp"] = item.get("oper") or "unknown"
         err_pct = line.get("err_pct")
@@ -6411,7 +6398,7 @@ class Store:
 
         v1.9.3: only_line_id بيقرا خط واحد بس (زرار «تحديث» في الكارت)،
         والخطوط الموقوفة بتتخطى — مفيش قراءة ولا تنبيهات لحد ما ترجع.
-        v1.9.27: مفيش بينج من الأداة على جيت وي الخط. حالة الراوتر بتيجي
+        v1.9.28: مفيش بينج من الأداة على جيت وي الخط. حالة الراوتر بتيجي
         من الجهاز اللي المستخدم ضافه في صفحة الأجهزة بنفس العنوان.
         """
         with self.lock:
@@ -6470,13 +6457,19 @@ class Store:
         return events, None
 
     def router_device(self, line):
-        """v1.9.27: الجهاز اللي المستخدم ضافه في صفحة الأجهزة وبنفس عنوان جيت وي الخط.
+        """v1.9.28: الجهاز اللي المستخدم ضافه في صفحة الأجهزة وبنفس عنوان جيت وي الخط.
 
         الأداة مابقتش تعمل بينج لوحدها على عنوان الراوتر. المراقبة بتيجي من
         صفحة الأجهزة زي أي سيرفر، بنفس العنوان اللي اتقرا من السوفوس، وبنفس
         تنبيهاتها وسجل انقطاعاتها.
         """
         line = line or {}
+        # v1.9.28: الجهاز اللي المستخدم اختاره للخط (جهاز الراوتر) هو الأول
+        linked = str(line.get("router_host") or "").strip()
+        if linked:
+            for host in self.hosts:
+                if str(host.get("id") or "") == linked:
+                    return host
         wanted = []
         for key in ("gw_ip", "ping_target"):
             value = str(line.get(key) or "").strip()
@@ -6500,7 +6493,7 @@ class Store:
         ip = str(line.get("gw_ip") or line.get("ping_target") or "").strip()
         device = self.router_device(line)
         if device is None:
-            return {"ip": ip, "source": "no_device" if ip else "no_ip",
+            return {"ip": ip, "source": "no_device",
                     "device": "", "device_id": "", "ok": None, "at": None,
                     "ms": None, "status": "unknown", "fresh": False, "since": None}
         last = device.get("last") or {}
@@ -6746,7 +6739,7 @@ class Store:
         return event, diag, state, pending
 
     def _wan_detect_shift(self, now):
-        """v1.9.27: نصيب كل خط من العدادات للعرض بس — مفيش تنبيه من هنا.
+        """v1.9.28: نصيب كل خط من العدادات للعرض بس — مفيش تنبيه من هنا.
 
         تنبيه التحويل بقى من رسائل السوفوس (`_sophos_shift_events`)، والعدادات
         بتفضل في صفحة التشخيص كقراءة.
@@ -6766,7 +6759,7 @@ class Store:
         return []
 
     def _sophos_shift_events(self, now):
-        """v1.9.27: تحويل الترافيك بين الخطوط من رسائل السوفوس، مش من العدادات.
+        """v1.9.28: تحويل الترافيك بين الخطوط من رسائل السوفوس، مش من العدادات.
 
         الخط النشط هو آخر خط السوفوس قال عنه «شغال». لما يتغيّر، بيتبعت نفس
         تنبيه التحويل ومعاه الخط اللي كان شايل الترافيك قبله. لو الحالة جاية
@@ -7536,7 +7529,7 @@ class Store:
         if cause == "link":
             return "local_link", ""
         status = str(line.get("status") or "unknown")
-        # v1.9.27: حالة الواجهة بقت من رسايل السوفوس، مش من قراءة SNMP
+        # v1.9.28: حالة الواجهة بقت من رسايل السوفوس، مش من قراءة SNMP
         fresh_link = bool(line.get("last_change")) and str(line.get("source") or "") == "syslog"
         router = self._router_state(line)
         router_ok = router.get("ok")
@@ -10628,27 +10621,6 @@ class Handler(BaseHTTPRequestHandler):
             query = parse_qs(urlparse(self.path).query)
             period = (query.get("period") or ["day"])[0]
             self._json(200, STORE.wan_history(period))
-        elif path == "/api/wan/selftest":
-            if not self._require_auth():
-                return
-            self._json(200, STORE.wan_selftest())
-        elif path == "/api/wan/ports":
-            # v1.8.3: قايمة بورتات السوفوس لنافذة إضافة الخط
-            if not self._require_auth():
-                return
-            data, error = STORE.wan_ports()
-            if error:
-                self._json(400, {"error": error})
-                return
-            self._json(200, data)
-        elif path == "/api/wan/interfaces":
-            if not self._require_auth():
-                return
-            data, error = STORE.wan_interfaces()
-            if error:
-                self._json(400, {"error": error})
-                return
-            self._json(200, data)
         elif path == "/api/network":
             if not self._require_auth():
                 return
@@ -11249,51 +11221,6 @@ class Handler(BaseHTTPRequestHandler):
                 "hosts": rows,
             })
 
-        elif path == "/api/wan/walk":
-            with STORE.lock:
-                settings = dict(STORE.settings)
-            host = settings.get("snmp_host") or ""
-            community = settings.get("snmp_community") or ""
-            if not (host and community):
-                self._json(400, {"error": t("ظبط عنوان جهاز الـSNMP والـ community الأول")})
-                return
-            interfaces, error = snmp_interfaces({
-                "host": host,
-                "community": community,
-                "port": settings.get("snmp_port") or 161,
-            })
-            if error:
-                self._json(400, {"error": error})
-                return
-            existing = {int(line.get("ifindex") or 0) for line in STORE.wan["lines"]}
-            # v1.8.6: الاسم اللي هيتحط على الخط وهدف البينج، عشان تبان قبل الإضافة
-            with STORE.lock:
-                known_gw = dict(STORE.wan.get("sophos") or {})
-            visible = []
-            for item in interfaces:
-                item["added"] = item["ifindex"] in existing
-                names = [key for key, entry in known_gw.items()
-                         if isinstance(entry, dict) and sophos_port_from_name(key) == item["ifindex"]]
-                names.sort(key=lambda key: -(float((known_gw.get(key) or {}).get("at") or 0)))
-                item["sophos_name"] = names[0] if names else ""
-                item["default_name"] = item["sophos_name"] or item.get("descr") or item.get("name") or ("Port%d" % item["ifindex"])
-                # v1.9.3: هدف الـping هو جيت وي البورت بس — مفيش عنوان فايروول
-                item["ping_plan"] = item.get("gateway") or ""
-                # v1.7.7: القائمة بتعرض البورتات الفيزيائية بس. أي خط قديم متربط
-                # بواجهة داخلية بيفضل ظاهر عشان ما يختفيش من تحت إيد المستخدم.
-                if item.get("physical") or item.get("added"):
-                    visible.append(item)
-            self._json(200, {"host": host, "interfaces": visible})
-
-        elif path == "/api/wan/port-add":
-            line, error = STORE.wan_add_port((payload or {}).get("ifindex"))
-            if error:
-                self._log_activity("act.line_add", "failed", str(error))
-                self._json(400, {"error": error})
-                return
-            self._log_activity("act.line_add", "ok", "اسم الخط: %s", args=(line.get("name"),))
-            self._json(200, {"line": line})
-
         elif path == "/api/wan/lines/reorder":
             order, error = STORE.reorder_wan_lines((payload or {}).get("order"))
             if error:
@@ -11322,23 +11249,6 @@ class Handler(BaseHTTPRequestHandler):
             if events and NOTIFIER is not None:
                 NOTIFIER.notify(events)
             self._json(200, STORE.net_public())
-        elif path == "/api/wan/poll":
-            if not STORE.wan_public().get("lines"):
-                # لسه مفيش خطوط مضافة: مفيش داعي نقرا من الفايروول أصلاً
-                data = STORE.wan_public()
-                data["needs_lines"] = True
-                self._json(200, data)
-                return
-            events, error = STORE.wan_poll_now()
-            if events and NOTIFIER is not None:
-                NOTIFIER.notify(events)
-            data = STORE.wan_public()
-            if error:
-                data["error"] = error
-                self._json(400, data)
-                return
-            self._json(200, data)
-
         elif path == "/api/tls/regenerate":
             # v1.7.6: شهادة جديدة للجهاز (بعد ما الـIP يتغير مثلًا)، والاتصالات الجديدة
             # بتستخدمها على طول من غير إعادة تشغيل.
@@ -11421,14 +11331,6 @@ class Handler(BaseHTTPRequestHandler):
                                target=line.get("name") or "",
                                args=(line.get("name") or "?",))
             self._json(200, {"line": line})
-
-        elif path.startswith("/api/wan/lines/") and path.rstrip("/").endswith("/poll"):
-            line_id = path[len("/api/wan/lines/"):].strip("/")[:-len("/poll")].strip("/")
-            events, error = STORE.wan_poll_line(line_id)
-            if error:
-                self._json(400, {"error": error})
-                return
-            self._json(200, {"ok": True, "events": events or []})
 
         elif path.startswith("/api/wan/lines/") and path.rstrip("/").endswith("/rebind"):
             line_id = path[len("/api/wan/lines/"):].strip("/")[:-len("/rebind")].strip("/")
@@ -12644,7 +12546,8 @@ def run_as_service(serve_func, host="0.0.0.0", port=8080, ready_timeout=90.0):
 # --------------------------------------------------------------------------
 BACKUP_DATA_FORMAT = "lanmonitoring-backup-data"
 BACKUP_TG_KEYS = ("tg_enabled", "tg_token", "tg_chat")
-BACKUP_SNMP_KEYS = ("snmp_enabled", "snmp_host", "snmp_community", "snmp_port", "snmp_interval")
+# v1.9.28: مفيش إعدادات SNMP خلاص — المفاتيح دي بتتجاهل لو جت من نسخة قديمة
+BACKUP_SNMP_KEYS = ()
 # v1.6.6: رسائل syslog وحد الأخطاء بتابع نفس إعداد Sophos، بس مش شرط وجودها في
 # ملف قديم، عشان النسخ اللي اتعملت قبل 1.6.6 تفضل تتدخل عادي
 BACKUP_SNMP_EXTRA_KEYS = ("syslog_enabled", "syslog_port", "wan_err_pct")
@@ -12689,13 +12592,14 @@ def backup_build(include_telegram, include_snmp):
     if not include_telegram:
         for key in BACKUP_TG_KEYS:
             settings.pop(key, None)
-    if not include_snmp:
-        for key in BACKUP_SNMP_KEYS + BACKUP_SNMP_EXTRA_KEYS:
+    # v1.9.28: مفيش إعدادات SNMP خلاص — أي مفتاح قديم بيتشال من النسخة
+    for key in list(settings):
+        if str(key).startswith("snmp_"):
             settings.pop(key, None)
     return {"format": BACKUP_DATA_FORMAT, "format_version": 1, "app": "Lan Monitoring",
             "app_version": APP_VERSION,
             "created_at": datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-            "included": {"telegram": bool(include_telegram), "snmp": bool(include_snmp)},
+            "included": {"telegram": bool(include_telegram), "snmp": False},
             "data": data}
 
 
@@ -12722,7 +12626,7 @@ def backup_export(include_telegram, include_snmp, protect, password, password2):
     else:
         blob = json.dumps(payload, ensure_ascii=False, indent=2).encode("utf-8")
     name = backup_export_name(encrypt)
-    return blob, name, {"encrypted": bool(encrypt), "telegram": bool(include_telegram), "snmp": bool(include_snmp),
+    return blob, name, {"encrypted": bool(encrypt), "telegram": bool(include_telegram), "snmp": False,
                         "hosts": len(payload["data"]["hosts"]), "lines": len(payload["data"]["wan"]["lines"]),
                         "incidents": len(payload["data"]["incidents"])}
 
@@ -12934,7 +12838,7 @@ def backup_check_payload(obj):
         if not ok:
             raise bad("قيمة الإعداد «%s» في الملف مش صحيحة." % key, "The value of setting '%s' in the file is not valid." % key)
         clean_settings[key] = value
-    for flag, keys in (("telegram", BACKUP_TG_KEYS), ("snmp", BACKUP_SNMP_KEYS)):
+    for flag, keys in (("telegram", BACKUP_TG_KEYS), ("snmp", ())):
         present = [k for k in keys if k in clean_settings]
         if inc[flag] and len(present) != len(keys):
             raise bad("الملف بيقول إنه فيه إعدادات %s بس ناقصة." % flag, "The file says it includes %s settings but they are incomplete." % flag)
@@ -14801,7 +14705,7 @@ def serve(args):
         log_write("logs", "v%s: the one-time lines clear did not run: %s" % (LINES_CLEAR_VERSION, exc))
     MONITOR = Monitor(STORE)
     NOTIFIER = Notifier(STORE)
-    WANMON = WanMonitor(STORE)
+    WANMON = None  # v1.9.28: مفيش قراءة SNMP خلاص
     SYSLOG = SyslogServer(STORE)
     NETDOG = LanMonitoringDog(STORE)
     NOTIFIER.start()

@@ -88,13 +88,15 @@ payload = json.loads(blob.decode("utf-8"))
 settings = payload["data"]["settings"]
 check("tg_token" not in settings and "tg_chat" not in settings, "both switches off: no telegram in the file")
 check("snmp_community" not in settings and "snmp_host" not in settings, "both switches off: no Sophos in the file")
-check("syslog_enabled" not in settings, "both switches off: no syslog in the file")
+check("syslog_enabled" in settings, "the syslog settings are not a secret and always travel")
 check(summary["telegram"] is False and summary["snmp"] is False, "the file says neither is included")
 
+# v1.9.28: مفيش إعدادات SNMP خلاص — الفلاج القديم مابيضيفش حاجة
 blob, _name, _summary = app.backup_export(False, True, False, "", "")
 settings = json.loads(blob.decode("utf-8"))["data"]["settings"]
-check("snmp_community" in settings and settings["snmp_host"] == "192.0.2.10", "Sophos only: the connection settings are in the file")
-check("syslog_enabled" in settings, "Sophos only: the syslog settings travel with it")
+check("snmp_host" not in settings and "snmp_community" not in settings,
+      "there are no SNMP settings to export any more")
+check("syslog_enabled" in settings, "the syslog settings travel with the file")
 check("tg_token" not in settings, "Sophos only: the telegram token stays out")
 
 blob, _name, _summary = app.backup_export(True, False, False, "", "")
@@ -113,20 +115,20 @@ before = dict(store.settings)
 token, _summary = app.backup_validate(open(export_file(False, False), "rb").read(), "")
 app.backup_import(token)
 after = app.Store(app.BASE_DIR, data).settings
-check(after.get("snmp_host") == before.get("snmp_host") == "192.0.2.10",
-      "importing a file without Sophos leaves the Sophos host alone (%s)" % after.get("snmp_host"))
-check(after.get("snmp_community") == "public", "importing a file without Sophos leaves the community alone")
+check("snmp_host" not in after and "snmp_community" not in after,
+      "no SNMP settings are applied on import any more (%r)" % after.get("snmp_host"))
 check(after.get("syslog_enabled") is True, "importing a file without Sophos leaves syslog alone")
 check(after.get("tg_token") == "123:ABC", "importing a file without the token leaves the token alone")
 
-# ملف فيه إعدادات Sophos تانية: لازم تتغيّر
+# v1.9.28: إعدادات SNMP اتشالت — ملف قديم فيه مفاتيحها بيتجاهلها
 with store.lock:
     store.settings["snmp_host"] = "192.0.2.99"
     store.save_settings()
 token, _summary = app.backup_validate(open(export_file(False, True), "rb").read(), "")
 app.backup_import(token)
 after = app.Store(app.BASE_DIR, data).settings
-check(after.get("snmp_host") == "192.0.2.10", "importing a file with Sophos applies the Sophos host (%s)" % after.get("snmp_host"))
+check("snmp_host" not in after,
+      "an old file's SNMP settings are dropped on import (%r)" % after.get("snmp_host"))
 
 # ---------------- النسخة التلقائية ----------------
 store2 = app.Store(app.BASE_DIR, data)
@@ -145,13 +147,14 @@ check("tg_token" not in settings and "snmp_community" not in settings,
       "automatic backup, both switches off: no secrets in the file")
 
 with store2.lock:
-    store2.settings["auto_backup_snmp"] = True
+    store2.settings["tg_token"] = "123:ABC"
+    store2.settings["auto_backup_secrets"] = True
     store2.save_settings()
 ok, name, detail = app.run_auto_backup(store2)
 written = json.load(open(os.path.join(work, "out", name), encoding="utf-8"))
 settings = written["data"]["settings"]
-check("snmp_community" in settings, "automatic backup, Sophos switch on: the Sophos settings are in the file")
-check("tg_token" not in settings, "automatic backup, Sophos switch on: the token still stays out")
+check("tg_token" in settings, "automatic backup, secrets on: the token is in the file")
+check("snmp_community" not in settings, "and there are no SNMP settings to carry any more")
 
 with store2.lock:
     store2.settings["auto_backup_snmp"] = False

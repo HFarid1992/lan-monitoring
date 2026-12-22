@@ -1,6 +1,6 @@
 ﻿==========================================================
  Lan Monitoring - network and server monitoring
- Version 1.9.27
+ Version 1.9.28
 ==========================================================
 
 This file explains the tool from the first install (or the first
@@ -1351,27 +1351,22 @@ itself has a problem (see section 17).
 This part assumes a Sophos firewall managing two or more internet
 lines. If you do not have one, skip the whole section.
 
-  a) Enable SNMP v2c on the firewall
+  a) Send the Sophos messages to the tool
 
-     1. In Sophos: Administration -> Device access -> SNMP
-        (on some builds it is under Configure -> System services ->
-        SNMP).
-     2. Enable SNMP v2c.
-     3. Set a community string, a read-only password, for example
-        public. Use something stronger if company policy requires.
-     4. Allow the machine running the tool to read it.
+     1. In Sophos: Administration -> Device access -> Syslog
+        (on some builds under Configure -> System services ->
+        Syslog).
+     2. Enable Syslog and point the syslog server at the machine
+        running the tool, port 514 (UDP).
+     3. Make sure Gateway and System messages are sent.
 
-  b) Point the tool at the firewall
+  b) Turn on the receiver in the tool
 
-     1. "Settings" -> section "Internet lines - SNMP from the
-        firewall".
-     2. Tick the enable box.
-     3. Fill in:
-        - Firewall address (IP).
-        - Port: 161, the SNMP default.
-        - Community: the same string as on the firewall.
-        - Poll every N seconds: 30, for example.
-     4. Click "Save settings".
+     1. "Settings" -> "Sophos messages (syslog)".
+     2. Tick "Receive the firewall messages".
+     3. Keep port 514, then save.
+     4. The first Gateway message brings the gateway name, and it
+        shows on the Internet lines page ready to be picked.
 
   c) Add the lines
 

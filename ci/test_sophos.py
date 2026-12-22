@@ -287,9 +287,8 @@ def add_device(name, target, ok=None, at=None):
 
 
 check(not hasattr(store, "wan_ping_all"), "the WAN side no longer pings anything")
-store.wan_add({"ifindex": 32, "name": "Report Line", "descr": "Port32",
-               "ifname": "eth32", "gw_ip": "192.0.2.77"})
-report_line = line_at(32)
+store.wan_add({"name": "Report Line", "sophos_name": "Report_Port32_GW"})
+report_line = [item for item in store.wan["lines"] if item.get("name") == "Report Line"][0]
 _pings = []
 _real_ping3 = app.check_ping
 app.check_ping = lambda target, timeout=None: (_pings.append(target), (True, 4.0, ""))[1]
@@ -297,11 +296,12 @@ _view = [item for item in store.wan_public()["lines"]
          if item.get("id") == report_line["id"]][0]
 check(_pings == [], "reading the lines page pings nothing (%r)" % _pings)
 check((_view.get("router") or {}).get("source") == "no_device",
-      "with no device at the gateway address the card says so (%s)"
+      "with no router device picked the card says so (%s)"
       % (_view.get("router") or {}).get("source"))
 check(_view.get("router_ok") is None,
       "no device means no router state, not a guess (%s)" % _view.get("router_ok"))
-add_device("Report Router", "192.0.2.77", ok=False)
+_report_router = add_device("Report Router", "192.0.2.77", ok=False)
+store.wan_update(report_line["id"], {"router_host": _report_router["id"]})
 _view = [item for item in store.wan_public()["lines"]
          if item.get("id") == report_line["id"]][0]
 check((_view.get("router") or {}).get("source") == "device"
@@ -320,7 +320,7 @@ app.check_ping = _real_ping3
 # بنفس عنوان جيت وي الخط — مفيش بينج من ناحية الخطوط.
 def cause_line(ifindex, name, gateway, **fields):
     store.wan_add({"ifindex": ifindex, "name": name, "descr": "Port%d" % ifindex,
-                   "ifname": "eth%d" % ifindex, "gw_ip": gateway})
+                   "ifname": "eth%d" % ifindex})
     item = line_at(ifindex)
     item.update(fields)
     item["net_alert"] = False
@@ -328,7 +328,7 @@ def cause_line(ifindex, name, gateway, **fields):
     return item
 
 
-def router_device(target, ok, at=None, name=None):
+def router_device(target, ok, at=None, name=None, line=None):
     device, _err = store.add({"name": name or ("Router %s" % target), "target": target,
                               "kind": "ping"})
     item = [row for row in store.hosts if row.get("id") == device["id"]][0]
@@ -336,6 +336,8 @@ def router_device(target, ok, at=None, name=None):
         item["last"] = {"t": at if at is not None else app.now_ts(), "ok": bool(ok),
                         "ms": 3.0, "status": "up" if ok else "down",
                         "via": "ping", "error": None}
+    if line is not None:
+        store.wan_update(line["id"], {"router_host": device["id"]})
     return item
 
 
@@ -343,7 +345,7 @@ _now = app.now_ts()
 # 1) الراوتر بيرد واللينك شغال → من مزود الإنترنت
 _c1 = cause_line(40, "Cause Upstream", "192.0.2.11", status="up", last_poll=_now,
                  ips=["203.0.113.9"])
-router_device("192.0.2.11", True, _now, "Upstream Router")
+router_device("192.0.2.11", True, _now, "Upstream Router", _c1)
 _ev = [ev for ev in store.wan_syslog(gw_msg("Cause Upstream")) if ev.get("type") == "wan_down"]
 check(bool(_ev) and _ev[0].get("cause_kind") == "upstream",
       "the router answering means the provider side (%s)" % (_ev and _ev[0].get("cause_kind")))
@@ -364,7 +366,7 @@ check("203.0.113.9" not in _text, "the interface address is not in the message (
 
 # 2) الراوتر مش بيرد واللينك شغال → محلي
 _c2 = cause_line(41, "Cause Local", "192.0.2.12", status="up", last_poll=_now)
-router_device("192.0.2.12", False, _now, "Quiet Router")
+router_device("192.0.2.12", False, _now, "Quiet Router", _c2)
 _ev = [ev for ev in store.wan_syslog(gw_msg("Cause Local")) if ev.get("type") == "wan_down"]
 check(bool(_ev) and _ev[0].get("cause_kind") == "local_router",
       "a quiet router with the link up is local (%s)" % (_ev and _ev[0].get("cause_kind")))
@@ -372,6 +374,7 @@ check(bool(_ev) and _ev[0].get("cause_kind") == "local_router",
 # 3) لينك الواجهة واقع → محلي (لينك)
 _c3 = cause_line(42, "Cause Link", "192.0.2.12", status="down", last_poll=_now,
                  source="syslog", last_change=_now)
+router_device("192.0.2.22", False, _now, "Link Router", _c3)
 _ev = [ev for ev in store.wan_syslog(gw_msg("Cause Link")) if ev.get("type") == "wan_down"]
 check(bool(_ev) and _ev[0].get("cause_kind") == "local_link",
       "a down link is local, and says which part (%s)" % (_ev and _ev[0].get("cause_kind")))
@@ -387,7 +390,7 @@ _ev4 = _ev
 
 # 5) آخر فحص للجهاز قديم → مش قادر أحدد
 _c5 = cause_line(44, "Cause OldPing", "192.0.2.15", status="up", last_poll=_now)
-router_device("192.0.2.15", False, _now - 300, "Old Router")
+router_device("192.0.2.15", False, _now - 300, "Old Router", _c5)
 _ev = [ev for ev in store.wan_syslog(gw_msg("Cause OldPing")) if ev.get("type") == "wan_down"]
 check(bool(_ev) and _ev[0].get("cause_kind") == "unknown"
       and _ev[0].get("cause_note") == "stale_router",
@@ -397,6 +400,7 @@ check(bool(_ev) and _ev[0].get("cause_kind") == "unknown"
 # 6) إشارات متناقضة (لينك واقع والراوتر بيرد) → مش قادر أحدد
 _c6 = cause_line(45, "Cause Clash", "192.0.2.11", status="down", last_poll=_now,
                  source="syslog", last_change=_now)
+router_device("192.0.2.21", True, _now, "Clash Router", _c6)
 _ev = [ev for ev in store.wan_syslog(gw_msg("Cause Clash")) if ev.get("type") == "wan_down"]
 check(bool(_ev) and _ev[0].get("cause_kind") == "unknown"
       and _ev[0].get("cause_note") == "signals",
@@ -581,15 +585,12 @@ check("ping_target" not in auto_ping and "ping_ok" not in auto_ping,
       % sorted([key for key in auto_ping if key.startswith("ping_")]))
 
 store.wan_add({"ifindex": 13, "name": "Port13", "name_source": "auto",
-               "gw_ip": "198.51.100.7"})
+               "router_host": "h-router"})
 mine = [item for item in store.wan["lines"] if int(item.get("ifindex") or 0) == 13][0]
-check(mine.get("gw_ip") == "198.51.100.7", "the address given when the line is added is kept")
-store._wan_apply_sample(mine, {"descr": "Port13", "name": "eth13", "gateway": "198.51.100.9",
-                               "oper": "up", "in_octets": 1, "out_octets": 1,
-                               "in_errors": 0, "out_errors": 0, "counters": "64",
-                               "speed_mbps": 1000}, 5000.0, 0)
-check(mine.get("gw_ip") == "198.51.100.9",
-      "the discovered gateway replaces the stored one (%s)" % mine.get("gw_ip"))
+check(mine.get("router_host") == "h-router",
+      "the router device picked for the line is kept (%r)" % mine.get("router_host"))
+check("gw_ip" not in mine,
+      "no SNMP address is stored on the line any more (%r)" % sorted(mine.keys())[:6])
 
 # ---- الحالة على الخط في الرد اللي الواجهة بتقراه ----
 payload = store.wan_public()
@@ -696,11 +697,13 @@ for _keys in app.SETTINGS_GROUP_KEYS.values():
 check(not [k for k in app.DEFAULT_SETTINGS if k not in _mapped],
       "every setting belongs to a wipe item (%s)" % ([k for k in app.DEFAULT_SETTINGS if k not in _mapped],))
 store.settings = dict(app.DEFAULT_SETTINGS)
-store.settings.update({"snmp_host": "192.0.2.1", "tg_token": "t", "lang": "en"})
+store.settings.update({"tg_token": "t", "lang": "en"})
 store.users = [{"username": "admin", "hash": "h", "sensitive": True, "edit": True}]
-store.wipe(["snmp"])
-check(store.settings.get("snmp_host") == "", "wiping the SNMP item clears the Sophos host")
-check(store.settings.get("tg_token") == "t", "and the Telegram token is left alone")
+check(not [k for k in app.DEFAULT_SETTINGS if k.startswith("snmp_")],
+      "there are no SNMP settings left to wipe (%s)"
+      % [k for k in app.DEFAULT_SETTINGS if k.startswith("snmp_")])
+store.wipe(["telegram"])
+check(store.settings.get("tg_token") == "", "wiping the Telegram item clears the token")
 store.settings["tg_token"] = "t"
 store.wipe(["telegram"])
 check(store.settings.get("tg_token") == "", "wiping the Telegram item clears the token")
