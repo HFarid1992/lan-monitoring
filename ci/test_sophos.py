@@ -539,6 +539,31 @@ check("Sophos messages" in _shift_text and "interface counters" not in _shift_te
       "the switch message says its source is the Sophos messages (%r)" % _shift_text)
 check(shift_store._wan_detect_shift(app.now_ts()) == [],
       "the counter view raises no switch alert of its own")
+
+# ---- v1.9.29: رسالتين في نفس لحظة الساعة لسه بيتعمل بيهم تحويل ----
+_tie_dir = os.path.join(work, "shift_tie")
+os.makedirs(_tie_dir, exist_ok=True)
+tie_store = app.Store(app.BASE_DIR, _tie_dir)
+app.STORE = tie_store
+tie_store.settings["syslog_enabled"] = True
+tie_store.wan_add({"ifindex": 60, "name": "Tie A", "descr": "Port60", "ifname": "eth60"})
+tie_store.wan_add({"ifindex": 61, "name": "Tie B", "descr": "Port61", "ifname": "eth61"})
+_real_now = app.now_ts
+app.now_ts = lambda: 1797928652.0
+try:
+    tie_store.wan_syslog(gw_msg("Tie A", "Gateway Tie A is Up"))
+    _tie_events = tie_store.wan_syslog(gw_msg("Tie B", "Gateway Tie B is Up"))
+finally:
+    app.now_ts = _real_now
+_tie_switch = [ev for ev in _tie_events if ev.get("type") == "wan_failover"]
+check(bool(_tie_switch) and _tie_switch[0].get("from_line") == "Tie A",
+      "two gateway messages in the same clock tick still raise the switch (%s)"
+      % [ev.get("type") for ev in _tie_events])
+check([line.get("name") for line in tie_store.wan["lines"] if line.get("net_seq")] == ["Tie A", "Tie B"],
+      "each gateway message carries its own sequence number (%s)"
+      % [line.get("net_seq") for line in tie_store.wan["lines"]])
+check(tie_store._active_wan_line()[0] == "Tie B",
+      "the newest gateway message names the active line (%s)" % (tie_store._active_wan_line(),))
 app.STORE = store
 
 # ---- v1.9.27: اسم البورت من السوفوس، مش من ifIndex بتاع SNMP ----

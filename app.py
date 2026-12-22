@@ -171,7 +171,7 @@ def _peek_setting(key, default=None):
         pass
     return default
 
-APP_VERSION = "1.9.28"
+APP_VERSION = "1.9.29"
 
 # --------------------------------------------------------------------------
 # الترجمة — عربي (افتراضي) وإنجليزي
@@ -6547,12 +6547,17 @@ class Store:
         lines = [line for line in self.wan["lines"] if isinstance(line, dict)]
         if not lines:
             return "", ""
+        # v1.9.29: الترتيب برقم الرسالة مش بالوقت لوحده. رسالتين جيت وي
+        # ممكن يوصلوا في نفس لحظة الساعة (دقة ساعة ويندوز ~15ms)، وساعتها
+        # مقارنة الوقت بتسيب الخط القديم مكانه والتحويل مبيتبعتش.
         best = None
+        best_key = None
         for line in lines:
             since = line.get("net_since")
             if line.get("net_status") == "up" and since and line.get("status") != "down":
-                if best is None or float(since) > float(best.get("net_since") or 0):
-                    best = line
+                key = (float(line.get("net_seq") or 0), float(since))
+                if best_key is None or key > best_key:
+                    best, best_key = line, key
         if best is not None:
             return str(best.get("name") or ""), t("آخر رسالة جيت واي من السوفوس")
         up_lines = [line for line in lines if line.get("status") == "up"]
@@ -7681,6 +7686,15 @@ class Store:
                 prev_net_since = target.get("net_since")
                 target["net_status"] = net
                 target["net_since"] = now
+                # v1.9.29: رقم تسلسلي بيزيد مع كل رسالة جيت وي، عشان الخط
+                # النشط يبقى آخر خط السوفوس قال عنه «شغال» حتى لو الرسالتين
+                # وصلوا في نفس ثانية الساعة.
+                try:
+                    net_seq = int(self.wan.get("net_seq") or 0) + 1
+                except (TypeError, ValueError):
+                    net_seq = 1
+                self.wan["net_seq"] = net_seq
+                target["net_seq"] = net_seq
                 target["net_reason"] = "gateway"
                 target["net_text"] = text_short
                 # v1.9.15: الزوج متماثل. الوقوع بيتقال لو مفيش وقوع معلن —
