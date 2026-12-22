@@ -90,18 +90,19 @@ check(app.sophos_default_line_name("", "", 5) == ("Port5", "auto"),
 # ---- الحالات الخمس ----
 up_line = {"status": "up", "ping_ok": True}
 down_line = {"status": "down", "ping_ok": None}
-check(app.sophos_line_state(down_line, {"state": "up"}) == app.SOPHOS_LOCAL_FAULT,
-      "the port being down is a local fault, whatever Sophos says")
+# v1.9.27: ifOperStatus مش مصدر للحالة — السوفوس هو اللي بيقول شغال ولا واقع
+check(app.sophos_line_state(down_line, {"state": "up"}) == app.SOPHOS_UP,
+      "the port state does not decide the line state, Sophos does")
 check(app.sophos_line_state(up_line, {"state": "down"}, ) == app.SOPHOS_INTERNET_FAULT,
-      "port up and Sophos says dead is an internet fault")
+      "Sophos saying dead is an internet fault")
 check(app.sophos_line_state({"status": "up", "ping_ok": False}, {"state": "up"}) == app.SOPHOS_LOCAL_NO_ROUTER,
-      "port up but the router does not answer is a local fault")
+      "the router on the devices page not answering is a local fault")
 check(app.sophos_line_state(up_line, {"state": "up"}) == app.SOPHOS_UP,
-      "port up, router answers and Sophos says alive is up")
+      "router answering and Sophos saying alive is up")
 check(app.sophos_line_state(up_line, None) == app.SOPHOS_NO_MESSAGES,
       "no Sophos message is said plainly, not guessed")
-check(app.sophos_line_state({"status": "unknown", "ping_ok": None}, {"state": "up"}) == app.SOPHOS_CANNOT_TELL,
-      "with no local reading the answer is cannot tell, not a fault")
+check(app.sophos_line_state({"status": "unknown", "ping_ok": None}, {"state": "up"}) == app.SOPHOS_UP,
+      "no local reading at all still reads the Sophos message")
 
 # ---- v1.9.12: رسالة جيت وي قديمة مابقتش حكم على الحالة دلوقتي ----
 _now = 1000000.0
@@ -265,39 +266,61 @@ _ev = store._wan_apply_sample(link_line, _sample_down, app.now_ts(), 0)
 check(_ev == [], "the SNMP down does not announce a second outage (%s)"
       % [ev.get("type") for ev in _ev])
 _ev = store._wan_apply_sample(link_line, _sample_up, app.now_ts(), 0)
-check([ev.get("type") for ev in _ev] == ["wan_up"],
-      "the SNMP recovery closes the outage the message announced (%s)"
+check(_ev == [],
+      "the SNMP sample raises nothing: the line state is the Sophos message (%s)"
       % [ev.get("type") for ev in _ev])
-_ev = store._wan_apply_sample(link_line, _sample_up, app.now_ts(), 0)
-check(_ev == [], "no second recovery when nothing was announced")
+check(link_line.get("status") == "down",
+      "the SNMP port state does not overwrite the line state (%s)" % link_line.get("status"))
 store.settings["snmp_enabled"] = False
 
-# ---- v1.9.15: نفس اللي المستخدم شافه — راوتر وقع، إنترنت وقعت جوّه الوقعة،
-# والاتنين رجعوا. الأربعة لازم يتقالوا: وقوع و رجوع لكل واحد. ----
+# ---- v1.9.27: مفيش بينج من الأداة على الراوتر — الحالة من صفحة الأجهزة ----
+# اللي المستخدم ضافه في صفحة الأجهزة بنفس عنوان جيت وي الخط هو اللي بيقول
+# الراوتر شغال ولا لأ، والأداة مابتعملش أي بينج لوحدها.
+def add_device(name, target, ok=None, at=None):
+    device, _err = store.add({"name": name, "target": target, "kind": "ping"})
+    item = [row for row in store.hosts if row.get("id") == device["id"]][0]
+    if ok is not None:
+        item["last"] = {"t": at if at is not None else app.now_ts(), "ok": bool(ok),
+                        "ms": 3.0, "status": "up" if ok else "down",
+                        "via": "ping", "error": None}
+    return item
+
+
+check(not hasattr(store, "wan_ping_all"), "the WAN side no longer pings anything")
 store.wan_add({"ifindex": 32, "name": "Report Line", "descr": "Port32",
-               "ifname": "eth32", "ping_target": "192.0.2.77"})
+               "ifname": "eth32", "gw_ip": "192.0.2.77"})
 report_line = line_at(32)
-_real_ping2 = app.check_ping
-_ping = {"v": (True, 4.0, "")}
-app.check_ping = lambda target, timeout=None: _ping["v"]
-store.wan_ping_all({"snmp_host": "192.0.2.1"})          # أول قراءة: مش تغيير
-_ping["v"] = (False, None, "timeout")
-_seq = [ev.get("type") for ev in (store.wan_ping_all({"snmp_host": "192.0.2.1"}) or [])
-        if ev.get("line_id") == report_line["id"]]
-_seq += [ev.get("type") for ev in (store.wan_syslog(gw_msg("Report Line")) or [])]
-_ping["v"] = (True, 3.0, "")
-_seq += [ev.get("type") for ev in (store.wan_ping_all({"snmp_host": "192.0.2.1"}) or [])
-         if ev.get("line_id") == report_line["id"]]
-_seq += [ev.get("type") for ev in (store.wan_syslog(gw_msg("Report Line",
-                                                            "Gateway Report Line is Up")) or [])]
-check(_seq == ["wan_router_down", "wan_down", "wan_router_up", "wan_up"],
-      "a router outage with an internet outage inside it says all four (%s)" % _seq)
-app.check_ping = _real_ping2
+_pings = []
+_real_ping3 = app.check_ping
+app.check_ping = lambda target, timeout=None: (_pings.append(target), (True, 4.0, ""))[1]
+_view = [item for item in store.wan_public()["lines"]
+         if item.get("id") == report_line["id"]][0]
+check(_pings == [], "reading the lines page pings nothing (%r)" % _pings)
+check((_view.get("router") or {}).get("source") == "no_device",
+      "with no device at the gateway address the card says so (%s)"
+      % (_view.get("router") or {}).get("source"))
+check(_view.get("router_ok") is None,
+      "no device means no router state, not a guess (%s)" % _view.get("router_ok"))
+add_device("Report Router", "192.0.2.77", ok=False)
+_view = [item for item in store.wan_public()["lines"]
+         if item.get("id") == report_line["id"]][0]
+check((_view.get("router") or {}).get("source") == "device"
+      and (_view.get("router") or {}).get("device") == "Report Router",
+      "the device added on the devices page is the router reading (%s)"
+      % ((_view.get("router") or {}).get("device"),))
+check(_view.get("router_ok") is False, "and its failed check shows as not answering")
+check(app.sophos_line_state({"status": "up", "ping_ok": _view.get("router_ok")},
+                            {"state": "up"}) == app.SOPHOS_LOCAL_NO_ROUTER,
+      "the line state reads the router from the device, not from a ping")
+check(_pings == [], "still no ping from the lines side (%r)" % _pings)
+app.check_ping = _real_ping3
 
 # ---- v1.9.16: تصنيف سبب الوقوع (محلي / من مزود الإنترنت / مش قادر أحدد) ----
-def cause_line(ifindex, name, **fields):
+# v1.9.27: الإشارة المحلية بقت حالة الجهاز اللي المستخدم ضافه في صفحة الأجهزة
+# بنفس عنوان جيت وي الخط — مفيش بينج من ناحية الخطوط.
+def cause_line(ifindex, name, gateway, **fields):
     store.wan_add({"ifindex": ifindex, "name": name, "descr": "Port%d" % ifindex,
-                   "ifname": "eth%d" % ifindex})
+                   "ifname": "eth%d" % ifindex, "gw_ip": gateway})
     item = line_at(ifindex)
     item.update(fields)
     item["net_alert"] = False
@@ -305,11 +328,22 @@ def cause_line(ifindex, name, **fields):
     return item
 
 
+def router_device(target, ok, at=None, name=None):
+    device, _err = store.add({"name": name or ("Router %s" % target), "target": target,
+                              "kind": "ping"})
+    item = [row for row in store.hosts if row.get("id") == device["id"]][0]
+    if ok is not None:
+        item["last"] = {"t": at if at is not None else app.now_ts(), "ok": bool(ok),
+                        "ms": 3.0, "status": "up" if ok else "down",
+                        "via": "ping", "error": None}
+    return item
+
+
 _now = app.now_ts()
 # 1) الراوتر بيرد واللينك شغال → من مزود الإنترنت
-_c1 = cause_line(40, "Cause Upstream", status="up", last_poll=_now,
-                 ping_ok=True, ping_at=_now, ping_target="192.0.2.1",
+_c1 = cause_line(40, "Cause Upstream", "192.0.2.11", status="up", last_poll=_now,
                  ips=["203.0.113.9"])
+router_device("192.0.2.11", True, _now, "Upstream Router")
 _ev = [ev for ev in store.wan_syslog(gw_msg("Cause Upstream")) if ev.get("type") == "wan_down"]
 check(bool(_ev) and _ev[0].get("cause_kind") == "upstream",
       "the router answering means the provider side (%s)" % (_ev and _ev[0].get("cause_kind")))
@@ -329,41 +363,40 @@ check("198.51.100.7" in _text, "the confirmed public address is in the message (
 check("203.0.113.9" not in _text, "the interface address is not in the message (%r)" % _text)
 
 # 2) الراوتر مش بيرد واللينك شغال → محلي
-_c2 = cause_line(41, "Cause Local", status="up", last_poll=_now,
-                 ping_ok=False, ping_at=_now, ping_target="192.0.2.1")
+_c2 = cause_line(41, "Cause Local", "192.0.2.12", status="up", last_poll=_now)
+router_device("192.0.2.12", False, _now, "Quiet Router")
 _ev = [ev for ev in store.wan_syslog(gw_msg("Cause Local")) if ev.get("type") == "wan_down"]
 check(bool(_ev) and _ev[0].get("cause_kind") == "local_router",
       "a quiet router with the link up is local (%s)" % (_ev and _ev[0].get("cause_kind")))
 
 # 3) لينك الواجهة واقع → محلي (لينك)
-_c3 = cause_line(42, "Cause Link", status="down", last_poll=_now,
-                 ping_ok=False, ping_at=_now, ping_target="192.0.2.1")
+_c3 = cause_line(42, "Cause Link", "192.0.2.12", status="down", last_poll=_now,
+                 source="syslog", last_change=_now)
 _ev = [ev for ev in store.wan_syslog(gw_msg("Cause Link")) if ev.get("type") == "wan_down"]
 check(bool(_ev) and _ev[0].get("cause_kind") == "local_link",
       "a down link is local, and says which part (%s)" % (_ev and _ev[0].get("cause_kind")))
 
-# 4) مفيش بينج متظبط → مش قادر أحدد
-_c4 = cause_line(43, "Cause NoPing", status="up", last_poll=_now,
-                 ping_ok=None, ping_at=None, ping_target="")
+# 4) مفيش جهاز بالعنوان ده في صفحة الأجهزة → مش قادر أحدد
+_c4 = cause_line(43, "Cause NoPing", "192.0.2.14", status="up", last_poll=_now)
 _ev = [ev for ev in store.wan_syslog(gw_msg("Cause NoPing")) if ev.get("type") == "wan_down"]
 check(bool(_ev) and _ev[0].get("cause_kind") == "unknown"
-      and _ev[0].get("cause_note") == "no_ping_target",
-      "no ping target is cannot tell, with the reason (%s/%s)"
+      and _ev[0].get("cause_note") == "no_router",
+      "no device at the gateway address is cannot tell, with the reason (%s/%s)"
       % (_ev and _ev[0].get("cause_kind"), _ev and _ev[0].get("cause_note")))
 _ev4 = _ev
 
-# 5) آخر بينج قديم → مش قادر أحدد
-_c5 = cause_line(44, "Cause OldPing", status="up", last_poll=_now,
-                 ping_ok=False, ping_at=_now - 300, ping_target="192.0.2.1")
+# 5) آخر فحص للجهاز قديم → مش قادر أحدد
+_c5 = cause_line(44, "Cause OldPing", "192.0.2.15", status="up", last_poll=_now)
+router_device("192.0.2.15", False, _now - 300, "Old Router")
 _ev = [ev for ev in store.wan_syslog(gw_msg("Cause OldPing")) if ev.get("type") == "wan_down"]
 check(bool(_ev) and _ev[0].get("cause_kind") == "unknown"
-      and _ev[0].get("cause_note") == "stale_ping",
-      "an old ping reading is not used for a cause (%s/%s)"
+      and _ev[0].get("cause_note") == "stale_router",
+      "an old device reading is not used for a cause (%s/%s)"
       % (_ev and _ev[0].get("cause_kind"), _ev and _ev[0].get("cause_note")))
 
-# 6) إشارات متناقضة (لينك واقع والبينج بيرد) → مش قادر أحدد
-_c6 = cause_line(45, "Cause Clash", status="down", last_poll=_now,
-                 ping_ok=True, ping_at=_now, ping_target="192.0.2.1")
+# 6) إشارات متناقضة (لينك واقع والراوتر بيرد) → مش قادر أحدد
+_c6 = cause_line(45, "Cause Clash", "192.0.2.11", status="down", last_poll=_now,
+                 source="syslog", last_change=_now)
 _ev = [ev for ev in store.wan_syslog(gw_msg("Cause Clash")) if ev.get("type") == "wan_down"]
 check(bool(_ev) and _ev[0].get("cause_kind") == "unknown"
       and _ev[0].get("cause_note") == "signals",
@@ -374,8 +407,7 @@ check("السبب" not in _text and "Reason" not in _text,
       "an undecided cause is not dressed up in the message (%r)" % _text)
 
 # 7) الرجوع مش بيتغير ومفيهوش تصنيف
-_c7 = cause_line(46, "Cause Back", status="up", last_poll=_now,
-                 ping_ok=False, ping_at=_now, ping_target="192.0.2.1")
+_c7 = cause_line(46, "Cause Back", "192.0.2.12", status="up", last_poll=_now)
 store.wan_syslog(gw_msg("Cause Back"))
 _c7["net_down_at"] = app.now_ts() - 30
 _up_ev = [ev for ev in store.wan_syslog(gw_msg("Cause Back", "Gateway Cause Back is Up"))
@@ -466,92 +498,67 @@ check(auto2.get("name") == "Port11" and auto2.get("sophos_name") == "SECOND_Port
 probe = [item for item in store.wan["lines"] if item.get("id") == linked["id"]][0]
 probe["net_status"] = "unknown"
 probe["net_since"] = None
-probe["ping_ok"] = True
-probe["ping_at"] = 3000.0
 view = [item for item in store.wan_public()["lines"] if item.get("id") == linked["id"]][0]
 check(view.get("net_effective") == "unknown",
-      "a gateway ping that answers does not report internet (%s)" % view.get("net_effective"))
+      "no Sophos message does not report internet (%s)" % view.get("net_effective"))
 check(view.get("net_reason") == "no_syslog",
       "the page is told why the internet state is unknown (%s)" % view.get("net_reason"))
-probe["ping_ok"] = False
-view = [item for item in store.wan_public()["lines"] if item.get("id") == linked["id"]][0]
-check(view.get("net_effective") == "unknown",
-      "a gateway ping that fails does not report the line as down either (%s)" % view.get("net_effective"))
 probe["net_status"] = "down"
 probe["net_since"] = 2500.0
-probe["ping_ok"] = True
-probe["ping_at"] = 3000.0
 view = [item for item in store.wan_public()["lines"] if item.get("id") == linked["id"]][0]
 check(view.get("net_effective") == "down" and view.get("net_source") == "syslog",
       "the Sophos gateway message alone decides the internet state (%s/%s)"
       % (view.get("net_effective"), view.get("net_source")))
 
-# ---- تنبيه الراوتر (v1.8.5): البينج معلومة عن الراوتر، والإنترنت من السوفوس ----
-_real_ping = app.check_ping
-_answer = {"v": (True, 4.0, "")}
-app.check_ping = lambda target, timeout=None: _answer["v"]
-# v1.9.3: البينج بيروح على جيت وي البورت بس — عنوان الفايروول مش هدف صالح
-probe["ping_target"] = "198.51.100.1"
-probe["ping_auto"] = "gateway"
-probe["ping_ok"] = True
-probe["net_status"] = "unknown"
-router_events = store.wan_ping_all({"snmp_host": "192.0.2.1"})
-check(router_events == [], "the first ping reading is not a change, so it does not alert")
-_answer["v"] = (False, None, "timeout")
-router_events = store.wan_ping_all({"snmp_host": "192.0.2.1"})
-check(any(ev.get("type") == "wan_router_down" and ev.get("line_id") == linked["id"]
-          for ev in router_events),
-      "the router going quiet raises its own alert (%s)" % [ev.get("type") for ev in router_events])
-view = [item for item in store.wan_public()["lines"] if item.get("id") == linked["id"]][0]
-check(view.get("router_ok") is False, "the card shows the router as not answering")
-check(view.get("net_effective") == "unknown",
-      "the router being quiet still says nothing about the internet (%s)" % view.get("net_effective"))
-_answer["v"] = (True, 3.0, "")
-router_events = store.wan_ping_all({"snmp_host": "192.0.2.1"})
-check(any(ev.get("type") == "wan_router_up" for ev in router_events),
-      "the router answering again raises its own alert too")
-# v1.9.3: مفيش هدف مكتوب = مفيش بينج خالص
-probe["ping_target"] = ""
-probe["ping_ok"] = True
-_none_events = store.wan_ping_all({"snmp_host": "192.0.2.1"}) or []
-check(not any(ev.get("line_id") == linked["id"] for ev in _none_events),
-      "an empty target means no ping at all (%s)" % [ev.get("type") for ev in _none_events])
-_none_view = [item for item in store.wan_public()["lines"] if item.get("id") == linked["id"]][0]
-check(_none_view.get("router_ok") is None,
-      "with no target the card shows no router state (%s)" % _none_view.get("router_ok"))
-probe["ping_target"] = "198.51.100.1"
+# ---- v1.9.27: تنبيه التحويل من رسايل السوفوس، مش من عدادات SNMP ----
+_shift_store_dir = os.path.join(work, "shift")
+os.makedirs(_shift_store_dir, exist_ok=True)
+shift_store = app.Store(app.BASE_DIR, _shift_store_dir)
+app.STORE = shift_store
+shift_store.settings["syslog_enabled"] = True
+shift_store.wan_add({"ifindex": 50, "name": "Shift A", "descr": "Port50", "ifname": "eth50"})
+shift_store.wan_add({"ifindex": 51, "name": "Shift B", "descr": "Port51", "ifname": "eth51"})
+shift_store.wan_syslog(gw_msg("Shift A", "Gateway Shift A is Up"))
+_first_shift = [ev for ev in (shift_store.wan.get("events") or [])
+                if ev.get("type") == "wan_failover"]
+check(_first_shift == [], "the first active line is not a switch (%s)" % _first_shift[:1])
+_shift_events = shift_store.wan_syslog(gw_msg("Shift B", "Gateway Shift B is Up"))
+_switched = [ev for ev in _shift_events if ev.get("type") == "wan_failover"]
+check(bool(_switched) and _switched[0].get("source") == "syslog",
+      "a new active line from the Sophos messages raises the switch (%s)"
+      % [ev.get("type") for ev in _shift_events])
+check(bool(_switched) and _switched[0].get("from_line") == "Shift A",
+      "the switch names the line that carried it before (%s)"
+      % (_switched[0].get("from_line") if _switched else None))
+_shift_text = app.build_wan_text(_switched)
+check("Sophos messages" in _shift_text and "interface counters" not in _shift_text,
+      "the switch message says its source is the Sophos messages (%r)" % _shift_text)
+check(shift_store._wan_detect_shift(app.now_ts()) == [],
+      "the counter view raises no switch alert of its own")
+app.STORE = store
 
-# ---- v1.9.13: تنبيه رجوع الراوتر بيقول الخط كان واقف قد إيه ----
-_answer["v"] = (False, None, "timeout")
-store.wan_ping_all({"snmp_host": "192.0.2.1"})
-check(probe.get("router_down_at") == probe.get("router_since"),
-      "the moment the router went quiet is kept for the recovery alert (%s/%s)"
-      % (probe.get("router_down_at"), probe.get("router_since")))
-probe["router_down_at"] = app.now_ts() - 39
-_answer["v"] = (True, 3.0, "")
-_up_events = [ev for ev in (store.wan_ping_all({"snmp_host": "192.0.2.1"}) or [])
-              if ev.get("type") == "wan_router_up" and ev.get("line_id") == linked["id"]]
-check(bool(_up_events) and 38 <= float(_up_events[0].get("duration_s") or -1) <= 41,
-      "the router recovery alert carries how long it was quiet (%s)"
-      % (_up_events[0].get("duration_s") if _up_events else None))
-_up_text = app.build_wan_text(_up_events)
-check(("مدة الانقطاع: 39" in _up_text) or ("Downtime: 39" in _up_text),
-      "the router recovery text states the downtime (%r)" % _up_text)
-_no_dur = app.build_wan_text([{"type": "wan_router_up", "line": "Port2",
-                               "target": "192.0.2.1", "at": 1000.0}])
-check(("مش معروف" in _no_dur or "Unknown" in _no_dur)
-      and "0 ثانية" not in _no_dur and "0 sec" not in _no_dur,
-      "an unknown downtime says unknown instead of 0 seconds (%r)" % _no_dur)
-check(probe.get("router_down_at") is None,
-      "the stored down moment is cleared once the router answers again (%s)"
-      % probe.get("router_down_at"))
+# ---- v1.9.27: اسم البورت من السوفوس، مش من ifIndex بتاع SNMP ----
+# Port4 على الفايروول ممكن يكون ifIndex 9 — الرقم ده مش رقم البورت.
+_idx_line = {"ifindex": 9, "descr": "Port4", "ifname": "port4",
+             "port_label": "Port9", "sophos_name": "VDSL We VAS HQ"}
+check(app.wan_port_label(_idx_line) == "Port4",
+      "the port name comes from the firewall, not the interface index (%s)"
+      % app.wan_port_label(_idx_line))
+check(app.wan_display_name({"ifindex": 9, "descr": "Port4"}) == "Port4",
+      "the displayed line name is the firewall port too")
+check(app.wan_port_label({"ifindex": 9, "sophos_name": "DHCP_Port3_GW"}) == "Port3",
+      "with nothing else the port is read from the gateway name")
+check(app.wan_port_label({"ifindex": 9}) == "",
+      "no firewall name and no gateway name gives no port, not a made-up number")
 
-app.check_ping = _real_ping
-router_text = app.build_wan_text([{"type": "wan_router_down", "line": "Port2",
-                                   "target": "192.0.2.1", "at": 1000.0}])
-check(("الراوتر" in router_text or "router" in router_text.lower())
-      and ("الداخلى" in router_text or "local router" in router_text.lower()),
-      "the router alert is titled as the local router alert (%r)" % router_text)
+# ---- v1.9.27: الراوتر من صفحة الأجهزة، ومفيش تنبيه راوتر من ناحية الخطوط ----
+_router_events = []
+for _line in store.wan["lines"]:
+    _router_events.extend([ev for ev in (store.wan_public().get("events") or [])
+                           if str(ev.get("line_id")) == str(_line.get("id"))
+                           and str(ev.get("type") or "").startswith("wan_router")])
+check(_router_events == [],
+      "the lines side raises no router alert of its own (%s)" % _router_events[:2])
 
 # الحالة اللي وصلت قبل تشغيل البرنامج بتتعرض «آخر حالة معروفة» مش حالة حالية
 probe["net_status"] = "down"
@@ -560,30 +567,29 @@ view = [item for item in store.wan_public()["lines"] if item.get("id") == linked
 check(view.get("net_stale") is True,
       "a state that arrived before this run is marked as last known, not current")
 
-# ---- هدف البينج بيتحدّث لوحده لجيت وي البورت (v1.8.6) ----
-store.wan_add({"ifindex": 12, "name": "Port12", "name_source": "auto",
-               "ping_target": "192.0.2.1", "ping_auto": "firewall"})
+# ---- v1.9.27: جيت وي البورت هو اللي بيتخزن، ومفيش هدف بينج على الخط ----
+store.wan_add({"ifindex": 12, "name": "Port12", "name_source": "auto"})
 auto_ping = [item for item in store.wan["lines"] if int(item.get("ifindex") or 0) == 12][0]
 store._wan_apply_sample(auto_ping, {"descr": "Port12", "name": "eth12", "gateway": "192.0.2.9",
                                     "oper": "up", "in_octets": 1, "out_octets": 1,
                                     "in_errors": 0, "out_errors": 0, "counters": "64",
                                     "speed_mbps": 1000}, 5000.0, 0)
-# v1.9.4: مفيش خانة هدف ping — البينج بيتبع الجيت وي المقروء من الـARP
-check(auto_ping.get("ping_target") == "192.0.2.9",
-      "the ping target follows the discovered gateway (%s)" % auto_ping.get("ping_target"))
-check(auto_ping.get("gw_ip") == "192.0.2.9" and auto_ping.get("ping_auto") == "arp",
-      "the gateway read is stored and marked as the ARP pick (%s/%s)"
-      % (auto_ping.get("gw_ip"), auto_ping.get("ping_auto")))
+check(auto_ping.get("gw_ip") == "192.0.2.9",
+      "the gateway read from the firewall is stored on the line (%s)" % auto_ping.get("gw_ip"))
+check("ping_target" not in auto_ping and "ping_ok" not in auto_ping,
+      "the line carries no ping target and no ping reading (%s)"
+      % sorted([key for key in auto_ping if key.startswith("ping_")]))
 
 store.wan_add({"ifindex": 13, "name": "Port13", "name_source": "auto",
-               "ping_target": "198.51.100.7", "ping_auto": "user"})
+               "gw_ip": "198.51.100.7"})
 mine = [item for item in store.wan["lines"] if int(item.get("ifindex") or 0) == 13][0]
+check(mine.get("gw_ip") == "198.51.100.7", "the address given when the line is added is kept")
 store._wan_apply_sample(mine, {"descr": "Port13", "name": "eth13", "gateway": "198.51.100.9",
                                "oper": "up", "in_octets": 1, "out_octets": 1,
                                "in_errors": 0, "out_errors": 0, "counters": "64",
                                "speed_mbps": 1000}, 5000.0, 0)
-check(mine.get("ping_target") == "198.51.100.9",
-      "an old typed target is replaced by the discovered gateway (%s)" % mine.get("ping_target"))
+check(mine.get("gw_ip") == "198.51.100.9",
+      "the discovered gateway replaces the stored one (%s)" % mine.get("gw_ip"))
 
 # ---- الحالة على الخط في الرد اللي الواجهة بتقراه ----
 payload = store.wan_public()

@@ -1,6 +1,6 @@
 ﻿==========================================================
  Lan Monitoring - network and server monitoring
- Version 1.9.26
+ Version 1.9.27
 ==========================================================
 
 This file explains the tool from the first install (or the first
@@ -1394,8 +1394,12 @@ lines. If you do not have one, skip the whole section.
         IP addresses (an alias address appears as an additional
         address on the same port). A small line under the list names
         the table on the firewall the addresses came from.
-     7. There is also a gateway ping target. If you leave it empty,
-        the firewall address is used.
+     7. There is no ping target field. The port gateway address is
+        read from the firewall itself and shows on the card, and
+        the tool does not ping it. To watch the router, add its
+        address on the Devices page like any server: the
+        "device is not answering" and "back" messages come
+        from there.
 
   d) What ifIndex means
 
@@ -1413,9 +1417,10 @@ lines. If you do not have one, skip the whole section.
      - Errors: error percentage on the interface. Above the
        threshold you set, you get an alert. The raw counts (in and
        out) appear in the tooltip when you hover.
-     - Gateway ping: the tool pings the line's own router every
-       cycle. This is different from SNMP: SNMP says the interface
-       is up, ping says the router itself is alive.
+     - Router (local IP): the port gateway address as the firewall
+       sees it, with its state from the Devices page when that
+       address is added there. The tool does not ping this address
+       from the lines side.
      - Last switch: the last change on that line, with its kind.
      - The "active" or "standby" badge: active is the line carrying
        traffic right now.

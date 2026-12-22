@@ -1536,7 +1536,7 @@ setTimeout(function(){
         <nav class="snav">
           <button class="tab" id="updBtn" type="button" title="التحديث">
             <span class="ticon"><svg class="nic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v11M7.5 10.5 12 15l4.5-4.5M4 20h16"/></svg></span>
-            <span class="tlabel" id="updLabel" data-nt="1">الإصدار 1.9.26</span>
+            <span class="tlabel" id="updLabel" data-nt="1">الإصدار 1.9.27</span>
             <b class="tcnt upd-new hidden" id="updBadge" data-nt="1">1.5.6</b>
           </button>
         </nav>
@@ -1938,12 +1938,8 @@ setTimeout(function(){
     <div class="wan-top">
       <div class="wan-status" id="wanStatus"></div>
       <div class="wan-tools">
-        <button class="btn small" id="linesPollBtn" type="button"><svg class="bic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8M21 3v5h-5M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16M8 16H3v5"/></svg> <span>تحديث الآن</span></button>
         <span class="hmeta" id="linesMeta"></span>
       </div>
-    </div>
-    <div class="actrow" id="wanActions">
-      <button class="btn small" id="wanPollBtn" type="button">قراءة الآن</button>
     </div>
 
     <!-- v1.9.3: صف أرقام الخطوط بنفس تنسيق صف الأجهزة -->
@@ -2069,7 +2065,7 @@ setTimeout(function(){
 
   <footer class="foot">
     الأداة بتفحص من الجهاز اللي شغالة عليه. لو الأجهزة في شبكة الشركة، شغّلها من جهاز جوّه نفس الشبكة.<br>
-    الإصدار 1.9.26<br>
+    الإصدار 1.9.27<br>
     البيانات محفوظة في <span class="mono">hosts.json</span> وسجل الانقطاعات في <span class="mono">incidents.json</span> وخطوط الإنترنت في <span class="mono">wan.json</span> — الصفحة بتحدّث نفسها كل 5 ثواني.
   </footer>
     </main>
@@ -2815,7 +2811,7 @@ setTimeout(function(){
 <div class="overlay hidden" id="wanModal">
   <div class="modal wide">
     <h2 id="wanModalTitle">إضافة خط إنترنت</h2>
-    <p class="hint">هدف البينج بيتقرا من السوفوس لوحده. اسم الخط اختياري لو تحب تميّزه.</p>
+    <p class="hint">عنوان جيت وي البورت بيتقرا من السوفوس لوحده. الأداة مابتعملش بينج عليه — ضيف العنوان في صفحة الأجهزة عشان حالته تتراقب من هناك. اسم الخط اختياري لو تحب تميّزه.</p>
     <div class="formerr hidden" id="wanErr"></div>
 
     <div id="wanWalkArea">
@@ -2827,7 +2823,7 @@ setTimeout(function(){
       <div class="table-wrap hidden" id="wanWalkWrap">
         <table class="disc">
           <thead>
-            <tr><th class="chk"></th><th>ifIndex</th><th>البورت</th><th>الوصف</th><th>العنوان</th><th>الحالة</th><th>الاسم اللي هيتحط</th><th>هدف البينج</th></tr>
+            <tr><th class="chk"></th><th>ifIndex</th><th>البورت</th><th>الوصف</th><th>العنوان</th><th>الحالة</th><th>الاسم اللي هيتحط</th><th>جيت وي البورت</th></tr>
           </thead>
           <tbody id="wanWalkBody"></tbody>
         </table>
@@ -3375,7 +3371,6 @@ setTimeout(function(){
 
   function refreshEverything(withWanPoll){
     load();
-    if(withWanPoll && $("wanPollBtn")) $("wanPollBtn").click();
   }
 
   // v1.9.2: مكوّن واحد لكل كروت الأرقام — نفس صف صفحة الأجهزة بالحرف.
@@ -3393,24 +3388,18 @@ setTimeout(function(){
   }
   // v1.9.3: صف أرقام الخطوط — نفس صف الأجهزة بالحرف، ومستخدم في الرئيسية وصفحة الخطوط
   function lineStatCards(lines){
+    // v1.9.27: أرقام الخطوط من حالة السوفوس بس — مفيش عدادات SNMP هنا
     lines = lines || [];
-    var lUp = 0, lDown = 0, rxSum = 0, txSum = 0, rxN = 0, txN = 0, errSum = 0, errN = 0, lastPoll = null;
+    var lUp = 0, lDown = 0;
     lines.forEach(function(l){
-      if(l.status === "up") lUp++;
-      if(l.status === "down") lDown++;
-      if(l.rx_mbps != null && !isNaN(l.rx_mbps)){ rxSum += Number(l.rx_mbps); rxN++; }
-      if(l.tx_mbps != null && !isNaN(l.tx_mbps)){ txSum += Number(l.tx_mbps); txN++; }
-      if(l.err_pct != null && !isNaN(l.err_pct)){ errSum += Number(l.err_pct); errN++; }
-      if(l.last_poll && (!lastPoll || l.last_poll > lastPoll)) lastPoll = l.last_poll;
+      var state = String((l.sophos || {}).state || "");
+      if(state === "up") lUp++;
+      if(state === "internet_fault" || state === "local_no_router") lDown++;
     });
     return [
       [T("k69b"), lines.length, "", T("cap.linesTotal")],
       [T("k69"), lUp, "up", T("cap.linesUp")],
-      [T("k70b"), lDown, "down", T("cap.linesDown")],
-      [T("k71"), rxN ? rxSum.toFixed(2) : "—", "", T("cap.rx"), rxN ? "Mbps" : ""],
-      [T("k72"), txN ? txSum.toFixed(2) : "—", "", T("cap.tx"), txN ? "Mbps" : ""],
-      [T("k73"), errN ? errSum.toFixed(2) : "—", "", T("cap.err"), errN ? "%" : ""],
-      [T("k74"), lastPoll ? ago(lastPoll) : T("k68"), "", T("cap.lastPoll")]
+      [T("k70b"), lDown, "down", T("cap.linesDown")]
     ];
   }
 
@@ -3933,44 +3922,20 @@ setTimeout(function(){
   }
 
   function wanStatusHtml(){
-    var snmp = wan.snmp || {}, sys = wan.syslog || {}, poll = wan.poll || {};
+    // v1.9.27: الحالة كلها من رسايل السوفوس — مفيش SNMP ولا قراءة عدادات
+    var sys = wan.syslog || {};
     var lines = wan.lines || [];
     var parts = [];
     if(!lines.length){
-      // لسه مفيش خطوط: كلام محايد، مش خطأ
       parts.push(T("k100"));
     }
-    if(snmp.enabled){
-      parts.push("SNMP: <b>" + esc(snmp.host || "—") + ":" + (snmp.port || 161) +
-                 "</b>" + T("k101") + (snmp.interval || 30) + T("k33"));
-    } else {
-      parts.push(T("k102"));
-    }
     parts.push(sys.enabled ? (T("k103") + "<b>" + (sys.port || 514) + "</b>") : T("k104"));
-    if(lines.length && poll.at){
-      parts.push(poll.ok ? (T("k105") + clock(poll.at)) : (T("k106") + clock(poll.at)));
-    }
-    if(lines.length && poll.last_ok_age_s != null){
-      var okAge = Math.round(poll.last_ok_age_s);
-      var okTxt = T("k107") + ago(wan.server_time - poll.last_ok_age_s);
-      parts.push(okAge > Math.max(3 * (snmp.interval || 30), 45) ? ("<b style=\"color:#ff9b9b\">" + okTxt + "</b>") : okTxt);
-    }
-    if(poll.fails){
-      parts.push("<b style=\"color:#ff9b9b\">" + T("k108") + poll.fails + T("k109") + "</b>");
+    if(sys.stats && sys.stats.last_at){
+      parts.push(T("k105") + clock(sys.stats.last_at));
     }
     var html = parts.join(" · ");
-    if(lines.length && poll.error){
-      var hint = poll.hint || T("k110");
-      html += '<div class="wan-err"><b>' + T("k111") + '</b> ' + esc(hint) + '</div>';
-    }
     if(sys.error){
       html += '<div class="wan-err"><b>' + T("k112") + '</b> ' + esc(sys.hint || sys.error) + '</div>';
-    }
-    var missing = (poll && poll.missing) || [];
-    if(missing.length){
-      html += '<div class="wan-err"><b>' + T("k113") + ' ' +
-              esc(missing.map(function(m){ return m.line + " (ifIndex " + m.ifindex + ")"; }).join(" · ")) +
-              T("k114") + '</div>';
     }
     return html;
   }
@@ -3978,45 +3943,29 @@ setTimeout(function(){
   function wanCardHtml(line){
     // v1.9.3: الخط الموقوف مالوش قراءة ولا بينج ولا تنبيهات، وحالته «موقوف»
     var paused = !!line.paused;
+    // v1.9.27: شارة الكارت من حالة السوفوس — مفيش ifOperStatus في القرار
+    var sphState = String((line.sophos || {}).state || "");
     var st = paused ? STATUS.paused
-           : ((line.status === "down") ? STATUS.down : (line.status === "up" ? STATUS.up : STATUS.unknown));
+           : ((sphState === "internet_fault" || sphState === "local_no_router") ? STATUS.down
+              : (sphState === "up" ? STATUS.up : STATUS.unknown));
     var iface = line.ifname || line.descr || "";
-    // v1.9.3: ifIndex والسرعة رجعوا في الهيدر
+    // v1.9.27: مفيش ifIndex ولا سرعة ولا أرقام من SNMP على الكارت
     var metaBits = [];
     if(iface && iface !== line.name) metaBits.push(iface);
-    if(line.ifindex != null) metaBits.push("ifIndex " + line.ifindex);
-    if(line.speed_mbps) metaBits.push(line.speed_mbps + " Mbps");
     var meta = metaBits.join(" · ");
-    var errTxt = (line.in_errors == null ? "—" : line.in_errors) +
-                 (line.out_errors ? "/" + line.out_errors : "");
-    var pctTxt = (line.err_pct == null) ? "—" : (Number(line.err_pct).toFixed(2) + "%");
 
     var changed = "—";
     if(line.last_change){
       changed = shortStamp(line.last_change) + " · " + ago(line.last_change);
     }
-    var lastRead = line.last_poll
-      ? (clock(line.last_poll) + " · " + ago(line.last_poll))
-      : T("k115");
     var lastEv = "—";
     if(line.last_event){
       var k = WAN_KIND[line.last_event.kind] || WAN_KIND.note;
       lastEv = '<span class="' + k.cls + '">' + esc(T(k.key)) + '</span> ' + clock(line.last_event.at);
     }
-    var interval = (wan.snmp && wan.snmp.interval) || 30;
-    var staleLimit = Math.max(3 * interval, 45);
-    var age = (line.last_poll && wan.server_time) ? (wan.server_time - line.last_poll) : null;
-    var stale = !paused && ((age == null) || (age > staleLimit));
-    // v1.8.6: بنقول اللي إحنا عارفينه بس — مفيش «يعني السبب كذا»
+    // v1.9.27: مفيش قراءة SNMP، فمفيش «آخر قراءة» ولا تحذير أرقام قديمة
     var staleNote = "";
-    if(stale){
-      staleNote = '<div class="err">' + esc(T("wan.staleTitle")) +
-        (line.last_poll ? ' — ' + esc(T("wan.staleLast", {ago: ago(line.last_poll),
-                                                          time: shortStamp(line.last_poll)})) : '') +
-        ' · ' + esc(T("wan.staleHint")) + '</div>';
-    }
-    var pollErr = line.poll_error
-      ? '<div class="err">' + esc(line.poll_error) + '</div>' : '';
+    var pollErr = "";
 
     var NET = {
       up:      {cls:"wk-up",   ar:"شغال",      en:"up"},
@@ -4034,7 +3983,7 @@ setTimeout(function(){
     };
     var sph = line.sophos || {};
     var sp = SPH[sph.state] || SPH.cannot_tell;
-    // v1.9.26: الوقت اللي جنب الحالة هو وقت آخر تغيير في حالة السوفوس، مش وقت
+    // v1.9.27: الوقت اللي جنب الحالة هو وقت آخر تغيير في حالة السوفوس، مش وقت
     // آخر رسالة — الرسالة بقى ليها سطر لوحدها تحته. ولو الحالة قديمة بنسيب
     // الوقت لسطر «آخر حالة معروفة» اللي تحتها، عشان ما نقولش «مش قادر أتأكد
     // من وقت كذا» وإحنا مش عارفين الحالة دلوقتي.
@@ -4084,7 +4033,17 @@ setTimeout(function(){
     }
     // v1.9.4: سطر الراوتر بيعرض الجيت وي اللي اتقرا من جدول الـARP في السوفوس.
     // مفيش خانة بيكتبها المستخدم، ولو لسه مقروش بنكتب «لسه».
-    var routerIp = String(line.gw_ip || line.ping_target || "").trim();
+    // v1.9.27: الأداة مابقتش تعمل بينج على العنوان ده لوحدها. حالته بتيجي
+    // من الجهاز اللي المستخدم ضافه في صفحة الأجهزة بنفس العنوان.
+    var rtr = line.router || {};
+    var routerIp = String(rtr.ip || line.gw_ip || line.ping_target || "").trim();
+    var routerState = "", routerCls = "wk-note";
+    if(rtr.source === "device"){
+      if(rtr.status === "paused"){ routerState = T("sph.routerPaused"); }
+      else if(rtr.ok === true){ routerState = T("sph.routerUp"); routerCls = "wk-up"; }
+      else if(rtr.ok === false){ routerState = T("sph.routerDown"); routerCls = "wk-down"; }
+      else { routerState = T("net.none"); }
+    }
 
     // v1.8.6: مفيش شرح تحت الاسم. سطر «استخدم الاسم الجديد» بيفضل لأنه زرار.
     var nameNote = "";
@@ -4112,7 +4071,7 @@ setTimeout(function(){
         time: sph.last_at ? clock(sph.last_at) : "—"})) + '</div>';
     }
     rows.push(rowHtml(T("sph.row"), esc(T(sp.key)) + spWhen + spWho + spNote, sp.cls));
-    // v1.9.26: آخر رسالة جيت وي وصلت من السوفوس — وقتها ونصّها زي ما وصلت.
+    // v1.9.27: آخر رسالة جيت وي وصلت من السوفوس — وقتها ونصّها زي ما وصلت.
     if(sph.at || sph.text){
       rows.push(rowHtml(T("sph.lastMsg"),
         sph.at ? '<span class="mono">' + clock(sph.at) + '</span>' : '<span class="muted">—</span>'));
@@ -4123,10 +4082,20 @@ setTimeout(function(){
       }
     }
     // v1.9.3: سطر الراوتر بيفضل ظاهر دايمًا — IP لو معروف، «لسه» لو لأ
-    rows.push(rowHtml(T("net.router"),
-      esc(routerIp || T("net.none")) +
-      (routerIp && line.gw_stale ? ' <span class="muted">' + esc(T("wan.gwStale")) + '</span>' : ""),
-      routerIp ? "mono" : "wk-note"));
+    var rtrHtml = esc(routerIp || T("net.none"));
+    if(routerIp && line.gw_stale){
+      rtrHtml += ' <span class="muted">' + esc(T("wan.gwStale")) + '</span>';
+    }
+    if(routerState){
+      rtrHtml += ' <span class="' + routerCls + '">' + esc(routerState) + '</span>' +
+        (rtr.device ? ' <span class="muted">' + esc(rtr.device) + '</span>' : "") +
+        (rtr.at ? ' <span class="muted">' + clock(rtr.at) + '</span>' : "");
+    }
+    rows.push(rowHtml(T("net.router"), rtrHtml, routerIp ? "mono" : "wk-note"));
+    if(routerIp && rtr.source !== "device"){
+      rows.push('<div class="stale-note" style="white-space:normal">' +
+        esc(T("sph.routerAddDevice")) + '</div>');
+    }
     if(routerIp && line.gw_rule === "lowest" && (line.gw_candidates || []).length > 1){
       rows.push('<div class="stale-note">' +
         esc(T("wan.gwPicked", {n: (line.gw_candidates || []).length})) + '</div>');
@@ -4144,8 +4113,6 @@ setTimeout(function(){
     } else if(line.last_outage_s != null){
       rows.push(rowHtml(T("sph.lastOutage"), esc(fmtDur(line.last_outage_s))));
     }
-    // v1.9.3: سطر آخر قراءة بيفضل ظاهر دايمًا كمان
-    rows.push(rowHtml(T("k126"), esc(lastRead)));
     // v1.9.3: آخر تغيير للحالة وآخر حدث رجعوا زي ما كانوا
     rows.push(rowHtml(T("k127"), esc(changed)));
     rows.push(rowHtml(T("k128"), lastEv));
@@ -4154,11 +4121,6 @@ setTimeout(function(){
         '<h3 class="name">' + esc(line.display_name || line.name || "") + '</h3>' + nameNote +
         (meta ? '<div class="h-addr mono">' + esc(meta) + '</div>' : '') +
       '</div><span class="pill ' + st.pill + '">' + esc(statusText(st)) + '</span></div>' +
-      '<div class="wan-metrics">' +
-        '<div class="wan-metric"><span class="lbl">' + esc(T("k91")) + '</span><span class="num">' + (stale ? "—" : mbps(line.rx_mbps)) + '</span><span class="unit">Mbps</span></div>' +
-        '<div class="wan-metric"><span class="lbl">' + esc(T("k92")) + '</span><span class="num">' + (stale ? "—" : mbps(line.tx_mbps)) + '</span><span class="unit">Mbps</span></div>' +
-        '<div class="wan-metric"><span class="lbl">' + esc(T("k93")) + '</span><span class="num">' + (stale ? "—" : esc(errTxt)) + '</span><span class="unit">' + (stale ? "—" : esc(pctTxt)) + '</span></div>' +
-      '</div>' +
       '<div class="wan-rows">' + rows.join("") + '</div>' +
       staleNote + pollErr +
       '<div class="card-foot">' +
@@ -8091,35 +8053,6 @@ setTimeout(function(){
     pickWalkRow(tr);
   });
 
-  $("wanPollBtn").addEventListener("click", function(){
-    if(!(wan.lines || []).length){
-      toast(T("k331"), false, "info");
-      return;
-    }
-    var btn = this;
-    btn.disabled = true;
-    btn.textContent = T("k332");
-    fetch("/api/wan/poll", {method:"POST", headers:{"Content-Type":"application/json"}, body:"{}"})
-      .then(function(r){ return r.json(); })
-      .then(function(d){
-        btn.disabled = false;
-        btn.textContent = T("k333");
-        if(d.error){
-          toast(T("wan.readFailed", {why: d.error}), false);
-        } else if(d.poll && (d.poll.missing || []).length){
-          toast(T("wan.readMissing", {n: d.poll.missing.length}), false);
-        } else {
-          toast(T("k334"), true);
-        }
-        load();
-      })
-      .catch(function(){
-        btn.disabled = false;
-        btn.textContent = T("k333");
-        toast(T("k335"), false);
-      });
-  });
-
   var diagData = null;
   var diagOpen = false;
 
@@ -8965,7 +8898,6 @@ setTimeout(function(){
       renderHome();
     });
     if($("devPollBtn")) $("devPollBtn").addEventListener("click", function(){ refreshEverything(false); });
-    if($("linesPollBtn")) $("linesPollBtn").addEventListener("click", function(){ refreshEverything(true); });
     if($("logPollBtn")) $("logPollBtn").addEventListener("click", function(){ refreshEverything(false); });
     if($("repHost")) $("repHost").addEventListener("change", function(){
       repState.host = this.value || "all";
