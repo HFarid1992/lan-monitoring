@@ -230,7 +230,9 @@ check([i for i in p2["incidents"] if i.get("id") in ids1] == [i for i in p1["inc
 for key, val in p1["settings"].items():
     check(p2["settings"].get(key) == val, "setting %s restored (%r)" % (key, val if key != "auth" else "<hash>"))
 check(p2["settings"]["tg_token"] == B_TOKEN and p2["settings"]["tg_chat"] == "777777", "Telegram token/chat left at this machine's own values (not in the file)")
-check(p2["settings"]["snmp_community"] == "" and p2["settings"]["snmp_host"] == "", "SNMP settings left at this machine's values (empty here), not taken from the file")
+check(not [k for k in p2["settings"] if k.startswith("snmp")],
+      "no SNMP setting exists any more, so the file cannot bring one in (%s)"
+      % sorted(k for k in p2["settings"] if k.startswith("snmp")))
 check(p2["settings"]["interval"] == 45 and p2["settings"]["card_size"] == "lg", "ordinary settings restored (interval 45, card size lg)")
 st, state = C.j("/api/auth-state")
 check(state.get("tagline") == COMPANY, "B: the company name came back from the backup (%r)" % state.get("tagline"))

@@ -2,7 +2,7 @@
 
 Network and server monitoring: ping/port checks, incident log, WAN lines over SNMP, syslog, Telegram alerts, device discovery, a reports page. Web dashboard on port 8080.
 
-Current version: 1.9.29.
+Current version: 1.9.30.
 
 Device usage is collected from Sophos firewall traffic logs only for selected internet lines. Change the selection in Edit line. The live card estimates upload, download, and total Mbps from the last 60 seconds of received logs; the dated report shows data volume. Previous usage files are kept separately and not included in the WAN-only report.
 

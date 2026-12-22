@@ -655,57 +655,24 @@ def main():
         cdp.js("""(function(){var b=document.querySelector('#cancelBtn'); if(b) b.click();})()""")
         time.sleep(0.4)
 
-        # ---- مودال خط الإنترنت، مع قراءة SNMP متجاوب عليها من الاختبار نفسه
+        # ---- مودال خط الإنترنت: v1.9.28 شالت قراءة الواجهات من SNMP، فالخط
+        # بيتضاف باسم الجيت وي اللي جاي في رسايل السوفوس، والراوتر بيتختار من
+        # أجهزة صفحة الأجهزة. بنفحص الحقول الجديدة نفسها.
         click_action(cdp, "wanAddBtn")
         wait_for(cdp, "!document.querySelector('#wanModal').classList.contains('hidden')", 15)
         time.sleep(0.8)
         report["wan_modal"] = cdp.audit()
         shot(cdp, os.path.join(args.out, "modal-wan.png"), "#wanModal")
-        cdp.js(r"""(function(){
-            window.__realFetch = window.fetch;
-            window.fetch = function(url, opts){
-                if(String(url).indexOf('/api/wan/walk') >= 0){
-                    return Promise.resolve(new Response(JSON.stringify({interfaces: [
-                        {ifindex: 1, descr: "lo", alias: "", name: "lo", oper: "up", speed_mbps: 10},
-                        {ifindex: 6, descr: "Port1", alias: "WAN", name: "Port1", oper: "up", speed_mbps: 1000, added: true},
-                        {ifindex: 7, descr: "Port2", alias: "", name: "Port2", oper: "down", speed_mbps: null}
-                    ]}), {status: 200, headers: {"Content-Type": "application/json"}}));
-                }
-                return window.__realFetch.apply(this, arguments);
-            };
+        report["wan_modal_fields"] = cdp.js("""(function(){
+            var gw = document.querySelector('#wGateway'), rt = document.querySelector('#wRouterHost');
+            return {gateway_field: !!gw,
+                    gateway_list: gw ? (gw.getAttribute('list') || '') : '',
+                    gateway_list_options: document.querySelectorAll('#wGatewayList option').length,
+                    router_select: !!rt,
+                    router_options: rt ? rt.options.length : -1,
+                    no_walk_button: !document.querySelector('#wanWalkBtn'),
+                    no_poll_button: !document.querySelector('#wanPollBtn')};
         })()""")
-        cdp.js("document.querySelector('#wanWalkBtn').click()")
-        wait_for(cdp, "document.querySelectorAll('#wanWalkBody tr').length > 0", 20)
-        time.sleep(0.6)
-        report["wan_walk"] = cdp.audit()
-        report["wan_walk_msg"] = cdp.js("document.querySelector('#wanWalkMsg').textContent")
-        shot(cdp, os.path.join(args.out, "modal-wan-interfaces.png"), "#wanModal")
-        cdp.js(r"""(function(){
-            window.fetch = function(url, opts){
-                if(String(url).indexOf('/api/wan/walk') >= 0){
-                    return Promise.resolve(new Response(JSON.stringify({interfaces: []}),
-                        {status: 200, headers: {"Content-Type": "application/json"}}));
-                }
-                return window.__realFetch.apply(this, arguments);
-            };
-        })()""")
-        cdp.js("document.querySelector('#wanWalkBtn').click()")
-        time.sleep(1.4)
-        report["wan_walk_empty"] = cdp.audit()
-        report["wan_walk_empty_msg"] = cdp.js("document.querySelector('#wanWalkMsg').textContent")
-        cdp.js(r"""(function(){
-            window.fetch = function(url, opts){
-                if(String(url).indexOf('/api/wan/walk') >= 0){
-                    return Promise.resolve(new Response(JSON.stringify({error: "read failed"}),
-                        {status: 500, headers: {"Content-Type": "application/json"}}));
-                }
-                return window.__realFetch.apply(this, arguments);
-            };
-        })()""")
-        cdp.js("document.querySelector('#wanWalkBtn').click()")
-        time.sleep(1.4)
-        report["wan_walk_error"] = cdp.audit()
-        cdp.js("window.fetch = window.__realFetch;")
         cdp.js("""(function(){var b=document.querySelector('#wanCancel'); if(b) b.click();})()""")
         time.sleep(0.4)
 
@@ -792,7 +759,7 @@ def main():
             bad += 1
             print("FAIL a link navigates the page away instead of opening a new tab: %s" % report["external_links"])
         bad_screens = {k: v.get("missing") for k, v in (report.get("screens") or {}).items() if v.get("missing")}
-        for key in ("host_modal", "wan_modal", "wan_walk", "wan_walk_empty", "wan_walk_error",
+        for key in ("host_modal", "wan_modal", "wan_modal_fields",
                     "discover_modal", "discover_results", "settings_list", "network_section",
                     "backup_section", "folder_browser", "factory_dialog", "update_window",
                     "download_offer", "auto_backup_pw"):
@@ -803,13 +770,9 @@ def main():
             print("FAIL the wrong language is still rendered in the %s UI on: %s"
                   % (args.lang, json.dumps(bad_screens, ensure_ascii=False)[:1200]))
         if args.lang == "en":
-            for key in ("wan_walk_msg", "wan_walk_empty_msg"):
-                val = report.get(key) or ""
-                if ARABIC.search(val):
-                    bad += 1
-                    print("FAIL %s is still Arabic: %s" % (key, val))
+            pass
         else:
-            for key in ("wan_walk_msg", "wan_walk_empty_msg", "settings_list_text",
+            for key in ("settings_list_text",
                         "network_section_text", "backup_section_text", "update_modal_text",
                         "download_offer_text"):
                 val = report.get(key) or ""
